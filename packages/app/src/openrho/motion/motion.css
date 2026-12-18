@@ -1,0 +1,200 @@
+/* RHOBEAR motion: tokens and the CSS half of the 20 micro-interactions. Load after tokens.css and components.css.
+   The values are measured from the reference frames (MOTION.md) and match tokens.json, which native apps read.
+   The token block is the only place a raw duration, curve or size is written; everything below uses the tokens.
+   Under prefers-reduced-motion every loop and hover movement here stops (the last block). */
+
+:root {
+  /* durations (measured; "hold" is chosen so a toast can be read) */
+  --rb-motion-fill: 70ms;      /* a checkbox filling */
+  --rb-motion-instant: 100ms;   /* icon swap halves, toast exit, checkbox, chevron, placeholder drop */
+  --rb-motion-quick: 140ms;     /* one digit, text swap out, a menu row, an error message */
+  --rb-motion-enter: 180ms;     /* toast in, avatar lift */
+  --rb-motion-base: 240ms;      /* success check, text reveal, skeleton reveal, menu morph */
+  --rb-motion-pop: 400ms;       /* the like heart's pop */
+  --rb-motion-sweep: 1200ms;    /* one shimmer pass and its rest */
+  --rb-motion-glow: 1300ms;     /* one organic glow pass */
+  --rb-motion-fall: 1600ms;     /* a confetti piece's whole fall (it is on screen for the last 470 ms) */
+  --rb-motion-hold: 2600ms;     /* how long a toast stays */
+  --rb-motion-sway: 4000ms;     /* one idle sway of the payment card (chosen, not in the reference) */
+
+  /* stagger between parts that move one after another */
+  --rb-motion-stagger-digit: 40ms;
+  --rb-motion-stagger-item: 35ms;
+  --rb-motion-stagger-word: 30ms;
+  --rb-motion-stagger-line: 60ms;
+
+  /* blur that things arrive out of and leave into */
+  --rb-motion-blur-s: 2px;
+  --rb-motion-blur-m: 4px;
+  --rb-motion-blur-l: 8px;
+  --rb-motion-blur-xl: 12px;
+
+  /* distances */
+  --rb-motion-nudge: 4px;   /* the chevron on hover */
+  --rb-motion-rise: 10px;   /* a line of text arriving */
+  --rb-motion-shake: 10px;  /* the largest swing of an error shake */
+
+  /* curves. Overshoot belongs to the two springs only, and only where a hand moves something (MOTION.md). */
+  --rb-motion-ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --rb-motion-ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --rb-motion-ease-inout: cubic-bezier(0.4, 0, 0.2, 1);
+  --rb-motion-ease-gravity: cubic-bezier(0.333, 0, 0.667, 0.333);
+  --rb-motion-spring-bouncy: linear(0, 0.041, 0.147, 0.293, 0.456, 0.62, 0.771, 0.901, 1.005, 1.082, 1.132, 1.159, 1.167, 1.159, 1.141, 1.116, 1.089, 1.062, 1.037, 1.015, 0.998, 0.986, 0.978, 0.973, 0.972, 0.974, 0.977, 0.981, 0.985, 0.99, 0.994, 1);
+  --rb-motion-spring-bouncy-duration: 517ms;
+  --rb-motion-spring-soft: linear(0, 0.027, 0.095, 0.189, 0.297, 0.409, 0.518, 0.62, 0.711, 0.791, 0.858, 0.912, 0.956, 0.989, 1.013, 1.029, 1.039, 1.044, 1.046, 1.044, 1.041, 1.037, 1.032, 1.027, 1.022, 1.017, 1.013, 1.009, 1.006, 1);
+  --rb-motion-spring-soft-duration: 483ms;
+
+  /* small parts that are pictures, not interface */
+  --rb-motion-glare: rgba(255, 255, 255, .32);   /* the light on a tilted card */
+  --rb-motion-bit-w: 5px;                         /* a confetti piece */
+  --rb-motion-bit-h: 9px;
+  --rb-motion-dot: 6px;                           /* a like particle */
+  --rb-motion-tilt-depth: 800px;
+  --rb-motion-layer: 40;                          /* the layer confetti and ghosts float on (the toast layer) */
+}
+
+/* hidden means hidden, even on a component that sets its own display (the toast, the menu, a button, the hold chip) */
+.rb-toast[hidden], .rb-menu[hidden], .rb-hold[hidden], .rb-btn[hidden], .rb-reveal > [hidden] { display: none; }
+
+/* 1. tilt: the glare under the pointer (motion.js sets --rb-glare-*) */
+.rb-tilt { position: relative; transform-style: preserve-3d; will-change: transform; }
+.rb-tilt::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: radial-gradient(circle at var(--rb-glare-x, 50%) var(--rb-glare-y, 50%), var(--rb-motion-glare), transparent 45%);
+  opacity: var(--rb-glare-o, 0);
+}
+
+/* 2. number pop-in */
+.rb-digits { font-variant-numeric: tabular-nums; white-space: pre; }
+.rb-digit { position: relative; display: inline-block; }
+.rb-digit-new { display: inline-block; }
+.rb-digit-old { position: absolute; left: 0; top: 0; }
+
+/* 4. confetti */
+.rb-confetti { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; pointer-events: none; overflow: hidden; z-index: var(--rb-motion-layer); }
+.rb-confetti-bit {
+  position: absolute; left: 0; top: 0; width: var(--rb-motion-bit-w); height: var(--rb-motion-bit-h);
+  border-radius: 1px; background: var(--rb-fill);
+}
+.rb-confetti-bit:nth-child(5n+2) { background: var(--rb-dot-ask); }
+.rb-confetti-bit:nth-child(5n+3) { background: var(--rb-dot-on); }
+.rb-confetti-bit:nth-child(5n+4) { background: var(--rb-dot-wait); }
+.rb-confetti-bit:nth-child(5n+5) { background: var(--rb-dot-off); }
+
+/* 5. gooey reveal: the three actions sit left, above and right of the toggle */
+.rb-goo { position: relative; display: inline-grid; place-items: center; }
+.rb-goo > * { grid-area: 1 / 1; }
+.rb-goo-items { position: relative; width: var(--rb-tap, 44px); height: var(--rb-tap, 44px); }
+.rb-goo-item, .rb-goo-toggle {
+  display: grid; place-items: center; width: var(--rb-tap, 44px); height: var(--rb-tap, 44px); padding: 0;
+  border: 0; border-radius: 50%; background: var(--rb-field); color: var(--rb-ink); box-shadow: var(--rb-shadow);
+  cursor: pointer; font: inherit;
+}
+.rb-goo-toggle { position: relative; }
+.rb-goo-item { position: absolute; left: 0; top: 0; }
+/* f333: the side circles sit above the toggle's centre line, the middle one highest */
+.rb-goo-item:nth-child(1) { translate: -120% -70%; }
+.rb-goo-item:nth-child(2) { translate: 0 -130%; }
+.rb-goo-item:nth-child(3) { translate: 120% -70%; }
+.rb-goo[data-open="false"] .rb-goo-item, .rb-goo:not([data-open]) .rb-goo-item { visibility: hidden; }
+.rb-goo[data-open="true"] .rb-goo-toggle-icon { rotate: 45deg; }
+.rb-goo-melting { filter: url(#rb-goo); }
+.rb-goo-melting .rb-goo-item, .rb-goo-melting .rb-goo-toggle { box-shadow: none; }
+
+/* 7. success check */
+.rb-success { width: 1em; height: 1em; overflow: visible; }
+.rb-success circle { fill: var(--rb-dot-on); }
+.rb-success-tick {
+  fill: none; stroke: var(--rb-on-accent); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 1;
+}
+
+/* 8. avatar group: up quickly while hovered, down more slowly after */
+.rb-avatar-lift > * { transition: translate calc(var(--rb-motion-base) + var(--rb-motion-instant)) var(--rb-motion-ease-out); }
+.rb-avatar-lift:hover > * { transition-duration: var(--rb-motion-enter); }
+
+/* 9. card stack: resting and fanned positions; motion.js springs between them */
+.rb-stack { display: inline-grid; }
+.rb-stack-card { grid-area: 1 / 1; position: relative; border-radius: var(--rb-radius-m); overflow: hidden; box-shadow: var(--rb-shadow); }
+/* the front card is the last one and stays on top and still; only the two behind it fan out (f598-f618) */
+.rb-stack-card:last-child { z-index: 1; }
+.rb-stack-card:nth-child(1) { transform: translateX(-6%) rotate(-4deg); }
+.rb-stack-card:nth-child(2) { transform: translateX(6%) rotate(4deg); }
+.rb-stack[data-fanned] .rb-stack-card:nth-child(1) { transform: translateX(-60%) rotate(-8deg); }
+.rb-stack[data-fanned] .rb-stack-card:nth-child(2) { transform: translateX(60%) rotate(8deg); }
+
+/* 11. input clear: the ghost words and placeholder float over the field while they dissolve */
+.rb-clear-ghost { position: fixed; display: grid; align-items: center; pointer-events: none; z-index: var(--rb-motion-layer); white-space: pre; overflow: visible; }
+.rb-clear-words { grid-area: 1 / 1; }
+.rb-clear-word { display: inline-block; }
+.rb-clear-hiding::placeholder { color: transparent; }
+
+/* 12. skeleton and reveal: both in one grid cell. The skeleton is still; it only fades in. */
+.rb-reveal { display: grid; }
+.rb-reveal > * { grid-area: 1 / 1; }
+.rb-skeleton { animation: rb-motion-fade-in var(--rb-motion-base) var(--rb-motion-ease-out) both; }
+.rb-skel-line { display: block; height: .8em; border-radius: var(--rb-radius-pill); background: var(--rb-press); }
+.rb-skel-dot { display: block; border-radius: 50%; background: var(--rb-press); }
+@keyframes rb-motion-fade-in { from { opacity: 0; } }
+
+/* 14. shimmer text: a darker band crosses grey text, then rests */
+.rb-shimmer {
+  color: transparent; -webkit-background-clip: text; background-clip: text;
+  background-image: linear-gradient(90deg, var(--rb-shimmer-base, var(--rb-soft)) 0 35%, var(--rb-shimmer-band, var(--rb-ink)) 50%, var(--rb-shimmer-base, var(--rb-soft)) 65% 100%);
+  background-size: 300% 100%; background-position: 100% 0;
+  animation: rb-motion-shimmer var(--rb-motion-sweep) linear infinite;
+}
+@keyframes rb-motion-shimmer { 0% { background-position: 100% 0; } 85%, 100% { background-position: 0% 0; } }
+
+/* 15. organic shimmer: a soft multi-colour glow passes corner to corner */
+.rb-glow { position: relative; overflow: hidden; isolation: isolate; }
+.rb-glow::before {
+  content: ""; position: absolute; inset: -40%; z-index: -1; pointer-events: none; filter: blur(var(--rb-motion-blur-xl));
+  background:
+    radial-gradient(40% 35% at 25% 25%, var(--rb-dot-ask), transparent 75%),
+    radial-gradient(35% 40% at 25% 70%, var(--rb-dot-on), transparent 75%),
+    radial-gradient(40% 35% at 70% 30%, var(--rb-dot-wait), transparent 75%),
+    radial-gradient(35% 35% at 65% 65%, var(--rb-dot-off), transparent 75%),
+    radial-gradient(40% 40% at 80% 85%, var(--rb-fill), transparent 75%);
+  opacity: 0; animation: rb-motion-glow var(--rb-motion-glow) var(--rb-motion-ease-inout) infinite;
+}
+@keyframes rb-motion-glow {
+  0% { transform: translate(-45%, -45%); opacity: 0; }
+  25%, 77% { opacity: .55; }
+  100% { transform: translate(45%, 45%); opacity: 0; }
+}
+
+/* 18. like: the burst layer and its dots */
+.rb-like-burst { position: fixed; width: 0; height: 0; pointer-events: none; z-index: var(--rb-motion-layer); }
+.rb-like-dot { position: absolute; left: 0; top: 0; width: var(--rb-motion-dot); height: var(--rb-motion-dot); border-radius: 50%; background: var(--rb-fill); }
+.rb-like-dot:nth-child(even) { background: var(--rb-accent); }
+
+/* 19. learn more: the chevron steps forward and opens taller */
+.rb-more-chev { display: inline-block; transition: transform var(--rb-motion-instant) var(--rb-motion-ease-out); }
+.rb-more:hover .rb-more-chev, .rb-more:focus-visible .rb-more-chev { transform: translateX(var(--rb-motion-nudge)) scaleY(1.2); }
+
+/* 20. checkbox: the box fills while the tick draws itself */
+.rb-checkbox { position: relative; display: inline-flex; align-items: center; gap: .5em; min-height: var(--rb-tap, 44px); cursor: pointer; }
+.rb-checkbox input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.rb-checkbox-box {
+  display: grid; place-items: center; width: 1.25em; height: 1.25em; border-radius: .35em;
+  border: 1.5px solid var(--rb-soft); background: var(--rb-field);
+  transition: background-color var(--rb-motion-fill) var(--rb-motion-ease-out), border-color var(--rb-motion-fill) var(--rb-motion-ease-out);
+}
+.rb-checkbox-box svg { width: .8em; height: .8em; }
+.rb-checkbox-box path {
+  fill: none; stroke: var(--rb-ground); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 1; stroke-dashoffset: 1;
+  transition: stroke-dashoffset var(--rb-motion-instant) var(--rb-motion-ease-out) calc(var(--rb-motion-fill) / 2);
+}
+.rb-checkbox input:checked + .rb-checkbox-box { background: var(--rb-ink); border-color: var(--rb-ink); }
+.rb-checkbox input:checked + .rb-checkbox-box path { stroke-dashoffset: 0; }
+.rb-checkbox input:focus-visible + .rb-checkbox-box { outline: 2px solid var(--rb-accent); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rb-shimmer { animation: none; color: var(--rb-muted); background: none; }
+  .rb-glow::before { animation: none; display: none; }
+  .rb-skeleton { animation: none; }
+  .rb-avatar-lift > *, .rb-more-chev, .rb-checkbox-box, .rb-checkbox-box path { transition: none; }
+  .rb-more:hover .rb-more-chev, .rb-more:focus-visible .rb-more-chev { transform: none; }
+}

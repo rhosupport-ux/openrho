@@ -1,0 +1,487 @@
+/* OpenRho screens: the RHOBEAR house look, from the pinned rhobear-design tokens and components. */
+@import "../../../ui/src/theme/rhobear-design/tokens.css";
+@import "../../../ui/src/theme/rhobear-design/components.css";
+@import "../../../ui/src/theme/rhobear-design/web.css";
+@import "../../../ui/src/theme/rhobear-design/chat.css";
+
+[data-component="openrho-sign-in"] {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--rb-space-6);
+  overflow: auto;
+}
+[data-component="openrho-sign-in"] .openrho-sign-in-card {
+  width: var(--rb-width-form);
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--rb-space-4);
+  text-align: center;
+}
+[data-component="openrho-sign-in"] .openrho-lockup {
+  display: flex;
+  align-items: center;
+  gap: var(--rb-space-3);
+  margin-bottom: var(--rb-space-3);
+}
+[data-component="openrho-sign-in"] .openrho-lockup img {
+  width: var(--rb-size-xxl);
+  height: var(--rb-size-xxl);
+}
+[data-component="openrho-sign-in"] .rb-note {
+  max-width: var(--rb-width-text);
+}
+[data-component="openrho-sign-in"] .openrho-actions {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--rb-space-3);
+  margin-top: var(--rb-space-3);
+}
+
+/* The window (builds-2): the sidebar on the second ground, the page on the first. Sizes are the mockup's. */
+[data-component="openrho-shell"] {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: row;
+  font-size: var(--rb-size-s);
+}
+[data-component="openrho-shell"] > main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--rb-ground);
+}
+/* Settings is OpenCode's screen, which the frame hosts as it is: it keeps OpenCode's root type, not the shell's. */
+[data-component="openrho-shell"] .settings-screen {
+  font-family: var(--rb-font);
+  font-size: var(--rb-size-m);
+  line-height: var(--rb-leading);
+}
+[data-component="openrho-sidebar"] {
+  padding: var(--rb-space-2) var(--rb-space-3) var(--rb-space-4);
+  height: 100%;
+  min-height: 0;
+  gap: 0;
+}
+[data-component="openrho-sidebar"] button {
+  font: inherit;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  text-align: start;
+}
+[data-component="openrho-sidebar"] .rb-btn {
+  background: var(--rb-press);
+}
+.openrho-side-top {
+  height: var(--rb-space-8);
+  padding: 0 var(--rb-space-3);
+  display: flex;
+  align-items: center;
+  gap: var(--rb-space-2);
+  flex: none;
+}
+.openrho-side-top.openrho-mac-inset {
+  padding-left: calc(var(--rb-space-8) + var(--rb-space-7));
+}
+.openrho-mark {
+  width: var(--rb-size-xl);
+  height: var(--rb-size-xl);
+  flex: none;
+}
+.openrho-new {
+  margin: var(--rb-space-1) 0 var(--rb-space-3);
+  flex: none;
+}
+.openrho-chats-label {
+  padding: 0 var(--rb-space-3) var(--rb-space-1);
+  flex: none;
+}
+.openrho-chats {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.openrho-empty {
+  padding: var(--rb-space-2) var(--rb-space-3);
+}
+.openrho-places {
+  border-top: 1px solid var(--rb-line);
+  padding-top: var(--rb-space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--rb-space-1);
+  flex: none;
+}
+.openrho-places .rb-nv {
+  width: 100%;
+  padding: var(--rb-space-2) var(--rb-space-3);
+  font-size: var(--rb-size-m);
+}
+.openrho-places .rb-ic {
+  width: var(--rb-space-6);
+  height: var(--rb-space-6);
+}
+
+/* The chat strip (builds-2): title, agent on machine, state, account. It moves the window where the OS frame is hidden. */
+[data-component="openrho-chat-top"] {
+  height: var(--rb-head-h);
+  padding: 0 var(--rb-space-6);
+  border: 0;
+  gap: var(--rb-space-3);
+  flex: none;
+  app-region: drag;
+}
+[data-component="openrho-chat-top"] .openrho-chat-title {
+  margin: 0;
+  font-size: var(--rb-size-m);
+  font-weight: var(--rb-weight-strong);
+}
+[data-component="openrho-chat-top"] small {
+  font-size: var(--rb-size-s);
+}
+[data-component="openrho-chat-top"] button,
+.openrho-side-top button {
+  app-region: no-drag;
+}
+.openrho-side-top {
+  app-region: drag;
+}
+.openrho-acct {
+  border: 0;
+  cursor: pointer;
+  width: var(--rb-tap);
+  height: var(--rb-tap);
+}
+/* OpenCode's session panel sits flush in the page: no inset, card edge or shadow. */
+[data-component="openrho-shell"] {
+  --shell-inline-inset: 0px;
+  --shell-top-inset: 0px;
+  --shell-bottom-inset: 0px;
+}
+[data-component="openrho-shell"] [data-slot="session-chat-panel"] > div:first-child {
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--rb-ground);
+}
+
+/* The composer (builds-2): a floating card; who-and-model pills on the left; add, then Send as a violet pill. */
+[data-component="openrho-shell"] [data-component="composer"] {
+  border-radius: var(--rb-radius-l);
+  background: var(--rb-glass);
+  border: 1px solid var(--rb-glass-edge);
+  box-shadow: var(--rb-shadow);
+  backdrop-filter: var(--rb-blur);
+  font-family: inherit;
+}
+[data-component="openrho-shell"] [data-component="composer-editor"] {
+  font-size: var(--rb-size-m);
+  min-height: var(--rb-space-7);
+  padding: var(--rb-space-4) var(--rb-space-5) var(--rb-space-1);
+}
+[data-component="openrho-shell"] [data-component="composer-scroll"] > div:not([data-component]) {
+  padding-inline: var(--rb-space-5);
+  font-size: var(--rb-size-m);
+  color: var(--rb-muted);
+}
+[data-component="openrho-shell"] [data-component="composer"] form > div:last-child {
+  height: var(--rb-space-9);
+  padding: 0 var(--rb-space-3) var(--rb-space-1);
+}
+[data-component="openrho-shell"] [data-component="composer"] form > div:last-child > div:first-child {
+  order: 2;
+}
+[data-component="openrho-shell"] [data-slot="composer-controls"] {
+  order: 1;
+  margin: 0;
+}
+[data-component="openrho-shell"] [data-slot="composer-controls"] > div {
+  gap: var(--rb-space-2);
+}
+[data-component="openrho-shell"] [data-slot="composer-actions"] {
+  order: 3;
+  margin-inline-start: var(--rb-space-2);
+}
+[data-component="openrho-shell"] [data-slot="composer-controls"] [data-component="button-v2"] {
+  min-height: var(--rb-size-xxl);
+  padding: var(--rb-space-1) var(--rb-space-3);
+  border-radius: var(--rb-radius-pill);
+  background: var(--rb-press);
+  color: var(--rb-ink);
+  font-size: var(--rb-size-s);
+  font-weight: var(--rb-weight-strong);
+}
+/* The model pill names the model; the provider and its balance live in the sidebar. */
+[data-component="openrho-shell"]
+  [data-slot="composer-controls"]
+  [data-component="button-v2"]
+  bdi:first-child:not(:only-of-type),
+[data-component="openrho-shell"]
+  [data-slot="composer-controls"]
+  [data-component="button-v2"]
+  bdi:first-child:not(:only-of-type)
+  ~ span:not(:last-child) {
+  display: none;
+}
+[data-component="openrho-shell"] [data-action="composer-submit"] {
+  width: auto;
+  height: var(--rb-tap);
+  padding: 0 var(--rb-space-4);
+  border-radius: var(--rb-radius-pill);
+  background: var(--rb-fill);
+  color: var(--rb-on-accent);
+}
+[data-component="openrho-shell"] [data-action="composer-submit"]:disabled {
+  opacity: 0.55;
+}
+[data-component="openrho-shell"] [data-action="composer-submit"] > :is(svg, [data-component="icon-svg"]) {
+  display: none;
+}
+[data-component="openrho-shell"] [data-action="composer-submit"]::after {
+  content: attr(aria-label);
+  font-size: var(--rb-size-m);
+  font-weight: var(--rb-weight-strong);
+}
+[data-component="openrho-agent-picker"] {
+  position: relative;
+}
+[data-component="openrho-agent-picker"] .rb-chat-picker {
+  min-height: var(--rb-size-xxl);
+  padding: var(--rb-space-1) var(--rb-space-3);
+  font-size: var(--rb-size-s);
+  cursor: pointer;
+}
+[data-component="openrho-agent-picker"] .rb-chat-picker::after {
+  content: "";
+  width: var(--rb-space-2);
+  height: var(--rb-space-2);
+  margin: calc(-1 * var(--rb-space-1)) var(--rb-space-1) 0 var(--rb-space-2);
+  border-inline-end: 1px solid currentColor;
+  border-block-end: 1px solid currentColor;
+  transform: rotate(45deg);
+}
+.openrho-agent-menu {
+  position: fixed;
+  z-index: calc(var(--rb-z-toast) + var(--rb-z-head));
+  width: min(var(--rb-width-form), 100%);
+  padding: var(--rb-space-2);
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--rb-shadow);
+  background: var(--rb-ground);
+}
+.openrho-agent-menu-title {
+  padding: var(--rb-space-2) var(--rb-space-3) var(--rb-space-2);
+}
+.openrho-agent-menu hr {
+  border: 0;
+  border-top: 1px solid var(--rb-line);
+  margin: var(--rb-space-2) var(--rb-space-1);
+}
+.openrho-agent-row {
+  display: flex;
+  align-items: center;
+  gap: var(--rb-space-4);
+  padding: var(--rb-space-3) var(--rb-space-3);
+  border: 0;
+  border-radius: var(--rb-radius-s);
+  background: none;
+  color: var(--rb-ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.openrho-agent-row:hover {
+  background: var(--rb-press);
+}
+.openrho-agent-row .rb-ic {
+  width: var(--rb-size-xl);
+  height: var(--rb-size-xl);
+}
+.openrho-agent-row b {
+  display: block;
+  font-size: var(--rb-size-m);
+  font-weight: var(--rb-weight-strong);
+}
+.openrho-agent-row small {
+  display: block;
+  font-size: var(--rb-size-s);
+  color: var(--rb-muted);
+}
+
+/* The thread (builds-2): the person's words in a violet bubble; the reply in plain text in a 800px column. */
+[data-component="openrho-shell"] [data-slot="user-message-text"] {
+  --user-message-bubble: var(--rb-fill);
+  background: var(--rb-fill);
+  color: var(--rb-on-accent);
+  border-radius: var(--rb-radius-m);
+  padding: var(--rb-space-3) var(--rb-space-4);
+  font-size: var(--rb-size-m);
+}
+[data-component="openrho-shell"] [data-slot="user-message-meta-wrap"] {
+  display: none;
+}
+
+/* New chat (builds-2-3): the question in the middle, the composer at the foot, no wordmark, tips or folder row. */
+[data-component="new-session"][data-openrho] {
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--rb-ground);
+}
+[data-component="new-session"][data-openrho] > div.absolute {
+  top: 0;
+  bottom: 0;
+  padding-bottom: var(--rb-space-6);
+}
+[data-component="new-session"][data-openrho] > div.absolute > div {
+  height: 100%;
+  max-width: var(--rb-width-text);
+  display: flex;
+  flex-direction: column;
+}
+[data-component="new-session"][data-openrho] > div.absolute > div > div:last-child {
+  margin-top: 0;
+}
+[data-component="openrho-hero"] {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--rb-space-2);
+  padding-top: var(--rb-space-9);
+  text-align: center;
+}
+[data-component="openrho-hero"] h1 {
+  margin: 0;
+  font-size: var(--rb-size-xxl);
+  line-height: var(--rb-leading-tight);
+  font-weight: var(--rb-weight-strong);
+  letter-spacing: -0.02em;
+  color: var(--rb-ink);
+}
+[data-component="openrho-hero"] p {
+  margin: 0;
+  font-size: var(--rb-size-l);
+  color: var(--rb-muted);
+}
+[data-component="openrho-shell"]
+  [data-component="composer"]
+  div:has(> [data-slot="composer-controls"])
+  > div:first-child {
+  order: 2;
+}
+[data-component="openrho-shell"] .composer-variant-default {
+  display: none;
+}
+.openrho-meter {
+  border-top: 1px solid var(--rb-line);
+  margin-top: var(--rb-space-2);
+  padding: var(--rb-space-3) var(--rb-space-3) var(--rb-space-1);
+  display: flex;
+  flex-direction: column;
+  gap: var(--rb-space-1);
+  flex: none;
+}
+.openrho-meter b {
+  font-size: var(--rb-size-m);
+  font-weight: var(--rb-weight-strong);
+}
+.openrho-meter small {
+  font-size: var(--rb-size-s);
+  color: var(--rb-muted);
+}
+.openrho-meter .rb-link {
+  padding: 0;
+  font-size: var(--rb-size-s);
+  color: var(--rb-accent);
+  text-align: start;
+}
+
+/* Steps (builds-2): each a solid card; the reply in a 800px column; thinking as a quiet line. */
+[data-component="openrho-shell"] [data-slot="session-turn-message-container"] {
+  max-width: var(--rb-width-text);
+}
+[data-component="openrho-tool"] {
+  margin-block: var(--rb-space-2);
+}
+[data-component="openrho-tool"] > summary {
+  min-height: var(--rb-space-9);
+  padding: var(--rb-space-3) var(--rb-space-4);
+  gap: var(--rb-space-4);
+}
+[data-component="openrho-tool"] .rb-ic {
+  width: var(--rb-space-7);
+  height: var(--rb-space-7);
+}
+[data-component="openrho-tool"] .rb-tool-copy strong {
+  font-size: var(--rb-size-m);
+  font-weight: var(--rb-weight-strong);
+}
+[data-component="openrho-tool"] .rb-tool-copy small {
+  font-size: var(--rb-size-s);
+  color: var(--rb-muted);
+}
+[data-component="openrho-tool"] .rb-chat-state {
+  margin-inline-start: auto;
+  font-size: var(--rb-size-s);
+  font-weight: var(--rb-weight-strong);
+}
+[data-component="openrho-shell"] [data-component="reasoning-part"] [data-slot="basic-tool-tool-title"] {
+  font-weight: var(--rb-weight);
+  color: var(--rb-muted);
+  font-size: var(--rb-size-m);
+}
+[data-component="openrho-chat-top"] .openrho-acct {
+  margin-inline-start: auto;
+}
+/* The chat's own tools, OpenCode's header controls (context usage, Session details), as one small group. */
+.openrho-chat-tools,
+.openrho-chat-tools > div {
+  display: flex;
+  align-items: center;
+  gap: var(--rb-space-1);
+}
+.openrho-chat-tools:empty {
+  display: none;
+}
+[data-component="openrho-chat-top"] {
+  align-self: stretch;
+}
+
+/* A turn's error (builds-2-2): the amber card, its first sentence bold, its link the action. */
+[data-component="openrho-shell"] [data-kind="session-error-card"] {
+  border: 0;
+  border-radius: var(--rb-radius-m);
+  padding: var(--rb-space-4) var(--rb-space-5);
+  background: var(--rb-amber-soft);
+  color: var(--rb-ink);
+  font-size: var(--rb-size-m);
+}
+[data-component="openrho-shell"] [data-kind="session-error-card"] a {
+  color: var(--rb-accent);
+  font-weight: var(--rb-weight-strong);
+}
+[data-component="openrho-shell"] [data-kind="session-error-card"] [data-component="icon-svg"],
+[data-component="openrho-shell"] [data-kind="session-error-card"] svg {
+  color: var(--rb-amber);
+}
+[data-component="openrho-chat-top"] .openrho-chat-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-component="openrho-chat-top"] :is(small, .rb-chat-state) { flex: none; white-space: nowrap; }
+
+[data-component="openrho-credit"] { padding: var(--rb-space-4) var(--rb-space-5); }
+[data-component="openrho-credit"] .rb-ic { width: var(--rb-space-7); height: var(--rb-space-7); align-self: flex-start; }
+[data-component="openrho-credit"] p { margin: var(--rb-space-1) 0 0; font-size: var(--rb-size-m); color: var(--rb-ink); }
+[data-component="openrho-credit"] strong { font-size: var(--rb-size-m); }
+[data-component="openrho-credit"] .rb-chat-actions { display: flex; gap: var(--rb-space-2); }
+[data-component="openrho-credit"] .rb-btn { border: 0; font: inherit; cursor: pointer; }
+[data-component="openrho-credit"] { align-self: stretch; width: 100%; box-sizing: border-box; }

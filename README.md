@@ -1,0 +1,22 @@
+# OpenRho
+
+OpenRho is RHOBEAR's coding agent: it reads your project, makes the change and runs it to check, in your terminal or on your desktop.
+
+- Product page and downloads: <https://rhobear.ai/openrho>
+- Documentation: <https://rhobear.ai/docs>
+- Support: <https://rhobear.ai/support> or support@rhobear.ai
+
+Install OpenRho from the downloads on the product page. The desktop app updates itself from RHOBEAR's own release feed.
+
+## Building from source
+
+The repo is a Bun workspace (`packages/*`). From a checkout:
+
+```sh
+bun install
+bun run --cwd packages/desktop dev
+```
+
+## License
+
+MIT. Built on OpenCode by Anomaly Innovations, Inc., under the MIT License. See [LICENSE](./LICENSE).

@@ -1,0 +1,201 @@
+/* RHOBEAR house look: the tokens. One source of truth for every app (OpenRho, Forge, GoRho, Reviews, the sites).
+   Rules (Neo 2026-12-10, README "The look"): inside an app the ground is plain (white or #f5f5f7, one deep colour
+   at night); the pastel wallpaper is for the RHOBEAR OS home and lock screen only; glass is only for surfaces that
+   float over content; colour lives in the icons and pictures; one accent.
+   Accent, state colours, wallpaper and the night ground come from the RHOBEAR OS deck (prototyping
+   cyberdeck/app/css/base.css :root and its midnight skin); the plain grounds and ink from design-study/REPORT.md.
+   An app follows the system theme unless it sets data-theme="light" or "night" on <html> (or on any element, for
+   one part of a page). Never copy a value out of this file: load it pinned to a tag and use the variable. */
+
+:root, [data-theme="light"] {
+  /* ground: plain. The app page is white; the second ground is for cards, lists and the desktop sidebar. */
+  --rb-ground: #ffffff;
+  --rb-ground-2: #f5f5f7;
+  --rb-card: #f5f5f7;                           /* cards, tiles and list groups: solid, no blur, no shadow */
+  --rb-press: #e8e8ed;                          /* quiet buttons, tracks, the segment control, a pressed row */
+  --rb-field: #ffffff;                          /* inputs (with the hairline) */
+  --rb-line: rgba(0, 0, 0, .08);                /* hairline between rows and around inputs */
+
+  /* glass: ONLY for surfaces that float over content (sheet, menu, composer bar, toast) */
+  --rb-glass: rgba(255, 255, 255, .78);
+  --rb-glass-edge: rgba(0, 0, 0, .08);
+  --rb-blur: blur(20px) saturate(1.8);
+  --rb-scrim: rgba(0, 0, 0, .28);               /* behind a sheet or dialog */
+  --rb-shadow: 0 12px 34px rgba(0, 0, 0, .14);  /* under a floating surface; resting cards have no shadow */
+
+  /* ink */
+  --rb-ink: #1d1d1f;
+  --rb-muted: #6e6e73;
+  --rb-soft: #86868b;
+  --rb-on-accent: #ffffff;
+
+  /* one accent: the violet of the claw mark, at two strengths */
+  --rb-accent: #5a46c8;                         /* links, selected text, focus ring */
+  --rb-fill: #6d5bd0;                           /* primary button, selected segment, your own message */
+  --rb-accent-soft: rgba(109, 91, 208, .1);     /* selected row, active nav item */
+
+  /* states (never decoration) */
+  --rb-blue: #1f6fae;    --rb-blue-soft: rgba(61, 143, 214, .12);     /* an agent needs you */
+  --rb-green: #13703b;   --rb-green-soft: rgba(47, 191, 134, .14);    /* on, ready, done */
+  --rb-amber: #8b6213;   --rb-amber-soft: rgba(224, 167, 46, .16);    /* waiting, out of credit */
+  --rb-red: #bd3d3d;     --rb-red-soft: rgba(217, 96, 106, .12);      /* off, failed, destructive */
+  --rb-dot: #9aa3bc; --rb-dot-on: #2fbf86; --rb-dot-wait: #e0a72e; --rb-dot-off: #d9606a; --rb-dot-ask: #3d8fd6;
+
+  /* Forge: axis orientation (not status), and physical filament samples (not UI accents). */
+  --rb-axis-x: #a75d68; --rb-axis-y: #527b69; --rb-axis-z: #547da6;
+  --rb-filament-ivory: #d8cfbd; --rb-filament-slate: #74849b;
+  --rb-filament-sage: #8ba694; --rb-filament-clay: #c18e80;
+
+  /* the wallpaper: RHOBEAR OS home and lock screen ONLY. Never behind an app's content. */
+  --rb-wallpaper: radial-gradient(60% 50% at 80% 12%, #ffd7a8, transparent 70%),
+                  radial-gradient(60% 55% at 12% 92%, #7ce3d6, transparent 70%),
+                  linear-gradient(135deg, #6a8dff, #9b7bff 45%, #ff9fb8);
+
+  /* shape */
+  --rb-radius-xs: 8px;      /* code chips */
+  --rb-radius-s: 12px;      /* inputs, small cards */
+  --rb-radius-m: 20px;      /* cards, tiles, list groups */
+  --rb-radius-l: 28px;      /* sheets, dialogs, the composer */
+  --rb-radius-pill: 999px;  /* buttons, chips, tags */
+  --rb-icon-shadow: drop-shadow(0 2px 5px rgba(75, 63, 160, .18));
+
+  /* type: the system font, few sizes, weight 600 for anything that is not body text */
+  --rb-font: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", Inter, Roboto, Lato, system-ui, sans-serif;
+  --rb-mono: ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Consolas, monospace;   /* code, ids and keys only; never a label */
+  --rb-size-xs: 12px; --rb-size-s: 13px; --rb-size-m: 16px; --rb-size-l: 20px; --rb-size-xl: 28px; --rb-size-xxl: 34px;
+  --rb-weight: 400; --rb-weight-strong: 600; --rb-weight-title: 700;
+
+  color-scheme: light;
+}
+
+/* Night: the same design on one deep colour (the deck's midnight ground). For Forge, used in a dark room. */
+[data-theme="night"] {
+  --rb-ground: #10192e;
+  --rb-ground-2: #18233d;
+  --rb-card: #18233d;
+  --rb-press: #24314f;
+  --rb-field: #0c1426;
+  --rb-line: rgba(255, 255, 255, .1);
+  --rb-glass: rgba(24, 35, 61, .78);
+  --rb-glass-edge: rgba(255, 255, 255, .12);
+  --rb-scrim: rgba(0, 0, 0, .5);
+  --rb-shadow: 0 14px 40px rgba(0, 0, 0, .5);
+  --rb-ink: #f5f5f7;
+  --rb-muted: #a9b1c7;
+  --rb-soft: #7f89a3;
+  --rb-accent: #b9adff;
+  --rb-fill: #6d5bd0;
+  --rb-accent-soft: rgba(150, 134, 255, .18);
+  --rb-blue: #9ad8ff;    --rb-blue-soft: rgba(96, 170, 240, .18);
+  --rb-green: #8de4ab;   --rb-green-soft: rgba(47, 191, 134, .18);
+  --rb-amber: #ffd187;   --rb-amber-soft: rgba(224, 167, 46, .18);
+  --rb-red: #ff9e9e;     --rb-red-soft: rgba(217, 96, 106, .2);
+  --rb-axis-x: #c88992; --rb-axis-y: #8bb7a1; --rb-axis-z: #8baed5;
+  --rb-wallpaper: radial-gradient(at 85% 5%, #284964, transparent 65%), linear-gradient(135deg, #10192e, #25284e);
+  --rb-icon-shadow: drop-shadow(0 3px 8px rgba(0, 0, 0, .4));
+  color-scheme: dark;
+}
+
+/* Follow the system when the app has not chosen. Keep this block identical to the night block above. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --rb-ground: #10192e;
+    --rb-ground-2: #18233d;
+    --rb-card: #18233d;
+    --rb-press: #24314f;
+    --rb-field: #0c1426;
+    --rb-line: rgba(255, 255, 255, .1);
+    --rb-glass: rgba(24, 35, 61, .78);
+    --rb-glass-edge: rgba(255, 255, 255, .12);
+    --rb-scrim: rgba(0, 0, 0, .5);
+    --rb-shadow: 0 14px 40px rgba(0, 0, 0, .5);
+    --rb-ink: #f5f5f7;
+    --rb-muted: #a9b1c7;
+    --rb-soft: #7f89a3;
+    --rb-accent: #b9adff;
+    --rb-fill: #6d5bd0;
+    --rb-accent-soft: rgba(150, 134, 255, .18);
+    --rb-blue: #9ad8ff;    --rb-blue-soft: rgba(96, 170, 240, .18);
+    --rb-green: #8de4ab;   --rb-green-soft: rgba(47, 191, 134, .18);
+    --rb-amber: #ffd187;   --rb-amber-soft: rgba(224, 167, 46, .18);
+    --rb-red: #ff9e9e;     --rb-red-soft: rgba(217, 96, 106, .2);
+    --rb-axis-x: #c88992; --rb-axis-y: #8bb7a1; --rb-axis-z: #8baed5;
+    --rb-wallpaper: radial-gradient(at 85% 5%, #284964, transparent 65%), linear-gradient(135deg, #10192e, #25284e);
+    --rb-icon-shadow: drop-shadow(0 3px 8px rgba(0, 0, 0, .4));
+    color-scheme: dark;
+  }
+}
+
+/* ---- the scale: spacing, widths, breakpoints, motion, layers. The same in light and night. ----
+   Spacing is ONE scale with named steps. Padding, margin, gap and inset use a step or a role below, never raw px.
+   Reach for a role first (--rb-gutter, --rb-section-y, --rb-stack, --rb-card-pad, --rb-grid-gap): it already
+   changes at the breakpoints, so the page needs no media query of its own for spacing. */
+:root {
+  --rb-space-0: 0;
+  --rb-space-1: 4px;      /* icon to its label, tag padding */
+  --rb-space-2: 8px;      /* inside a row: between chips, buttons in a group */
+  --rb-space-3: 12px;     /* between a title and its line, list row padding */
+  --rb-space-4: 16px;     /* phone gutter, card padding on a phone, between cards */
+  --rb-space-5: 20px;
+  --rb-space-6: 24px;     /* desktop gutter, card padding on a desktop */
+  --rb-space-7: 32px;     /* between blocks inside a section */
+  --rb-space-8: 48px;     /* a section's top and bottom on a phone */
+  --rb-space-9: 64px;     /* a section's top and bottom on a tablet */
+  --rb-space-10: 96px;    /* a section's top and bottom on a desktop */
+
+  /* roles: use these first */
+  --rb-gutter: var(--rb-space-4);         /* the page's left and right edge */
+  --rb-section-y: var(--rb-space-8);      /* a section's top and bottom */
+  --rb-stack: var(--rb-space-7);          /* between blocks in a section (heading block, grid, note) */
+  --rb-card-pad: var(--rb-space-5);       /* inside a card, a price card, a form panel */
+  --rb-grid-gap: var(--rb-space-4);       /* between cards in a grid */
+
+  /* widths: what a block may grow to */
+  --rb-width-form: 480px;     /* a sign-in or checkout form */
+  --rb-width-text: 680px;     /* a paragraph, a hero's lead */
+  --rb-width-page: 1120px;    /* product pages, /buy, /account, dashboards */
+  --rb-width-wide: 1260px;    /* the marketing site's tiles and pictures */
+  --rb-head-h: 52px;          /* the header bar */
+  --rb-tap: 44px;             /* the smallest thing a finger presses */
+  --rb-width-menu: 240px;     /* a floating menu */
+
+  /* breakpoints: phone first. A CSS variable cannot sit in a media query, so these two numbers are written out
+     there, and only these: @media (min-width: 768px) and @media (min-width: 1024px). */
+  --rb-bp-tablet: 768px;
+  --rb-bp-desktop: 1024px;
+
+  /* type for pages that sell (rhobear.ai, product pages, /buy heroes); apps keep to xs..xxl */
+  --rb-size-display: clamp(28px, 3.6vw, 48px);   /* a section heading on the site */
+  --rb-size-hero: clamp(34px, 5.2vw, 72px);      /* the one h1 on a site page */
+  --rb-size-lead: clamp(17px, 1.5vw, 21px);      /* the line under a hero or section heading */
+  --rb-leading-tight: 1.1;
+  --rb-leading: 1.45;
+
+  /* motion: small and quick; nothing bounces */
+  --rb-dur-fast: 120ms;    /* hover, press */
+  --rb-dur: 200ms;         /* a toggle, a menu opening */
+  --rb-dur-slow: 320ms;    /* a sheet sliding up */
+  --rb-ease: cubic-bezier(.2, 0, 0, 1);
+
+  /* layers */
+  --rb-z-head: 10;    /* the sticky header */
+  --rb-z-float: 20;   /* menus, the composer */
+  --rb-z-sheet: 30;   /* sheets and dialogs with their scrim */
+  --rb-z-toast: 40;
+
+  /* small parts that look the same in light and night */
+  --rb-shadow-small: 0 1px 3px rgba(0, 0, 0, .2);   /* a toggle knob, the selected segment */
+  --rb-code-ground: #1d1d1f;                         /* a code block is dark in both themes */
+  --rb-code-ink: #f5f5f7;
+
+  --rb-focus: 0 0 0 3px var(--rb-accent-soft), 0 0 0 1px var(--rb-accent);   /* the focus ring */
+}
+@media (min-width: 768px) {
+  :root { --rb-gutter: var(--rb-space-6); --rb-section-y: var(--rb-space-9); --rb-card-pad: var(--rb-space-6); --rb-grid-gap: var(--rb-space-5); }
+}
+@media (min-width: 1024px) {
+  :root { --rb-section-y: var(--rb-space-10); --rb-stack: var(--rb-space-8); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --rb-dur-fast: 0ms; --rb-dur: 0ms; --rb-dur-slow: 0ms; }
+}

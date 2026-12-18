@@ -1,0 +1,26 @@
+@import "../../../../ui/src/theme/rhobear-design/tokens.css";
+
+[data-component="first-launch-splash"] [data-component="openrho-mark"] {
+  animation: first-launch-mark-draw calc(var(--rb-dur-slow) * 3) var(--rb-ease) both;
+}
+
+[data-component="first-launch-splash"][data-drawing="pending"] [data-component="openrho-mark"] {
+  animation-play-state: paused;
+}
+
+@keyframes first-launch-mark-draw {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-component="first-launch-splash"] [data-component="openrho-mark"] {
+    animation: none;
+  }
+}

@@ -1,0 +1,2 @@
+# Exact literals tools/no-upstream-calls.mjs lets through in a built OpenRho. Only the MIT notice and the About credit
+# belong here (OpenRho is a hard fork of OpenCode, MIT). Keep each literal as long as it can be.

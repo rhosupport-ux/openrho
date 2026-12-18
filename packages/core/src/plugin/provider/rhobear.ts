@@ -1,0 +1,187 @@
+import { hostname } from "node:os"
+import { define } from "@opencode/plugin/effect/plugin"
+import { Effect, Scope } from "effect"
+import { Bus } from "../../bus"
+import { Money } from "@opencode/schema/money"
+import { Integration } from "../../integration"
+import { Model } from "../../model"
+import { Provider } from "../../provider"
+import type { CredentialVault } from "../../rho/credential-vault"
+import { systemVault } from "../../rho/credential-vault"
+import type { Fetch } from "../../rho/device"
+import { inferenceCatalog, inferenceCredit, type CatalogEntry } from "../../rho/account"
+import { inferenceKeyCache, inferenceKeyReachesClaude } from "../../rho/inference"
+import { listInferenceModels, type InferenceModel } from "../../rho/models"
+import { CLAUDE_LINK_INTEGRATION, makeClaudeLinkOAuth, makeRhoBrowserOAuth, makeRhoOAuth, VAULT_MARKER } from "../../rho/oauth"
+import { claudeLinkStatus } from "../../rho/claude-link"
+import { authorizeInferenceRequest } from "../../rho/request"
+import { readCloudCredential, readCloudSession, rhoHome } from "../../rho/session"
+import { activeCredential } from "./credential-settings"
+import { ProviderRefresh } from "./refresh"
+
+const integrationID = "rhobear"
+const providerID = Provider.ID.make(integrationID)
+const sdkPackage = "@opencode/ai/providers/openai-compatible"
+const buyPage = "https://api.rhobear.ai/buy/api"
+// A linked Claude organization's models: same OpenRho key and proxy, billed to the customer's Claude organization.
+const claudeProviderID = Provider.ID.make(CLAUDE_LINK_INTEGRATION)
+
+type Dependencies = { home: string; vault: CredentialVault; label: string; send?: Fetch; now?: () => number; sleep?: (ms: number) => Promise<void> }
+type Catalog = { sessionId?: string; baseUrl?: string; models: (InferenceModel & { price?: CatalogEntry["price"] })[]; creditUsd?: number; connection?: Effect.Success<ReturnType<Parameters<typeof activeCredential>[0]["integration"]["connection"]["active"]>> }
+type ClaudeCatalog = { sessionId?: string; baseUrl?: string; models: { id: string; name: string }[]; connection?: Catalog["connection"] }
+
+export function makeRhoPlugin(deps: Dependencies) {
+  return define<Bus.Service | Scope.Scope>({
+    id: "rho.provider.rhobear",
+    effect: Effect.fn(function* (ctx) {
+      yield* ctx.integration.transform((editor) => {
+        editor.update(integrationID, (integration) => { integration.name = "RHOBEAR" })
+        // Apple, Google and GitHub plus email on every RHOBEAR sign-in; phone approval stays for OpenRho users.
+        for (const kind of ["apple", "google", "github", "email"] as const) editor.method.update(makeRhoBrowserOAuth(deps, kind))
+        editor.method.update(makeRhoOAuth(deps))
+        editor.update(CLAUDE_LINK_INTEGRATION, (integration) => { integration.name = "Claude account" })
+        editor.method.update(makeClaudeLinkOAuth(deps))
+      })
+      const inference = inferenceKeyCache(deps.vault, deps.home)
+      const discovered = yield* ProviderRefresh.start<Catalog>({
+        integrationID,
+        initial: { models: [] },
+        active: ctx.integration.connection.active(integrationID),
+        reload: ctx.provider.reload(),
+        load: Effect.fn(function* () {
+          const { connection, credential } = yield* activeCredential(ctx, integrationID)
+          if (credential?.type !== "oauth" || credential.access !== VAULT_MARKER) {
+            inference.clear()
+            return { connection, value: { models: [] }, poll: false }
+          }
+          const value = yield* Effect.tryPromise({
+            try: async () => {
+              const session = await readCloudCredential(deps.vault, deps.home)
+              if (!session || credential.metadata?.sessionId !== session.sessionId) throw new Error("Account session is unavailable")
+              const key = await inference.read(session, true)
+              if (!key) throw new Error("Account inference key is unavailable")
+              const listed = await listInferenceModels(key.baseUrl, key.token, deps.send)
+              // The balance and the catalog's names and prices are labels only: a failed read never hides the models.
+              const [creditUsd, catalog] = await Promise.all([
+                inferenceCredit(session.url, session.token, deps.send).catch(() => undefined),
+                inferenceCatalog(session.url, session.token, deps.send).catch(() => new Map<string, CatalogEntry>()),
+              ])
+              const models = catalogNames(listed, catalog).map((model) => ({ ...model, price: catalog.get(model.id)?.price }))
+              return { sessionId: session.sessionId, baseUrl: key.baseUrl, models, creditUsd, connection }
+            },
+            catch: (cause) => cause,
+          }).pipe(Effect.orElseSucceed(() => {
+            inference.clear()
+            return { models: [] }
+          }))
+          return { connection, value, poll: true }
+        }),
+      })
+      // The linked Claude organization's models, read from the cloud on the RHOBEAR session; never a Claude token here.
+      const linked = yield* ProviderRefresh.start<ClaudeCatalog>({
+        integrationID: CLAUDE_LINK_INTEGRATION,
+        initial: { models: [] },
+        active: ctx.integration.connection.active(CLAUDE_LINK_INTEGRATION),
+        reload: ctx.provider.reload(),
+        load: Effect.fn(function* () {
+          const { connection, credential } = yield* activeCredential(ctx, CLAUDE_LINK_INTEGRATION)
+          if (credential?.type !== "oauth" || credential.access !== VAULT_MARKER) return { connection, value: { models: [] }, poll: false }
+          const value = yield* Effect.tryPromise({
+            try: async () => {
+              const session = await readCloudCredential(deps.vault, deps.home)
+              if (!session || credential.metadata?.sessionId !== session.sessionId) throw new Error("Account session is unavailable")
+              const key = await inference.read(session, true)
+              if (!key) throw new Error("Account inference key is unavailable")
+              // A key made before keys were marked as OpenRho's is refused for Claude: offer no Claude model on it.
+              if (!inferenceKeyReachesClaude(session, deps.home)) return { models: [] }
+              const status = await claudeLinkStatus(session.url, session.token, deps.send)
+              return status.status === "connected"
+                ? { sessionId: session.sessionId, baseUrl: key.baseUrl, models: status.models, connection }
+                : { models: [] }
+            },
+            catch: (cause) => cause,
+          }).pipe(Effect.orElseSucceed(() => ({ models: [] })))
+          return { connection, value, poll: true }
+        }),
+      })
+      yield* ctx.provider.transform((editor) => {
+        const { baseUrl, models, connection } = linked.current
+        if (!baseUrl || !models.length) return
+        editor.add({
+          info: { id: claudeProviderID, integrationID: Integration.ID.make(CLAUDE_LINK_INTEGRATION), name: "Claude", activation: "auto", package: sdkPackage, settings: { baseURL: baseUrl } },
+          sourceConnection: connection,
+          models: models.map((model) => ({
+            ...Model.Info.default(claudeProviderID, Model.ID.make(model.id)), name: model.name, package: sdkPackage,
+            capabilities: { tools: true, input: ["text", "image"], output: ["text"] },
+          })),
+        })
+      })
+      yield* ctx.provider.transform((editor) => {
+        const { baseUrl, models, creditUsd, connection } = discovered.current
+        if (!baseUrl || !models.length) return
+        const name = creditUsd === undefined ? "RHOBEAR" : `RHOBEAR · $${creditUsd.toFixed(2)} left`
+        editor.add({
+          info: { id: providerID, integrationID: Integration.ID.make(integrationID), name, activation: "auto", package: sdkPackage, settings: { baseURL: baseUrl } },
+          sourceConnection: connection,
+          models: models.map((model) => ({
+            ...Model.Info.default(providerID, Model.ID.make(model.id)), name: model.name, package: sdkPackage,
+            capabilities: { tools: model.tools, input: model.vision ? ["text", "image"] : ["text"], output: ["text"] },
+            // The catalog's retail price, which is what the account pays; it lists no cached-input discount.
+            ...(model.price
+              ? {
+                  cost: [{
+                    input: Money.USDPerMillionTokens.make(model.price.input),
+                    output: Money.USDPerMillionTokens.make(model.price.output),
+                    cache: { read: Money.USDPerMillionTokens.zero, write: Money.USDPerMillionTokens.zero },
+                  }],
+                }
+              : {}),
+          })),
+        })
+      })
+      const authorize = (sessionId: () => string | undefined) => (event: { request: Request }) => Effect.tryPromise({
+        try: async () => {
+          if (event.request.headers.get("authorization") !== `Bearer ${VAULT_MARKER}`) return
+          const session = readCloudSession(deps.home)
+          if (!session || session.sessionId !== sessionId()) {
+            inference.clear()
+            throw new Error("Account session is unavailable")
+          }
+          const key = await inference.read(session)
+          if (!key || readCloudSession(deps.home)?.sessionId !== session.sessionId)
+            throw new Error("Account inference key is unavailable")
+          event.request = authorizeInferenceRequest(event.request, key)
+        },
+        catch: (cause) => cause,
+      }).pipe(Effect.orDie)
+      yield* ctx.session.hook("http.request", authorize(() => discovered.current.sessionId), { providerID })
+      yield* ctx.session.hook("http.request", authorize(() => linked.current.sessionId), { providerID: claudeProviderID })
+      // The cloud says a Claude refusal plainly (spend limit reached, link ended); pass its sentence on as the error.
+      yield* ctx.session.hook("http.response", (event) => Effect.promise(async () => {
+        if (event.response.ok || event.response.headers.get("content-type")?.includes("text/event-stream")) return
+        const body: unknown = await event.response.clone().json().catch(() => undefined)
+        const message = body && typeof body === "object" ? (body as { message?: unknown }).message : undefined
+        if (typeof message !== "string" || !message) return
+        await event.response.body?.cancel()
+        event.response = Response.json({ error: { message } }, { status: event.response.status })
+      }), { providerID: claudeProviderID })
+      // OpenCode shows a 402 once without retrying; say where to top up instead of the proxy's raw error.
+      yield* ctx.session.hook("http.response", (event) => Effect.promise(async () => {
+        if (event.response.status === 401 || event.response.status === 403) inference.clear()
+        if (event.response.status !== 402) return
+        await event.response.body?.cancel()
+        event.response = Response.json({ error: { message: `Your RHOBEAR balance has run out. Add credit at ${buyPage}` } }, { status: 402 })
+      }), { providerID })
+    }),
+  })
+}
+
+export const RhoPlugin = makeRhoPlugin({ home: rhoHome(), vault: systemVault({ home: rhoHome() }), label: hostname() })
+
+/**
+ * The proxy labels few models; the catalog names the rest. A model neither names (or every model, when the catalog
+ * read failed) keeps its id: nothing is made up.
+ */
+export function catalogNames<T extends { id: string; name: string }>(listed: T[], catalog: ReadonlyMap<string, { name?: string }>) {
+  return listed.map((model) => (model.name === model.id ? { ...model, name: catalog.get(model.id)?.name ?? model.id } : model))
+}

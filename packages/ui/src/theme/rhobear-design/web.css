@@ -1,0 +1,183 @@
+/* RHOBEAR house look: web pages. rhobear.ai, OpenRho web (api.rhobear.ai/buy/*, /account), the Reviews and Herald
+   web apps. Load after tokens.css and components.css. Every value is a token: spacing comes from the scale and its
+   roles, so a page built from these classes needs no spacing of its own. Preview: skill/rhobear-house-look/example.
+   Markup for each piece: skill/rhobear-house-look/references/components.md. */
+
+/* ---- the page ---- */
+.rb-page { margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: var(--rb-ground); }
+.rb-page main { flex: 1; }
+.rb-page a { color: var(--rb-accent); text-decoration: none; }
+.rb-page a:hover { text-decoration: underline; }
+/* the focus ring follows the element's own shape (its border-radius); never set border-radius here, or a focused
+   whole-card link loses the card's 20/28 corners and pill and circular buttons lose theirs */
+.rb-page :focus-visible { outline: 0; box-shadow: var(--rb-focus); }
+.rb-page img { max-width: 100%; height: auto; }
+.rb-wrap { width: 100%; max-width: calc(var(--rb-width-page) + 2 * var(--rb-gutter)); margin: 0 auto; padding: 0 var(--rb-gutter); }
+.rb-wrap.rb-wide { max-width: calc(var(--rb-width-wide) + 2 * var(--rb-gutter)); }
+.rb-wrap.rb-narrow { max-width: calc(var(--rb-width-text) + 2 * var(--rb-gutter)); }
+.rb-wrap.rb-formwidth { max-width: calc(var(--rb-width-form) + 2 * var(--rb-gutter)); }
+.rb-stack { display: flex; flex-direction: column; gap: var(--rb-stack); }
+.rb-stack-s { display: flex; flex-direction: column; gap: var(--rb-space-3); }
+
+/* ---- site header: sticky, the one place a web page uses glass (it floats over the page as you scroll).
+   Left: the wordmark. Middle (desktop): up to five links. Right: one action and the account button. ---- */
+.rb-sitehead { position: sticky; top: 0; z-index: var(--rb-z-head); background: var(--rb-glass); border-bottom: 1px solid var(--rb-line); backdrop-filter: var(--rb-blur); -webkit-backdrop-filter: var(--rb-blur); }
+.rb-sitehead .rb-wrap { height: var(--rb-head-h); display: flex; align-items: center; gap: var(--rb-space-4); }
+.rb-sitehead .rb-wordmark { font-size: var(--rb-size-l); color: var(--rb-ink); }
+.rb-sitehead .rb-wordmark:hover { text-decoration: none; }
+.rb-nav { display: none; align-items: center; gap: var(--rb-space-6); }
+.rb-nav a { font-size: var(--rb-size-s); color: var(--rb-muted); }
+.rb-nav a:hover, .rb-nav a[aria-current="page"] { color: var(--rb-ink); text-decoration: none; }
+.rb-sitehead .rb-end { margin-left: auto; display: flex; align-items: center; gap: var(--rb-space-2); }
+/* the phone menu: a <details>, so it opens without script */
+.rb-navmenu { position: relative; }
+.rb-navmenu > summary { list-style: none; cursor: pointer; }
+.rb-navmenu > summary::-webkit-details-marker { display: none; }
+.rb-navmenu .rb-menu { position: absolute; right: 0; top: calc(100% + var(--rb-space-2)); z-index: var(--rb-z-float); display: flex; flex-direction: column; }
+.rb-navmenu .rb-menu a { padding: var(--rb-space-3) var(--rb-space-3); border-radius: var(--rb-radius-xs); color: var(--rb-ink); }
+.rb-navmenu .rb-menu a:hover { background: var(--rb-press); text-decoration: none; }
+@media (min-width: 1024px) {
+  .rb-nav { display: flex; margin-left: var(--rb-space-7); }
+  .rb-navmenu { display: none; }
+}
+
+/* ---- hero: one h1, one lead, at most two actions (one primary) ---- */
+.rb-hero { padding: var(--rb-section-y) 0 var(--rb-stack); text-align: center; }
+.rb-hero h1 { font-size: var(--rb-size-hero); font-weight: var(--rb-weight-strong); line-height: var(--rb-leading-tight); letter-spacing: -.025em; text-wrap: balance; }
+.rb-hero .rb-lead { margin: var(--rb-space-4) auto 0; }
+.rb-hero .rb-actions { justify-content: center; margin-top: var(--rb-space-7); }
+.rb-hero.rb-start { text-align: left; }
+.rb-hero.rb-start .rb-lead { margin-left: 0; }
+.rb-hero.rb-start .rb-actions { justify-content: flex-start; }
+.rb-hero .rb-mark { width: var(--rb-space-10); height: var(--rb-space-10); margin: 0 auto var(--rb-space-5); filter: var(--rb-icon-shadow); }
+.rb-lead { font-size: var(--rb-size-lead); line-height: var(--rb-leading); color: var(--rb-muted); max-width: var(--rb-width-text); text-wrap: balance; }
+
+/* ---- section: a band of the page. Alternate bands sit on the second ground. ---- */
+.rb-section { padding: var(--rb-section-y) 0; }
+.rb-section.rb-alt { background: var(--rb-ground-2); }
+.rb-section.rb-alt .rb-card { background: var(--rb-ground); }
+.rb-section.rb-tight { padding-top: 0; }
+.rb-section-head { display: flex; flex-direction: column; gap: var(--rb-space-3); margin-bottom: var(--rb-stack); }
+.rb-section-head h2 { font-size: var(--rb-size-display); font-weight: var(--rb-weight-strong); line-height: var(--rb-leading-tight); letter-spacing: -.02em; text-wrap: balance; }
+.rb-section-head.rb-center { align-items: center; text-align: center; }
+
+/* ---- grids: one column on a phone, then 2 or 3 ---- */
+.rb-cols-2, .rb-cols-3 { display: grid; gap: var(--rb-grid-gap); grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 768px) { .rb-cols-2, .rb-cols-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .rb-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* ---- card on a page: the solid .rb-card with room inside ---- */
+.rb-card.rb-roomy { padding: var(--rb-card-pad); display: flex; flex-direction: column; gap: var(--rb-space-3); }
+.rb-card.rb-roomy h3 { font-size: var(--rb-size-l); font-weight: var(--rb-weight-strong); line-height: var(--rb-leading-tight); }
+.rb-card.rb-roomy p { color: var(--rb-muted); line-height: var(--rb-leading); }
+.rb-card .rb-ic { width: var(--rb-space-9); height: var(--rb-space-9); }
+/* a price on a spec card (a server, a model, a pack): ONE class that stays ink. A bare <p> in a .rb-roomy card is grey. */
+.rb-price, .rb-card.rb-roomy .rb-price { font-size: var(--rb-size-xl); font-weight: var(--rb-weight-title); letter-spacing: -.02em; line-height: var(--rb-leading-tight); font-variant-numeric: tabular-nums; color: var(--rb-ink); }
+.rb-price small, .rb-card.rb-roomy .rb-price small { font-size: var(--rb-size-s); font-weight: var(--rb-weight); color: var(--rb-muted); letter-spacing: 0; }
+a.rb-card { color: var(--rb-ink); transition: background-color var(--rb-dur-fast) var(--rb-ease); }
+a.rb-card:hover { text-decoration: none; background: var(--rb-press); }
+
+/* ---- picture slot: the photo, map or logo on a catalog or product card, with who it is from. Order of choice: a photo of
+   the thing (a machine), then its location, then the provider logo. Always give the credit line; no credit, no picture.
+   First child of a .rb-card, or the first cell of a .rb-catrow (.rb-thumb). ---- */
+.rb-pic { margin: 0; display: flex; flex-direction: column; gap: var(--rb-space-1); min-width: 0; }
+.rb-pic img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--rb-radius-s); background: var(--rb-press); }
+.rb-pic.rb-logo img { object-fit: contain; padding: var(--rb-space-4); background: var(--rb-ground); }
+.rb-pic figcaption { font-size: var(--rb-size-xs); color: var(--rb-soft); line-height: var(--rb-leading); }
+.rb-pic.rb-thumb { width: var(--rb-space-10); }
+.rb-pic.rb-thumb img { width: var(--rb-space-9); aspect-ratio: 1; }
+.rb-pic.rb-thumb figcaption { overflow-wrap: anywhere; }
+.rb-catrow .rb-pic { grid-row: span 2; }
+@media (min-width: 768px) { .rb-catrow .rb-pic { grid-row: auto; } }
+
+/* ---- price card: name, price, what you get, optional add-on, one button. The picked plan gets the ring and a tag. ---- */
+.rb-plan { padding: var(--rb-card-pad); display: flex; flex-direction: column; gap: var(--rb-space-4); }
+.rb-plan-name { display: flex; align-items: center; gap: var(--rb-space-2); font-size: var(--rb-size-l); font-weight: var(--rb-weight-strong); }
+.rb-plan-price { color: var(--rb-ink); font-size: var(--rb-size-xl); font-weight: var(--rb-weight-title); letter-spacing: -.02em; line-height: var(--rb-leading-tight); font-variant-numeric: tabular-nums; }
+.rb-plan-price small { font-size: var(--rb-size-s); font-weight: var(--rb-weight); color: var(--rb-muted); letter-spacing: 0; }
+.rb-plan-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--rb-space-2); color: var(--rb-muted); line-height: var(--rb-leading); }
+.rb-plan-list li { position: relative; padding-left: var(--rb-space-6); }
+.rb-plan-list li::before { content: ""; position: absolute; left: var(--rb-space-1); top: var(--rb-space-2); width: var(--rb-space-2); height: var(--rb-space-1); border-left: 2px solid var(--rb-accent); border-bottom: 2px solid var(--rb-accent); transform: rotate(-45deg); }
+.rb-plan form { display: flex; flex-direction: column; gap: var(--rb-space-4); margin-top: auto; }
+.rb-plan > .rb-btn { margin-top: auto; }
+
+/* ---- catalog: a filter bar over rows. On a phone the chips scroll sideways inside the bar, never the page. ---- */
+.rb-filterbar { display: flex; flex-direction: column; gap: var(--rb-space-3); margin-bottom: var(--rb-space-4); }
+.rb-filterbar .rb-chips { display: flex; gap: var(--rb-space-2); overflow-x: auto; scrollbar-width: none; padding-bottom: var(--rb-space-1); }
+.rb-filterbar .rb-chips::-webkit-scrollbar { display: none; }
+.rb-chips button.rb-chip { border: 0; font-family: inherit; cursor: pointer; }
+@media (min-width: 768px) { .rb-filterbar { flex-direction: row; flex-wrap: wrap; align-items: center; } .rb-filterbar > .rb-input { max-width: var(--rb-width-form); } }
+/* several filters at once (country, memory, type ...): each group is a label over its chips or a select. On a
+   phone they stack and each chip row scrolls inside itself; from 768 the groups sit side by side and wrap onto the
+   next line, chips wrapping inside their group instead of scrolling. */
+.rb-filtergroups { display: flex; flex-direction: column; gap: var(--rb-space-3); width: 100%; }
+.rb-filtergroup { display: flex; flex-direction: column; gap: var(--rb-space-1); min-width: 0; }
+.rb-filtergroup > .rb-label, .rb-filtergroup > label { font-size: var(--rb-size-xs); font-weight: var(--rb-weight-strong); color: var(--rb-muted); }
+@media (min-width: 768px) {
+  .rb-filtergroups { flex-direction: row; flex-wrap: wrap; align-items: flex-start; gap: var(--rb-space-4) var(--rb-space-7); }
+  .rb-filtergroup .rb-chips { flex-wrap: wrap; overflow: visible; padding-bottom: 0; }
+}
+.rb-catalog { list-style: none; margin: 0; padding: 0; background: var(--rb-card); border-radius: var(--rb-radius-m); }
+.rb-catrow { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--rb-space-1) var(--rb-space-3); align-items: center; padding: var(--rb-space-3) var(--rb-space-4); }
+.rb-catrow + .rb-catrow { border-top: 1px solid var(--rb-line); }
+.rb-catrow .rb-ic { width: var(--rb-space-7); height: var(--rb-space-7); grid-row: span 2; }
+.rb-catrow b { font-weight: var(--rb-weight-strong); }
+.rb-catrow small { color: var(--rb-muted); font-size: var(--rb-size-s); }
+.rb-catrow .rb-catprice { grid-column: 2; font-variant-numeric: tabular-nums; font-weight: var(--rb-weight-strong); }
+@media (min-width: 768px) {
+  .rb-catrow { grid-template-columns: auto minmax(0, 1fr) auto auto; padding: var(--rb-space-4) var(--rb-space-5); }
+  .rb-catrow .rb-ic { grid-row: auto; }
+  .rb-catrow .rb-catprice { grid-column: auto; text-align: right; }
+}
+.rb-scroll { overflow-x: auto; max-width: 100%; background: var(--rb-card); border-radius: var(--rb-radius-m); }
+.rb-section.rb-alt .rb-catalog, .rb-section.rb-alt .rb-scroll { background: var(--rb-ground); }
+.rb-scroll .rb-table { min-width: var(--rb-width-text); }
+
+/* ---- forms: a label over its input, help under it, the error replaces the help ---- */
+.rb-form { display: flex; flex-direction: column; gap: var(--rb-space-5); }
+.rb-formrow { display: flex; flex-direction: column; gap: var(--rb-space-2); }
+.rb-formrow > label, .rb-formrow > .rb-label-text { font-size: var(--rb-size-s); font-weight: var(--rb-weight-strong); color: var(--rb-ink); }
+.rb-input { width: 100%; min-height: var(--rb-tap); padding: 0 var(--rb-space-4); border-radius: var(--rb-radius-s); border: 1px solid var(--rb-line); background: var(--rb-field); color: var(--rb-ink); font: inherit; font-size: var(--rb-size-m); transition: box-shadow var(--rb-dur-fast) var(--rb-ease), border-color var(--rb-dur-fast) var(--rb-ease); }
+textarea.rb-input { padding: var(--rb-space-3) var(--rb-space-4); min-height: calc(var(--rb-tap) * 3); resize: vertical; line-height: var(--rb-leading); }
+.rb-input::placeholder { color: var(--rb-soft); }
+.rb-input:focus, .rb-input:focus-visible { outline: 0; border-color: var(--rb-fill); box-shadow: 0 0 0 3px var(--rb-accent-soft); }
+.rb-input[aria-invalid="true"] { border-color: var(--rb-red); }
+.rb-input:disabled { background: var(--rb-press); color: var(--rb-soft); cursor: not-allowed; }
+.rb-select { appearance: none; -webkit-appearance: none; padding-right: var(--rb-space-8); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%2386868b' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right var(--rb-space-4) center; cursor: pointer; }
+.rb-filtergroup .rb-select { width: auto; min-width: var(--rb-space-10); }
+.rb-help { font-size: var(--rb-size-s); color: var(--rb-muted); line-height: var(--rb-leading); }
+.rb-help.rb-error { color: var(--rb-red); font-weight: var(--rb-weight-strong); }
+
+/* ---- checkbox: a native box in the accent, the whole line is the tap target. The email opt-in uses it, unchecked. ---- */
+.rb-check { display: flex; align-items: flex-start; gap: var(--rb-space-3); min-height: var(--rb-tap); padding: var(--rb-space-2) 0; cursor: pointer; font-size: var(--rb-size-s); color: var(--rb-ink); line-height: var(--rb-leading); }
+.rb-check input { flex: none; width: var(--rb-space-5); height: var(--rb-space-5); margin: 0; accent-color: var(--rb-fill); cursor: pointer; }
+.rb-check small { display: block; color: var(--rb-muted); }
+
+/* ---- buttons in a row; hover and focus for the .rb-btn pill on the web ---- */
+.rb-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rb-space-3); }
+.rb-page .rb-btn { min-height: var(--rb-tap); text-decoration: none; transition: filter var(--rb-dur-fast) var(--rb-ease), background-color var(--rb-dur-fast) var(--rb-ease); }
+.rb-page .rb-btn:hover { filter: brightness(.96); text-decoration: none; }
+.rb-page .rb-btn.rb-primary:hover { filter: brightness(1.08); }
+
+/* ---- page-level messages: a state colour, what happened, what to do. Info is blue, done is green,
+   waiting or out of credit is amber, failed is red. ---- */
+.rb-notice { display: flex; align-items: flex-start; gap: var(--rb-space-3); padding: var(--rb-space-3) var(--rb-space-4); border-radius: var(--rb-radius-s); background: var(--rb-blue-soft); color: var(--rb-ink); line-height: var(--rb-leading); }
+.rb-notice b { color: var(--rb-blue); }
+.rb-notice.rb-green { background: var(--rb-green-soft); } .rb-notice.rb-green b { color: var(--rb-green); }
+.rb-notice.rb-amber { background: var(--rb-amber-soft); } .rb-notice.rb-amber b { color: var(--rb-amber); }
+.rb-notice.rb-red { background: var(--rb-red-soft); } .rb-notice.rb-red b { color: var(--rb-red); }
+.rb-notice:empty { display: none; }
+
+/* ---- empty and error states on a page: .rb-empty from components.css, given room ---- */
+.rb-page .rb-empty { padding: var(--rb-section-y) var(--rb-gutter); gap: var(--rb-space-3); }
+.rb-page .rb-empty .rb-ic { width: var(--rb-space-9); height: var(--rb-space-9); }
+.rb-page .rb-empty .rb-actions { justify-content: center; margin-top: var(--rb-space-2); }
+.rb-errcode { font-size: var(--rb-size-s); font-weight: var(--rb-weight-strong); color: var(--rb-soft); }
+
+/* ---- footer: quiet, on the second ground ---- */
+.rb-sitefoot { background: var(--rb-ground-2); color: var(--rb-muted); font-size: var(--rb-size-s); padding: var(--rb-space-7) 0; border-top: 1px solid var(--rb-line); }
+.rb-sitefoot .rb-wrap { display: flex; flex-direction: column; gap: var(--rb-space-4); }
+.rb-sitefoot nav { display: flex; flex-wrap: wrap; gap: var(--rb-space-2) var(--rb-space-5); }
+.rb-sitefoot a { color: var(--rb-muted); }
+.rb-sitefoot a:hover { color: var(--rb-ink); }
+@media (min-width: 768px) { .rb-sitefoot .rb-wrap { flex-direction: row; align-items: center; justify-content: space-between; } }

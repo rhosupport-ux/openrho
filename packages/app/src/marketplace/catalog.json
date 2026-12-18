@@ -1,0 +1,125 @@
+[
+  {
+    "id": "memory",
+    "name": "Memory",
+    "author": "Model Context Protocol",
+    "license": "Apache-2.0 / MIT (transition)",
+    "category": "MCP servers",
+    "description": "Give your assistant a persistent knowledge graph for entities, relationships and observations.",
+    "source": "https://github.com/modelcontextprotocol/servers/tree/172e0d52ae4add9ce7bbade3bfa842fce34157ce/src/memory",
+    "version": "2.2.3",
+    "package": "@modelcontextprotocol/server-memory",
+    "setup": "Requires Node.js 24 or newer on the selected OpenRho server. Review where the knowledge graph is stored before enabling."
+  },
+  {
+    "id": "sequential-thinking",
+    "name": "Sequential Thinking",
+    "author": "Model Context Protocol",
+    "license": "Apache-2.0 / MIT (transition)",
+    "category": "MCP servers",
+    "description": "Break complex problems into revisable steps for structured reasoning.",
+    "source": "https://github.com/modelcontextprotocol/servers/tree/172e0d52ae4add9ce7bbade3bfa842fce34157ce/src/sequentialthinking",
+    "version": "2.2.1",
+    "package": "@modelcontextprotocol/server-sequential-thinking",
+    "setup": "Requires Node.js 24 or newer on the selected OpenRho server."
+  },
+  {
+    "id": "telegram",
+    "name": "Telegram MCP",
+    "author": "chigwell and l1v0n1",
+    "license": "Apache-2.0",
+    "category": "MCP servers",
+    "description": "Connect Telegram conversations to an assistant through MCP.",
+    "source": "https://github.com/chigwell/telegram-mcp/tree/af3bb4ade921c5a89c3887ce72981054af79e8fd",
+    "version": "3.5.18",
+    "setup": "Manual setup: follow the upstream instructions for Python and Telegram account authorization. Review the access granted to your messages."
+  },
+  {
+    "id": "linear",
+    "name": "Linear",
+    "author": "Linear",
+    "license": "Hosted service (Linear terms)",
+    "category": "MCP servers",
+    "description": "Find, create and update Linear issues, projects and comments from a chat.",
+    "source": "https://linear.app/docs/mcp",
+    "url": "https://mcp.linear.app/mcp",
+    "setup": "Hosted by Linear. Turning it on asks you to sign in to Linear and approve access; choose read-only on the consent screen if the assistant should not change anything."
+  },
+  {
+    "id": "notion",
+    "name": "Notion",
+    "author": "Notion",
+    "license": "Hosted service (Notion terms)",
+    "category": "MCP servers",
+    "description": "Search, read and update the Notion pages and databases you can access.",
+    "source": "https://developers.notion.com/guides/mcp/common-mcp-clients",
+    "url": "https://mcp.notion.com/mcp",
+    "setup": "Hosted by Notion. Turning it on asks you to sign in to Notion; the assistant can then reach any content your Notion account can."
+  },
+  {
+    "id": "figma",
+    "name": "Figma",
+    "author": "Figma",
+    "license": "Hosted service (Figma terms)",
+    "category": "MCP servers",
+    "description": "Bring design context from Figma files into the chat, and write frames back to the canvas.",
+    "source": "https://developers.figma.com/docs/figma-mcp-server/remote-server-installation",
+    "url": "https://mcp.figma.com/mcp",
+    "setup": "Hosted by Figma. Turning it on asks you to sign in to Figma. Writing outside your drafts needs a Full seat."
+  },
+  {
+    "id": "sentry",
+    "name": "Sentry",
+    "author": "Sentry",
+    "license": "Hosted service (Sentry terms)",
+    "category": "MCP servers",
+    "description": "Look up issues, errors and traces in Sentry while debugging.",
+    "source": "https://mcp.sentry.dev",
+    "url": "https://mcp.sentry.dev/mcp",
+    "setup": "Hosted by Sentry. Turning it on asks you to sign in to Sentry and pick the organization it may read."
+  },
+  {
+    "id": "stripe",
+    "name": "Stripe",
+    "author": "Stripe",
+    "license": "Hosted service (Stripe terms)",
+    "category": "MCP servers",
+    "description": "Search Stripe's docs and read or change your Stripe account data through the Stripe API.",
+    "source": "https://docs.stripe.com/mcp",
+    "url": "https://mcp.stripe.com",
+    "setup": "Hosted by Stripe. Turning it on opens Stripe's consent page, where you pick the accounts or sandboxes and their permissions. Stripe asks a person to confirm sensitive writes such as refunds."
+  },
+  {
+    "id": "superpowers",
+    "name": "Superpowers for OpenCode",
+    "author": "Jesse Vincent",
+    "license": "MIT",
+    "category": "Plugins",
+    "description": "Add a development workflow with planning, testing and debugging skills.",
+    "source": "https://github.com/obra/superpowers/tree/522986dabe61efd8bee711a6ffe30df679cf6195",
+    "version": "7.1.0",
+    "setup": "Manual setup: follow the pinned repository’s OpenCode installation instructions. Plugin loading is not wired to Marketplace."
+  },
+  {
+    "id": "superpowers-skills",
+    "name": "Superpowers skills",
+    "author": "Jesse Vincent",
+    "license": "MIT",
+    "category": "Skills",
+    "description": "Reusable instructions for brainstorming, implementation and review.",
+    "source": "https://github.com/obra/superpowers/tree/522986dabe61efd8bee711a6ffe30df679cf6195/skills",
+    "version": "7.1.0",
+    "setup": "Manual setup: review the individual skill files at the pinned source before installing."
+  },
+  {
+    "id": "agents",
+    "name": "Agents for AI coding tools",
+    "author": "Seth Hobson and contributors",
+    "license": "MIT",
+    "category": "Agents",
+    "description": "A collection of specialist agent profiles, including generated OpenCode-compatible artifacts.",
+    "source": "https://github.com/wshobson/agents/tree/36715e2bc3094d584612ec4cf91d290bfb526ac8",
+    "version": "36715e2bc3094d584612ec4cf91d290bfb526ac8",
+    "setup": "Manual setup: follow the pinned source’s OpenCode adapter instructions. Review each agent’s permissions and model settings."
+  }
+]

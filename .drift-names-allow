@@ -1,0 +1,17 @@
+# Names the drift guard (tools/no-drift-names.mjs) allows here. Keep each entry as narrow as it can be.
+
+# Vendored as is from rhobear75/rhobear-design (cleaned upstream in rhobear-design#17): drop when re-pinned.
+packages/ui/src/theme/rhobear-design/tokens.css :: neo
+packages/app/public/visual-widgets/rhobear-design/tokens.css :: neo
+packages/core/src/oauth/rhobear-design/inline.ts :: neo
+
+# A real typeface name (Korean system font).
+services/site/src/component/site/locale-type.css :: neo
+services/site/src/style/script-fonts.css :: neo
+
+# Third-party model catalogue data (models.dev): Nous Research's Hermes models are models, not the harness.
+packages/core/src/models-dev/snapshot.txt :: hermes
+
+# TRACKED DRIFT: the console docs (17 locales, their glossaries, stamps and navigation) are upstream's and document Hermes as a harness to set up. Whether
+# they stay is the OpenRho lane's call (2.5.3 OpenCode-branding work, support/openrho.md); remove with that PR.
+services/site/src/docs/ :: hermes

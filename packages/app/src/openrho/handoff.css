@@ -1,0 +1,40 @@
+@import "../../vendor/rhobear-design/tokens.css";
+@import "../../vendor/rhobear-design/components.css";
+
+.openrho-handoff {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  background: var(--rb-ground);
+}
+.openrho-handoff-job,
+.openrho-handoff-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.openrho-handoff-job { gap: 12px; }
+.openrho-handoff .rb-field {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--rb-ink);
+  font-family: inherit;
+}
+.openrho-handoff textarea.rb-field {
+  padding-block: 10px;
+  resize: vertical;
+}
+.openrho-handoff input.rb-mono { font-family: var(--rb-mono); }
+.openrho-handoff-actions { justify-content: flex-end; flex-wrap: wrap; }
+.openrho-handoff-error { color: var(--rb-red); }
+[data-component="openrho-credit"] .rb-chat-actions { flex-wrap: wrap; }
+@media (max-width: 480px) {
+  .openrho-handoff-actions { flex-direction: column-reverse; align-items: stretch; }
+  .openrho-handoff-actions > button { width: 100%; }
+}

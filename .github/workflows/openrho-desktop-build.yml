@@ -1,0 +1,279 @@
+name: openrho-desktop-build
+run-name: "OpenRho desktop installers @ ${{ github.sha }}"
+
+# Builds the OpenRho desktop installers on GitHub-hosted runners: macOS arm64 (.dmg), Windows x64 (NSIS .exe)
+# and Linux x64 (AppImage, deb, rpm). release.yml is upstream's and only runs on anomalyco/opencode with its AWS
+# signing role, so this is the OpenRho build. No signing or publishing secrets: the installers are unsigned (macOS ad
+# hoc, as pack.ts leaves them) and every file gets a SHA-256 in SHA256SUMS.txt. The one secret is
+# RHOBEAR_DESIGN_DEPLOY_KEY, a read-only deploy key for the private house-look submodule, removed when its step
+# ends. Prod Windows and Linux builds also carry the electron-updater feed files (latest.yml, latest-linux.yml,
+# blockmaps); pack.ts fails the build if one is missing. Publishing is a separate, reviewed step.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version X.Y.Z (prod channel, with the update feed). Empty: a dev preview build."
+        required: false
+        type: string
+  push:
+    branches: ["ci/openrho-*"]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # cli: the CLI build the desktop bundles (packages/desktop/script/utils.ts CLI_BINARIES; x64 uses baseline).
+          - { target: darwin-arm64, cli: darwin-arm64, host: macos-26 }
+          - { target: windows-x64, cli: windows-x64-baseline, host: windows-2025 }
+          - { target: linux-x64, cli: linux-x64-baseline, host: ubuntu-24.04 }
+    runs-on: ${{ matrix.host }}
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      id-token: write   # OpenID Connect to Azure for Windows signing; Azure accepts it only from main and v* tags
+    env:
+      OPENCODE_TARGET: ${{ matrix.target }}
+      NODE_OPTIONS: --max-old-space-size=6144
+    steps:
+      # Windows is signed on main and v* tags only: Azure Artifact Signing (profile rhobear-computer, Sun Sponge, LLC)
+      # through GitHub's OpenID Connect as the Entra app rhobear-gh-signing, no secret anywhere. Its federated
+      # credentials accept only main, v* tags and the release environment, so other branches build unsigned. Decided
+      # in bash, whose `case` is case-sensitive: GitHub's expression == and startsWith ignore case (`MAIN`, `V1`).
+      - name: Signed build? (Windows, main or a v* tag)
+        if: runner.os == 'Windows'
+        run: case "$GITHUB_REF" in refs/heads/main|refs/tags/v*) echo SIGN=true ;; *) echo SIGN=false ;; esac | tee -a "$GITHUB_ENV"
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      # A version makes a prod build (OpenRho, ai.rhobear.openrho, with the update feed); without one the build is a
+      # dev preview. A vX.Y.Z tag is a release; a push to ci/openrho-release-X.Y.Z tests a release build. Publishing to
+      # models.rhobear.ai is a separate step (rhobear-operations releases/upload-build.sh) after the run.
+      - name: Version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: bash packages/desktop/script/release-version.sh | tee -a "$GITHUB_ENV"
+      # The Linux runner fills its disk while packing AppImage, deb and rpm; drop toolchains this build never uses.
+      - name: Free disk
+        if: runner.os == 'Linux'
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+      - name: Set up Bun
+        uses: ./.github/actions/setup-bun
+      - name: Set up rpm
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends rpm
+      # The house look is the private rhobear75/rhobear-design submodule. A read-only deploy key on that repo
+      # fetches exactly the pinned commit; the job token cannot read another private repository.
+      - name: House look (rhobear-design submodule)
+        env:
+          DESIGN_KEY: ${{ secrets.RHOBEAR_DESIGN_DEPLOY_KEY }}
+        run: |
+          path=packages/app/vendor/rhobear-design
+          sha=$(git ls-tree HEAD "$path" | awk '{print $3}')
+          key="$RUNNER_TEMP/design_key"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$DESIGN_KEY" > "$key"
+          chmod 600 "$key"
+          export GIT_SSH_COMMAND="ssh -i '$key' -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+          rm -rf "$path"
+          git init -q "$path"
+          git -C "$path" fetch -q --depth 1 git@github.com:rhobear75/rhobear-design.git "$sha"
+          git -C "$path" checkout -q FETCH_HEAD
+          rm -f "$key"
+          test "$(git -C "$path" rev-parse HEAD)" = "$sha"
+          test -f "$path/tokens.css"
+      - name: Build CLI
+        working-directory: packages/cli
+        run: bun run build
+        env:
+          OPENCODE_TARGET: ${{ matrix.cli }}
+          GH_TOKEN: ${{ github.token }} # read-only; raises the rate limit for Bun release downloads
+      # Without our CLI in packages/cli/dist, a dev desktop build would download a published CLI instead; refuse that.
+      - name: Check the bundled CLI is ours
+        run: test -d "packages/cli/dist/cli-${{ matrix.cli }}"
+      - name: Build desktop
+        working-directory: packages/desktop
+        run: bun run build
+      - name: Pack
+        working-directory: packages/desktop
+        run: bun run pack
+      # Windows: the unpacked app is signed (every .exe and .node, as upstream's release does) before NSIS wraps it,
+      # then the installer, then the update feed is rewritten from the signed installer's bytes.
+      - name: Windows app out of the pack
+        if: runner.os == 'Windows'
+        run: mv dist/desktop/app "$RUNNER_TEMP/app"
+      - name: Sign in to Azure (OpenID Connect)
+        if: runner.os == 'Windows' && env.SIGN == 'true'
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          # The app may sign with one certificate profile and do nothing else, so it may see no subscription at all.
+          allow-no-subscriptions: true
+      - name: Sign the Windows app (before NSIS wraps it)
+        if: runner.os == 'Windows' && env.SIGN == 'true'
+        uses: azure/trusted-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ vars.ARTIFACT_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.ARTIFACT_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.ARTIFACT_SIGNING_PROFILE }}
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: OpenRho
+          description-url: https://rhobear.ai
+          files-folder: ${{ runner.temp }}\app
+          files-folder-filter: exe,node
+          files-folder-recurse: true
+          # Only the Azure CLI sign-in from the step above may be used.
+          exclude-environment-credential: true
+          exclude-workload-identity-credential: true
+          exclude-managed-identity-credential: true
+          exclude-shared-token-cache-credential: true
+          exclude-visual-studio-credential: true
+          exclude-visual-studio-code-credential: true
+          exclude-azure-powershell-credential: true
+          exclude-azure-developer-cli-credential: true
+          exclude-interactive-browser-credential: true
+      - name: Windows installer
+        if: runner.os == 'Windows'
+        working-directory: packages/desktop
+        run: OPENCODE_DESKTOP_APP="$RUNNER_TEMP/app" bun run pack
+      - name: Sign the Windows installer
+        if: runner.os == 'Windows' && env.SIGN == 'true'
+        uses: azure/trusted-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ vars.ARTIFACT_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.ARTIFACT_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.ARTIFACT_SIGNING_PROFILE }}
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: OpenRho
+          description-url: https://rhobear.ai
+          files-folder: ${{ github.workspace }}\dist\desktop
+          files-folder-filter: exe
+          exclude-environment-credential: true
+          exclude-workload-identity-credential: true
+          exclude-managed-identity-credential: true
+          exclude-shared-token-cache-credential: true
+          exclude-visual-studio-credential: true
+          exclude-visual-studio-code-credential: true
+          exclude-azure-powershell-credential: true
+          exclude-azure-developer-cli-credential: true
+          exclude-interactive-browser-credential: true
+      - name: Update feed from the signed installer
+        if: runner.os == 'Windows' && env.SIGN == 'true'
+        run: bun packages/desktop/script/signed-feed.ts dist/desktop
+      - name: Windows signatures (signtool verify /pa /v; must pass on main and v* tags, reported only elsewhere)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $app = @(Get-ChildItem -Path "$env:RUNNER_TEMP\app" -Recurse -Include *.exe, *.node)
+          if ($app.Count -eq 0) { throw 'no .exe or .node in the Windows app' }
+          $files = @($app.FullName) + 'dist/desktop/openrho-desktop-win-x64.exe'
+          ./packages/desktop/script/verify-signature.ps1 -Path $files ${{ env.SIGN != 'true' && '-ReportOnly' || '' }}
+      - name: macOS disk image
+        if: runner.os == 'macOS'
+        run: |
+          stage="$RUNNER_TEMP/dmg"
+          mkdir -p "$stage"
+          tar -xf dist/desktop/openrho-desktop-mac-arm64.app.tar -C "$stage"
+          codesign --verify --deep --strict "$stage"/*.app
+          ln -s /Applications "$stage/Applications"
+          hdiutil create -volname OpenRho -srcfolder "$stage" -ov -format UDZO dist/desktop/openrho-desktop-mac-arm64.dmg
+          rm dist/desktop/openrho-desktop-mac-arm64.app.tar
+      - name: Checksums
+        working-directory: dist/desktop
+        run: |
+          # Hashes every file here (names kept whole, an empty folder fails) and checks the list it wrote.
+          bash ../../packages/desktop/script/sha256sums.sh .
+          cat SHA256SUMS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: openrho-desktop-${{ matrix.target }}
+          path: |
+            dist/desktop/*.dmg
+            dist/desktop/*.exe
+            dist/desktop/*.AppImage
+            dist/desktop/*.deb
+            dist/desktop/*.rpm
+            dist/desktop/*.yml
+            dist/desktop/*.blockmap
+            dist/desktop/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+
+  # The OpenRho CLI for every platform, cross-compiled on one Linux runner (Bun compiles each target), packed as
+  # openrho-cli-<target>.zip (Windows) or .tar.gz, with SHA256SUMS.txt.
+  cli:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Free disk
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+      - name: Version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: bash packages/desktop/script/release-version.sh | tee -a "$GITHUB_ENV"
+      - name: Set up Bun
+        uses: ./.github/actions/setup-bun
+      - name: House look (rhobear-design submodule)
+        env:
+          DESIGN_KEY: ${{ secrets.RHOBEAR_DESIGN_DEPLOY_KEY }}
+        run: |
+          path=packages/app/vendor/rhobear-design
+          sha=$(git ls-tree HEAD "$path" | awk '{print $3}')
+          key="$RUNNER_TEMP/design_key"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$DESIGN_KEY" > "$key"
+          chmod 600 "$key"
+          export GIT_SSH_COMMAND="ssh -i '$key' -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+          rm -rf "$path"
+          git init -q "$path"
+          git -C "$path" fetch -q --depth 1 git@github.com:rhobear75/rhobear-design.git "$sha"
+          git -C "$path" checkout -q FETCH_HEAD
+          rm -f "$key"
+          test "$(git -C "$path" rev-parse HEAD)" = "$sha"
+      - name: Build CLI (all targets)
+        working-directory: packages/cli
+        run: bun run build && rm -rf dist/.bun
+        env:
+          GH_TOKEN: ${{ github.token }} # read-only; raises the rate limit for Bun release downloads
+      - name: Smoke (linux-x64)
+        run: packages/cli/dist/cli-linux-x64/bin/rho --version
+      - name: Archives
+        run: |
+          mkdir -p dist/cli
+          cd packages/cli/dist
+          for d in cli-*/; do
+            t=${d%/}; t=${t#cli-}
+            if [[ "$t" == windows-* ]]; then (cd "cli-$t" && zip -qr "../../../../dist/cli/openrho-cli-$t.zip" .)
+            else tar -czf "../../../dist/cli/openrho-cli-$t.tar.gz" -C "cli-$t" .; fi
+          done
+          cd ../../../dist/cli
+          bash ../../packages/desktop/script/sha256sums.sh .
+          cat SHA256SUMS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: openrho-cli
+          path: dist/cli
+          if-no-files-found: error
+          retention-days: 14

@@ -1,0 +1,122 @@
+/* RHOBEAR house look: the components. Needs tokens.css first. Every value is a token, so the same markup is right
+   in light and at night. Cards and lists are solid; only the floating surfaces at the end of this file are glass.
+   Chat pieces (messages, tool-call cards, composer, streaming) live in components/chat.css. See SOURCES.md. */
+
+/* ---- the app root: plain ground, system type ---- */
+[hidden] { display: none !important; }      /* the hidden attribute wins over every display below: a filtered card or empty state just gets [hidden] */
+.rb-app { position: relative; font-family: var(--rb-font); font-size: var(--rb-size-m); line-height: 1.35; color: var(--rb-ink); background: var(--rb-ground); -webkit-font-smoothing: antialiased; }
+.rb-app *, .rb-app *::before, .rb-app *::after { box-sizing: border-box; }
+.rb-app h1, .rb-app h2, .rb-app h3, .rb-app h4, .rb-app p { margin: 0; }
+.rb-app b, .rb-app strong { font-weight: var(--rb-weight-strong); }
+.rb-app small { color: var(--rb-muted); font-size: var(--rb-size-s); }
+.rb-title { font-size: var(--rb-size-xl); font-weight: var(--rb-weight-title); letter-spacing: -.6px; line-height: 1.1; }
+.rb-label { font-size: var(--rb-size-s); font-weight: var(--rb-weight-strong); color: var(--rb-muted); }       /* a section label */
+.rb-big { font-size: var(--rb-size-xxl); font-weight: var(--rb-weight-title); letter-spacing: -1px; line-height: 1; }
+.rb-note { font-size: var(--rb-size-s); color: var(--rb-muted); line-height: 1.45; }
+.rb-mono { font-family: var(--rb-mono); font-size: .92em; /* rb-allow: mono runs a little wide, so it scales with the text around it */ }
+.rb-muted { color: var(--rb-muted); } .rb-soft { color: var(--rb-soft); } .rb-link { color: var(--rb-accent); font-weight: var(--rb-weight-strong); }
+
+/* ---- layout helpers ---- */
+.rb-row { display: flex; align-items: center; gap: var(--rb-space-3); } .rb-col { display: flex; flex-direction: column; } .rb-flexwrap { flex-wrap: wrap; }   /* a row that wraps. (.rb-wrap is the page-width wrapper in web.css.) */
+.rb-grow { flex: 1; min-width: 0; } .rb-right { margin-left: auto; } .rb-center { text-align: center; }
+.rb-ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rb-grid { display: grid; gap: var(--rb-space-3); }
+
+/* ---- icon: a frosted family picture (icons/*.png). This is where the colour is. Never recolour or outline one. ---- */
+.rb-ic { object-fit: contain; flex: none; filter: var(--rb-icon-shadow); }
+.rb-g { flex: none; vertical-align: middle; }            /* a thin line glyph (chevron, plus, copy) in the ink colour */
+
+/* ---- header: ONE mark per screen.
+   Left: the product name as a wordmark, no icon beside it (a pushed screen shows a back chevron and its title).
+   Right: actions only: the account button (initials or photo) and at most one other. Never a product icon. ---- */
+.rb-head { height: var(--rb-head-h); padding: 0 var(--rb-space-4); display: flex; align-items: center; gap: var(--rb-space-2); flex: none; }
+.rb-wordmark { font-size: var(--rb-size-l); font-weight: var(--rb-weight-title); letter-spacing: -.7px; }
+.rb-head h2 { font-size: var(--rb-size-m); font-weight: var(--rb-weight-strong); }
+.rb-iconbtn { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; flex: none; color: var(--rb-ink); background: var(--rb-card); }
+.rb-iconbtn.rb-clear { background: transparent; }
+.rb-acct { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex: none; font-size: var(--rb-size-s); font-weight: var(--rb-weight-strong); color: var(--rb-on-accent); background: var(--rb-fill); }
+/* the status row under a header: where it runs and how it is doing (the place for a server or machine, never the header) */
+.rb-statusrow { display: flex; align-items: center; gap: var(--rb-space-2); padding: 0 var(--rb-space-4) var(--rb-space-3); font-size: var(--rb-size-s); color: var(--rb-muted); border-bottom: 1px solid var(--rb-line); flex: none; }
+
+/* ---- card: solid, no blur, no shadow ---- */
+.rb-card { background: var(--rb-card); border-radius: var(--rb-radius-m); }
+.rb-card.rb-line { background: var(--rb-ground); border: 1px solid var(--rb-line); }          /* an outlined card on the second ground */
+.rb-card.rb-picked { box-shadow: inset 0 0 0 2px var(--rb-fill); }
+.rb-pad { padding: var(--rb-space-4) var(--rb-space-4); }
+.rb-tile { display: flex; flex-direction: column; gap: var(--rb-space-1); padding: var(--rb-space-4) var(--rb-space-4); }
+.rb-tile .rb-n { font-size: var(--rb-size-l); font-weight: var(--rb-weight-title); letter-spacing: -.4px; line-height: 1.15; }
+
+/* ---- list row: put rows straight inside a card ---- */
+.rb-li { display: flex; align-items: center; gap: var(--rb-space-3); padding: var(--rb-space-3) var(--rb-space-4); }
+.rb-li + .rb-li { box-shadow: inset 0 1px 0 var(--rb-line); }
+.rb-li b { display: block; } .rb-li small { display: block; margin-top: 1px; }
+.rb-kv { display: flex; justify-content: space-between; align-items: baseline; gap: var(--rb-space-3); padding: var(--rb-space-3) 0; }
+.rb-kv + .rb-kv { border-top: 1px solid var(--rb-line); } .rb-kv > span { color: var(--rb-muted); } .rb-kv b { text-align: right; }
+
+/* ---- button: a pill. One primary per screen. ---- */
+.rb-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--rb-space-2); min-height: 40px; padding: 0 var(--rb-space-5); border-radius: var(--rb-radius-pill); border: 0; background: var(--rb-press); color: var(--rb-ink); font: inherit; font-size: var(--rb-size-m); font-weight: var(--rb-weight-strong); white-space: nowrap; cursor: pointer; }
+.rb-btn.rb-primary { background: var(--rb-fill); color: var(--rb-on-accent); }
+.rb-btn.rb-small { min-height: 32px; padding: 0 var(--rb-space-4); font-size: var(--rb-size-s); }
+.rb-btn.rb-wide { width: 100%; min-height: 46px; }
+.rb-btn.rb-plain { background: transparent; color: var(--rb-accent); padding: 0 var(--rb-space-2); }
+.rb-btn.rb-danger { color: var(--rb-red); }
+.rb-btn:disabled, .rb-btn.rb-off { opacity: .4; cursor: not-allowed; }
+
+/* ---- toggle ---- */
+.rb-toggle { width: 48px; height: 28px; border-radius: var(--rb-radius-l); background: var(--rb-press); display: block; position: relative; flex: none; }
+.rb-toggle::after { content: ""; position: absolute; top: var(--rb-space-1); left: var(--rb-space-1); width: 20px; height: 20px; border-radius: 50%; background: var(--rb-on-accent); box-shadow: var(--rb-shadow-small); transition: left var(--rb-dur-fast) var(--rb-ease); }
+.rb-toggle.rb-on { background: var(--rb-fill); } .rb-toggle.rb-on::after { left: var(--rb-space-6); }
+
+/* ---- small parts ---- */
+.rb-seg { display: flex; border-radius: var(--rb-radius-pill); padding: var(--rb-space-1); background: var(--rb-press); }
+.rb-seg > span { flex: 1; text-align: center; padding: var(--rb-space-2) var(--rb-space-4); border-radius: var(--rb-radius-pill); font-size: var(--rb-size-s); font-weight: var(--rb-weight-strong); color: var(--rb-muted); white-space: nowrap; }
+.rb-seg > span.rb-on { background: var(--rb-ground); color: var(--rb-ink); box-shadow: var(--rb-shadow-small); }
+.rb-chip { display: inline-flex; align-items: center; gap: var(--rb-space-1); padding: var(--rb-space-1) var(--rb-space-3); border-radius: var(--rb-radius-pill); font-size: var(--rb-size-s); font-weight: var(--rb-weight-strong); background: var(--rb-press); color: var(--rb-ink); white-space: nowrap; }
+.rb-chip.rb-on { background: var(--rb-ink); color: var(--rb-ground); }
+.rb-chip.rb-no { color: var(--rb-soft); text-decoration: line-through; }
+.rb-tag { display: inline-flex; align-items: center; gap: var(--rb-space-1); padding: var(--rb-space-1) var(--rb-space-2); border-radius: var(--rb-radius-pill); font-size: var(--rb-size-xs); font-weight: var(--rb-weight-strong); white-space: nowrap; color: var(--rb-muted); background: var(--rb-press); }
+.rb-tag.rb-green { color: var(--rb-green); background: var(--rb-green-soft); } .rb-tag.rb-amber { color: var(--rb-amber); background: var(--rb-amber-soft); }
+.rb-tag.rb-blue { color: var(--rb-blue); background: var(--rb-blue-soft); } .rb-tag.rb-violet { color: var(--rb-accent); background: var(--rb-accent-soft); }
+.rb-tag.rb-red { color: var(--rb-red); background: var(--rb-red-soft); }
+.rb-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--rb-dot); flex: none; }
+.rb-dot.rb-on { background: var(--rb-dot-on); } .rb-dot.rb-wait { background: var(--rb-dot-wait); } .rb-dot.rb-off { background: var(--rb-dot-off); } .rb-dot.rb-ask { background: var(--rb-dot-ask); }
+.rb-meter { height: 6px; border-radius: var(--rb-radius-xs); background: var(--rb-press); overflow: hidden; }
+.rb-meter > i { display: block; height: 100%; border-radius: var(--rb-radius-xs); background: var(--rb-fill); }
+.rb-meter.rb-green > i { background: var(--rb-dot-on); } .rb-meter.rb-amber > i { background: var(--rb-dot-wait); } .rb-meter.rb-red > i { background: var(--rb-dot-off); }
+.rb-code { font-family: var(--rb-mono); font-size: var(--rb-size-xs); padding: var(--rb-space-1) var(--rb-space-2); border-radius: var(--rb-radius-xs); background: var(--rb-press); white-space: nowrap; }
+.rb-codeblock { font-family: var(--rb-mono); font-size: var(--rb-size-xs); line-height: 1.6; padding: var(--rb-space-3) var(--rb-space-4); border-radius: var(--rb-radius-s); background: var(--rb-code-ground); color: var(--rb-code-ink); white-space: pre; overflow: hidden; }
+.rb-avatar { width: 40px; height: 40px; border-radius: var(--rb-radius-s); display: grid; place-items: center; flex: none; font-weight: var(--rb-weight-strong); font-size: var(--rb-size-m); color: var(--rb-muted); background: var(--rb-press); }
+.rb-avatar.rb-round { border-radius: 50%; width: 26px; height: 26px; font-size: var(--rb-size-s); }
+.rb-field { display: flex; align-items: center; gap: var(--rb-space-2); min-height: 44px; padding: 0 var(--rb-space-4); border-radius: var(--rb-radius-s); border: 1px solid var(--rb-line); background: var(--rb-field); color: var(--rb-soft); }
+.rb-field.rb-focus { border-color: var(--rb-fill); box-shadow: 0 0 0 3px var(--rb-accent-soft); color: var(--rb-ink); }
+
+/* ---- empty state: one icon, one line, one sentence, one or two buttons ---- */
+.rb-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--rb-space-2); padding: var(--rb-space-3); }
+.rb-empty h2 { font-size: var(--rb-size-l); font-weight: var(--rb-weight-title); letter-spacing: -.3px; } .rb-empty p { color: var(--rb-muted); line-height: 1.45; max-width: 44ch; }
+
+/* ---- out of credit: amber, never red. Says what happened, one button to the plans, one to try again. ---- */
+.rb-out { background: var(--rb-amber-soft); border-radius: var(--rb-radius-m); }
+.rb-out h3 { font-size: var(--rb-size-m); font-weight: var(--rb-weight-strong); }
+
+/* ---- desktop shell: title bar, sidebar, table ---- */
+.rb-titlebar { height: 36px; display: flex; align-items: center; padding: 0 0 0 var(--rb-space-4); font-size: var(--rb-size-xs); font-weight: var(--rb-weight-strong); color: var(--rb-soft); background: var(--rb-ground-2); flex: none; }
+.rb-titlebar .rb-ctl { margin-left: auto; display: flex; } .rb-titlebar .rb-ctl > span { width: 46px; height: 36px; display: grid; place-items: center; }
+.rb-side { width: 264px; flex: none; background: var(--rb-ground-2); padding: var(--rb-space-2) var(--rb-space-3) var(--rb-space-3); display: flex; flex-direction: column; gap: var(--rb-space-1); }
+.rb-nv { display: flex; align-items: center; gap: var(--rb-space-3); padding: var(--rb-space-2) var(--rb-space-3); border-radius: var(--rb-radius-xs); font-size: var(--rb-size-s); color: var(--rb-ink); }
+.rb-nv.rb-on { background: var(--rb-press); font-weight: var(--rb-weight-strong); }
+.rb-nv .rb-cnt { margin-left: auto; font-size: var(--rb-size-xs); color: var(--rb-muted); }
+.rb-table { border-collapse: collapse; width: 100%; }
+.rb-table th { font-size: var(--rb-size-xs); font-weight: var(--rb-weight-strong); color: var(--rb-muted); text-align: left; padding: var(--rb-space-2) var(--rb-space-3); }
+.rb-table td { padding: var(--rb-space-3) var(--rb-space-3); border-top: 1px solid var(--rb-line); vertical-align: middle; }
+.rb-table .rb-num { text-align: right; font-variant-numeric: tabular-nums; }
+.rb-table tr.rb-on td { background: var(--rb-accent-soft); }
+
+/* ---- glass: ONLY these float over content, so only these blur ---- */
+.rb-float { background: var(--rb-glass); border: 1px solid var(--rb-glass-edge); box-shadow: var(--rb-shadow); backdrop-filter: var(--rb-blur); -webkit-backdrop-filter: var(--rb-blur); }
+.rb-scrim { position: absolute; inset: 0; background: var(--rb-scrim); }
+.rb-sheet { position: absolute; left: var(--rb-space-2); right: var(--rb-space-2); bottom: var(--rb-space-2); border-radius: var(--rb-radius-l); padding: var(--rb-space-3) var(--rb-space-5) var(--rb-space-6); }                 /* phone: add rb-float */
+.rb-grab { width: 36px; height: 5px; border-radius: var(--rb-radius-xs); background: var(--rb-soft); opacity: .45; margin: 0 auto var(--rb-space-4); }
+.rb-dialog { border-radius: var(--rb-radius-l); padding: var(--rb-space-6) var(--rb-space-7); }                                                              /* desktop: add rb-float */
+.rb-menu { border-radius: var(--rb-radius-m); padding: var(--rb-space-2); min-width: var(--rb-width-menu); }                                                     /* add rb-float */
+.rb-menu .rb-li { padding: var(--rb-space-2) var(--rb-space-3); border-radius: var(--rb-radius-xs); box-shadow: none; }
+.rb-toast { display: inline-flex; align-items: center; gap: var(--rb-space-2); padding: var(--rb-space-3) var(--rb-space-4); border-radius: var(--rb-radius-pill); font-size: var(--rb-size-s); font-weight: var(--rb-weight-strong); }  /* add rb-float */
