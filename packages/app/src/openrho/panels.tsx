@@ -900,9 +900,19 @@ function Models() {
   )
 }
 
-// "forge" is Forge; a short name like "mcp" is an acronym.
+// Tool ids keep the old product keys; people read the new names (rename 12-17). A short name like "mcp" is an acronym.
+const PRODUCT_NAMES = new Map([
+  ["forge", "ShapeRho"],
+  ["herald", "CallRho"],
+  ["computer", "DriveRho"],
+  ["capturd", "DemoRho"],
+  ["regent", "DialRho"],
+  ["builds", "OpenRho"],
+])
+
 const product = (name: string) =>
-  name.length <= 3 ? name.toUpperCase() : name.slice(0, 1).toUpperCase() + name.slice(1)
+  PRODUCT_NAMES.get(name) ??
+  (name.length <= 3 ? name.toUpperCase() : name.slice(0, 1).toUpperCase() + name.slice(1))
 
 const PRODUCT_ICONS = new Map(
   Object.entries({

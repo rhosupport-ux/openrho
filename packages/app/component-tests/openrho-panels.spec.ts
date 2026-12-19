@@ -480,7 +480,7 @@ test.describe("MCPs", () => {
     await expect(imagine).toContainText("250 calls")
     await expect(row(page, "Search")).toContainText("uses credit")
     // A product used both ways shows what each way paid for.
-    const forge = row(page, "Forge")
+    const forge = row(page, "ShapeRho")
     await expect(forge).toHaveCount(2)
     await expect(forge.filter({ hasText: "on your plan" })).toContainText("23 calls")
     await expect(forge.filter({ hasText: "uses credit" })).toContainText("1 call")

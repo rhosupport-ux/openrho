@@ -3,8 +3,8 @@ run-name: "OpenRho desktop installers @ ${{ github.sha }}"
 
 # Builds the OpenRho desktop installers on GitHub-hosted runners: macOS arm64 (.dmg), Windows x64 (NSIS .exe)
 # and Linux x64 (AppImage, deb, rpm). release.yml is upstream's and only runs on anomalyco/opencode with its AWS
-# signing role, so this is the OpenRho build. No signing or publishing secrets: the installers are unsigned (macOS ad
-# hoc, as pack.ts leaves them) and every file gets a SHA-256 in SHA256SUMS.txt. The one secret is
+# signing role, so this is the OpenRho build. Windows signs through Azure OpenID Connect, macOS through the Developer
+# ID and App Store Connect secrets (ad hoc without them), and every file gets a SHA-256 in SHA256SUMS.txt. The one secret is
 # RHOBEAR_DESIGN_DEPLOY_KEY, a read-only deploy key for the private house-look submodule, removed when its step
 # ends. Prod Windows and Linux builds also carry the electron-updater feed files (latest.yml, latest-linux.yml,
 # blockmaps); pack.ts fails the build if one is missing. Publishing is a separate, reviewed step.
@@ -187,9 +187,32 @@ jobs:
           if ($app.Count -eq 0) { throw 'no .exe or .node in the Windows app' }
           $files = @($app.FullName) + 'dist/desktop/openrho-desktop-win-x64.exe'
           ./packages/desktop/script/verify-signature.ps1 -Path $files ${{ env.SIGN != 'true' && '-ReportOnly' || '' }}
-      - name: macOS disk image
+      # macOS: with the Developer ID secrets (repo secrets on rhobear75/rho; push and dispatch runs, never fork pull
+      # requests) the app is signed, the DMG notarised and stapled, and spctl and stapler prove it in this log. Without
+      # them the build stays ad hoc signed, as before.
+      - name: Signed build? (macOS, Developer ID secrets present)
         if: runner.os == 'macOS'
+        env:
+          MAC_DEVID_P12_B64: ${{ secrets.MAC_DEVID_P12_B64 }}
+        run: echo "MAC_SIGNED=${{ env.MAC_DEVID_P12_B64 != '' }}" >> "$GITHUB_ENV"
+      - name: macOS disk image (signed and notarised)
+        if: runner.os == 'macOS' && env.MAC_SIGNED == 'true'
+        env:
+          MAC_DEVID_P12_B64: ${{ secrets.MAC_DEVID_P12_B64 }}
+          MAC_DEVID_P12_PASSWORD: ${{ secrets.MAC_DEVID_P12_PASSWORD }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_B64: ${{ secrets.ASC_KEY_P8_B64 }}
         run: |
+          stage="$RUNNER_TEMP/app"
+          mkdir -p "$stage"
+          tar -xf dist/desktop/openrho-desktop-mac-arm64.app.tar -C "$stage"
+          packages/desktop/script/sign-mac.sh "$stage"/*.app dist/desktop/openrho-desktop-mac-arm64.dmg
+          rm dist/desktop/openrho-desktop-mac-arm64.app.tar
+      - name: macOS disk image (unsigned)
+        if: runner.os == 'macOS' && env.MAC_SIGNED != 'true'
+        run: |
+          echo "::warning::No Developer ID secrets: this Mac build is ad hoc signed and not notarised."
           stage="$RUNNER_TEMP/dmg"
           mkdir -p "$stage"
           tar -xf dist/desktop/openrho-desktop-mac-arm64.app.tar -C "$stage"

@@ -12,7 +12,6 @@ import { tmpdir } from "node:os"
 import path from "node:path"
 import type { JSX } from "solid-js"
 import { DialogAgent } from "../../../tui/src/component/dialog-agent"
-import { DialogGoUpsell } from "../../../tui/src/component/dialog-go-upsell"
 import { DialogVariant } from "../../../tui/src/component/dialog-variant"
 import { DialogUsage, DialogUsageModel } from "../../../tui/src/component/usage"
 import { ConfigProvider } from "../../../tui/src/config"
@@ -282,28 +281,4 @@ await capture({
   fixture: "usage-model",
   dialog: () => <DialogUsageModel model={server["/api/model"][0] as never} />,
   ready: (f) => f.includes("remaining"),
-})
-// Below 22 rows the upsell is compact and draws no art.
-await capture({
-  width: 80,
-  height: 20,
-  fixture: "go-upsell",
-  dialog: () => <DialogGoUpsell reset="3:00 PM" onSubscribe={() => {}} onDontShowAgain={() => {}} />,
-  ready: (f) => f.includes("subscribe"),
-})
-// Tall enough for the art: its still frame with animations off, on a 24-bit color terminal.
-await capture({
-  ...size,
-  fixture: "go-upsell-art",
-  dialog: () => <DialogGoUpsell reset="3:00 PM" onSubscribe={() => {}} onDontShowAgain={() => {}} />,
-  ready: (f) => f.includes("subscribe"),
-  rgb: true,
-})
-// The same frame on a terminal without 24-bit color, where TS draws the logo's full blocks as "█" (DLG07).
-await capture({
-  ...size,
-  fixture: "go-upsell-art-256",
-  dialog: () => <DialogGoUpsell reset="3:00 PM" onSubscribe={() => {}} onDontShowAgain={() => {}} />,
-  ready: (f) => f.includes("subscribe"),
-  rgb: false,
 })

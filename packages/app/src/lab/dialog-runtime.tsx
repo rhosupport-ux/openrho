@@ -857,7 +857,7 @@ export function createLabFetch(
             { tool: "imagine_generate", bucket: "pack", calls: 200 },
             { tool: "imagine_edit", bucket: "pack", calls: 50 },
             { tool: "search_web", bucket: "credits", calls: 12 },
-            // Forge's renders are on the plan; its one print job was paid from credit.
+            // ShapeRho's renders are on the plan; its one print job was paid from credit.
             { tool: "forge.render", bucket: "pack", calls: 23 },
             { tool: "forge.job", bucket: "credits", calls: 1 },
           ],

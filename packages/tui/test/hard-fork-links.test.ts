@@ -8,7 +8,6 @@ const SOURCES = [
   "tui/src/app.tsx",
   "tui/src/component/dialog-go-upsell.tsx",
   "cli-rs/crates/tui/src/features/system_commands.rs",
-  "cli-rs/crates/tui/src/dialogs/go_upsell.rs",
   "cli-rs/crates/tui/src/routes/session/messages/errors.rs",
 ]
 

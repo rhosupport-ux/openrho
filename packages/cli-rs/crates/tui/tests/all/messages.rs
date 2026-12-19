@@ -472,7 +472,7 @@ fn tool_result_images_are_dropped_while_previews_are_off_and_restored_when_turne
 }
 
 #[test]
-fn a_live_free_limit_stop_restores_the_prompt_and_offers_go() {
+fn a_live_free_limit_stop_restores_the_prompt() {
     let messages = vec![user("msg_1", 1000, "Write the tests"), assistant("msg_2", 2000, json!([]))];
     let h = open(30, session(json!({})), messages, Vec::new(), Info::default());
     h.wait_for("Write the tests");
@@ -484,7 +484,7 @@ fn a_live_free_limit_stop_restores_the_prompt_and_offers_go() {
             "error": { "type": "provider.free-limit", "message": "free limit", "retryAfterMs": 3_600_000 },
         }),
     );
-    let screen = h.wait_for("Free limit reached");
+    let screen = h.wait_for("You've used today's free messages.");
     assert!(screen.contains("You've used today's free messages."), "{screen}");
     let prompt = h.tui.textarea.borrow().clone().expect("the prompt is focused");
     assert_eq!(prompt.text(), "Write the tests");

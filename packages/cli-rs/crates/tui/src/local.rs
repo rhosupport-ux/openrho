@@ -12,7 +12,6 @@ use opencode_api::generated::{
     SessionInfo, UsageLimitsInfo,
 };
 use opencode_local::model_pref::{self, Model, ModelPreferences, Preference};
-use opencode_local::storage::Storage;
 use opencode_local::watch::Watch;
 use opencode_store::location::{Catalog, Location, LocationData};
 use opencode_store::{Data, Parts, Selected};
@@ -61,7 +60,6 @@ pub(crate) const READS: Parts = Parts::catalogs(&[
 pub struct Files {
     /// The state directory that holds `model.json`.
     pub state: PathBuf,
-    pub storage: Option<Storage>,
 }
 
 type Job = Box<dyn FnOnce() + Send>;
@@ -78,7 +76,6 @@ pub struct Local {
     /// The TUI whose route and location this follows; without it, home at the store's default location.
     tui: Weak<Tui>,
     preferences: Option<ModelPreferences>,
-    pub(crate) storage: Option<Storage>,
     writer: Option<mpsc::Sender<Job>>,
     /// `model.json` writes sent to the writer, and those it finished. A read made while they differ may miss a change
     /// already in memory.
@@ -97,7 +94,6 @@ pub struct Local {
     model_index: RefCell<Option<Rc<ModelIndex>>>,
     watch: RefCell<Option<Watch>>,
     pub(crate) layers: RefCell<Vec<Disposer>>,
-    pub(crate) go_memory: RefCell<crate::dialogs::go_upsell::Seen>,
     pub open_url: RefCell<OpenUrl>,
     pub(crate) this: Weak<Local>,
 }
@@ -127,10 +123,7 @@ impl Local {
         files: Option<Files>,
         tui: Weak<Tui>,
     ) -> Rc<Self> {
-        let (preferences, storage) = match files {
-            Some(files) => (Some(ModelPreferences::new(&files.state)), files.storage),
-            None => (None, None),
-        };
+        let preferences = files.map(|files| ModelPreferences::new(&files.state));
         let writer = preferences.as_ref().map(|_| {
             let (send, receive) = mpsc::channel::<Job>();
             std::thread::spawn(move || {
@@ -148,7 +141,6 @@ impl Local {
             toasts,
             tui,
             preferences,
-            storage,
             writer,
             writes: Cell::new(0),
             written: Arc::default(),
@@ -161,7 +153,6 @@ impl Local {
             model_index: RefCell::default(),
             watch: RefCell::new(None),
             layers: RefCell::new(Vec::new()),
-            go_memory: RefCell::default(),
             open_url: RefCell::new(Rc::new(crate::features::links::open_url)),
             this: this.clone(),
         })

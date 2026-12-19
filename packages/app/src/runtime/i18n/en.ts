@@ -298,7 +298,7 @@ export const dict = {
   "openrho.tool.question": "Question",
   "openrho.tool.skill": "Skill",
   "openrho.tool.imagine": "Imagine",
-  "openrho.tool.forge": "3D · Forge",
+  "openrho.tool.forge": "3D · ShapeRho",
   "openrho.composer.placeholder": "Message {{agent}}",
   "openrho.credit.title": "You're out of credit.",
   "openrho.credit.body": "Add credit to keep chatting, or pick a plan.",

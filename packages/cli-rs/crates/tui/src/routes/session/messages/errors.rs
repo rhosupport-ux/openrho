@@ -6,7 +6,7 @@ use opencode_api::generated::{SessionMessageAssistant, SessionMessageAssistantRe
 use opencode_util::time::{self, Zone};
 
 use super::list::Context;
-use crate::dialogs::{go_upsell, usage};
+use crate::dialogs::usage;
 use crate::prelude::*;
 
 const DAY_MS: f64 = 86_400_000.0;
@@ -358,9 +358,8 @@ pub fn now() -> f64 {
     time::now_ms() as f64
 }
 
-/// The free-limit and Go-limit stops (`session.step.failed`): restore the stopped prompt when the prompt is empty, and
-/// offer credit on the first free-limit stop of a day. Only stops seen live count: an error that is already
-/// there when a message first shows is history.
+/// The free-limit and Go-limit stops (`session.step.failed`): restore the stopped prompt when the prompt is empty.
+/// Only stops seen live count: an error that is already there when a message first shows is history.
 #[derive(Default)]
 pub struct LimitWatch {
     /// Assistant messages seen while they had no error.
@@ -371,13 +370,11 @@ pub struct LimitWatch {
 /// A limit stop to act on once the store is unlocked.
 pub struct Stop {
     recalled: Option<String>,
-    /// The free limit's reset time, for the Go offer; `None` for a Go limit, which only restores the prompt.
-    offer: Option<Option<String>>,
 }
 
 impl Stop {
     pub fn run(self, tui: &Tui) {
-        stopped(tui, self.recalled, self.offer);
+        stopped(tui, self.recalled);
     }
 }
 
@@ -393,8 +390,9 @@ impl LimitWatch {
                 }
                 continue;
             };
-            let free = error.r#type == "provider.free-limit";
-            if !(free || error.r#type == "provider.go-limit" || error.r#type == "provider.go-access")
+            if !(error.r#type == "provider.free-limit"
+                || error.r#type == "provider.go-limit"
+                || error.r#type == "provider.go-access")
                 || !self.live.borrow().contains(assistant.id.as_str())
                 || !self.handled.borrow_mut().insert(assistant.id.0.clone())
             {
@@ -409,18 +407,13 @@ impl LimitWatch {
                     SessionMessageInfo::User(user) if !pending(user.id.as_str()) => Some(user.text.clone()),
                     _ => None,
                 });
-            let reset = free_limit_reset(
-                error.retry_after_ms.map(|delay| delay as f64),
-                assistant.time.completed.unwrap_or(assistant.time.created),
-                now(),
-            );
-            stops.push(Stop { recalled, offer: free.then_some(reset) });
+            stops.push(Stop { recalled });
         }
         stops
     }
 }
 
-fn stopped(tui: &Tui, recalled: Option<String>, offer: Option<Option<String>>) {
+fn stopped(tui: &Tui, recalled: Option<String>) {
     let Some(textarea) = tui.textarea.borrow().clone() else { return };
     if !textarea.text().trim().is_empty() {
         return;
@@ -428,24 +421,6 @@ fn stopped(tui: &Tui, recalled: Option<String>, offer: Option<Option<String>>) {
     if let Some(text) = &recalled {
         textarea.set_text(text);
     }
-    let Some(reset) = offer else { return };
-    if tui.dialogs.is_open() {
-        return;
-    }
-    let expected = textarea.text();
-    let weak = tui.weak();
-    let check = textarea.clone();
-    go_upsell::offer(
-        &tui.local,
-        go_upsell::Offer {
-            reset,
-            can_continue: Rc::new(move || weak.upgrade().is_some() && check.text() == expected),
-            on_subscribe: Rc::new(bind!(tui, |tui| {
-                tui.keymap.dispatch("prompt.submit", None);
-            })),
-        },
-        now(),
-    );
 }
 
 #[cfg(test)]
