@@ -6,16 +6,31 @@ import { test } from "node:test"
 
 const requireFromApp = createRequire(new URL("../packages/app/package.json", import.meta.url))
 const skills = new URL("../.opencode/skills/", import.meta.url)
-test("all 22 background recipes exist and render on phone and desktop", async () => {
+test("every recipe carries the same living loop and no stay-still advice", async () => {
+  const life = (await readFile(new URL("background-design/life.js", skills), "utf8")).trim()
+  const names = (await readdir(skills)).filter((name) => name.startsWith("background-"))
+  for (const name of names) {
+    const markdown = await readFile(new URL(name + "/SKILL.md", skills), "utf8")
+    assert.doesNotMatch(markdown, /keep the effect still|static block|static defaults|still unless/i, name)
+    if (name === "background-design") continue
+    assert.ok(markdown.includes(life), name + " must paste background-design/life.js unchanged")
+    assert.match(markdown, new RegExp('bgLife\\(document\\.getElementById\\("bg-' + name.slice(11) + '"\\)'), name)
+  }
+})
+
+test("all 22 background recipes exist, render and run on phone and desktop", async () => {
   const names = (await readdir(skills)).filter((name) => name.startsWith("background-") && name !== "background-design")
   assert.equal(names.length, 22)
   const { chromium } = process.env.PLAYWRIGHT_MODULE
     ? await import(process.env.PLAYWRIGHT_MODULE)
     : requireFromApp("@playwright/test")
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM_PATH,
+    args: ["--use-angle=swiftshader", "--use-gl=angle", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
+  })
   try {
     for (const width of [390, 1440]) {
-      const page = await browser.newPage({ viewport: { width, height: 640 }, reducedMotion: "reduce" })
+      const page = await browser.newPage({ viewport: { width, height: 640 } })
       try {
         for (const name of names) {
           const markdown = await readFile(new URL(name + "/SKILL.md", skills), "utf8")
@@ -33,8 +48,10 @@ test("all 22 background recipes exist and render on phone and desktop", async ()
           page.on("pageerror", onError)
           await page.setContent('<!doctype html><meta name="viewport" content="width=device-width"><style>body{margin:0}.hero{position:relative;isolation:isolate;min-height:640px;overflow:hidden}</style><main class="hero">' + snippet + "</main>")
           await page.evaluate(() => Promise.all(Array.from(document.images, (img) => img.decode())))
+          await page.waitForTimeout(300)
           const layer = page.locator(".bg-art")
           assert.equal(await layer.count(), 1, name)
+          assert.equal(await layer.getAttribute("data-life"), "running", name + " loop is not running at " + width)
           const shot = await page.screenshot()
           const hasTexture = await page.evaluate(async (source) => {
             const image = new Image()

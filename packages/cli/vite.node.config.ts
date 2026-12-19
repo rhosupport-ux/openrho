@@ -22,7 +22,9 @@ function rawTextPlugin(modelsSnapshot?: string): Plugin {
         const image = "data:image/webp;base64," + (await readFile(id)).toString("base64")
         return `export default ${JSON.stringify(image)}`
       }
-      if (!id.endsWith(".md") && !id.endsWith(".txt")) return
+      // Skill scripts (checkers, the design QA, the living loop) ship as files the agent copies or runs, not as bundled code.
+      const skillScript = /[/\\]\.opencode[/\\]skills[/\\][^/\\]+[/\\][^/\\]+\.(mjs|js|py)$/.test(id)
+      if (!skillScript && !id.endsWith(".md") && !id.endsWith(".txt")) return
       return `export default ${JSON.stringify(await readFile(id, "utf8"))}`
     },
   }

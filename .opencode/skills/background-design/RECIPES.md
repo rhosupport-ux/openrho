@@ -1,6 +1,6 @@
-# 22 background recipes
+# 22 living background recipes
 
-The video supplied the style names. These original recipes use browser primitives, are shipped under OpenRho's MIT license, and include two separately credited public-domain images. Each skill contains one copyable HTML block. The gallery examples are separate sites.
+The video supplied the style names. These original recipes use browser primitives (Canvas 2D and a small WebGL fragment shader), are shipped under OpenRho's MIT license, and include two separately credited public-domain images. Each skill contains one copyable HTML block with the shared `bgLife` loop (`life.js` in this folder is the same loop, kept identical by the tests). Every block moves by default, answers touch, drag and tilt, pauses off-screen and holds one still frame for reduced motion.
 
 | Look | Smallest working recipe | License |
 | --- | --- | --- |
@@ -29,12 +29,13 @@ The video supplied the style names. These original recipes use browser primitive
 
 ## Sources and reuse
 
-- Existing OpenRho project skill discovery reads `.opencode/skills/<name>/SKILL.md`. Existing house design references were checked for spacing, legibility, static defaults and local media. The examples use one decorative layer to preserve solid, readable controls.
+- Existing OpenRho project skill discovery reads `.opencode/skills/<name>/SKILL.md`. Version 1 of these recipes defaulted to still pictures (and its test rendered with reduced motion on); version 2 makes motion the default and adds `qa.mjs`, a phone-first design check. The examples use one decorative layer to preserve solid, readable controls.
 - [CSS gradients](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_images/Using_CSS_gradients), [SVG turbulence](https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Element/feTurbulence), [SVG displacement](https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Element/feDisplacementMap) and [Canvas pixel reads](https://developer.mozilla.org/en-US/docs/Web/API/CanvasRenderingContext2D/getImageData) document the platform APIs. Recipe code is original.
-- [Paper Shaders](https://github.com/paper-design/shaders) `@paper-design/shaders@0.0.84` was evaluated as an alternative for heatmap, water, fluted glass, paper, dithering and other looks. The pinned tarball includes Apache-2.0 LICENSE and NOTICE. These examples use local CSS/SVG/Canvas. No Paper source, binaries or runtime dependencies are redistributed.
+- [Paper Shaders](https://github.com/paper-design/shaders) `@paper-design/shaders@0.0.84` was evaluated as an alternative for heatmap, water, fluted glass, paper, dithering and other looks. The pinned tarball includes Apache-2.0 LICENSE and NOTICE. Not used at runtime: its ES modules do not load over `file://`, it has no touch, tilt or reduced-motion handling, and its default two-times pixel floor is heavy on a three-times phone. Its off-screen pause idea is reused in `bgLife`. No Paper source, binaries or runtime dependencies are redistributed.
+- [Anthropic `frontend-design` skill](https://github.com/anthropics/skills/tree/main/skills/frontend-design) at commit c82f95b, Apache-2.0, is included unmodified in `.opencode/skills/frontend-design/` with its LICENSE.txt, for type, colour and layout choices.
 - [Claude Monet, *Impression, Sunrise*, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Claude_Monet,_Impression,_soleil_levant,_1872.jpg), PDM 1.0. Scaled locally and saved as WebP.
 - [Apollo 17 crew, *The Blue Marble*, NASA via Wikimedia Commons](https://commons.wikimedia.org/wiki/File:The_Earth_seen_from_Apollo_17.jpg), public domain. Scaled locally and saved as WebP.
 
 ## Check the recipes
 
-From a checkout with the locked Bun dependencies and Playwright Chromium installed, run `node --test tools/background-skills.test.mjs`. Set `CHROMIUM_PATH` to an existing headless shell if the default Playwright browser is unavailable. The test renders each block at 390 and 1440 pixels.
+From a checkout with the locked Bun dependencies and Playwright Chromium installed, run `node --test tools/background-skills.test.mjs`. Set `CHROMIUM_PATH` to an existing headless shell if the default Playwright browser is unavailable. The test renders each block at 390 and 1440 pixels with motion on and checks that it is not blank. `node --test tools/background-qa.test.mjs` runs the design QA against fixtures (a still page, a hover-only page, a page that ignores reduced motion, a heavy page) and against three recipes.
