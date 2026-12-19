@@ -36,11 +36,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # cli: the CLI build the desktop bundles (packages/desktop/script/utils.ts CLI_BINARIES; x64 uses baseline).
-          - { target: darwin-arm64, cli: darwin-arm64, host: macos-26 }
-          - { target: windows-x64, cli: windows-x64-baseline, host: windows-2025 }
-          - { target: linux-x64, cli: linux-x64-baseline, host: ubuntu-24.04 }
+        # The repo variable OPENRHO_MATRIX (a JSON list of these entries) narrows the build to some targets: the private
+        # rho repo builds only Windows (its macOS minutes cost ten times as much), and the public repo can drop one
+        # while its signing is being set up. Unset builds all three.
+        # cli: the CLI build the desktop bundles (packages/desktop/script/utils.ts CLI_BINARIES; x64 uses baseline).
+        include: ${{ fromJSON(vars.OPENRHO_MATRIX || '[{"target":"darwin-arm64","cli":"darwin-arm64","host":"macos-26"},{"target":"windows-x64","cli":"windows-x64-baseline","host":"windows-2025"},{"target":"linux-x64","cli":"linux-x64-baseline","host":"ubuntu-24.04"}]') }}
     runs-on: ${{ matrix.host }}
     timeout-minutes: 75
     permissions:

@@ -32,3 +32,13 @@ test("the house-look step is skipped when the public tree already carries the fi
   for (const step of steps)
     assert.match(step.split("      - name:")[0], /if \[ -f "\$path\/tokens\.css" \]; then echo "house look already in the tree"; exit 0; fi/)
 })
+
+// One variable narrows the target list: rho builds only Windows (macOS minutes on a private repo cost ten times as
+// much) and the public repo can drop a target while its signing is being set up.
+test("the build matrix defaults to all three targets and can be narrowed by OPENRHO_MATRIX", () => {
+  const match = workflow.match(/include: \$\{\{ fromJSON\(vars\.OPENRHO_MATRIX \|\| '(.*)'\) \}\}/)
+  assert.ok(match, "matrix reads vars.OPENRHO_MATRIX")
+  const all = JSON.parse(match[1])
+  assert.deepEqual(all.map((entry) => entry.target), ["darwin-arm64", "windows-x64", "linux-x64"])
+  for (const entry of all) assert.ok(entry.cli && entry.host, entry.target)
+})
