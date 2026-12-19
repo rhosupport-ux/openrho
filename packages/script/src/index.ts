@@ -53,7 +53,9 @@ const team = [
   ...(await Bun.file(teamPath)
     .text()
     .then((x) => x.split(/\r?\n/).map((x) => x.trim()))
-    .then((x) => x.filter((x) => x && !x.startsWith("#")))),
+    .then((x) => x.filter((x) => x && !x.startsWith("#")))
+    // The public tree carries no upstream maintainer list.
+    .catch(() => [] as string[])),
   ...bot,
 ]
 

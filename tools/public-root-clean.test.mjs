@@ -18,3 +18,11 @@ test("security reports, contributing and issue templates point at us", () => {
     // models.dev is the open model catalog we read, not OpenCode's.
     assert.doesNotMatch(read(file).replaceAll("anomalyco/models.dev", ""), /anomalyco|anoma\.ly|discord\.gg\/opencode|OpenCode/, file)
 })
+
+// The build scripts used to read .github/TEAM_MEMBERS, which the public tree no longer has; the public desktop build
+// died in `bun run build` on its ENOENT.
+test("the build scripts do not need .github/TEAM_MEMBERS", () => {
+  const script = read("packages/script/src/index.ts")
+  const read_ = script.slice(script.indexOf("const teamPath"), script.indexOf("export const Script"))
+  assert.match(read_, /\.catch\(\(\) => \[\] as string\[\]\)/)
+})
