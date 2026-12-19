@@ -18,6 +18,10 @@ function rawTextPlugin(modelsSnapshot?: string): Plugin {
     enforce: "pre",
     async load(id) {
       if (modelsSnapshot && /models-dev[/\\]bundled\.[jt]s$/.test(id)) return modelsSnapshot
+      if (/[/\\]\.opencode[/\\]skills[/\\]background-[^/\\]+[/\\]art\.webp$/.test(id)) {
+        const image = "data:image/webp;base64," + (await readFile(id)).toString("base64")
+        return `export default ${JSON.stringify(image)}`
+      }
       if (!id.endsWith(".md") && !id.endsWith(".txt")) return
       return `export default ${JSON.stringify(await readFile(id, "utf8"))}`
     },
