@@ -9,9 +9,9 @@ license: MIT
 
 Use this for felt, wool, fuzzy fibers, pool table cloth. The background is alive by default: it moves on its own, answers a finger on a phone, and rests when nobody can see it.
 
-- **What moves:** A pool table plays itself: the break, then the cue lines up behind the cue ball and shoots every few seconds; balls roll, bounce off cushions and drop into pockets, and the rack resets.
+- **What moves:** A pool table plays itself: the break, then the cue lines up behind the cue ball and shoots every few seconds; balls roll, bounce off cushions and the copy, and drop into pockets, and the rack resets.
 - **On a phone:** A tap shoots the cue ball toward the finger. A finger resting near a ball nudges it. Tilting the phone tips the table, so the balls roll downhill. Hover is only the desktop extra.
-- **Where it sits:** The cloth fills the hero, rails on the edges. Put the copy over a soft dark scrim in the lower half on a phone and on the left on desktop, so balls roll around it, not under every word.
+- **Where it sits:** The cloth fills the hero, rails on the edges. Put the copy in the lower half on a phone and on the left on desktop, and mark its block with `data-keepout`: every text block in it becomes a cushion, so the balls and the cue never cross the words.
 - **Look for:** The break happens within a second, the cue slides back before each shot, and the balls have soft shadows that move with tilt.
 
 Paste the block as the first child of the hero. Give the hero `position:relative; isolation:isolate; overflow:hidden; min-height:100svh` (or at least 80svh). Keep headings and controls as HTML above it. Change the colours in the block to the brief's palette; keep the `bgLife(...)` loop, it pauses off-screen, holds one still frame for reduced motion, follows touch, drag, scroll and tilt, and lowers its own resolution if a phone struggles. Do not add a pause button. Do not replace the canvas with a static image.
@@ -176,15 +176,36 @@ bgLife(document.getElementById("bg-felt"), {
     c.fillStyle = shade; c.fillRect(0, 0, w, h);
     var lamp = c.createRadialGradient(w / 2, h * .42, 0, w / 2, h * .45, Math.max(w, h) * .6); lamp.addColorStop(0, "rgba(255,236,190,.16)"); lamp.addColorStop(1, "rgba(255,236,190,0)");
     c.fillStyle = lamp; c.fillRect(0, 0, w, h);
-    this.sprites = {};
+    this.sprites = {}; this.keepout(s);
     if (!this.balls.length) this.rack(s); else this.balls.forEach(function (b) { b.x = Math.min(Math.max(b.x, 40), w - 40); b.y = Math.min(Math.max(b.y, 40), h - 40); });
     if (s.still && !this.settled) { for (i = 0; i < 400; i++) this.sim(s, 1 / 120, true); this.settled = true; }
+  },
+  // The copy is a no-go zone: each text block in [data-keepout] (or the block around the hero's h1) becomes a
+  // cushion the balls bounce off, so they never roll across the words.
+  keepout: function (s) {
+    var hero = s.layer.parentElement, box = hero && (hero.querySelector("[data-keepout]") || (hero.querySelector("h1") || {}).parentElement), out = [];
+    if (box) {
+      var c = s.canvas.getBoundingClientRect(), pad = 8, range = document.createRange();
+      Array.prototype.forEach.call(box.children, function (el) {
+        if (el.contains(s.layer) || /^(SCRIPT|STYLE|CANVAS)$/.test(el.tagName)) return;
+        range.selectNodeContents(el);
+        [el.matches("a,button") ? el.getBoundingClientRect() : range.getBoundingClientRect()].forEach(function (r) {
+          if (r.width > 2 && r.height > 2 && r.width * r.height < c.width * c.height * .6) out.push({ x0: r.left - c.left - pad, y0: r.top - c.top - pad, x1: r.right - c.left + pad, y1: r.bottom - c.top + pad });
+        });
+      });
+    }
+    this.zones = out; this.zoneAge = 0;
+  },
+  free: function (x, y) {
+    var r = this.r * 1.2; return !(this.zones || []).some(function (z) { return x > z.x0 - r && x < z.x1 + r && y > z.y0 - r && y < z.y1 + r; });
   },
   rack: function (s) {
     var cols = ["#f2c230", "#1f4fb8", "#d0342c", "#5b2a86", "#ef7a1a", "#1f7a3c", "#7a1f22", "#111", "#f2c230", "#1f4fb8", "#d0342c", "#5b2a86", "#ef7a1a", "#1f7a3c", "#7a1f22"];
     var r = this.r, P = this.portrait, cx = s.w / 2, cy = s.h / 2, k = 0, row, j;
     var fx = P ? cx : s.w * .68, fy = P ? s.h * .3 : cy;
-    this.balls = [{ x: P ? cx : s.w * .26, y: P ? s.h * .74 : cy, vx: 0, vy: 0, c: "#f7f3e8", cueBall: true, a: 1 }];
+    var qx = P ? cx : s.w * .26, qy = P ? s.h * .74 : cy;
+    for (var tries = 0; tries < 40 && !this.free(qx, qy); tries++) { if (P) qy -= r * 1.5; else qx = s.w * (.26 + tries * .02); }
+    this.balls = [{ x: qx, y: qy, vx: 0, vy: 0, c: "#f7f3e8", cueBall: true, a: 1 }];
     for (row = 0; row < 5; row++) for (j = 0; j <= row; j++) {
       var u = row * r * 1.75, v = (j - row / 2) * r * 2.02;
       this.balls.push({ x: P ? fx + v : fx + u, y: P ? fy - u : fy + v, vx: 0, vy: 0, c: cols[k], stripe: k > 7, a: 1 }); k++;
@@ -201,7 +222,7 @@ bgLife(document.getElementById("bg-felt"), {
   },
   tap: function (s, x, y) { if (this.balls[0] && this.balls[0].a > .9) this.shoot(s, x * s.w, y * s.h, 900); },
   sim: function (s, dt, quiet) {
-    var B = this.balls, r = this.r, rail = this.rail, w = s.w, h = s.h, i, j, in_ = s.input, P = this.pockets(s);
+    var B = this.balls, r = this.r, rail = this.rail, w = s.w, h = s.h, i, j, in_ = s.input, P = this.pockets(s), Z = this.zones || [];
     var gx = in_.hasTilt ? in_.px * 260 : 0, gy = in_.hasTilt ? in_.py * 260 : 0;
     for (i = 0; i < B.length; i++) {
       var b = B[i]; if (b.sink) continue;
@@ -217,6 +238,14 @@ bgLife(document.getElementById("bg-felt"), {
       if (b.x > w - rail - r) { b.x = w - rail - r; b.vx = -Math.abs(b.vx) * .78; }
       if (b.y < rail + r) { b.y = rail + r; b.vy = Math.abs(b.vy) * .78; }
       if (b.y > h - rail - r) { b.y = h - rail - r; b.vy = -Math.abs(b.vy) * .78; }
+      for (j = 0; j < Z.length; j++) {
+        var z = Z[j], L = b.x - (z.x0 - r), Rt = z.x1 + r - b.x, T = b.y - (z.y0 - r), Bt = z.y1 + r - b.y;
+        if (L > 0 && Rt > 0 && T > 0 && Bt > 0) {
+          var m = Math.min(L, Rt, T, Bt);
+          if (m === L) { b.x -= L; b.vx = -Math.abs(b.vx) * .78; } else if (m === Rt) { b.x += Rt; b.vx = Math.abs(b.vx) * .78; }
+          else if (m === T) { b.y -= T; b.vy = -Math.abs(b.vy) * .78; } else { b.y += Bt; b.vy = Math.abs(b.vy) * .78; }
+        }
+      }
       for (j = 0; j < P.length; j++) if (Math.hypot(b.x - P[j][0], b.y - P[j][1]) < this.pocket) { b.sink = 1; b.px = P[j][0]; b.py = P[j][1]; }
     }
     for (i = 0; i < B.length; i++) for (j = i + 1; j < B.length; j++) {
@@ -232,11 +261,13 @@ bgLife(document.getElementById("bg-felt"), {
   },
   update: function (s) {
     var B = this.balls, self = this, moving = false, i;
+    // The script can run before the copy is in the page: measure until it is there, then rack clear of it.
+    if (!this.zones.length || (this.zoneAge += s.dt) > 1) { var had = this.zones.length; this.keepout(s); if (!had && this.zones.length && !this.broken) this.rack(s); }
     for (i = 0; i < 3; i++) this.sim(s, s.dt / 3);
     B.forEach(function (b) {
       if (b.sink) {
         b.sink += s.dt; b.x += (b.px - b.x) * .2; b.y += (b.py - b.y) * .2; b.a = Math.max(0, 1 - b.sink * 3);
-        if (b.sink > 3.5) { b.sink = 0; b.a = 0; b.vx = b.vy = 0; b.x = s.w * (.3 + self.rnd() * .4); b.y = s.h * (.3 + self.rnd() * .4); }
+        if (b.sink > 3.5) { b.sink = 0; b.a = 0; b.vx = b.vy = 0; for (var k = 0; k < 20; k++) { b.x = s.w * (.3 + self.rnd() * .4); b.y = s.h * (.15 + self.rnd() * .5); if (self.free(b.x, b.y)) break; } }
       } else if (b.a < 1) b.a = Math.min(1, b.a + s.dt * 1.5);
       if (Math.hypot(b.vx, b.vy) > 6) moving = true;
     });
@@ -283,12 +314,14 @@ bgLife(document.getElementById("bg-felt"), {
       var cb = B[0], k = this.cue.t, pull = k < .85 ? 10 + Math.sin(Math.min(1, k / .85) * 3.1) * 26 : Math.max(0, 6 - (k - .85) * 40), a = this.cue.ang;
       var x0 = cb.x - Math.cos(a) * (r + pull), y0 = cb.y - Math.sin(a) * (r + pull), L = Math.max(w, h) * .55;
       c.globalAlpha = Math.min(1, k * 4, (1.4 - k) * 4);
+      // The stick stays out of the text too: clip it to the table minus the copy zones.
+      c.save(); (this.zones || []).forEach(function (z) { c.beginPath(); c.rect(0, 0, w, h); c.rect(z.x0, z.y0, z.x1 - z.x0, z.y1 - z.y0); c.clip("evenodd"); });
       c.lineCap = "round"; c.strokeStyle = "rgba(0,0,0,.28)"; c.lineWidth = r * .55;
       c.beginPath(); c.moveTo(x0 + 6, y0 + 9); c.lineTo(x0 - Math.cos(a) * L + 6, y0 - Math.sin(a) * L + 9); c.stroke();
       var cg = c.createLinearGradient(x0, y0, x0 - Math.cos(a) * L, y0 - Math.sin(a) * L);
       cg.addColorStop(0, "#f1ead8"); cg.addColorStop(.03, "#d9b27a"); cg.addColorStop(.6, "#a0652e"); cg.addColorStop(1, "#3a1d0d");
       c.strokeStyle = cg; c.lineWidth = r * .42; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x0 - Math.cos(a) * L, y0 - Math.sin(a) * L); c.stroke();
-      c.globalAlpha = 1;
+      c.restore(); c.globalAlpha = 1;
     }
     c.lineWidth = rail; var wood = c.createLinearGradient(0, 0, w, h); wood.addColorStop(0, "#6b3b1c"); wood.addColorStop(.5, "#8a4f25"); wood.addColorStop(1, "#4a2611");
     c.strokeStyle = wood; c.strokeRect(rail / 2, rail / 2, w - rail, h - rail);
