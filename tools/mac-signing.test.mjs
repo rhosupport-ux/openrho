@@ -23,3 +23,12 @@ test("sign-mac.sh signs inside out, notarises, staples and checks with spctl", (
     assert.ok(script.includes(step), step)
   assert.equal(existsSync(`${root}packages/desktop/resources/mac/entitlements.plist`), true)
 })
+
+// The public repo cannot read the private house-look repo, so it carries the files the app uses; the build skips the
+// deploy-key fetch when they are already there.
+test("the house-look step is skipped when the public tree already carries the files", () => {
+  const steps = workflow.split("      - name: House look (rhobear-design submodule)").slice(1)
+  assert.equal(steps.length, 2, "the desktop job and the CLI job both fetch the house look")
+  for (const step of steps)
+    assert.match(step.split("      - name:")[0], /if \[ -f "\$path\/tokens\.css" \]; then echo "house look already in the tree"; exit 0; fi/)
+})

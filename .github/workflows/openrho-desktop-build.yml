@@ -83,6 +83,8 @@ jobs:
           DESIGN_KEY: ${{ secrets.RHOBEAR_DESIGN_DEPLOY_KEY }}
         run: |
           path=packages/app/vendor/rhobear-design
+          # The public repo carries the files the app uses (public-sync.mjs); only the private repo fetches them.
+          if [ -f "$path/tokens.css" ]; then echo "house look already in the tree"; exit 0; fi
           sha=$(git ls-tree HEAD "$path" | awk '{print $3}')
           key="$RUNNER_TEMP/design_key"
           trap 'rm -f "$key"' EXIT
@@ -263,6 +265,8 @@ jobs:
           DESIGN_KEY: ${{ secrets.RHOBEAR_DESIGN_DEPLOY_KEY }}
         run: |
           path=packages/app/vendor/rhobear-design
+          # The public repo carries the files the app uses (public-sync.mjs); only the private repo fetches them.
+          if [ -f "$path/tokens.css" ]; then echo "house look already in the tree"; exit 0; fi
           sha=$(git ls-tree HEAD "$path" | awk '{print $3}')
           key="$RUNNER_TEMP/design_key"
           trap 'rm -f "$key"' EXIT
