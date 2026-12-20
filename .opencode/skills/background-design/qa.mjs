@@ -128,14 +128,19 @@ async function contrastRun(browser, lab, url) {
   const texts = await page.evaluate(() => {
     const out = []
     for (const el of document.querySelectorAll("h1,h2,h3,p,li,a,button,blockquote,figcaption,label,span")) {
-      const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())
+      // Only the element's own words: a badge or an icon inside it has its own colours and is checked on its own.
+      const own = [...el.childNodes].filter((n) => n.nodeType === 3 && /[\p{L}\p{N}]/u.test(n.textContent))
+      if (!own.length) continue
       // The box of the glyphs themselves, not the element: a button's own corners are not behind its text.
-      const range = document.createRange(); range.selectNodeContents(el)
-      const r = range.getBoundingClientRect(), cs = getComputedStyle(el)
-      if (!own || r.width < 4 || r.height < 4 || r.bottom <= 0 || r.top >= innerHeight || cs.visibility === "hidden" || +cs.opacity === 0) continue
+      let box = null
+      for (const n of own) { const q = document.createRange(); q.selectNodeContents(n)
+        for (const b of q.getClientRects()) box = box ? { l: Math.min(box.l, b.left), t: Math.min(box.t, b.top), r: Math.max(box.r, b.right), b: Math.max(box.b, b.bottom) } : { l: b.left, t: b.top, r: b.right, b: b.bottom } }
+      if (!box) continue
+      const r = { x: box.l, y: box.t, width: box.r - box.l, height: box.b - box.t, bottom: box.b, top: box.t }, cs = getComputedStyle(el)
+      if (r.width < 4 || r.height < 4 || r.bottom <= 0 || r.top >= innerHeight || cs.visibility === "hidden" || +cs.opacity === 0) continue
       const size = parseFloat(cs.fontSize), large = size >= 24 || (size >= 18.66 && +cs.fontWeight >= 700)
       out.push({ x: Math.max(0, r.x), y: Math.max(0, r.y), w: Math.min(r.width, innerWidth - r.x), h: Math.min(r.height, innerHeight - r.y),
-        color: cs.color, large, text: el.textContent.trim().slice(0, 40) })
+        color: cs.color, large, text: own.map((n) => n.textContent).join(" ").trim().slice(0, 40) })
       if (out.length >= 12) break
     }
     const st = document.createElement("style")
