@@ -115,6 +115,60 @@ async function hover(page) {
 }
 
 // Real time: what the phone pays per second, and whether the work stops when the hero leaves the screen.
+// The copy over the moving art: hide the text, then read what sits behind each text line at a few moments.
+// The text must hold its contrast against the worst 5% of those pixels (the brightest behind light text, the
+// darkest behind dark text): 4.5:1 for body text, 3:1 for large text (24 px, or 18.66 px bold).
+async function contrastRun(browser, lab, url) {
+  const context = await browser.newContext(PHONE)
+  const page = await context.newPage()
+  await page.addInitScript(SEED)
+  await page.clock.install({ time: new Date("2026-06-01T12:00:00Z") })
+  await page.clock.pauseAt(new Date("2026-06-01T12:00:01Z"))
+  await page.goto(url, { waitUntil: "load" })
+  const texts = await page.evaluate(() => {
+    const out = []
+    for (const el of document.querySelectorAll("h1,h2,h3,p,li,a,button,blockquote,figcaption,label,span")) {
+      const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())
+      // The box of the glyphs themselves, not the element: a button's own corners are not behind its text.
+      const range = document.createRange(); range.selectNodeContents(el)
+      const r = range.getBoundingClientRect(), cs = getComputedStyle(el)
+      if (!own || r.width < 4 || r.height < 4 || r.bottom <= 0 || r.top >= innerHeight || cs.visibility === "hidden" || +cs.opacity === 0) continue
+      const size = parseFloat(cs.fontSize), large = size >= 24 || (size >= 18.66 && +cs.fontWeight >= 700)
+      out.push({ x: Math.max(0, r.x), y: Math.max(0, r.y), w: Math.min(r.width, innerWidth - r.x), h: Math.min(r.height, innerHeight - r.y),
+        color: cs.color, large, text: el.textContent.trim().slice(0, 40) })
+      if (out.length >= 12) break
+    }
+    const st = document.createElement("style")
+    st.textContent = "*{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important;caret-color:transparent!important}"
+    document.head.appendChild(st)
+    return out
+  })
+  const worst = texts.map(() => 99), behind = texts.map(() => "")
+  for (const step of [500, 1000, 1500]) {
+    await page.clock.runFor(step)
+    for (let i = 0; i < texts.length; i++) {
+      const t = texts[i]
+      if (t.w < 2 || t.h < 2) continue
+      const shot = (await page.screenshot({ clip: { x: t.x, y: t.y, width: t.w, height: t.h }, scale: "css" })).toString("base64")
+      const r = await lab.evaluate(async ([b64, color]) => {
+        const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]) }
+        const fg = color.match(/[\d.]+/g).slice(0, 3).map(Number)
+        const img = new Image(); img.src = "data:image/png;base64," + b64; await img.decode()
+        const c = document.createElement("canvas"); c.width = img.width; c.height = img.height
+        const x = c.getContext("2d"); x.drawImage(img, 0, 0)
+        const d = x.getImageData(0, 0, c.width, c.height).data, ls = []
+        for (let i = 0; i < d.length; i += 12) ls.push(lum([d[i], d[i + 1], d[i + 2]]))
+        ls.sort((a, b) => a - b)
+        const lf = lum(fg), bg = lf > 0.5 ? ls[Math.floor(ls.length * 0.95)] : ls[Math.floor(ls.length * 0.05)]
+        return { ratio: (Math.max(lf, bg) + 0.05) / (Math.min(lf, bg) + 0.05) }
+      }, [shot, t.color])
+      if (r.ratio < worst[i]) { worst[i] = r.ratio; behind[i] = `${(step === 500 ? 0.5 : step === 1000 ? 1.5 : 3)} s` }
+    }
+  }
+  await context.close()
+  return texts.map((t, i) => ({ ...t, ratio: worst[i], when: behind[i], need: t.large ? 3 : 4.5 }))
+}
+
 async function costRun(browser, url) {
   const context = await browser.newContext(PHONE)
   const page = await context.newPage()
@@ -192,6 +246,12 @@ export async function runQA(target, { shots = null } = {}) {
     add("reduced-motion", drift <= LIMITS.still ? "pass" : "fail", drift <= LIMITS.still
       ? "with reduced motion on, the page holds one still frame"
       : `ignores reduced motion: ${(drift * 100).toFixed(1)}% still moves when the person asked for less motion`)
+
+    const copy = await contrastRun(browser, lab, url)
+    const weak = copy.filter((t) => t.ratio < t.need)
+    add("copy-contrast", weak.length ? "fail" : copy.length ? "pass" : "warn", weak.length
+      ? "text over the moving art is hard to read: " + weak.slice(0, 4).map((t) => `"${t.text}" ${t.ratio.toFixed(1)}:1 at ${t.when} (needs ${t.need}:1)`).join("; ") + ". Give the text block a scrim that fades up from behind it, use dark ink on light art, or calm the art where the text sits."
+      : copy.length ? `every text line on the first screen holds its contrast over the moving art (lowest ${Math.min(...copy.map((t) => t.ratio)).toFixed(1)}:1)` : "no text on the first screen to check")
 
     const cost = await costRun(browser, url)
     const why = []

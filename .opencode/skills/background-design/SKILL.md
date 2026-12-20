@@ -14,7 +14,7 @@ The bar for every page: a person opens it on a phone and says "wow, put that on 
 - **Every effect has a phone path.** A finger (tap, drag), scroll and tilt must change it. Hover is only the desktop extra. The block's `bgLife` loop already reads touch, pointer, scroll and device tilt (it asks iOS for tilt permission on the first tap).
 - **Smooth on an iPhone.** Keep the block's loop: it pauses off-screen and in hidden tabs, caps the pixel ratio and lowers its resolution when frames run slow. Never animate `filter`, `box-shadow`, `width`, `height`, `top` or `left`; never blur a canvas every frame.
 - **Reduced motion is the exception.** When the person's system asks for reduced motion, hold one beautiful still frame. Do not add pause buttons.
-- **One bold thing.** The living background is the hero's memorable element. Keep the type, buttons and sections around it quiet and readable, with a local scrim behind the copy.
+- **One bold thing.** The living background is the hero's memorable element. Keep the type, buttons and sections around it quiet and readable. The copy must hold 4.5:1 (3:1 for large type) against the brightest moment of the art behind it, not its average: give the text block a scrim that fades up from behind it (dark under light ink, pale under dark ink), use dark ink when the art is light, and put a small soft pill behind a brand name in a corner.
 
 | Words the user might say | Skill |
 | --- | --- |
@@ -55,5 +55,5 @@ Treat "make it better", "it doesn't move", "it looks flat" as a rebuild of the h
 ## Check it like a person on a phone (required)
 
 1. Run the design QA. Use the connected `design_qa` tool when there is one. Otherwise run `node <this skill's folder>/qa.mjs index.html --shots qa` from the project (it needs Playwright; `npm i -D playwright` if it is missing).
-2. It opens the page at 390 px as a phone and checks: the hero moves, a finger drag changes it, tilt changes it, reduced motion holds still, the loop rests off-screen, the phone is not overloaded, no sideways scroll, no script errors. Fix every FAIL and run it again.
+2. It opens the page at 390 px as a phone and checks: the hero moves, a finger drag changes it, tilt changes it, the text on the first screen keeps its contrast over the moving art, reduced motion holds still, the loop rests off-screen, the phone is not overloaded, no sideways scroll, no script errors. Fix every FAIL and run it again.
 3. Open the frame strip it writes (0.5 s, 3 s, after a finger drag, after a tilt) and look at it. Ask honestly: is the background beautiful, clearly moving, and is the copy easy to read? Would I put this on a showcase page? If not, change the page and check again.

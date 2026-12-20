@@ -17,11 +17,11 @@ async function fixture(name) {
 }
 
 // A page built from a real recipe: the shipped water-ripples block pasted into a hero.
-async function recipePage(name) {
+async function recipePage(name, base = "good.html") {
   const markdown = await readFile(new URL(`background-${name}/SKILL.md`, skills), "utf8")
   const block = markdown.match(/```html\n([\s\S]*?)\n```/)[1]
   const dir = await mkdtemp(join(tmpdir(), "bg-qa-"))
-  const page = (await readFile(new URL("good.html", fixtures), "utf8")).replace("BLOCK", block)
+  const page = (await readFile(new URL(base, fixtures), "utf8")).replace("BLOCK", block)
   await writeFile(join(dir, "index.html"), page)
   return join(dir, "index.html")
 }
@@ -50,6 +50,12 @@ test("a full-resolution canvas that blocks the main thread fails the phone budge
   const report = await runQA(await fixture("heavy.html"))
   assert.ok(fail(report).includes("phone-cost"), JSON.stringify(report.checks))
   assert.ok(fail(report).includes("offscreen"), JSON.stringify(report.checks))
+})
+
+test("white copy straight on bright moving art fails the contrast check", async () => {
+  const { runQA } = await import(qaUrl)
+  const report = await runQA(await recipePage("water-ripples", "bare-copy.html"))
+  assert.ok(fail(report).includes("copy-contrast"), JSON.stringify(report.checks))
 })
 
 for (const name of ["water-ripples", "felt", "grass-texture"]) {

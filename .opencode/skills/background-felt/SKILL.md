@@ -196,15 +196,15 @@ bgLife(document.getElementById("bg-felt"), {
     }
     this.zones = out; this.zoneAge = 0;
   },
-  free: function (x, y) {
-    var r = this.r * 1.2; return !(this.zones || []).some(function (z) { return x > z.x0 - r && x < z.x1 + r && y > z.y0 - r && y < z.y1 + r; });
+  free: function (x, y, m) {
+    var r = this.r * (m || 1.2); return !(this.zones || []).some(function (z) { return x > z.x0 - r && x < z.x1 + r && y > z.y0 - r && y < z.y1 + r; });
   },
   rack: function (s) {
     var cols = ["#f2c230", "#1f4fb8", "#d0342c", "#5b2a86", "#ef7a1a", "#1f7a3c", "#7a1f22", "#111", "#f2c230", "#1f4fb8", "#d0342c", "#5b2a86", "#ef7a1a", "#1f7a3c", "#7a1f22"];
     var r = this.r, P = this.portrait, cx = s.w / 2, cy = s.h / 2, k = 0, row, j;
     var fx = P ? cx : s.w * .68, fy = P ? s.h * .3 : cy;
     var qx = P ? cx : s.w * .26, qy = P ? s.h * .74 : cy;
-    for (var tries = 0; tries < 40 && !this.free(qx, qy); tries++) { if (P) qy -= r * 1.5; else qx = s.w * (.26 + tries * .02); }
+    for (var tries = 0; tries < 40 && !this.free(qx, qy, 4); tries++) { if (P) qy -= r * 1.5; else qx = s.w * (.26 + tries * .02); }
     this.balls = [{ x: qx, y: qy, vx: 0, vy: 0, c: "#f7f3e8", cueBall: true, a: 1 }];
     for (row = 0; row < 5; row++) for (j = 0; j <= row; j++) {
       var u = row * r * 1.75, v = (j - row / 2) * r * 2.02;
@@ -216,11 +216,20 @@ bgLife(document.getElementById("bg-felt"), {
     if (this.portrait) p.push([m * .8, h / 2], [w - m * .8, h / 2]); else p.push([w / 2, m * .8], [w / 2, h - m * .8]);
     return p;
   },
-  shoot: function (s, tx, ty, power) {
+  shoot: function (s, tx, ty, power, quick) {
     var c = this.balls[0], dx = tx - c.x, dy = ty - c.y, d = Math.hypot(dx, dy) || 1;
-    this.cue = { ang: Math.atan2(dy, dx), t: 0, power: power || Math.min(1100, 520 + d * 1.6) };
+    // The table's own shots wind up slowly; a tap is the person's shot, so it strikes after a short pull-back.
+    this.cue = { ang: Math.atan2(dy, dx), t: quick ? .67 : 0, power: power || Math.min(1100, 520 + d * 1.6) };
   },
-  tap: function (s, x, y) { if (this.balls[0] && this.balls[0].a > .9) this.shoot(s, x * s.w, y * s.h, 900); },
+  tap: function (s, x, y) {
+    var q = this.balls[0], tx = x * s.w, ty = y * s.h;
+    if (!q || q.a <= .9) return;
+    // A tap on the words is not an aim at the table: play the nearest ball instead, so the tap still answers.
+    if (!this.free(tx, ty)) { var best = null, bd = 1e9;
+      this.balls.forEach(function (b) { var d = Math.hypot(b.x - q.x, b.y - q.y); if (b !== q && !b.sink && b.a > .9 && d < bd) { bd = d; best = b; } });
+      if (best) { tx = best.x; ty = best.y; } }
+    this.shoot(s, tx, ty, 900, true);
+  },
   sim: function (s, dt, quiet) {
     var B = this.balls, r = this.r, rail = this.rail, w = s.w, h = s.h, i, j, in_ = s.input, P = this.pockets(s), Z = this.zones || [];
     var gx = in_.hasTilt ? in_.px * 260 : 0, gy = in_.hasTilt ? in_.py * 260 : 0;
