@@ -1,0 +1,58 @@
+name: openrho-cli-proof
+run-name: "OpenRho CLI install proof on macOS (model call: ${{ inputs.model }})"
+
+# Proves the published CLI on a clean GitHub-hosted Mac: the one-line install from rhobear.ai, rho --version, the
+# signature and notarisation facts, the binary run the way a browser download is run (quarantined), and, when model is
+# true, one real rho run on GLM 5.3 Flash through the model key held in this repo's secrets (HETZNER_INFERENCE_TOKEN).
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "Also make one real rho run on GLM 5.3 Flash (needs the HETZNER_INFERENCE_TOKEN secret)"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - name: One-line install, as a person types it
+        run: |
+          echo "$(sw_vers -productName) $(sw_vers -productVersion) $(uname -m), /bin/sh is $(/bin/sh -c 'echo $0')"
+          echo '$ curl -fsSL https://rhobear.ai/install | sh'
+          curl -fsSL https://rhobear.ai/install | sh
+      - name: rho --version
+        run: |
+          export PATH="$HOME/.rhobear/bin:$PATH"
+          echo '$ rho --version'
+          rho --version
+      - name: Signature and notarisation facts
+        run: |
+          bin="$HOME/.rhobear/bin/rho"
+          codesign --verify --strict --verbose=2 "$bin"
+          codesign -dvv "$bin" 2>&1 | grep -E "Identifier|Authority|TeamIdentifier|flags|Timestamp"
+          # A browser download carries the quarantine flag; run the file that way.
+          cp "$bin" "$RUNNER_TEMP/rho-quarantined"
+          xattr -w com.apple.quarantine "0083;$(printf '%x' "$(date +%s)");Safari;" "$RUNNER_TEMP/rho-quarantined"
+          xattr -l "$RUNNER_TEMP/rho-quarantined" | head -2
+          "$RUNNER_TEMP/rho-quarantined" --version
+      - name: One real rho run on GLM 5.3 Flash
+        if: ${{ inputs.model }}
+        env:
+          HETZNER_INFERENCE_TOKEN: ${{ secrets.HETZNER_INFERENCE_TOKEN }}
+        run: |
+          [ -n "$HETZNER_INFERENCE_TOKEN" ] || { echo "the HETZNER_INFERENCE_TOKEN secret is not set in this repo"; exit 1; }
+          export PATH="$HOME/.rhobear/bin:$PATH"
+          mkdir -p "$HOME/.config/rho"
+          cat > "$HOME/.config/rho/opencode.jsonc" <<'JSON'
+          {"plugins":["-opencode.provider.opencode"],"provider":{"hetzner":{"npm":"@ai-sdk/openai-compatible","name":"Hetzner inference","options":{"baseURL":"https://inference.hetzner.com/v1","apiKey":"{env:HETZNER_INFERENCE_TOKEN}"},"models":{"z-ai/glm-5.3-flash":{"name":"GLM 5.3 Flash"}}}}}
+          JSON
+          mkdir -p "$RUNNER_TEMP/work" && cd "$RUNNER_TEMP/work"
+          echo '$ rho run -m hetzner/z-ai/glm-5.3-flash "Reply with exactly the words: rho proof ok"'
+          rho run -m hetzner/z-ai/glm-5.3-flash "Reply with exactly the words: rho proof ok"
