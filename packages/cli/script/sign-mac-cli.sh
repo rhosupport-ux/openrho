@@ -76,11 +76,15 @@ for archive in "$@"; do
   mkdir -p "$work/check"
   tar -xzf "$work/$name" -C "$work/check"
   codesign --verify --strict --verbose=2 "$work/check/bin/rho"
-  for try in 1 2 3 4 5; do
-    if spctl --assess --type execute --verbose=2 "$work/check/bin/rho"; then break; fi
-    [ "$try" -lt 5 ] || { echo "sign-mac-cli: $name: Gatekeeper does not accept the binary" >&2; exit 1; }
-    sleep 20
-  done
+  # spctl --assess --type execute only knows app bundles: it answers "does not seem to be an app" for every bare
+  # executable, notarised or not. So the shipped binary is judged by what codesign reports, plus Apple's Accepted above.
+  shipped="$(codesign -dvv "$work/check/bin/rho" 2>&1)"
+  printf '%s\n' "$shipped" | grep -q "Authority=Developer ID Application" \
+    || { echo "sign-mac-cli: $name: the shipped binary is not signed by a Developer ID Application identity" >&2; exit 1; }
+  printf '%s\n' "$shipped" | grep -Eq 'flags=0x[0-9a-f]+\([a-z,]*runtime' \
+    || { echo "sign-mac-cli: $name: the shipped binary has no hardened runtime" >&2; exit 1; }
+  printf '%s\n' "$shipped" | grep -q "^Timestamp=" \
+    || { echo "sign-mac-cli: $name: the shipped binary has no secure timestamp" >&2; exit 1; }
   mv "$work/$name" "$OUT/$name"
   rm -rf "$work"
   echo "signed and notarised: $OUT/$name"

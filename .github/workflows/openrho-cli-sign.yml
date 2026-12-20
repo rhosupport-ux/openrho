@@ -147,7 +147,8 @@ jobs:
   sign-macos:
     needs: fetch
     if: ${{ vars.OPENRHO_CLI_SIGN == 'macos' }}
-    runs-on: macos-26
+    # macos-15 (Apple silicon, the GA image): macos-26 jobs were never acquired on 2026-12-20 (hosted macOS arm64 capacity).
+    runs-on: macos-15
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
