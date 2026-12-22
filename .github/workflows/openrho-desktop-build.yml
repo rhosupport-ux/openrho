@@ -114,6 +114,13 @@ jobs:
       - name: Build desktop
         working-directory: packages/desktop
         run: bun run build
+      # The app icon needs actool 26; this image's default Xcode is 16.
+      - name: Newest Xcode 26
+        run: |
+          x=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          echo "using $x"
+          sudo xcode-select -s "$x"
+          xcrun actool --version | head -8
       - name: Pack
         working-directory: packages/desktop
         run: bun run pack
