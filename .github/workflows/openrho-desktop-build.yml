@@ -40,9 +40,7 @@ jobs:
         # rho repo builds only Windows (its macOS minutes cost ten times as much), and the public repo can drop one
         # while its signing is being set up. Unset builds all three.
         # cli: the CLI build the desktop bundles (packages/desktop/script/utils.ts CLI_BINARIES; x64 uses baseline).
-# This branch only: Apple-silicon runners are not being given out, so the arm64 app is packed on an Intel Mac.
-        # NativeArch and verifyPreviewBinding refuse any file of the wrong chip.
-        include: [{ target: darwin-arm64, cli: darwin-arm64, host: macos-15-intel }]
+        include: ${{ fromJSON(vars.OPENRHO_MATRIX || '[{"target":"darwin-arm64","cli":"darwin-arm64","host":"macos-26"},{"target":"windows-x64","cli":"windows-x64-baseline","host":"windows-2025"},{"target":"linux-x64","cli":"linux-x64-baseline","host":"ubuntu-24.04"}]') }}
     runs-on: ${{ matrix.host }}
     timeout-minutes: 75
     permissions:
@@ -75,8 +73,6 @@ jobs:
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
       - name: Set up Bun
         uses: ./.github/actions/setup-bun
-        with:
-          install-flags: "--cpu=*"
       - name: Set up rpm
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends rpm
@@ -114,13 +110,6 @@ jobs:
       - name: Build desktop
         working-directory: packages/desktop
         run: bun run build
-      # The app icon needs actool 26; this image's default Xcode is 16.
-      - name: Newest Xcode 26
-        run: |
-          x=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
-          echo "using $x"
-          sudo xcode-select -s "$x"
-          xcrun actool --version | head -8
       - name: Pack
         working-directory: packages/desktop
         run: bun run pack

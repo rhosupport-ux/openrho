@@ -113,7 +113,11 @@
   flex: none;
 }
 .openrho-side-top.openrho-mac-inset {
-  padding-left: calc(var(--rb-space-8) + var(--rb-space-7));
+  /* From the window's edge; the side bar's own padding is part of the way. */
+  padding-left: max(
+    calc(var(--rb-space-8) + var(--rb-space-7)),
+    calc(var(--openrho-mac-controls, 0px) - var(--rb-space-3))
+  );
 }
 .openrho-side-top .openrho-lockup {
   margin-inline-end: auto;

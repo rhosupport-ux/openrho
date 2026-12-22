@@ -14,6 +14,7 @@ export function mount(input: {
   os?: "macos" | "linux"
   openApps?: boolean
   holdOpen?: boolean
+  zoom?: number
 }) {
   const root = document.getElementById("root")
 
@@ -58,6 +59,7 @@ export function mount(input: {
       platform: "desktop",
       os: input.os ?? "windows",
       windowID: "windows-menu-test",
+      webviewZoom: () => input.zoom ?? 1,
       openExternal: () => undefined,
       openDirectoryPickerDialog: async () => null,
       notify: async () => undefined,

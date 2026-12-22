@@ -367,6 +367,9 @@ function MainShell(props: ParentProps) {
         data-component={openrho() ? "openrho-shell" : undefined}
         data-theme={openrho() ? (theme.mode() === "dark" ? "night" : "light") : undefined}
         style={{
+          // macOS' three buttons end 74 points from the left whatever the zoom, so the mark beside them starts after that.
+          "--openrho-mac-controls":
+            platform.platform === "desktop" && platform.os === "macos" ? `${82 / (platform.webviewZoom?.() ?? 1)}px` : undefined,
           // Windows draws its minimize, maximize and close buttons over the top right corner of the frame's headers.
           "--openrho-window-controls":
             platform.platform === "desktop" && platform.os === "windows"

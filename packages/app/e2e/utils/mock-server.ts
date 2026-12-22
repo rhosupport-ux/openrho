@@ -1002,6 +1002,13 @@ function mockHandlers(
         jobList: () => Effect.succeed({ data: [] }),
         // OpenRho's sidebar counts the RHOBEAR account's keys, MCP calls and servers; the account has none of them.
         rhobearKeys: () => Effect.succeed({ keys: [] }),
+        // Nobody is signed in, no provider refuses, and no answers are kept, so nothing covers the app.
+        rhobearAccount: () => Effect.succeed(null),
+        rhobearCredit: () => Effect.succeed(null),
+        rhobearRemote: () => Effect.succeed(null),
+        providersRefused: () => Effect.succeed({ data: [] }),
+        rhobearProfile: () => Effect.succeed(null),
+        harnessSessions: () => Effect.succeed({ data: { sessions: [], offer: { pending: false } } }),
         rhobearMcp: () => Effect.succeed({ tools: [] }),
         rhobearServers: () => Effect.succeed({ servers: [] }),
         automationList: (ctx) =>
