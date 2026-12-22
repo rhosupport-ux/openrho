@@ -218,13 +218,13 @@ it.effect("generates a title from the sole user message and renames the session"
 
     expect(requests).toHaveLength(1)
     expect(requests[0]?.http?.headers).toEqual({
-      "x-opencode-session-id": sessionID,
+      "x-openrho-session-id": sessionID,
       "x-session-affinity": sessionID,
       "X-Session-Id": sessionID,
       "User-Agent": App.useragent(App.make()),
-      "x-opencode-project": Project.ID.global,
-      "x-opencode-session": sessionID,
-      "x-opencode-client": "opencode",
+      "x-openrho-project": Project.ID.global,
+      "x-openrho-session": sessionID,
+      "x-openrho-client": "openrho",
     })
     expect(requests[0]?.affinity).toBe(sessionID)
     expect(requests[0]?.tools).toEqual([])

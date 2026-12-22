@@ -1,3 +1,5 @@
+import type { TailscaleStep } from "./machine"
+
 /** Ceiling for `opencode service get remote`. Every command has one, so a hung command never holds the queue. */
 export const SERVICE_READ_TIMEOUT_MS = 20_000
 
@@ -7,13 +9,25 @@ export const SERVICE_SET_TIMEOUT_MS = 180_000
 /** `opencode service start`, after a change. */
 export const SERVICE_START_TIMEOUT_MS = 60_000
 
+/** `tailscale status --json`, which says whether the machine has Tailscale and whether it is signed in. */
+export const TAILSCALE_CHECK_TIMEOUT_MS = 15_000
+
+/** `tailscale up --json`, which answers when the person finishes signing in or right away with the sign-in URL. */
+export const TAILSCALE_LOGIN_TIMEOUT_MS = 60_000
+
+/** `tailscale serve --bg`, which proxies the local server over the tailnet. */
+export const TAILSCALE_SERVE_TIMEOUT_MS = 30_000
+
 /** The display sleep blocker main holds, if any. The OS can drop a held one; `started` reports what it still holds. */
 export type BlockerState = { readonly status: "released" } | { readonly status: "held"; readonly id: number }
 
-/** A remote access read, or a change, which sets the setting and then starts the service again. */
+/** A remote access read, a change, or one of the Tailscale commands that set pairing up. */
 export type ServiceRequest =
   | { readonly kind: "get-remote" }
   | { readonly kind: "set-remote"; readonly enabled: boolean }
+  | { readonly kind: "tailscale-check" }
+  | { readonly kind: "tailscale-login" }
+  | { readonly kind: "tailscale-serve"; readonly port: number }
 
 /** The command that runs; `attempt` fences its result. */
 export type ActiveServiceJob = {
@@ -22,6 +36,9 @@ export type ActiveServiceJob = {
   readonly job:
     | { readonly kind: "get-remote" }
     | { readonly kind: "set-remote"; readonly enabled: boolean; readonly step: "setting" | "starting" }
+    | { readonly kind: "tailscale-check" }
+    | { readonly kind: "tailscale-login" }
+    | { readonly kind: "tailscale-serve"; readonly port: number }
 }
 
 export type PendingServiceJob = {
@@ -49,6 +66,8 @@ export type PairingMainEvent =
   | { readonly type: "service.requested"; readonly waiter: number; readonly request: ServiceRequest }
   | { readonly type: "waiter.cancelled"; readonly waiter: number }
   | { readonly type: "service.succeeded"; readonly attempt: number; readonly stdout: string }
+  /** What a command answered with, when main parsed it itself: a Tailscale state for the Tailscale commands. */
+  | { readonly type: "service.answered"; readonly attempt: number; readonly value: TailscaleStep }
   | { readonly type: "service.failed"; readonly attempt: number; readonly message: string }
   | { readonly type: "disposed" }
 
@@ -62,8 +81,9 @@ export type PairingMainEffect =
       readonly args: readonly string[]
       readonly timeoutMs: number
     }
+  | { readonly type: "tailscale.exec"; readonly attempt: number; readonly args: readonly string[]; readonly timeoutMs: number }
   | { readonly type: "service.abort"; readonly attempt: number }
-  | { readonly type: "waiter.resolve"; readonly waiter: number; readonly value: boolean | undefined }
+  | { readonly type: "waiter.resolve"; readonly waiter: number; readonly value: boolean | TailscaleStep | undefined }
   | { readonly type: "waiter.reject"; readonly waiter: number; readonly message: string }
 
 export type PairingMainTransition = {
@@ -133,8 +153,8 @@ export function transitionPairingMain(state: PairingMainState, event: PairingMai
         effects: [{ type: "waiter.reject", waiter: event.waiter, message: "Aborted" }],
       }
 
-    // A change goes on when its window closes; only a read stops.
-    if (state.active?.waiter !== event.waiter || state.active.job.kind !== "get-remote") return unchanged(state)
+    // A change goes on when its window closes; a read and a Tailscale command stop with their caller.
+    if (state.active?.waiter !== event.waiter || state.active.job.kind === "set-remote") return unchanged(state)
 
     return advance({ ...state, active: undefined }, [
       { type: "service.abort", attempt: state.active.attempt },
@@ -151,9 +171,24 @@ export function transitionPairingMain(state: PairingMainState, event: PairingMai
       { type: "waiter.reject", waiter: active.waiter, message: event.message },
     ])
 
+  if (event.type === "service.answered") {
+    // Only a Tailscale command answers with a value; a service one keeps its stdout for its own branches.
+    if (active.job.kind === "get-remote" || active.job.kind === "set-remote") return unchanged(state)
+
+    return advance({ ...state, active: undefined }, [
+      { type: "waiter.resolve", waiter: active.waiter, value: event.value },
+    ])
+  }
+
   if (active.job.kind === "get-remote")
     return advance({ ...state, active: undefined }, [
       { type: "waiter.resolve", waiter: active.waiter, value: event.stdout === "true" },
+    ])
+
+  // A Tailscale command always answers with the value main parsed from it.
+  if (active.job.kind !== "set-remote")
+    return advance({ ...state, active: undefined }, [
+      { type: "waiter.reject", waiter: active.waiter, message: "Pairing command answered without a value" },
     ])
 
   if (active.job.step === "starting")
@@ -183,6 +218,9 @@ export function pairingMainEffectFailed(effect: PairingMainEffect): PairingMainE
   if (effect.type === "service.exec")
     return { type: "service.failed", attempt: effect.attempt, message: "Pairing service command failed" }
 
+  if (effect.type === "tailscale.exec")
+    return { type: "service.failed", attempt: effect.attempt, message: "Pairing tailscale command failed" }
+
   return undefined
 }
 
@@ -210,6 +248,29 @@ function advance(
         { type: "service.exec", attempt, args: ["get", "remote"], timeoutMs: SERVICE_READ_TIMEOUT_MS },
       ],
     }
+
+  // The Tailscale commands run their own binary, with the args their state needs.
+  const tailscale = (args: readonly string[], timeoutMs: number, job: ActiveServiceJob["job"]): PairingMainTransition => ({
+    state: {
+      ...state,
+      issued: attempt,
+      pending,
+      active: { attempt, waiter: head.waiter, job },
+    },
+    effects: [...effects, { type: "tailscale.exec", attempt, args, timeoutMs }],
+  })
+
+  if (head.request.kind === "tailscale-check")
+    return tailscale(["status", "--json"], TAILSCALE_CHECK_TIMEOUT_MS, { kind: "tailscale-check" })
+
+  if (head.request.kind === "tailscale-login") return tailscale(["up", "--json"], TAILSCALE_LOGIN_TIMEOUT_MS, { kind: "tailscale-login" })
+
+  if (head.request.kind === "tailscale-serve")
+    return tailscale(
+      ["serve", "--bg", `http://127.0.0.1:${head.request.port}`],
+      TAILSCALE_SERVE_TIMEOUT_MS,
+      { kind: "tailscale-serve", port: head.request.port },
+    )
 
   return {
     state: {

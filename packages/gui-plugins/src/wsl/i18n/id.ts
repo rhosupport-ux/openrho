@@ -40,8 +40,8 @@ export default {
   "error.installDistro": "Gagal menginstal distro: {{distro}}",
   "error.installOpencode": "Instalasi OpenRho gagal",
   "error.alreadyAdded": "{{distro}} sudah ditambahkan",
-  "error.opencodeMissing": "opencode belum terinstal di distro ini",
-  "error.opencodeCannotRun": "opencode telah terinstal, tetapi tidak dapat dijalankan",
+  "error.opencodeMissing": "OpenRho belum terinstal di distro ini",
+  "error.opencodeCannotRun": "OpenRho telah terinstal, tetapi tidak dapat dijalankan",
   "error.opencodeNotInstalled": "OpenRho belum terinstal di {{distro}}",
   "error.updateVersion":
     "Pembaruan OpenRho selesai, tetapi {{distro}} masih melaporkan {{installed}}; seharusnya {{expected}}",

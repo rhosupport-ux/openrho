@@ -1,3 +1,4 @@
+import { useAboutYou } from "@/openrho/about-you-context"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { Icon } from "@opencode/ui/icon"
 import { Keybind } from "@opencode/ui/keybind"
@@ -71,6 +72,7 @@ export function NewSessionView(props: {
   )
 
   const settings = useSettings()
+  const aboutYou = useAboutYou()
   const place = useWorkspaceLocation()
   const providers = useProviders(() => place().directory)
   // OpenRho: a fresh install signs in to RHOBEAR here; its catalog then gives the composer its default model. Until
@@ -119,7 +121,7 @@ export function NewSessionView(props: {
           <OpenRhoSignIn
             directory={place().directory}
             selection={props.composer.model.selection}
-            onDone={props.composer.restoreFocus}
+            onDone={() => { aboutYou.refresh(); props.composer.restoreFocus() }}
           />
         </Show>
         <div

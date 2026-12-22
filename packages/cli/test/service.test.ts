@@ -511,6 +511,51 @@ test.concurrent("a policy that turns off remote access refuses it before the CLI
   }
 }, 45_000)
 
+// A service that is still starting gives no answer yet, just as one that is not running: the CLI must wait for it, not
+// take silence for permission.
+test.concurrent("a remote access policy is enforced when no service was running to ask", async () => {
+  const content = JSON.stringify({ policies: [{ action: "experimental.server.pair", resource: "*", effect: "deny" }] })
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-service-remote-cold-"))
+  const file = path.join(root, "config", cliName, "service-local.json")
+  await fs.mkdir(path.dirname(file), { recursive: true })
+  await fs.writeFile(file, JSON.stringify({ port: await availablePort() }))
+  const run = async (...args: string[]) => {
+    const child = Bun.spawn([process.execPath, path.join(import.meta.dir, "../src/index.ts"), ...args], {
+      env: serviceEnv(root, content),
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+    })
+    const [stdout, stderr, exitCode] = await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+      child.exited,
+    ])
+    return { output: stdout + stderr, exitCode }
+  }
+  try {
+    for (const args of [
+      ["service", "set", "remote", "true"],
+      ["pair", "--remote", "--yes"],
+    ]) {
+      expect((await run("service", "stop")).exitCode).toBe(0)
+      const result = await run(...args)
+      const config = JSON.parse(await fs.readFile(file, "utf8"))
+      expect(config.remote).toBeUndefined()
+      expect(config.remoteAccepted).toBeUndefined()
+      expect(result.output).toContain("Blocked by configuration policy: remote access is turned off")
+      expect(result.exitCode).not.toBe(0)
+    }
+    await run("service", "set", "disabled", "true")
+    const disabled = await run("service", "set", "remote", "true")
+    expect(disabled.output).toContain("run `rho service unset disabled` first")
+    expect(JSON.parse(await fs.readFile(file, "utf8")).remote).toBeUndefined()
+  } finally {
+    await run("service", "stop")
+    await fs.rm(root, { recursive: true, force: true })
+  }
+}, 90_000)
+
 test.concurrent("configured managed service port overrides the channel default", async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-service-port-"))
   const port = await availablePort()

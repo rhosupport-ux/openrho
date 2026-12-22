@@ -357,8 +357,8 @@
 }
 
 .settings-about-mark {
-  width: 56px;
-  height: 56px;
+  width: var(--rb-space-8);
+  height: var(--rb-space-8);
 }
 
 .settings-about-faint {

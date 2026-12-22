@@ -10,6 +10,7 @@ import { PluginHost } from "@opencode/core/plugin/host"
 import { Provider } from "@opencode/core/provider"
 import { ProviderPlugins } from "@opencode/core/plugin/provider"
 import { DigitalOceanPlugin } from "@opencode/core/plugin/provider/digitalocean"
+import { inheritedClients, oauthClients } from "@opencode/core/plugin/provider/oauth-clients"
 import { drain } from "../lib/clock"
 import { testEffect } from "../lib/effect"
 import { PluginTestLayer } from "./fixture"
@@ -286,90 +287,144 @@ describe("DigitalOceanPlugin", () => {
     }),
   )
 
-  it.live("completes browser OAuth independently of router discovery and releases the listener", () =>
-    Effect.gen(function* () {
-      const fixture = yield* discovery
-      fixture.remote.status = 503
-      yield* fixture.install
-      const integrations = yield* Integration.Service
-      const credentials = yield* Credential.Service
+  const flow = Effect.fn(function* (reply: () => Response) {
+    const sent: Request[] = []
+    const http = HttpClient.make((request) =>
+      Effect.gen(function* () {
+        const web = yield* HttpClientRequest.toWeb(request).pipe(Effect.orDie)
+        if (web.url.endsWith("/oauth/token")) {
+          sent.push(web)
+          return HttpClientResponse.fromWeb(request, reply())
+        }
+        return HttpClientResponse.fromWeb(request, new Response(null, { status: 503 }))
+      }),
+    )
+    yield* addPlugin().pipe(Effect.provideService(HttpClient.HttpClient, http))
+    const integrations = yield* Integration.Service
+    const connect = Effect.gen(function* () {
       const attempt = yield* integrations.oauth.connect({ integrationID, methodID })
       const url = new URL(attempt.url)
-      expect(attempt.mode).toBe("auto")
+      const callback = new URL(url.searchParams.get("redirect_uri") ?? "")
+      callback.searchParams.set("state", url.searchParams.get("state") ?? "")
+      return { attempt, url, callback }
+    })
+    const form = (request: Request) =>
+      Effect.promise(async () => Object.fromEntries(new URLSearchParams(await request.text())))
+    return { sent, integrations, connect, form }
+  })
+  const visit = (url: URL) => Effect.promise(() => fetch(url, { headers: { Connection: "close" } }))
+  const granted = (access: string, refresh: string) => () =>
+    Response.json({ access_token: access, refresh_token: refresh, expires_in: 3600, token_type: "Bearer" })
+
+  it.live("signs in as OpenRho with a PKCE code and saves a refreshable token", () =>
+    Effect.gen(function* () {
+      const test = yield* flow(granted("do-token", "do-refresh"))
+      const credentials = yield* Credential.Service
+      const { attempt, url, callback } = yield* test.connect
       expect(url.origin + url.pathname).toBe("https://cloud.digitalocean.com/v1/oauth/authorize")
-      expect(url.searchParams.get("response_type")).toBe("token")
-      expect(url.searchParams.get("client_id")).toBe("b1a6c5158156caac821fd1b30253ca8acb52454a48fa744420e41889cb589f82")
-      expect(url.searchParams.get("scope")).toBe("genai:read inference:query")
-      expect(url.searchParams.get("redirect_uri")).toBe("http://localhost:1456/auth/callback")
-      expect(url.searchParams.get("state")).toBeTruthy()
-      const page = yield* Effect.promise(() =>
-        fetch("http://localhost:1456/auth/callback", { headers: { Connection: "close" } }).then((res) => res.text()),
-      )
-      expect(page).toContain("/auth/token")
+      expect(Object.fromEntries(url.searchParams)).toMatchObject({
+        response_type: "code",
+        client_id: oauthClients.digitalocean,
+        scope: "genai:read inference:query",
+        code_challenge_method: "S256",
+      })
+      expect(oauthClients.digitalocean).not.toBe(inheritedClients.digitalocean)
+      // DigitalOcean matches a loopback redirect on any port, but on the exact path that was registered.
+      expect(callback.hostname).toBe("127.0.0.1")
+      expect(callback.pathname).toBe("/auth/callback")
+      callback.searchParams.set("code", "auth-code")
       const now = Date.now()
-      const response = yield* Effect.promise(() =>
-        fetch("http://localhost:1456/auth/token", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Connection: "close" },
-          body: JSON.stringify({ access_token: "do-token", expires_in: "3600", state: url.searchParams.get("state") }),
-        }),
-      )
-      expect(response.status).toBe(200)
+      expect((yield* visit(callback)).status).toBe(200)
       expect(yield* status(attempt)).toMatchObject({ status: "complete" })
+      const sent = yield* test.form(test.sent[0]!)
+      expect(sent).toMatchObject({
+        grant_type: "authorization_code",
+        client_id: oauthClients.digitalocean,
+        code: "auth-code",
+        redirect_uri: url.searchParams.get("redirect_uri"),
+      })
+      const digest = yield* Effect.promise(() =>
+        crypto.subtle.digest("SHA-256", new TextEncoder().encode(sent.code_verifier)),
+      )
+      expect(Buffer.from(digest).toString("base64url")).toBe(url.searchParams.get("code_challenge") ?? "")
       const saved = (yield* credentials.list(integrationID))[0]?.value
-      expect(saved).toMatchObject({ type: "oauth", methodID, access: "do-token", refresh: "" })
-      expect(saved?.metadata).toBeUndefined()
       if (saved?.type !== "oauth") throw new Error("Expected OAuth credential")
+      expect(saved).toMatchObject({ methodID, access: "do-token", refresh: "do-refresh" })
       expect(saved.expires).toBeGreaterThanOrEqual(now + 3_600_000)
       expect(saved.expires).toBeLessThanOrEqual(Date.now() + 3_600_000)
-
-      const next = yield* integrations.oauth.connect({ integrationID, methodID })
-      expect(new URL(next.url).searchParams.get("state")).not.toBe(url.searchParams.get("state"))
-      yield* integrations.oauth.cancel({ integrationID, attemptID: next.attemptID })
-      const retry = yield* integrations.oauth.connect({ integrationID, methodID })
-      yield* integrations.oauth.cancel({ integrationID, attemptID: retry.attemptID })
     }),
   )
 
-  const invalid = [
-    {
-      name: "mismatched state",
-      body: JSON.stringify({ access_token: "token", state: "wrong" }),
-      message: "Invalid OAuth state",
-    },
-    { name: "missing token", body: JSON.stringify({}), message: "Missing access token" },
-    { name: "malformed JSON", body: "not-json", message: "Missing access token" },
-    {
-      name: "provider denial",
-      body: JSON.stringify({ error: "access_denied", error_description: "Denied" }),
-      message: "Denied",
-    },
-    {
-      name: "provider denial without a description",
-      body: JSON.stringify({ error: "access_denied", error_description: "" }),
-      message: "access_denied",
-    },
+  const resolve = Effect.fn(function* (refresh: string) {
+    const credentials = yield* Credential.Service
+    const integrations = yield* Integration.Service
+    const saved = yield* credentials.create({
+      integrationID,
+      value: Credential.OAuth.make({ type: "oauth", methodID, access: "old-token", refresh, expires: 1 }),
+    })
+    return yield* integrations.connection.resolve({
+      type: "credential",
+      method: "oauth",
+      id: saved.id,
+      label: saved.label,
+    })
+  })
+
+  it.live("renews an expired token and keeps the rotated refresh token", () =>
+    Effect.gen(function* () {
+      const test = yield* flow(granted("new-token", "next-refresh"))
+      expect(yield* resolve("do-refresh")).toMatchObject({ access: "new-token", refresh: "next-refresh" })
+      expect(yield* test.form(test.sent[0]!)).toEqual({
+        grant_type: "refresh_token",
+        refresh_token: "do-refresh",
+        client_id: oauthClients.digitalocean,
+      })
+    }),
+  )
+
+  it.live("tells someone signed in the older way, in one line, why to connect again", () =>
+    Effect.gen(function* () {
+      const test = yield* flow(granted("unused", "unused"))
+      const error = yield* resolve("").pipe(Effect.flip)
+      expect(error.message).toBe(
+        "OpenRho now signs in to DigitalOcean under its own name, so this older sign-in can't be renewed. Connect DigitalOcean again.",
+      )
+      expect(test.sent).toHaveLength(0)
+    }),
+  )
+
+  const invalid: { name: string; params: Record<string, string>; message: string }[] = [
+    { name: "mismatched state", params: { state: "wrong", code: "code" }, message: "Invalid OAuth state" },
+    { name: "a missing code", params: {}, message: "Missing authorization code" },
+    { name: "a denial", params: { error: "access_denied", error_description: "Denied" }, message: "Denied" },
   ]
   invalid.forEach((fixture) => {
     it.live(`rejects ${fixture.name} and releases the listener`, () =>
       Effect.gen(function* () {
-        yield* addPlugin()
-        const integrations = yield* Integration.Service
+        const test = yield* flow(granted("unused", "unused"))
         const credentials = yield* Credential.Service
-        const attempt = yield* integrations.oauth.connect({ integrationID, methodID })
-        const response = yield* Effect.promise(() =>
-          fetch("http://localhost:1456/auth/token", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Connection: "close" },
-            body: fixture.body,
-          }),
-        )
-        expect(response.status).toBe(400)
+        const { attempt, callback } = yield* test.connect
+        Object.entries(fixture.params).forEach(([key, value]) => callback.searchParams.set(key, value))
+        expect((yield* visit(callback)).status).toBe(400)
         expect(yield* status(attempt)).toMatchObject({ status: "failed", message: fixture.message })
         expect(yield* credentials.list(integrationID)).toEqual([])
-        const next = yield* integrations.oauth.connect({ integrationID, methodID })
-        yield* integrations.oauth.cancel({ integrationID, attemptID: next.attemptID })
+        expect(test.sent).toHaveLength(0)
       }),
     )
   })
+
+  it.live("reports DigitalOcean's reason when it refuses the code", () =>
+    Effect.gen(function* () {
+      const test = yield* flow(() =>
+        Response.json({ error: "invalid_request", error_description: "The grant is expired." }, { status: 401 }),
+      )
+      const { attempt, callback } = yield* test.connect
+      callback.searchParams.set("code", "stale")
+      yield* visit(callback)
+      expect(yield* status(attempt)).toMatchObject({
+        status: "failed",
+        message: "DigitalOcean sign-in failed: The grant is expired.",
+      })
+    }),
+  )
 })

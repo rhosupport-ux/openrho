@@ -264,8 +264,6 @@ export const dict = {
     "U arrit buxheti i modelit · ky model është në pauzë deri në rivendosje",
   "ui.sessionTurn.budgetLimit.useFreeModel": "Përdor një model falas",
   "ui.sessionTurn.budgetLimit.switchModel": "Ndërro modelin",
-  "ui.sessionTurn.goLimit.title": "Keni arritur kufirin e përdorimit të OpenCode Go.",
-  "ui.sessionTurn.goLimit.lineReset": "Keni arritur kufirin e përdorimit të OpenCode Go. Ai rivendoset më {{time}}.",
   "dialog.usageExceeded.freeTier.reset": "Mesazhet tuaja falas rivendosen më {{time}}.",
   "ui.messagePart.compaction.queued": "Ngjeshja e sesionit në radhë",
   "ui.messagePart.compaction.done": "U ngjesh",

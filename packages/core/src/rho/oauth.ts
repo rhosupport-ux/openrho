@@ -11,6 +11,7 @@ import type { CredentialVault } from "./credential-vault"
 import { awaitDeviceApproval, cloudBase, finishBrowserSignIn, startBrowserSignIn, type BrowserMethod, type Fetch } from "./device"
 import { forgetInferenceKey, inferenceKeyReachesClaude, provisionInferenceKey, recoverPendingInferenceKey } from "./inference"
 import { beginSignIn, completeSignIn } from "./login"
+import { forgetMachine } from "./machine"
 import { forgetCloudCredential, queueCloudCleanup, readCloudCredential, readCloudSessionState, settleCloudPending } from "./session"
 import { awaitClaudeLink, startClaudeLink, unlinkClaude } from "./claude-link"
 
@@ -177,6 +178,10 @@ async function disconnect(deps: Deps, credential: Credential.OAuth) {
       if (!active) {
         throw new Error("The RHOBEAR account credential is missing from secure storage; restore it or unlock secure storage, then retry disconnect so cloud revocation and local cleanup can be verified")
       }
+      // This computer leaves the account's computers while the session can still remove it, so its token stops working.
+      if (!(await forgetMachine(active, deps.vault, deps.home, deps.send))) {
+        throw new Error("This computer could not be removed from your RHOBEAR computers; disconnect was not completed")
+      }
       if (!(await forgetInferenceKey(active, deps.vault, deps.home, deps.send))) {
         throw new Error("The RHOBEAR inference key could not be revoked; disconnect was not completed")
       }
@@ -205,7 +210,7 @@ async function disconnect(deps: Deps, credential: Credential.OAuth) {
           throw new Error("RHOBEAR cleanup journal is malformed; restore the journal and retry disconnect")
         }
       }
-      const entries = [`rho-session-${sessionId}`, `rho-inference-${sessionId}`]
+      const entries = [`rho-session-${sessionId}`, `rho-inference-${sessionId}`, `rho-machine-${sessionId}`]
       let found: Array<string | null>
       try { found = await Promise.all(entries.map((account) => deps.vault.probe(account))) }
       catch { throw new Error("RHOBEAR account state cannot be verified in secure storage; unlock it or restore cloud.json, then retry disconnect") }

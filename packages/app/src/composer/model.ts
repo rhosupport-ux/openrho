@@ -1,4 +1,5 @@
 import { ImagePreview } from "@opencode/ui/image-preview"
+import { Provider } from "@opencode/schema/provider"
 import { useDialog } from "@opencode/ui/context/dialog"
 import type { ReferenceInfo, SessionInfo } from "@opencode/client/promise"
 import type { Links, MountedSession } from "@opencode/plugin/gui"
@@ -406,7 +407,9 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
       missingSelection: () =>
         showToast({
           title: language.t("prompt.toast.modelAgentRequired.title"),
-          description: language.t("prompt.toast.modelAgentRequired.description"),
+          description:
+            Provider.retired(adapter.controls().model.selection.key()?.providerID ?? "") ??
+            language.t("prompt.toast.modelAgentRequired.description"),
         }),
       unqueueable: () => showToast({ title: language.t("prompt.toast.unqueueable.title") }),
       failed: (kind, error) =>
@@ -426,16 +429,27 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
     },
     secrets: {
       capture: () => {
-        const key = secretScopeKey(adapter.kind === "active-session" ? adapter.session().id : undefined, sdk().directory)
+        const key = secretScopeKey(
+          adapter.kind === "active-session" ? adapter.session().id : undefined,
+          sdk().directory,
+        )
 
         return [...composerSecrets.attached(key)]
       },
       clear: () => {
-        const key = secretScopeKey(adapter.kind === "active-session" ? adapter.session().id : undefined, sdk().directory)
+        const key = secretScopeKey(
+          adapter.kind === "active-session" ? adapter.session().id : undefined,
+          sdk().directory,
+        )
+
         composerSecrets.clearAttached(key)
       },
       restore: (items) => {
-        const key = secretScopeKey(adapter.kind === "active-session" ? adapter.session().id : undefined, sdk().directory)
+        const key = secretScopeKey(
+          adapter.kind === "active-session" ? adapter.session().id : undefined,
+          sdk().directory,
+        )
+
         composerSecrets.restore(key, items)
       },
     },

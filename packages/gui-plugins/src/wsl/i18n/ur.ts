@@ -40,8 +40,8 @@ export default {
   "error.installDistro": "ڈسٹری بیوشن انسٹال نہیں ہو سکی: ⁨{{distro}}⁩",
   "error.installOpencode": "OpenRho کی تنصیب ناکام ہو گئی",
   "error.alreadyAdded": "⁨{{distro}}⁩ پہلے ہی شامل ہے",
-  "error.opencodeMissing": "اس ڈسٹری بیوشن میں opencode انسٹال نہیں ہے",
-  "error.opencodeCannotRun": "opencode انسٹال ہے لیکن چل نہیں سکا",
+  "error.opencodeMissing": "اس ڈسٹری بیوشن میں OpenRho انسٹال نہیں ہے",
+  "error.opencodeCannotRun": "OpenRho انسٹال ہے لیکن چل نہیں سکا",
   "error.opencodeNotInstalled": "⁨{{distro}}⁩ میں OpenRho انسٹال نہیں ہے",
   "error.updateVersion":
     "OpenRho کی اپ ڈیٹ مکمل ہو گئی لیکن ⁨{{distro}}⁩ اب بھی ⁨{{installed}}⁩ کی اطلاع دے رہا ہے؛ متوقع ورژن ⁨{{expected}}⁩ ہے",

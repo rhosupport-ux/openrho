@@ -263,8 +263,6 @@ export const dict = {
   "ui.sessionTurn.budgetLimit.modelsUntilReset": "Загварын төсөвт хүрлээ · энэ загвар шинэчлэгдэх хүртэл түр зогссон",
   "ui.sessionTurn.budgetLimit.useFreeModel": "Үнэгүй загвар ашиглах",
   "ui.sessionTurn.budgetLimit.switchModel": "Загвар солих",
-  "ui.sessionTurn.goLimit.title": "Та OpenCode Go-ийн хэрэглээний хязгаартаа хүрлээ.",
-  "ui.sessionTurn.goLimit.lineReset": "Та OpenCode Go-ийн хэрэглээний хязгаартаа хүрлээ. {{time}}-д шинэчлэгдэнэ.",
   "dialog.usageExceeded.freeTier.reset": "Таны үнэгүй мессежүүд {{time}}-д шинэчлэгдэнэ.",
   "ui.messagePart.compaction.queued": "Сессийн шахалт дараалалд орлоо",
   "ui.messagePart.compaction.done": "Шахагдсан",

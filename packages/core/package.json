@@ -31,6 +31,11 @@
     "./*": "./src/*.ts"
   },
   "imports": {
+    "#rho-memory-store": {
+      "workerd": "./src/rho/memory/store.disabled.ts",
+      "bun": "./src/rho/memory/store.bun.ts",
+      "default": "./src/rho/memory/store.disabled.ts"
+    },
     "#sqlite": {
       "workerd": "./src/database/sqlite.workerd.ts",
       "bun": "./src/database/sqlite.bun.ts",

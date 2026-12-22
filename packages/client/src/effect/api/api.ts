@@ -3374,6 +3374,190 @@ export type ExperimentalRhobearServersOutput = {
 } | null
 export type ExperimentalRhobearServersOperation<E = never> = () => Effect.Effect<ExperimentalRhobearServersOutput, E>
 
+export type ExperimentalRhobearRemoteGetOutput = {
+  readonly enabled: boolean
+  readonly removed: boolean
+  readonly machine: { readonly id: string; readonly name: string } | null
+  readonly online: boolean | null
+} | null
+export type ExperimentalRhobearRemoteGetOperation<E = never> = () => Effect.Effect<
+  ExperimentalRhobearRemoteGetOutput,
+  E
+>
+
+export type ExperimentalRhobearRemoteUpdateInput = { readonly enabled: boolean }
+export type ExperimentalRhobearRemoteUpdateOutput = {
+  readonly enabled: boolean
+  readonly removed: boolean
+  readonly machine: { readonly id: string; readonly name: string } | null
+  readonly online: boolean | null
+} | null
+export type ExperimentalRhobearRemoteUpdateOperation<E = never> = (
+  input: ExperimentalRhobearRemoteUpdateInput,
+) => Effect.Effect<ExperimentalRhobearRemoteUpdateOutput, E>
+
+export type ExperimentalRhobearRemoteRemoveOutput = { readonly removed: boolean } | null
+export type ExperimentalRhobearRemoteRemoveOperation<E = never> = () => Effect.Effect<
+  ExperimentalRhobearRemoteRemoveOutput,
+  E
+>
+
+export type ExperimentalRhobearProfileGetOutput = {
+  readonly account: string | null
+  readonly profile: {
+    readonly role:
+      | "developer"
+      | "student"
+      | "educator"
+      | "maker"
+      | "designer"
+      | "game_maker"
+      | "business_owner"
+      | "creator"
+      | "other"
+      | null
+    readonly role_other: string | null
+    readonly view_mode: "builder" | "results" | null
+    readonly answers: {
+      readonly openrho?:
+        | {
+            readonly work?: "web" | "apps" | "games" | "data" | "ai" | "scripts" | "no_code" | null | undefined
+            readonly remember?: boolean | null | undefined
+            readonly completed?: boolean | undefined
+          }
+        | undefined
+    }
+    readonly asked_by_app: string
+    readonly answered_at: string
+    readonly revision: string
+  } | null
+  readonly device: {
+    readonly role:
+      | "developer"
+      | "student"
+      | "educator"
+      | "maker"
+      | "designer"
+      | "game_maker"
+      | "business_owner"
+      | "creator"
+      | "other"
+      | null
+    readonly role_other: string | null
+    readonly view_mode: "builder" | "results" | null
+    readonly answers: {
+      readonly openrho?:
+        | {
+            readonly work?: "web" | "apps" | "games" | "data" | "ai" | "scripts" | "no_code" | null | undefined
+            readonly remember?: boolean | null | undefined
+            readonly completed?: boolean | undefined
+          }
+        | undefined
+    }
+    readonly asked_by_app: string
+    readonly answered_at: string
+    readonly revision: string
+  } | null
+} | null
+export type ExperimentalRhobearProfileGetOperation<E = never> = () => Effect.Effect<
+  ExperimentalRhobearProfileGetOutput,
+  E
+>
+
+export type ExperimentalRhobearProfileUpdateInput = {
+  readonly account: string | null
+  readonly revision: string | null
+  readonly fields: {
+    readonly role?:
+      | "developer"
+      | "student"
+      | "educator"
+      | "maker"
+      | "designer"
+      | "game_maker"
+      | "business_owner"
+      | "creator"
+      | "other"
+      | null
+      | undefined
+    readonly role_other?: string | null | undefined
+    readonly view_mode?: "builder" | "results" | null | undefined
+    readonly answers?:
+      | {
+          readonly work?: "web" | "apps" | "games" | "data" | "ai" | "scripts" | "no_code" | null | undefined
+          readonly remember?: boolean | null | undefined
+          readonly completed?: boolean | undefined
+        }
+      | undefined
+  } | null
+}
+export type ExperimentalRhobearProfileUpdateOutput = {
+  readonly account: string | null
+  readonly profile: {
+    readonly role:
+      | "developer"
+      | "student"
+      | "educator"
+      | "maker"
+      | "designer"
+      | "game_maker"
+      | "business_owner"
+      | "creator"
+      | "other"
+      | null
+    readonly role_other: string | null
+    readonly view_mode: "builder" | "results" | null
+    readonly answers: {
+      readonly openrho?:
+        | {
+            readonly work?: "web" | "apps" | "games" | "data" | "ai" | "scripts" | "no_code" | null | undefined
+            readonly remember?: boolean | null | undefined
+            readonly completed?: boolean | undefined
+          }
+        | undefined
+    }
+    readonly asked_by_app: string
+    readonly answered_at: string
+    readonly revision: string
+  } | null
+  readonly device: {
+    readonly role:
+      | "developer"
+      | "student"
+      | "educator"
+      | "maker"
+      | "designer"
+      | "game_maker"
+      | "business_owner"
+      | "creator"
+      | "other"
+      | null
+    readonly role_other: string | null
+    readonly view_mode: "builder" | "results" | null
+    readonly answers: {
+      readonly openrho?:
+        | {
+            readonly work?: "web" | "apps" | "games" | "data" | "ai" | "scripts" | "no_code" | null | undefined
+            readonly remember?: boolean | null | undefined
+            readonly completed?: boolean | undefined
+          }
+        | undefined
+    }
+    readonly asked_by_app: string
+    readonly answered_at: string
+    readonly revision: string
+  } | null
+}
+export type ExperimentalRhobearProfileUpdateOperation<E = never> = (
+  input: ExperimentalRhobearProfileUpdateInput,
+) => Effect.Effect<ExperimentalRhobearProfileUpdateOutput, E>
+
+export type ExperimentalRhobearProfileDiscardDeviceInput = { readonly revision: string }
+export type ExperimentalRhobearProfileDiscardDeviceOutput = null
+export type ExperimentalRhobearProfileDiscardDeviceOperation<E = never> = (
+  input: ExperimentalRhobearProfileDiscardDeviceInput,
+) => Effect.Effect<ExperimentalRhobearProfileDiscardDeviceOutput, E>
+
 export interface ExperimentalRhobearApi<E = never> {
   readonly keys: {
     readonly list: ExperimentalRhobearKeysListOperation<E>
@@ -3383,6 +3567,16 @@ export interface ExperimentalRhobearApi<E = never> {
   readonly credit: ExperimentalRhobearCreditOperation<E>
   readonly mcp: ExperimentalRhobearMcpOperation<E>
   readonly servers: ExperimentalRhobearServersOperation<E>
+  readonly remote: {
+    readonly get: ExperimentalRhobearRemoteGetOperation<E>
+    readonly update: ExperimentalRhobearRemoteUpdateOperation<E>
+    readonly remove: ExperimentalRhobearRemoteRemoveOperation<E>
+  }
+  readonly profile: {
+    readonly get: ExperimentalRhobearProfileGetOperation<E>
+    readonly update: ExperimentalRhobearProfileUpdateOperation<E>
+    readonly discardDevice: ExperimentalRhobearProfileDiscardDeviceOperation<E>
+  }
 }
 
 export type WebsearchProvidersInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
@@ -3433,6 +3627,44 @@ export type ExperimentalFlagGetOperation<E = never> = (
 
 export interface ExperimentalFlagApi<E = never> {
   readonly get: ExperimentalFlagGetOperation<E>
+}
+
+export type ExperimentalMemoryGetInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
+export type ExperimentalMemoryGetOutput = {
+  readonly location: Location.PublicRef
+  readonly data: { readonly enabled: boolean; readonly folder: string; readonly rules: string }
+}
+export type ExperimentalMemoryGetOperation<E = never> = (
+  input?: ExperimentalMemoryGetInput,
+) => Effect.Effect<ExperimentalMemoryGetOutput, E>
+
+export type ExperimentalMemoryUpdateInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly enabled: boolean
+}
+export type ExperimentalMemoryUpdateOutput = {
+  readonly location: Location.PublicRef
+  readonly data: { readonly enabled: boolean; readonly folder: string; readonly rules: string }
+}
+export type ExperimentalMemoryUpdateOperation<E = never> = (
+  input: ExperimentalMemoryUpdateInput,
+) => Effect.Effect<ExperimentalMemoryUpdateOutput, E>
+
+export type ExperimentalMemoryForgetInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+export type ExperimentalMemoryForgetOutput = {
+  readonly location: Location.PublicRef
+  readonly data: { readonly erased: number }
+}
+export type ExperimentalMemoryForgetOperation<E = never> = (
+  input?: ExperimentalMemoryForgetInput,
+) => Effect.Effect<ExperimentalMemoryForgetOutput, E>
+
+export interface ExperimentalMemoryApi<E = never> {
+  readonly get: ExperimentalMemoryGetOperation<E>
+  readonly update: ExperimentalMemoryUpdateOperation<E>
+  readonly forget: ExperimentalMemoryForgetOperation<E>
 }
 
 export type ConfigGetInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
@@ -3718,6 +3950,7 @@ export interface AppApi<E = never> {
     readonly rhobear: ExperimentalRhobearApi<E>
     readonly usage: ExperimentalUsageApi<E>
     readonly flag: ExperimentalFlagApi<E>
+    readonly memory: ExperimentalMemoryApi<E>
     readonly config: ExperimentalConfigApi<E>
   }
   readonly message: MessageApi<E>

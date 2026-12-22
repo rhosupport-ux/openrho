@@ -85,7 +85,6 @@ pub struct Local {
     listeners: Listeners,
     next_listener: Cell<u64>,
     /// Usage warnings already shown by model and severity.
-    pub(crate) warned: RefCell<HashSet<String>>,
     /// Startup agent selection when a session has no agent draft.
     pub(crate) startup_agent: RefCell<Option<String>>,
     /// First model to try when falling back.
@@ -147,7 +146,6 @@ impl Local {
             state: RefCell::new(State::default()),
             listeners: Rc::default(),
             next_listener: Cell::new(0),
-            warned: RefCell::default(),
             startup_agent: RefCell::default(),
             startup_model: RefCell::default(),
             model_index: RefCell::default(),
@@ -424,38 +422,6 @@ impl Local {
     /// to OpenCode Console.
     pub fn usage(&self) -> Option<Option<UsageLimitsInfo>> {
         self.catalog(|data| data?.usage_limits.clone())
-    }
-
-    /// The selected model and what the usage limits leave it, when some limit applies (`limits.usage(model)`).
-    pub(crate) fn current_usage(&self) -> Option<(ModelInfo, crate::dialogs::usage::ModelUsage)> {
-        // The limits first: without them there is no selection to work out.
-        let info = self.usage().flatten()?;
-        let model = self.model_info(&self.current()?)?;
-        let provider = self.provider(&model.provider_id.0);
-        let usage = crate::dialogs::usage::model_usage(&info, &model, provider.as_ref())?;
-        Some((model, usage))
-    }
-
-    /// `limitLabel` of the selected model for the prompt's metadata row: `$x left` while it runs low, in the error
-    /// color (`true`) when it cannot take another request, or `Limit reached`.
-    pub fn limit_label(&self) -> Option<(String, bool)> {
-        use crate::dialogs::usage::{Level, format_dollars, level};
-        let (model, usage) = self.current_usage()?;
-        match level(&usage, &model) {
-            Level::Plenty => None,
-            Level::Reached => Some(("Limit reached".to_owned(), true)),
-            level => Some((format!("{} left", format_dollars(usage.left)), level == Level::Out)),
-        }
-    }
-
-    /// Load limits when OpenCode Console serves the selected model.
-    pub(crate) fn load_served_usage(&self) {
-        let served = self
-            .current()
-            .is_some_and(|model| crate::dialogs::usage::served_by_console(self.provider(&model.provider_id).as_ref()));
-        if served && self.usage().is_none() {
-            self.load_usage(false);
-        }
     }
 
     pub fn connected(&self) -> bool {

@@ -264,8 +264,6 @@ export const dict = {
   "ui.sessionTurn.budgetLimit.modelsUntilReset": "Đã đạt ngân sách mô hình · mô hình này tạm dừng đến khi đặt lại",
   "ui.sessionTurn.budgetLimit.useFreeModel": "Dùng mô hình miễn phí",
   "ui.sessionTurn.budgetLimit.switchModel": "Đổi mô hình",
-  "ui.sessionTurn.goLimit.title": "Bạn đã đạt giới hạn sử dụng OpenCode Go.",
-  "ui.sessionTurn.goLimit.lineReset": "Bạn đã đạt giới hạn sử dụng OpenCode Go. Giới hạn sẽ đặt lại lúc {{time}}.",
   "dialog.usageExceeded.freeTier.reset": "Tin nhắn miễn phí của bạn sẽ đặt lại lúc {{time}}.",
   "ui.messagePart.compaction.queued": "Đã xếp hàng nén phiên",
   "ui.messagePart.compaction.done": "Đã nén",

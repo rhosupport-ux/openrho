@@ -2,7 +2,7 @@
   "$schema": "https://json.schemastore.org/package.json",
   "name": "@opencode/plugin-browser",
   "version": "2.5.1",
-  "description": "OpenCode's desktop browser plugin",
+  "description": "OpenRho's desktop browser plugin",
   "type": "module",
   "license": "MIT",
   "repository": {

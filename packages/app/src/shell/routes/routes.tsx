@@ -1,11 +1,11 @@
-import { Route, useParams } from "@solidjs/router"
+import { Route, useLocation, useParams } from "@solidjs/router"
 import { createMemo, lazy, Show, Suspense, type ParentProps } from "solid-js"
 import { AutomationSourceProvider } from "@/automations/source"
 import { Home } from "@/home/route"
 import { ServerProvider } from "@/runtime/server/current"
 import { useGlobal } from "@/runtime/server/runtime"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
-import { isServerUnauthorized } from "@/runtime/server/health-machine"
+import { canUseServer, isServerUnauthorized } from "@/runtime/server/health-machine"
 import { SessionPanelFrame, SessionRouteFrame } from "@/session/session-frame"
 import { ServerSignedOutPanel } from "@/session/server-unavailable-panel"
 import { sessionKeyOpen } from "@/shell/state/helpers"
@@ -15,6 +15,8 @@ import Shell from "@/shell/shell"
 import { useTabs } from "@/shell/tabs/tabs"
 import { requireServerKey } from "./session"
 import { PluginAttachment } from "@/runtime/plugin/root"
+import { DisconnectedChat } from "@/servers/marketplace/disconnected"
+import { registerServerMarketplace } from "@/servers/marketplace/command"
 
 export const File = lazy(() => import("@opencode/session-ui/file").then((module) => ({ default: module.File })))
 
@@ -22,7 +24,9 @@ const loadSessionRoute = () => Promise.all([import("@/session/route"), File.prel
 
 const DraftRoute = lazy(() => import("@/new-session/route").then((module) => ({ default: module.DraftRoute })))
 
-const MarketplaceScreen = lazy(() => import("@/marketplace/route").then((module) => ({ default: module.MarketplaceScreen })))
+const MarketplaceScreen = lazy(() =>
+  import("@/marketplace/route").then((module) => ({ default: module.MarketplaceScreen })),
+)
 
 const SettingsScreen = lazy(() => import("@/settings/shell").then((module) => ({ default: module.SettingsScreen })))
 
@@ -30,16 +34,10 @@ const AutomationsScreen = lazy(() =>
   import("@/automations/route").then((module) => ({ default: module.AutomationsScreen })),
 )
 
-const ConnectServerScreen = lazy(() =>
-  import("@/servers/connect/screen").then((module) => ({ default: module.ConnectServerScreen })),
-)
-
 // The dev server and Beta only. Both are fixed at build time, so other builds, prod included, drop the import and never
 // contain the lab, its pages or knobs. Beta loads it as its own chunk, only when /components opens.
 const Lab =
-  import.meta.env.DEV || import.meta.env.VITE_OPENCODE_CHANNEL === "beta"
-    ? lazy(() => import("@/lab/lab"))
-    : undefined
+  import.meta.env.DEV || import.meta.env.VITE_OPENCODE_CHANNEL === "beta" ? lazy(() => import("@/lab/lab")) : undefined
 
 const TargetSessionRouteContent = lazy(() =>
   loadSessionRoute().then((module) => ({ default: module.TargetSessionRouteContent })),
@@ -126,7 +124,10 @@ function AppLayout(props: ParentProps) {
   const global = useGlobal()
   const tabs = useTabs()
 
-  // A lone server that rejects our credentials (e.g. the web app before pairing) has nothing else to show.
+  const location = useLocation()
+  registerServerMarketplace()
+
+  // Offer the same address when the saved engine needs to be signed in again.
   const signedOut = () => {
     const only = servers.list.length === 1 ? servers.list[0] : undefined
 
@@ -135,21 +136,35 @@ function AppLayout(props: ParentProps) {
     return isServerUnauthorized(global.servers.health[ServerConnection.key(only)]) ? only : undefined
   }
 
+  const disconnected = () => {
+    const noEngine = !servers.list.some((conn) => canUseServer(global.servers.health[ServerConnection.key(conn)]))
+
+    if (!noEngine) return false
+
+    if (location.pathname === "/" || location.pathname === "/new-session") return true
+
+    // A cached session can remain readable when its saved engine drops. A deep link without a saved engine
+    // has no session view to resume.
+    return !servers.list.length && location.pathname.startsWith("/server/")
+  }
+
   // The layout keeps the side tabs of a limited number of sessions, and of every session open in a shell tab. It is
   // told which those are once the saved shell tabs have loaded.
   const open = () => (tabs.restoreReady() ? (key: string) => sessionKeyOpen(key, tabs.store, servers.scope) : undefined)
 
   return (
-    <Show when={servers.list.length > 0 && !signedOut()} fallback={<ConnectServerScreen url={signedOut()?.http.url} />}>
-      <LayoutProvider open={open}>
-        <SettingsSurfaceProvider>
-          <PluginAttachment>
-            <AutomationSourceProvider>
-              <Shell>{props.children}</Shell>
-            </AutomationSourceProvider>
-          </PluginAttachment>
-        </SettingsSurfaceProvider>
-      </LayoutProvider>
-    </Show>
+    <LayoutProvider open={open}>
+      <SettingsSurfaceProvider>
+        <PluginAttachment>
+          <AutomationSourceProvider>
+            <Shell>
+              <Show when={!disconnected()} fallback={<DisconnectedChat server={signedOut()} />}>
+                {props.children}
+              </Show>
+            </Shell>
+          </AutomationSourceProvider>
+        </PluginAttachment>
+      </SettingsSurfaceProvider>
+    </LayoutProvider>
   )
 }

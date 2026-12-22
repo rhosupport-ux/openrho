@@ -40,8 +40,8 @@ export default {
   "error.installDistro": "Instalacija distribucije nije uspjela: {{distro}}",
   "error.installOpencode": "Instalacija aplikacije OpenRho nije uspjela",
   "error.alreadyAdded": "Distribucija {{distro}} već je dodana",
-  "error.opencodeMissing": "opencode nije instaliran u ovoj distribuciji",
-  "error.opencodeCannotRun": "opencode je instaliran, ali se ne može pokrenuti",
+  "error.opencodeMissing": "OpenRho nije instaliran u ovoj distribuciji",
+  "error.opencodeCannotRun": "OpenRho je instaliran, ali se ne može pokrenuti",
   "error.opencodeNotInstalled": "OpenRho nije instaliran u distribuciji {{distro}}",
   "error.updateVersion":
     "Ažuriranje aplikacije OpenRho je završeno, ali {{distro}} i dalje prijavljuje {{installed}}; očekivano je {{expected}}",

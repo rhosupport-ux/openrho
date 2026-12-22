@@ -91,14 +91,14 @@
   },
   {
     "id": "superpowers",
-    "name": "Superpowers for OpenCode",
+    "name": "Superpowers",
     "author": "Jesse Vincent",
     "license": "MIT",
     "category": "Plugins",
     "description": "Add a development workflow with planning, testing and debugging skills.",
     "source": "https://github.com/obra/superpowers/tree/522986dabe61efd8bee711a6ffe30df679cf6195",
     "version": "7.1.0",
-    "setup": "Manual setup: follow the pinned repository’s OpenCode installation instructions. Plugin loading is not wired to Marketplace."
+    "setup": "Manual setup: follow the pinned repository’s installation instructions. Plugin loading is not wired to Marketplace."
   },
   {
     "id": "superpowers-skills",
@@ -117,9 +117,9 @@
     "author": "Seth Hobson and contributors",
     "license": "MIT",
     "category": "Agents",
-    "description": "A collection of specialist agent profiles, including generated OpenCode-compatible artifacts.",
+    "description": "A collection of specialist agent profiles, including generated compatible artifacts.",
     "source": "https://github.com/wshobson/agents/tree/36715e2bc3094d584612ec4cf91d290bfb526ac8",
     "version": "36715e2bc3094d584612ec4cf91d290bfb526ac8",
-    "setup": "Manual setup: follow the pinned source’s OpenCode adapter instructions. Review each agent’s permissions and model settings."
+    "setup": "Manual setup: follow the pinned source’s adapter instructions. Review each agent’s permissions and model settings."
   }
 ]

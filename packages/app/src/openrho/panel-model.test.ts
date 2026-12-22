@@ -7,6 +7,7 @@ import {
   mcpProducts,
   mcpStatus,
   money,
+  remoteStatus,
   serverStatus,
   shortDate,
   usagePercent,
@@ -130,3 +131,16 @@ describe("cloud dates that don't parse", () => {
     })
   })
 })
+
+describe("remote control", () => {
+  test("says whether the phone can reach this computer right now", () => {
+    const machine = { id: "m-1", name: "Studio PC" }
+    expect(remoteStatus({ enabled: true, removed: false, machine, online: true })).toEqual({ key: "openrho.status.reachable", tone: "green" })
+    expect(remoteStatus({ enabled: true, removed: false, machine, online: false })).toEqual({ key: "openrho.status.offline", tone: "neutral" })
+    expect(remoteStatus({ enabled: true, removed: false, machine: null, online: null })).toEqual({ key: "openrho.status.checking", tone: "amber" })
+    expect(remoteStatus({ enabled: true, removed: false, machine, online: null })).toEqual({ key: "openrho.status.checking", tone: "amber" })
+    expect(remoteStatus({ enabled: false, removed: false, machine, online: false })).toEqual({ key: "openrho.status.off", tone: "neutral" })
+    expect(remoteStatus({ enabled: false, removed: true, machine: null, online: null })).toEqual({ key: "openrho.status.removed", tone: "amber" })
+  })
+})
+

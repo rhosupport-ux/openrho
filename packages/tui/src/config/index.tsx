@@ -255,6 +255,7 @@ export const Info = Schema.Struct({
     description: "Experimental features that may change or be removed at any time",
   }),
   animations: Schema.optional(Schema.Boolean).annotate({ description: "Enable interface animations" }),
+  orb_watermark: Schema.optional(Schema.Boolean).annotate({ description: "Show the Rho orb on the welcome screen" }),
   highlights: Schema.optional(Schema.Boolean).annotate({
     description: "Show the release highlights once after OpenRho updates",
   }),

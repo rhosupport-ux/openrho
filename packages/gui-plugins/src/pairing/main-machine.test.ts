@@ -6,6 +6,9 @@ import {
   SERVICE_READ_TIMEOUT_MS,
   SERVICE_SET_TIMEOUT_MS,
   SERVICE_START_TIMEOUT_MS,
+  TAILSCALE_CHECK_TIMEOUT_MS,
+  TAILSCALE_LOGIN_TIMEOUT_MS,
+  TAILSCALE_SERVE_TIMEOUT_MS,
   transitionPairingMain,
   type PairingMainEffect,
   type PairingMainEvent,
@@ -25,6 +28,73 @@ function replay(state: PairingMainState, events: readonly PairingMainEvent[]) {
 
 const execs = (effects: readonly PairingMainEffect[]) =>
   effects.flatMap((effect) => (effect.type === "service.exec" ? [effect.args.join(" ")] : []))
+
+describe("pairing tailscale commands", () => {
+  const tailscale = (args: readonly string[]): PairingMainEffect => ({
+    type: "tailscale.exec",
+    attempt: 1,
+    args,
+    timeoutMs: 10_000,
+  })
+
+  test("Tailscale commands run one at a time with their own binary and timeouts, behind service ones", () => {
+    const queued = replay(createPairingMainState(), [
+      { type: "service.requested", waiter: 1, request: { kind: "tailscale-check" } },
+      { type: "service.requested", waiter: 2, request: { kind: "get-remote" } },
+      { type: "service.requested", waiter: 3, request: { kind: "tailscale-serve", port: 4096 } },
+    ])
+
+    expect(queued.effects).toEqual([
+      { type: "tailscale.exec", attempt: 1, args: ["status", "--json"], timeoutMs: TAILSCALE_CHECK_TIMEOUT_MS },
+    ])
+
+    const answered = replay(queued.state, [
+      { type: "service.answered", attempt: 1, value: { status: "ready" } },
+      { type: "service.succeeded", attempt: 2, stdout: "true" },
+    ])
+
+    expect(execs(answered.effects)).toEqual(["get remote"])
+    expect(answered.effects).toEqual([
+      { type: "waiter.resolve", waiter: 1, value: { status: "ready" } },
+      {
+        type: "service.exec",
+        attempt: 2,
+        args: ["get", "remote"],
+        timeoutMs: SERVICE_READ_TIMEOUT_MS,
+      },
+      { type: "waiter.resolve", waiter: 2, value: true },
+      { type: "tailscale.exec", attempt: 3, args: ["serve", "--bg", "http://127.0.0.1:4096"], timeoutMs: TAILSCALE_SERVE_TIMEOUT_MS },
+    ])
+
+    // The sign-in runs as its own command, for as long as the person may take to come back.
+    const login = replay(answered.state, [
+      { type: "service.requested", waiter: 4, request: { kind: "tailscale-login" } },
+      { type: "service.answered", attempt: 3, value: { status: "served", address: "https://computer.example.ts.net" } },
+    ])
+
+    expect(login.effects).toEqual([
+      { type: "waiter.resolve", waiter: 3, value: { status: "served", address: "https://computer.example.ts.net" } },
+      { type: "tailscale.exec", attempt: 4, args: ["up", "--json"], timeoutMs: TAILSCALE_LOGIN_TIMEOUT_MS },
+    ])
+  })
+
+  test("a tailscale command that throws fails its waiter, so the queue goes on", () => {
+    const thrown = pairingMainEffectFailed(tailscale(["status", "--json"]))
+
+    expect(thrown).toEqual({ type: "service.failed", attempt: 1, message: "Pairing tailscale command failed" })
+  })
+
+  test("an answer for another attempt changes nothing", () => {
+    const running = replay(createPairingMainState(), [
+      { type: "service.requested", waiter: 1, request: { kind: "tailscale-check" } },
+    ])
+
+    expect(transitionPairingMain(running.state, { type: "service.succeeded", attempt: 99, stdout: "" })).toEqual({
+      state: running.state,
+      effects: [],
+    })
+  })
+})
 
 describe("pairing display blocker", () => {
   test("a blocker the OS dropped starts again when the setting turns on", () => {
@@ -151,6 +221,20 @@ describe("pairing service queue", () => {
     expect(transitionPairingMain(active.state, { type: "service.succeeded", attempt: 1, stdout: "true" }).state).toBe(
       active.state,
     )
+  })
+
+  test("a Tailscale command whose caller went away stops, like a read", () => {
+    const queued = replay(createPairingMainState(), [
+      { type: "service.requested", waiter: 1, request: { kind: "tailscale-serve", port: 4096 } },
+    ]).state
+
+    const cancelled = transitionPairingMain(queued, { type: "waiter.cancelled", waiter: 1 })
+    expect(cancelled.effects).toEqual([
+      { type: "service.abort", attempt: 1 },
+      { type: "waiter.reject", waiter: 1, message: "Aborted" },
+    ])
+    expect(cancelled.state.status).toBe("open")
+    if (cancelled.state.status === "open") expect(cancelled.state.active).toBeUndefined()
   })
 
   test("disposing stops the blocker and the command and rejects every caller", () => {

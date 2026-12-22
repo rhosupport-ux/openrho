@@ -60,6 +60,15 @@ export const settings: Setting[] = [
     keywords: ["motion", "effects"],
   },
   {
+    title: "Welcome screen orb",
+    category: "Appearance",
+    path: ["orb_watermark"],
+    description: "Show the Braille Rho watermark behind the welcome prompt",
+    default: true,
+    values: [false, true],
+    labels: ["off", "on"],
+  },
+  {
     title: "Sidebar",
     category: "Session",
     path: ["session", "sidebar"],

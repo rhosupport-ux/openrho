@@ -4,7 +4,7 @@ import type { ModelSelection } from "@/providers/models/selection"
 import { createSignal, Show } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { signInDialog } from "./first-run"
-import mark from "../../vendor/rhobear-design/marks/rhobear-claw-key.png"
+import { OpenRhoLockup } from "./brand"
 import "./openrho.css"
 
 /** The RHOBEAR integration: its sign-in methods (Apple, Google, GitHub, an emailed link, phone approval) live in core. */
@@ -49,10 +49,7 @@ export function OpenRhoSignIn(props: { directory: string | undefined; selection?
   return (
     <div data-component="openrho-sign-in" class="rb-app" data-theme={theme.mode() === "dark" ? "night" : "light"}>
       <div class="openrho-sign-in-card">
-        <div class="openrho-lockup">
-          <img src={mark} alt="" />
-          <span class="rb-wordmark">{language.t("openrho.name")}</span>
-        </div>
+        <OpenRhoLockup />
         <h1 class="rb-title">{language.t("openrho.signIn.title")}</h1>
         <p class="rb-note">{language.t("openrho.signIn.body")}</p>
         <Show when={failed()}>

@@ -26,7 +26,7 @@ const xml = `<?xml version="1.0" encoding="UTF-8"?>
 
   <description>
     <p>
-      OpenRho is RHOBEAR's agent that helps you write and run code with any AI model. Built on OpenCode.
+      OpenRho is RHOBEAR's agent that helps you write and run code with any AI model. Built on OpenCode by Anomaly Innovations, Inc., under the MIT License.
     </p>
   </description>
 

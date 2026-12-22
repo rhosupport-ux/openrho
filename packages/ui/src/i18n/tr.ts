@@ -289,8 +289,6 @@ export const dict = {
   "ui.sessionTurn.budgetLimit.modelsUntilReset": "Model bütçesine ulaşıldı · bu model sıfırlanana kadar duraklatıldı",
   "ui.sessionTurn.budgetLimit.useFreeModel": "Ücretsiz bir model kullan",
   "ui.sessionTurn.budgetLimit.switchModel": "Model değiştir",
-  "ui.sessionTurn.goLimit.title": "OpenCode Go kullanım sınırınıza ulaştınız.",
-  "ui.sessionTurn.goLimit.lineReset": "OpenCode Go kullanım sınırınıza ulaştınız. {{time}} itibarıyla sıfırlanır.",
   "dialog.usageExceeded.freeTier.reset": "Ücretsiz mesajlarınız {{time}} itibarıyla sıfırlanır.",
   "ui.messagePart.compaction.queued": "Oturum sıkıştırması sıraya alındı",
   "ui.messagePart.compaction.done": "Sıkıştırıldı",

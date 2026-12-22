@@ -40,8 +40,8 @@ export default {
   "error.installDistro": "Дистро суулгаж чадсангүй: {{distro}}",
   "error.installOpencode": "OpenRho суулгаж чадсангүй",
   "error.alreadyAdded": "{{distro}} аль хэдийн нэмэгдсэн байна",
-  "error.opencodeMissing": "opencode энэ түгээлтэд суулгаагүй байна",
-  "error.opencodeCannotRun": "opencode суулгасан боловч ажиллуулж чадсангүй",
+  "error.opencodeMissing": "OpenRho энэ түгээлтэд суулгаагүй байна",
+  "error.opencodeCannotRun": "OpenRho суулгасан боловч ажиллуулж чадсангүй",
   "error.opencodeNotInstalled": "OpenRho-г {{distro}}-д суулгаагүй байна",
   "error.updateVersion":
     "OpenRho шинэчлэлт дууссан боловч {{distro}} мэдээлсэн хэвээр {{installed}}; хүлээгдэж буй {{expected}}",

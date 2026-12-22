@@ -6,7 +6,7 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { ExternalLink } from "@/runtime/platform/external-link"
 import { showToast } from "@/shell/notifications/toast"
-import { OpenRhoMark } from "@/openrho/brand"
+import { OpenRhoSmallMark } from "@/openrho/brand"
 import {
   INITIAL_ABOUT_COPY_STATE,
   selectAboutCopyView,
@@ -103,7 +103,7 @@ export function SettingsAbout(props: { active: boolean }) {
       </div>
 
       <div class="settings-about-brand">
-        <OpenRhoMark class="settings-about-mark" />
+        <OpenRhoSmallMark class="settings-about-mark" />
         <h2>OpenRho</h2>
       </div>
 

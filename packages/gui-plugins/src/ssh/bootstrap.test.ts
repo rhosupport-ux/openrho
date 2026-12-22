@@ -1,4 +1,3 @@
-import { wslCliInstallCommand } from "../wsl/runtime"
 import { expect, test } from "bun:test"
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -31,8 +30,6 @@ test("remote installs never reach OpenCode's registry, installer or beta channel
   const scripts = [
     RemoteCli.installScript({ version: "2.5.4", source: { type: "download", url: RemoteCli.archiveUrl("linux-arm64", "2.5.4") } }),
     RemoteCli.installScript({ version: "2.5.4", source: { type: "archive" } }),
-    wslCliInstallCommand({ version: "2.5.4" }),
-    wslCliInstallCommand({ version: "2.5.4", binary: "C:\\build\\rho" }),
   ].join("\n")
   expect(scripts).not.toMatch(/npmjs|anomalyco|raw\.githubusercontent|opencode\.ai/)
   expect(scripts).toContain("https://models.rhobear.ai/releases/bin/2.5.4/")
@@ -42,12 +39,9 @@ test("remote installs never reach OpenCode's registry, installer or beta channel
 test("downloaded CLI archives are checked against the release's SHA256SUMS before they are unpacked", () => {
   const url = RemoteCli.archiveUrl("linux-arm64", "2.5.4")
   const ssh = RemoteCli.installScript({ version: "2.5.4", source: { type: "download", url } })
-  const wsl = wslCliInstallCommand({ version: "2.5.4" })
-  for (const script of [ssh, wsl]) {
-    expect(script).toContain("SHA256SUMS.txt")
-    expect(script.indexOf("SHA256SUMS.txt")).toBeLessThan(script.indexOf("tar -xzf"))
-    expect(script).toMatch(/sha256sum|shasum -a 256/)
-  }
+  expect(ssh).toContain("SHA256SUMS.txt")
+  expect(ssh.indexOf("SHA256SUMS.txt")).toBeLessThan(ssh.indexOf("tar -xzf"))
+  expect(ssh).toMatch(/sha256sum|shasum -a 256/)
   expect(RemoteCli.sumsUrl("2.5.4")).toBe("https://models.rhobear.ai/releases/bin/2.5.4/SHA256SUMS.txt")
 })
 
@@ -91,6 +85,4 @@ test("the remote install asks for exactly the desktop's version and unpacks the 
   expect(RemoteCli.installScript({ version: "2.5.4", source: { type: "archive" } })).toContain('--version | awk')
   expect(RemoteCli.installScript({ version: "2.5.4", source: { type: "archive" } })).toContain("'2.5.4'")
   expect(RemoteCli.installScript({ version: "2.5.4", source: { type: "archive" } })).toContain("$stage/bin/rho")
-  expect(wslCliInstallCommand({ version: "2.5.4" })).toContain("releases/bin/2.5.4/openrho-cli-")
-  expect(wslCliInstallCommand({ version: "2.5.4" })).toContain("$stage/bin/rho")
 })

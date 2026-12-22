@@ -102,7 +102,7 @@ const SHOWN = [
 ]
 
 const INDEX_HEADER = [
-  "# OpenCode HTTP API",
+  "# OpenRho HTTP API",
   "",
   'Call any endpoint below from Code Mode with `fetch("opencode:///api/...")`. Each group\'s file lists its parameters, bodies and responses.',
   "",

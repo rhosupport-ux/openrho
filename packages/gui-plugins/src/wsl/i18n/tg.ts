@@ -40,8 +40,8 @@ export default {
   "error.installDistro": "Насб кардани distro иҷро нашуд: {{distro}}",
   "error.installOpencode": "OpenRho насб карда нашуд",
   "error.alreadyAdded": "{{distro}} аллакай илова карда шудааст",
-  "error.opencodeMissing": "opencode дар ин паҳнкунӣ насб нашудааст",
-  "error.opencodeCannotRun": "opencode насб шудааст, аммо иҷро карда натавонист",
+  "error.opencodeMissing": "OpenRho дар ин паҳнкунӣ насб нашудааст",
+  "error.opencodeCannotRun": "OpenRho насб шудааст, аммо иҷро карда натавонист",
   "error.opencodeNotInstalled": "OpenRho дар {{distro}} насб нашудааст",
   "error.updateVersion":
     "OpenRho навсозӣ анҷом ёфт, аммо {{distro}} то ҳол гузориш медиҳад {{installed}}; интизорӣ {{expected}}",

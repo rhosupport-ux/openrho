@@ -42,5 +42,13 @@ export const RhobearHandler = HttpApiBuilder.group(Api, "server.rhobear", (handl
       .handle("rhobear.credit", () => guarded(() => panels.credit()))
       .handle("rhobear.mcp", () => guarded(() => panels.mcp()))
       .handle("rhobear.servers", () => guarded(() => panels.servers()))
+      .handle("rhobear.remote.get", () => guarded(() => panels.remote()))
+      .handle("rhobear.remote.update", (ctx) => guarded(() => panels.setRemote(ctx.payload.enabled)))
+      .handle("rhobear.remote.remove", () => guarded(() => panels.removeComputer()))
+      .handle("rhobear.profile.get", () => guarded(() => panels.profile()))
+      .handle("rhobear.profile.update", (ctx) =>
+        guarded(() => panels.setProfile(ctx.payload.account, ctx.payload.revision, ctx.payload.fields)),
+      )
+      .handle("rhobear.profile.discardDevice", (ctx) => guarded(() => panels.discardDeviceProfile(ctx.payload.revision)))
   }),
 )

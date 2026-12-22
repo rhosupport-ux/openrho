@@ -15,6 +15,9 @@ const signedOut = {
   credit: async () => null,
   mcp: async () => null,
   servers: async () => null,
+  remote: async () => null,
+  setRemote: async () => null,
+  removeComputer: async () => null,
 } as unknown as Context.Service.Shape<typeof Panels>
 
 const password = "synthetic-password"
@@ -55,6 +58,7 @@ const reads = [
   "/api/experimental/rhobear/credit",
   "/api/experimental/rhobear/mcp",
   "/api/experimental/rhobear/servers",
+  "/api/experimental/rhobear/remote",
 ]
 
 it.live("every RHOBEAR account read answers null while signed out", () =>
@@ -72,6 +76,15 @@ it.live("a cloud failure is the service-unavailable error with its message; an a
     expect(Exit.isFailure(failed) && JSON.stringify(failed.cause)).toContain("The cloud request failed (HTTP 502)")
     expect(Exit.isFailure(failed) && JSON.stringify(failed.cause)).toContain('"service":"rhobear"')
     expect(yield* call(() => Promise.resolve({ balanceUsd: 3 }))).toEqual({ balanceUsd: 3 })
+  }),
+)
+
+// The account service may not have the About you route yet; the read answers null instead of failing to encode.
+it.live("the profile read answers null while the account service has no About you route", () =>
+  Effect.gen(function* () {
+    const panels = { ...signedOut, profile: async () => null } as unknown as Context.Service.Shape<typeof Panels>
+    const result = yield* send("GET", "/api/experimental/rhobear/profile", undefined, true, panels)
+    expect(result).toEqual({ status: 200, body: null })
   }),
 )
 

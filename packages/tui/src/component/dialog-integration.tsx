@@ -48,7 +48,6 @@ import {
 
 const INTEGRATION_PRIORITY: Record<string, number> = {
   rhobear: -1,
-  "google-ai-plan": 2,
   openai: 3,
   anthropic: 4,
   "claude-agent": 5,
@@ -68,13 +67,12 @@ const SUBMIT = Symbol("submit")
 const OAUTH_CODE = /[A-Z0-9]{4}-[A-Z0-9]{4,5}/
 
 export function integrationOptions(list: IntegrationInfo[]) {
-  return list
-    .toSorted(
-      (a, b) =>
-        (INTEGRATION_PRIORITY[a.id] ?? 99) - (INTEGRATION_PRIORITY[b.id] ?? 99) ||
-        a.name.localeCompare(b.name) ||
-        a.id.localeCompare(b.id),
-    )
+  return list.toSorted(
+    (a, b) =>
+      (INTEGRATION_PRIORITY[a.id] ?? 99) - (INTEGRATION_PRIORITY[b.id] ?? 99) ||
+      a.name.localeCompare(b.name) ||
+      a.id.localeCompare(b.id),
+  )
 }
 
 export function connectMethods(integration: IntegrationInfo): ConnectMethod[] {

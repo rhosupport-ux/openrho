@@ -13,15 +13,16 @@ import { OauthLoopback } from "../../oauth/loopback.js"
 import { Provider } from "../../provider.js"
 import type { PluginInternal } from "../internal.js"
 import { credentialSettings, metadataSettings } from "./credential-settings.js"
+import { inheritedClients, oauthClients, reconnectMessage } from "./oauth-clients.js"
 import { ProviderRefresh } from "./refresh.js"
 
 const providerID = Provider.ID.gitlab
 const integrationID = Integration.ID.make("gitlab")
 const methodID = Integration.MethodID.make("pkce")
-// Instance-owned, trusted GitLab OAuth application for OpenCode. Registered with
-// redirect URI http://127.0.0.1:8080/callback on gitlab.com. Self-managed instances
+// The GitLab OAuth application on gitlab.com, registered with redirect URI
+// http://127.0.0.1:8080/callback. Self-managed instances
 // need their own application; override with GITLAB_OAUTH_CLIENT_ID in that case.
-const bundledClientID = "fd180700a8f9c5d5557aca231632dd0611a1135a3bb510a741d5a988a3394fa7"
+const bundledClientID = oauthClients.gitlab
 // Application used by every opencode-gitlab-auth release (and gitlab-ai-provider's
 // OPENCODE_GITLAB_AUTH_CLIENT_ID). Refresh tokens stay bound to the issuing
 // application, so credentials created by that plugin must refresh with it.
@@ -381,6 +382,7 @@ function describeGrantFailure(detail: string, clientID: string) {
 }
 
 function describeRefreshFailure(detail: string, clientID: string) {
+  if (clientID === inheritedClients.gitlab && clientID !== bundledClientID) return reconnectMessage("GitLab")
   return (
     `${detail}\n\nThe GitLab refresh token was revoked, expired, or issued to a different OAuth` +
     ` application (${describeClient(clientID)}). Sign in to GitLab again.`

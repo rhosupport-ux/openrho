@@ -7,6 +7,7 @@ import { Database } from "../database/database.js"
 import { Job } from "../job.js"
 import { Instance } from "../instance/service.js"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
+import { SessionMemory } from "../rho/memory.js"
 import { SessionEvent } from "./event.js"
 import { SessionInbox } from "./inbox.js"
 import { SubagentReport } from "./execution/subagent-report.js"
@@ -64,6 +65,7 @@ export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const store = yield* SessionStore.Service
+    const memory = yield* Effect.serviceOption(SessionMemory.Service)
     const instances = yield* Instance.Service
     const bus = yield* Bus.Service
     const jobs = yield* Job.Service
@@ -182,6 +184,8 @@ export const layer = Layer.effect(
             // Claim the Job generation before cancelling it so the settlement commit owns its outbox row.
             const settlement = yield* subagentReport.prepare(sessionID, outcome)
             if (outcome.type === "interrupted") yield* jobs.cancel(sessionID)
+            // Standalone clients can exit as soon as they observe the terminal event.
+            if (memory._tag === "Some") yield* memory.value.index(sessionID).pipe(Effect.ignoreCause)
             yield* publishTerminal(bus, sessionID, outcome, settlement.commit)
             // Post-commit delivery is best effort: a retained outbox marker is recovered on the
             // next restart, and a delivery defect must not fail the settled hook.
@@ -239,7 +243,7 @@ function publishTerminal(
 export const node = makeGlobalNode({
   service: Service,
   layer,
-  deps: [SessionStore.node, Instance.node, Bus.node, Database.node, Job.node, SessionInbox.node],
+  deps: [SessionStore.node, Instance.node, Bus.node, Database.node, Job.node, SessionInbox.node, SessionMemory.node],
 })
 
 /** Low-level compatibility layer for callers that only need durable Session recording. */

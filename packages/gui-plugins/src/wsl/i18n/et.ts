@@ -39,8 +39,8 @@ export default {
   "error.installDistro": "Distro installimine ebaõnnestus: {{distro}}",
   "error.installOpencode": "OpenRho installimine ebaõnnestus",
   "error.alreadyAdded": "{{distro}} on juba lisatud",
-  "error.opencodeMissing": "opencode pole sellesse distrosse installitud",
-  "error.opencodeCannotRun": "opencode on installitud, kuid seda ei saa käivitada",
+  "error.opencodeMissing": "OpenRho pole sellesse distrosse installitud",
+  "error.opencodeCannotRun": "OpenRho on installitud, kuid seda ei saa käivitada",
   "error.opencodeNotInstalled": "OpenRho pole installitud asukohta {{distro}}",
   "error.updateVersion":
     "OpenRho värskendus on lõpetatud, kuid {{distro}} teatab endiselt {{installed}}; oodata {{expected}}",

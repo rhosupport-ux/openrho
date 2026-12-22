@@ -26,6 +26,12 @@ export const ID = Schema.String.pipe(
 )
 export type ID = typeof ID.Type
 
+/** What to tell someone whose saved model belongs to a provider OpenRho no longer offers. */
+export const retired = (providerID: string) =>
+  providerID === "google-ai-plan"
+    ? "OpenRho no longer offers Google AI Ultra sign-in, because Google allows it only in apps on its own list. Pick another model to go on: a Gemini API key and your other providers still work."
+    : undefined
+
 const Updated = ephemeral({ type: "provider.updated", schema: {} })
 export const Event = { Updated, Definitions: inventory(Updated) }
 

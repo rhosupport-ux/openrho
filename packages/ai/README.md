@@ -960,6 +960,12 @@ replay the signed image handle on the next request. Muse Image accepts only the 
 Meta Responses is explicitly HTTP/SSE-only and does not use WebSockets, even when a caller supplies
 `StreamOptions.webSocket`. The public `/v1/responses` endpoint rejects WebSocket upgrades with HTTP 405 (`Allow: POST`).
 
+## Local models and reasoning tags
+
+Let the server split reasoning from the answer. Start vLLM with `--reasoning-parser qwen3` (or the parser that matches your model) and llama.cpp's `llama-server` with `--reasoning-format deepseek`. The server then sends reasoning in `reasoning_content`, which OpenAI Chat already reads.
+
+A server without that leaves `<think>...</think>` in the reply. A full `<think>...</think>` at the start of a reply is folded into reasoning as it streams, with nothing held back. Qwen3-style chat templates write `<think>` into the prompt, so the reply starts inside the reasoning and only ends it with a bare `</think>`. For such a model, set `thinkInPrompt: true` in its `compatibility`; without it a bare `</think>` is left as text. A flagged reply is held until `</think>` arrives, because until then it could be either; if it never does (for example with thinking switched off), the whole text is shown as the answer once the stream ends.
+
 ## Image generation
 
 Use `ai.image.generate` with an image model for direct asset generation. `ai.image.request` mirrors `ai.request`: the

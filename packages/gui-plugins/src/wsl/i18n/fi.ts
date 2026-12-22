@@ -40,8 +40,8 @@ export default {
   "error.installDistro": "Jakelun asentaminen epäonnistui: {{distro}}",
   "error.installOpencode": "OpenRhon asennus epäonnistui",
   "error.alreadyAdded": "{{distro}} on jo lisätty",
-  "error.opencodeMissing": "opencodea ei ole asennettu tähän jakeluun",
-  "error.opencodeCannotRun": "opencode on asennettu, mutta sitä ei voitu suorittaa",
+  "error.opencodeMissing": "OpenRhoa ei ole asennettu tähän jakeluun",
+  "error.opencodeCannotRun": "OpenRho on asennettu, mutta sitä ei voitu suorittaa",
   "error.opencodeNotInstalled": "OpenRhoa ei ole asennettu jakeluun {{distro}}",
   "error.updateVersion":
     "OpenRhon päivitys valmistui, mutta {{distro}} ilmoittaa yhä version {{installed}}; odotettu versio on {{expected}}",

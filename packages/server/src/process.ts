@@ -9,6 +9,7 @@ import { Automation } from "@opencode/core/automation"
 import { Job } from "@opencode/core/job"
 import { Shell } from "@opencode/core/shell"
 import { LocationServiceMap } from "@opencode/core/location-service-map"
+import { SessionMemory } from "@opencode/core/rho/memory"
 import { SessionSearchBuild } from "@opencode/core/session/search-build"
 import { InstallationEvent } from "@opencode/schema/installation-event"
 import { hasPtyConnectTicketURL } from "@opencode/protocol/groups/pty"
@@ -150,6 +151,7 @@ export const start = Effect.fn("ServerProcess.start")(function* <E, R>(
     yield* Effect.forkIn(Context.get(context, Automation.Service).run, applicationScope)
     // Likewise the one-time session search build, once a location has sqlite_fts on.
     yield* Effect.forkIn(Context.get(context, SessionSearchBuild.Service).run, applicationScope)
+    yield* Effect.forkIn(Context.get(context, SessionMemory.Service).backfill, applicationScope)
     const boundAddress = bound.server.address()
     if (boundAddress && typeof boundAddress !== "string") {
       const gateway = Context.get(context, BrowserTunnelGateway.Service)
@@ -355,7 +357,7 @@ function unavailable(status: Status.State) {
       {
         code: "service_failed",
         message: "The background service could not start.",
-        action: "Run `opencode service restart` after checking the service logs.",
+        action: "Run `rho service restart` after checking the service logs.",
       },
       { status: 503 },
     )

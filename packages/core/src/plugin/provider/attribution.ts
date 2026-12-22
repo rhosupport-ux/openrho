@@ -5,7 +5,7 @@ import type { Provider } from "../../provider.js"
 
 const referer = { "HTTP-Referer": "https://rhobear.ai/", "X-Title": "OpenRho" }
 
-/** A provider whose endpoints expect OpenCode's attribution headers. */
+/** A provider whose endpoints take the calling app's name in attribution headers. */
 interface Attribution {
   readonly id: string
   /** The endpoint package and, when given, the exact base URL that receive the headers. */
@@ -37,18 +37,18 @@ const attribution = {
   nvidia: {
     id: "opencode.provider.nvidia",
     match: { package: "@opencode/ai/providers/openai-compatible", baseURL: "https://integrate.api.nvidia.com/v1" },
-    headers: { ...referer, "X-BILLING-INVOKE-ORIGIN": "OpenCode" },
+    headers: { ...referer, "X-BILLING-INVOKE-ORIGIN": "OpenRho" },
     userWins: ["X-BILLING-INVOKE-ORIGIN"],
   },
   cerebras: {
     id: "opencode.provider.cerebras",
     match: { package: "@opencode/ai/providers/cerebras" },
-    headers: { "X-Cerebras-3rd-Party-Integration": "opencode" },
+    headers: { "X-Cerebras-3rd-Party-Integration": "openrho" },
   },
   llmgateway: {
     id: "opencode.provider.llmgateway",
     match: { package: "@opencode/ai/providers/openai-compatible", baseURL: "https://api.llmgateway.io/v1" },
-    headers: { ...referer, "X-Source": "opencode" },
+    headers: { ...referer, "X-Source": "openrho" },
     configuredOnly: true,
     activeOnly: true,
   },

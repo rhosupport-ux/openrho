@@ -1,0 +1,187 @@
+[data-component="dialog-v2"] [data-slot="dialog-container"].server-market-container {
+  background: var(--rb-ground);
+  border-radius: var(--rb-radius-l);
+}
+
+.server-market {
+  color: var(--rb-ink);
+  font-family: var(--font-family-sans);
+
+  [data-slot="dialog-header"] { padding: var(--rb-space-5) var(--rb-space-5) var(--rb-space-3); }
+  [data-slot="dialog-title"] { font-size: var(--rb-size-l); }
+  [data-slot="dialog-description"] { color: var(--rb-muted); }
+  .server-market-body { flex: 1; min-height: 0; width: 100%; }
+  .server-market-scroll { padding: var(--rb-space-2) var(--rb-space-5) var(--rb-space-5); }
+
+  .server-market-locations {
+    display: flex;
+    min-inline-size: 0;
+    flex-wrap: wrap;
+    gap: var(--rb-space-2);
+    margin-bottom: var(--rb-space-3);
+
+    legend { margin-bottom: var(--rb-space-2); color: var(--rb-muted); }
+    button[aria-pressed="true"] { background: var(--rb-accent-soft); color: var(--rb-accent); border-color: var(--rb-accent); }
+  }
+
+  .server-market-filters,
+  .server-market-grid {
+    display: grid;
+    gap: var(--rb-space-3);
+  }
+
+  .server-market-filters {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+
+    select {
+      min-width: 0;
+      min-height: var(--rb-tap);
+      padding-inline: var(--rb-space-2);
+      border: 1px solid var(--rb-line);
+      border-radius: var(--rb-radius-s);
+      background: var(--rb-field);
+      color: var(--rb-ink);
+      font-size: var(--rb-size-s);
+    }
+  }
+
+  .server-market-count { margin-block: var(--rb-space-3); color: var(--rb-muted); }
+  .server-market-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  .server-market-card {
+    display: grid;
+    align-content: start;
+    gap: var(--rb-space-3);
+    padding: var(--rb-space-4);
+    border: 1px solid var(--rb-line);
+    border-radius: var(--rb-radius-m);
+    background: var(--rb-ground);
+  }
+
+  .server-market-place, .server-market-price, .server-market-notice {
+    display: flex;
+    align-items: baseline;
+    gap: var(--rb-space-2);
+  }
+
+  .server-market-place {
+    h3 { font-size: var(--rb-size-m); font-weight: var(--rb-weight-strong); }
+    p, small { color: var(--rb-muted); font-size: var(--rb-size-xs); }
+    > span { flex: none; }
+  }
+
+  .server-market-price {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    padding-bottom: var(--rb-space-3);
+    border-bottom: 1px solid var(--rb-line);
+    font-variant-numeric: tabular-nums;
+
+    strong { font-size: var(--rb-size-xl); font-weight: var(--rb-weight-title); }
+    b { font-size: var(--rb-size-l); font-weight: var(--rb-weight-strong); }
+    small { color: var(--rb-muted); font-size: var(--rb-size-xs); font-weight: var(--rb-weight); }
+  }
+
+  dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--rb-space-2); }
+  dt { color: var(--rb-muted); font-size: var(--rb-size-xs); }
+  .server-market-buy { width: 100%; background: var(--rb-ink); color: var(--rb-ground); }
+  .server-market-buy:hover { background: var(--rb-ink); opacity: .88; }
+  .server-market-unavailable { min-height: var(--rb-tap); display: grid; place-items: center; color: var(--rb-muted); }
+  .server-market-more { display: flex; margin: var(--rb-space-4) auto 0; }
+
+  .server-market-state, .server-market-checkout {
+    display: grid;
+    justify-items: start;
+    gap: var(--rb-space-2);
+    padding: var(--rb-space-4);
+    border-radius: var(--rb-radius-s);
+    background: var(--rb-ground-2);
+    margin-bottom: var(--rb-space-3);
+  }
+  .server-market-checkout { margin-inline: var(--rb-space-5); }
+  .server-market-notice { margin-bottom: var(--rb-space-3); justify-content: space-between; }
+  .server-market-skeleton i {
+    display: block;
+    height: var(--rb-size-xl);
+    background: var(--rb-ground-2);
+    border-radius: var(--rb-radius-xs);
+  }
+  .server-market-skeleton i:last-child { height: var(--rb-tap); }
+}
+
+.server-free-chat {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  align-self: stretch;
+  margin: 0 var(--shell-inline-inset) var(--shell-bottom-inset);
+  border-radius: var(--rb-radius-s);
+  background: var(--v2-background-bg-base);
+  color: var(--v2-text-text-base);
+  font-family: var(--font-family-sans);
+  overflow: hidden;
+
+  .server-free-thread {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    gap: var(--rb-space-5);
+    padding: var(--rb-space-5);
+  }
+  .server-free-title {
+    display: grid;
+    justify-items: center;
+    gap: var(--rb-space-3);
+    margin: auto;
+    font-size: var(--rb-size-xl);
+
+    img { width: var(--rb-space-9); }
+  }
+  .server-free-entry, .server-free-composer {
+    width: min(100%, var(--rb-width-text));
+    margin-inline: auto;
+  }
+  .server-free-entry { display: grid; gap: var(--rb-space-3); }
+  .server-free-message {
+    justify-self: end;
+    padding: var(--rb-space-2) var(--rb-space-3);
+    border-radius: var(--rb-radius-s);
+    color: var(--v2-text-text-base);
+    background: var(--v2-background-bg-layer-01);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
+  }
+  .server-free-actions { display: flex; flex-wrap: wrap; gap: var(--rb-space-2); }
+  .server-free-composer {
+    display: flex;
+    align-items: end;
+    gap: var(--rb-space-2);
+    width: min(calc(100% - 2 * var(--rb-space-4)), var(--rb-width-text));
+    margin-bottom: var(--rb-space-4);
+    padding: var(--rb-space-2);
+    border: 1px solid var(--v2-border-border-base);
+    border-radius: var(--rb-radius-m);
+    background: var(--v2-background-bg-layer-01);
+  }
+  .server-free-composer:focus-within { border-color: var(--rb-accent); }
+  textarea {
+    flex: 1;
+    min-width: 0;
+    padding: var(--rb-space-2);
+    resize: none;
+    outline: none;
+    font-size: var(--rb-size-m);
+    line-height: var(--line-height-base);
+  }
+  button[type="submit"] { padding-inline: var(--rb-space-3); }
+}
+
+@media (max-width: 600px) {
+  .server-market .server-market-grid { grid-template-columns: minmax(0, 1fr); }
+  .server-market .server-market-filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1.24fr) minmax(0, 1fr); }
+  .server-market .server-market-scroll { padding-inline: var(--rb-space-4); }
+}

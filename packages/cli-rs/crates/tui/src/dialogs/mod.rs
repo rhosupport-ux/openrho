@@ -29,8 +29,6 @@ pub mod status;
 pub mod theme_list;
 pub mod timeline;
 pub mod update;
-pub mod usage;
-pub mod usage_model;
 pub mod variant;
 pub mod working_directory;
 pub mod worktree_name;

@@ -914,7 +914,6 @@ fn app_commands() -> Vec<String> {
             "model.cycle_favorite",
             "model.cycle_favorite_reverse",
             "agent.list",
-            "usage.show",
             "mcp.list",
             "agent.cycle",
             "variant.cycle",

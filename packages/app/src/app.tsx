@@ -1,3 +1,5 @@
+import { AboutYouProvider } from "@/openrho/about-you-context"
+import { AboutYouWelcome } from "@/openrho/about-you"
 import "@/index.css"
 import { VoiceProvider } from "@/voice/context"
 import { VoiceOverlay } from "@/voice/composer"
@@ -115,20 +117,23 @@ export function AppInterface(props: {
   const Root = (rootProps: ParentProps) => (
     <TabsProvider>
       <GlobalProvider>
-        <SessionTitleRegeneratorProvider>
-          <ProjectIconsProvider>
-            <BodyTypography />
-            <CommandProvider>
-              <DesktopCommands />
-              <VoiceProvider>
-                {props.children}
-                {rootProps.children}
-                <VoiceOverlay />
-              </VoiceProvider>
-              <KeySequenceHint />
-            </CommandProvider>
-          </ProjectIconsProvider>
-        </SessionTitleRegeneratorProvider>
+        <AboutYouProvider>
+          <SessionTitleRegeneratorProvider>
+            <ProjectIconsProvider>
+              <BodyTypography />
+              <CommandProvider>
+                <DesktopCommands />
+                <VoiceProvider>
+                  {props.children}
+                  {rootProps.children}
+                  <VoiceOverlay />
+                </VoiceProvider>
+                <KeySequenceHint />
+              </CommandProvider>
+            </ProjectIconsProvider>
+          </SessionTitleRegeneratorProvider>
+          <AboutYouWelcome />
+        </AboutYouProvider>
       </GlobalProvider>
     </TabsProvider>
   )

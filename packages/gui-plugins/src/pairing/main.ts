@@ -13,8 +13,16 @@ import {
   type PairingMainEffect,
   type ServiceRequest,
 } from "./main-machine"
+import { parseTailscaleCheck, parseTailscaleError, parseTailscaleLogin, parseTailscaleServe } from "./tailscale"
+import type { TailscaleStep } from "./machine"
 
-type Waiter = { resolve: (value: boolean | undefined) => void; reject: (error: Error) => void }
+type Waiter = {
+  resolve: (value: boolean | TailscaleStep | undefined) => void
+  reject: (error: Error) => void
+}
+
+/** The tailscale CLI, which main runs where the background service's CLI runs. */
+const tailscaleCommand = process.platform === "win32" ? "tailscale.exe" : "tailscale"
 
 const setup: Plugin.MainSetup = (ctx) => {
   // Whether main keeps the display awake; stored before in the desktop's own settings namespace.
@@ -78,9 +86,36 @@ const setup: Plugin.MainSetup = (ctx) => {
     }
 
     // Remote access is a setting of the background service, so it changes through the CLI the app runs, as with
-    // `opencode pair --remote`. A hung command ends at its timeout, so the next one always runs.
+    // `opencode pair --remote`. The Tailscale commands run their own binary the same way, so no key of ours ever
+    // exists: the sign-up and the sign-in are Tailscale's. A hung command ends at its timeout, so the next one
+    // always runs.
     const attempt = effect.attempt
     const controller = new AbortController()
+
+    if (effect.type === "tailscale.exec") {
+      commands.set(attempt, controller)
+      execFile(
+        tailscaleCommand,
+        [...effect.args],
+        { signal: AbortSignal.any([ctx.signal, controller.signal]), timeout: effect.timeoutMs, windowsHide: true },
+        (error, stdout, stderr) => {
+          commands.delete(attempt)
+
+          const answered = tailscaleAnswer(effect.args[0] ?? "", error, stdout)
+
+          if (answered) return dispatch({ type: "service.answered", attempt, value: answered })
+
+          log.write("error", "pairing tailscale command failed", { args: effect.args, error: error?.message, stderr })
+          dispatch({
+            type: "service.failed",
+            attempt,
+            message: error?.message ?? "Pairing tailscale command failed",
+          })
+        },
+      )
+
+      return
+    }
 
     commands.set(attempt, controller)
     execFile(
@@ -103,7 +138,7 @@ const setup: Plugin.MainSetup = (ctx) => {
     const waiter = current.waiter
     const cancel = () => dispatch({ type: "waiter.cancelled", waiter })
 
-    return new Promise<boolean | undefined>((resolve, reject) => {
+    return new Promise<boolean | TailscaleStep | undefined>((resolve, reject) => {
       waiters.set(waiter, { resolve, reject })
       signal?.addEventListener("abort", cancel, { once: true })
       dispatch({ type: "service.requested", waiter, request })
@@ -111,6 +146,20 @@ const setup: Plugin.MainSetup = (ctx) => {
       if (signal?.aborted) cancel()
     }).finally(() => signal?.removeEventListener("abort", cancel))
   }
+
+  // A Tailscale command answers with the state main parsed from it; anything else is a failed command.
+  const tailscale = (
+    request: Extract<ServiceRequest, { kind: "tailscale-check" | "tailscale-login" | "tailscale-serve" }>,
+    signal?: AbortSignal,
+  ): Promise<TailscaleStep> =>
+    service(request, signal).then((value) => {
+      // The machine answers service jobs with true or false and a closed main with undefined; a Tailscale command
+      // always answers with the state it parsed, so the other answers are failures the caller sees.
+      if (value === undefined || value === true || value === false)
+        throw new Error("Pairing tailscale command answered without a value")
+
+      return value
+    })
 
   if (stored.value) dispatch({ type: "screen.set", enabled: true, started: false })
   ctx.onCleanup(() => dispatch({ type: "disposed" }))
@@ -124,7 +173,25 @@ const setup: Plugin.MainSetup = (ctx) => {
     },
     screenActive,
     setScreenActive: (enabled) => dispatch({ type: "screen.set", enabled, started: screenActive() }),
+    // Tailscale's sign-up is theirs, the sign-in URL is theirs, and Serve's HTTPS name is theirs; main only runs
+    // their CLI and reads what it prints.
+    tailscale: (_, caller) => tailscale({ kind: "tailscale-check" }, caller.signal),
+    tailscaleLogin: (_, caller) => tailscale({ kind: "tailscale-login" }, caller.signal),
+    tailscaleServe: (port, caller) => tailscale({ kind: "tailscale-serve", port }, caller.signal),
   })
+}
+
+/** What one tailscale command answered, or undefined when it failed, so its call fails instead. */
+function tailscaleAnswer(command: string, error: Error | null, stdout: string): TailscaleStep | undefined {
+  if (error) return parseTailscaleError(error)
+
+  if (command === "status") return parseTailscaleCheck(stdout)
+
+  if (command === "up") return parseTailscaleLogin(stdout)
+
+  if (command === "serve") return parseTailscaleServe(stdout)
+
+  return undefined
 }
 
 export default setup

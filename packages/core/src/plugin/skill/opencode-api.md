@@ -1,10 +1,10 @@
 ## [API](https://rhobear.ai/docs)
 
-OpenCode exposes an HTTP API from its server.
+OpenRho exposes an HTTP API from its server.
 
 Use your built-in tools first (including `tools.opencode.*` and other Code Mode
 namespaces in `search(...)`). Only fall back to `fetch("opencode:///api/...")`
-for things they do not cover. It reaches this OpenCode server,
+for things they do not cover. It reaches this OpenRho server,
 already signed in, and uses the session's directory. `current` in place of a
 session ID names the calling session:
 

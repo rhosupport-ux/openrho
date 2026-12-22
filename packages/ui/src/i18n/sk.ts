@@ -292,8 +292,6 @@ export const dict = {
     "Rozpočet modelu vyčerpaný · tento model je pozastavený do obnovenia rozpočtu",
   "ui.sessionTurn.budgetLimit.useFreeModel": "Použiť bezplatný model",
   "ui.sessionTurn.budgetLimit.switchModel": "Prepnúť model",
-  "ui.sessionTurn.goLimit.title": "Dosiahli ste limit využitia OpenCode Go.",
-  "ui.sessionTurn.goLimit.lineReset": "Dosiahli ste limit využitia OpenCode Go. Obnoví sa o {{time}}.",
   "dialog.usageExceeded.freeTier.reset": "Vaše bezplatné správy sa obnovia o {{time}}.",
   "ui.messagePart.compaction.queued": "Zhutnenie relácie zaradené do frontu",
   "ui.messagePart.compaction.done": "Zhutnené",

@@ -26,6 +26,7 @@ import { AIHttpClient, aiClient, aiHttpClient } from "./effect/app-node-platform
 import { Integration } from "./integration.js"
 import { ModelResolver } from "./model-resolver.js"
 import { Model } from "./model.js"
+import { Provider } from "@opencode/schema/provider"
 import { ModelRetry } from "./model-retry.js"
 
 export interface TextInput {
@@ -155,7 +156,7 @@ export const layer = Layer.effect(
             model: resolved.model,
             prompt: input.prompt,
             // Gateways require session attribution even for a stateless call; no Session is stored.
-            http: { headers: { "x-opencode-session": SessionID.create() } },
+            http: { headers: { "x-openrho-session": SessionID.create() } },
           }),
         )
         .pipe(
@@ -180,7 +181,7 @@ export const layer = Layer.effect(
       return yield* new ModelNotFoundError({
         providerID: ref.providerID,
         modelID: ref.id,
-        message: `Model not found: ${ref.providerID}/${ref.id}`,
+        message: Provider.retired(ref.providerID) ?? `Model not found: ${ref.providerID}/${ref.id}`,
       })
     })
 

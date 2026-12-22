@@ -2,7 +2,6 @@
 // the model pickers.
 export const popularProviders = [
   "rhobear",
-  "google-ai-plan",
   "openai",
   "anthropic",
   "claude-agent",

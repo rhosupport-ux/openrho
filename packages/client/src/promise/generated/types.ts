@@ -884,6 +884,7 @@ export type ModelCompatibility = {
   reasoningField?: ModelReasoningField
   requireReasoning?: boolean
   maxTokensField?: ModelMaxTokensField
+  thinkInPrompt?: boolean
   requireFinishReason?: boolean
   requireAssistantAfterTool?: boolean
   supportsPromptCacheKey?: boolean
@@ -900,6 +901,7 @@ export type ProviderCompatibility = {
   reasoningField?: ModelReasoningField
   requireReasoning?: boolean
   maxTokensField?: ModelMaxTokensField
+  thinkInPrompt?: boolean
   requireFinishReason?: boolean
   requireAssistantAfterTool?: boolean
   supportsPromptCacheKey?: boolean
@@ -5756,6 +5758,172 @@ export type ExperimentalRhobearServersOutput = {
   servers: Array<{ id: string; tier: string; status: string; createdAt?: string | undefined }>
 } | null
 
+export type ExperimentalRhobearRemoteGetOutput = {
+  enabled: boolean
+  removed: boolean
+  machine: { id: string; name: string } | null
+  online: boolean | null
+} | null
+
+export type ExperimentalRhobearRemoteUpdateInput = { readonly enabled: boolean }
+
+export type ExperimentalRhobearRemoteUpdateOutput = {
+  enabled: boolean
+  removed: boolean
+  machine: { id: string; name: string } | null
+  online: boolean | null
+} | null
+
+export type ExperimentalRhobearRemoteRemoveOutput = { removed: boolean } | null
+
+export type ExperimentalRhobearProfileGetOutput = {
+  account: string | null
+  profile: {
+    role:
+      | "developer"
+      | "student"
+      | "educator"
+      | "maker"
+      | "designer"
+      | "game_maker"
+      | "business_owner"
+      | "creator"
+      | "other"
+      | null
+    role_other: string | null
+    view_mode: "builder" | "results" | null
+    answers: {
+      openrho?:
+        | {
+            work?: "web" | "apps" | "games" | "data" | "ai" | "scripts" | "no_code" | null | undefined
+            remember?: boolean | null | undefined
+            completed?: boolean | undefined
+          }
+        | undefined
+    }
+    asked_by_app: string
+    answered_at: string
+    revision: string
+  } | null
+  device: {
+    role:
+      | "developer"
+      | "student"
+      | "educator"
+      | "maker"
+      | "designer"
+      | "game_maker"
+      | "business_owner"
+      | "creator"
+      | "other"
+      | null
+    role_other: string | null
+    view_mode: "builder" | "results" | null
+    answers: {
+      openrho?:
+        | {
+            work?: "web" | "apps" | "games" | "data" | "ai" | "scripts" | "no_code" | null | undefined
+            remember?: boolean | null | undefined
+            completed?: boolean | undefined
+          }
+        | undefined
+    }
+    asked_by_app: string
+    answered_at: string
+    revision: string
+  } | null
+} | null
+
+export type ExperimentalRhobearProfileUpdateInput = {
+  readonly account: string | null
+  readonly revision: string | null
+  readonly fields: {
+    readonly role?:
+      | "developer"
+      | "student"
+      | "educator"
+      | "maker"
+      | "designer"
+      | "game_maker"
+      | "business_owner"
+      | "creator"
+      | "other"
+      | null
+      | undefined
+    readonly role_other?: string | null | undefined
+    readonly view_mode?: "builder" | "results" | null | undefined
+    readonly answers?:
+      | {
+          readonly work?: "web" | "apps" | "games" | "data" | "ai" | "scripts" | "no_code" | null | undefined
+          readonly remember?: boolean | null | undefined
+          readonly completed?: boolean | undefined
+        }
+      | undefined
+  } | null
+}
+
+export type ExperimentalRhobearProfileUpdateOutput = {
+  account: string | null
+  profile: {
+    role:
+      | "developer"
+      | "student"
+      | "educator"
+      | "maker"
+      | "designer"
+      | "game_maker"
+      | "business_owner"
+      | "creator"
+      | "other"
+      | null
+    role_other: string | null
+    view_mode: "builder" | "results" | null
+    answers: {
+      openrho?:
+        | {
+            work?: "web" | "apps" | "games" | "data" | "ai" | "scripts" | "no_code" | null | undefined
+            remember?: boolean | null | undefined
+            completed?: boolean | undefined
+          }
+        | undefined
+    }
+    asked_by_app: string
+    answered_at: string
+    revision: string
+  } | null
+  device: {
+    role:
+      | "developer"
+      | "student"
+      | "educator"
+      | "maker"
+      | "designer"
+      | "game_maker"
+      | "business_owner"
+      | "creator"
+      | "other"
+      | null
+    role_other: string | null
+    view_mode: "builder" | "results" | null
+    answers: {
+      openrho?:
+        | {
+            work?: "web" | "apps" | "games" | "data" | "ai" | "scripts" | "no_code" | null | undefined
+            remember?: boolean | null | undefined
+            completed?: boolean | undefined
+          }
+        | undefined
+    }
+    asked_by_app: string
+    answered_at: string
+    revision: string
+  } | null
+}
+
+export type ExperimentalRhobearProfileDiscardDeviceInput = { readonly revision: string }
+
+export type ExperimentalRhobearProfileDiscardDeviceOutput = null
+
 export type WebsearchProvidersInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 
 export type WebsearchProvidersOutput = { location: LocationPublicRef; data: Array<WebSearchProvider> }
@@ -5780,6 +5948,29 @@ export type ExperimentalUsageLimitsOutput = { location: LocationPublicRef; data:
 export type ExperimentalFlagGetInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 
 export type ExperimentalFlagGetOutput = { location: LocationPublicRef; data: { [x: string]: boolean } }
+
+export type ExperimentalMemoryGetInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
+
+export type ExperimentalMemoryGetOutput = {
+  location: LocationPublicRef
+  data: { enabled: boolean; folder: string; rules: string }
+}
+
+export type ExperimentalMemoryUpdateInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly enabled: boolean
+}
+
+export type ExperimentalMemoryUpdateOutput = {
+  location: LocationPublicRef
+  data: { enabled: boolean; folder: string; rules: string }
+}
+
+export type ExperimentalMemoryForgetInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalMemoryForgetOutput = { location: LocationPublicRef; data: { erased: number } }
 
 export type ConfigGetInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 

@@ -277,8 +277,6 @@ export const dict = {
   "ui.sessionTurn.budgetLimit.modelsUntilReset": "Sasniegts modeļa budžets · šis modelis apturēts līdz atiestatīšanai",
   "ui.sessionTurn.budgetLimit.useFreeModel": "Izmantot bezmaksas modeli",
   "ui.sessionTurn.budgetLimit.switchModel": "Mainīt modeli",
-  "ui.sessionTurn.goLimit.title": "Esat sasniedzis OpenCode Go lietojuma limitu.",
-  "ui.sessionTurn.goLimit.lineReset": "Esat sasniedzis OpenCode Go lietojuma limitu. Tas atiestatās {{time}}.",
   "dialog.usageExceeded.freeTier.reset": "Jūsu bezmaksas ziņojumi atiestatās {{time}}.",
   "ui.messagePart.compaction.queued": "Sesijas saspiešana ievietota rindā",
   "ui.messagePart.compaction.done": "Saspiests",

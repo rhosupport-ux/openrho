@@ -48,6 +48,7 @@ import {
   takeDraft,
 } from "./draft-stash"
 import { usePromptRestore } from "../../prompt/restore"
+import { Provider } from "@opencode/schema/provider"
 import { Skill } from "@opencode/schema/skill"
 import { computePromptTraits } from "../../prompt/traits"
 import { expandPastedTextPlaceholders, expandTrackedPastedText } from "../../prompt/part"
@@ -103,6 +104,7 @@ export type PromptProps = {
   visible?: boolean
   disabled?: boolean
   muted?: boolean
+  transparent?: boolean
   onSubmit?: () => void
   onEmptySubmit?: () => boolean | Promise<boolean>
   ref?: (ref: PromptRef | undefined) => void
@@ -256,7 +258,9 @@ export function Prompt(props: PromptProps) {
   const newDesigns = useNewDesigns()
   const { currentSyntax: syntax } = useThemes()
   const animationsEnabled = createMemo(() => config.animations ?? true)
-  const list = createMemo(() => props.placeholders?.normal ?? ["Fix the failing tests", "Explain this project", "Make a change"])
+  const list = createMemo(
+    () => props.placeholders?.normal ?? ["Fix the failing tests", "Explain this project", "Make a change"],
+  )
   const shell = createMemo(() => props.placeholders?.shell ?? [])
   const fileContextEnabled = createMemo(() => config.prompt?.editor ?? true)
   const [dismissedEditorSelectionKey, setDismissedEditorSelectionKey] = createSignal<string>()
@@ -768,7 +772,9 @@ export function Prompt(props: PromptProps) {
     },
     get empty() {
       const { files, agents, skills, pasted } = store.prompt
-      return !input.isDestroyed && !input.plainText && !files?.length && !agents?.length && !skills?.length && !pasted.length
+      return (
+        !input.isDestroyed && !input.plainText && !files?.length && !agents?.length && !skills?.length && !pasted.length
+      )
     },
     get current() {
       return store.prompt
@@ -1361,7 +1367,9 @@ export function Prompt(props: PromptProps) {
     if (usesModel && !local.model.available(selection)) {
       toast.show({
         title: "Model unavailable",
-        message: `${selection.providerID}/${selection.modelID} is not available in this session's location`,
+        message:
+          Provider.retired(selection.providerID) ??
+          `${selection.providerID}/${selection.modelID} is not available in this session's location`,
         variant: "warning",
       })
       return false
@@ -1865,14 +1873,29 @@ export function Prompt(props: PromptProps) {
         </Show>
         <box width="100%">
           <box
-            paddingLeft={1}
-            paddingRight={1}
-            paddingTop={1}
-            paddingBottom={1}
+            padding={props.transparent ? 0 : 1}
+            border={props.transparent ? true : []}
+            borderColor={theme.border.base}
             flexShrink={0}
-            backgroundColor={promptBg()}
+            backgroundColor={props.transparent ? "transparent" : promptBg()}
             flexGrow={1}
             width="100%"
+            renderBefore={
+              props.transparent
+                ? (buffer) => {
+                    if (!input || input.isDestroyed) return
+                    // Preserve spaces between letters without covering the orb on the rest of the line.
+                    const { screenX, screenY, width, height, scrollY } = input
+                    const lines = input.plainText
+                      ? input.lineInfo.lineWidthCols.slice(scrollY, scrollY + height)
+                      : [measureEditText(placeholderText() ?? "", { widthMethod: renderer.widthMethod })]
+                    for (const [row, length] of lines.entries()) {
+                      if (length > 0)
+                        buffer.fillRect(screenX, screenY + row, Math.min(length, width), 1, theme.background.base)
+                    }
+                  }
+                : undefined
+            }
           >
             <Show when={richMedia() && config.prompt?.image_preview !== false && draftMedia().length > 0}>
               <box
@@ -2105,6 +2128,7 @@ export function Prompt(props: PromptProps) {
                         <text
                           id="prompt.footer.location"
                           fg={locationActions.hovered() ? theme.text.base : theme.text.muted}
+                          bg={props.transparent ? theme.background.base : undefined}
                           wrapMode="none"
                           truncate
                           flexGrow={1}

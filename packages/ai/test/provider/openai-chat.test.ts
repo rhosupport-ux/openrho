@@ -1305,6 +1305,71 @@ describe("OpenAI Chat route", () => {
     }),
   )
 
+  // Servers without a reasoning parser leave `<think>` in the content stream.
+  const streamed = (chunks: ReadonlyArray<string>, flag?: boolean) =>
+    generateResponse(
+      flag === undefined ? request : ai.request({ ...request, model: LanguageModel.update(model, { compatibility: { thinkInPrompt: flag } }) }),
+    ).pipe(
+      Effect.provide(
+        fixedResponse(
+          sseEvents(
+            ...chunks.map((content) => ({ choices: [{ delta: { content } }] })),
+            { choices: [{ delta: {}, finish_reason: "stop" }] },
+          ),
+        ),
+      ),
+    )
+
+  it.effect("folds a full <think> pair in the content into reasoning", () =>
+    Effect.gen(function* () {
+      const response = yield* streamed(["<think>weigh it</think>\n\nHello"])
+      expect(response.reasoning).toBe("weigh it")
+      expect(response.text).toBe("Hello")
+    }),
+  )
+
+  it.effect("folds a <think> pair split across chunks, tags included", () =>
+    Effect.gen(function* () {
+      const response = yield* streamed(["<th", "ink>weigh", " it</thi", "nk>", "\n\nHel", "lo"])
+      expect(response.reasoning).toBe("weigh it")
+      expect(response.text).toBe("Hello")
+    }),
+  )
+
+  it.effect("reads a bare </think> as the end of reasoning when the model templates <think> into the prompt", () =>
+    Effect.gen(function* () {
+      const response = yield* streamed(["weigh ", "it</th", "ink>\n\nHello"], true)
+      expect(response.reasoning).toBe("weigh it")
+      expect(response.text).toBe("Hello")
+    }),
+  )
+
+  it.effect("leaves a bare </think> as text when the model does not template <think> into the prompt", () =>
+    Effect.gen(function* () {
+      const response = yield* streamed(["weigh it</think>\n\nHello"])
+      expect(response.reasoning).toBe("")
+      expect(response.text).toBe("weigh it</think>\n\nHello")
+    }),
+  )
+
+  it.effect("does not read tags that are not at the start of the reply", () =>
+    Effect.gen(function* () {
+      const response = yield* streamed(["Use <think> tags like <think>x</think>."])
+      expect(response.reasoning).toBe("")
+      expect(response.text).toBe("Use <think> tags like <think>x</think>.")
+    }),
+  )
+
+  it.effect("keeps the answer when a flagged model never closes its reasoning", () =>
+    Effect.gen(function* () {
+      const response = yield* streamed(["Hello", " there"], true)
+      expect(response.text).toBe("Hello there")
+      expect(response.reasoning).toBe("")
+      expect(response.events.filter((event) => event.type === "reasoning-delta")).toEqual([])
+      expect(response.events.flatMap((event) => (event.type === "text-delta" ? [event.text] : []))).toEqual(["Hello there"])
+    }),
+  )
+
   // A mid-session model switch can keep the same provider metadata key while the new model reads reasoning from a
   // declared field of its own; details replayed from the earlier model are refused by some endpoints.
   it.effect("does not replay reasoning details when the model declares another reasoning field", () =>

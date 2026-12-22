@@ -311,8 +311,6 @@ export const dict = {
   "ui.sessionTurn.budgetLimit.modelsUntilReset": "Osiągnięto budżet modelu · ten model jest wstrzymany do resetu",
   "ui.sessionTurn.budgetLimit.useFreeModel": "Użyj darmowego modelu",
   "ui.sessionTurn.budgetLimit.switchModel": "Zmień model",
-  "ui.sessionTurn.goLimit.title": "Osiągnięto limit użycia OpenCode Go.",
-  "ui.sessionTurn.goLimit.lineReset": "Osiągnięto limit użycia OpenCode Go. Odnowi się o {{time}}.",
   "dialog.usageExceeded.freeTier.reset": "Darmowe wiadomości odnowią się o {{time}}.",
   "ui.messagePart.compaction.queued": "Kompaktowanie sesji w kolejce",
   "ui.messagePart.compaction.done": "Skompaktowano",

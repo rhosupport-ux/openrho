@@ -40,8 +40,8 @@ export default {
   "error.installDistro": "Neizdevās instalēt distribūciju: {{distro}}",
   "error.installOpencode": "OpenRho instalēšana neizdevās",
   "error.alreadyAdded": "{{distro}} jau ir pievienota",
-  "error.opencodeMissing": "opencode nav instalēts šajā distribūcijā",
-  "error.opencodeCannotRun": "opencode ir instalēts, bet to nevar palaist",
+  "error.opencodeMissing": "OpenRho nav instalēts šajā distribūcijā",
+  "error.opencodeCannotRun": "OpenRho ir instalēts, bet to nevar palaist",
   "error.opencodeNotInstalled": "OpenRho nav instalēts {{distro}}",
   "error.updateVersion":
     "OpenRho atjaunināšana pabeigta, bet {{distro}} joprojām rāda {{installed}}; gaidīts {{expected}}",

@@ -2,8 +2,12 @@ import { accountServers, createInferenceKey, inferenceCredit, inferenceKeys, mcp
 import { systemVault, type CredentialVault } from "./credential-vault"
 import type { Fetch } from "./device"
 import { inferenceKeyId } from "./inference"
-import { readCloudCredential, rhoHome, type CloudSession } from "./session"
+import { forgetMachine, readMachine } from "./machine"
+import { readRemoteSetting, writeRemoteSetting } from "./remote"
+import { readCloudCredential, readCloudSessionState, rhoHome, type CloudSession } from "./session"
 import { cloudBase } from "./device"
+import { cloudProfile, deviceProfile, ProfileRouteMissing, saveDeviceProfile } from "./profile"
+import type { Fields } from "@opencode/schema/rho-profile"
 import { createHash } from "node:crypto"
 
 type Dependencies = { home: string; vault: CredentialVault; send?: Fetch }
@@ -22,7 +26,43 @@ export function makeRhoPanels(deps: Dependencies) {
     const credential = await readCloudCredential(deps.vault, deps.home)
     return credential ? inferenceKeyId(credential, deps.home) : undefined
   }
+  const profileCredential = async () => {
+    const session = await readCloudCredential(deps.vault, deps.home)
+    if (!session && readCloudSessionState(deps.home).status !== "absent") {
+      throw new Error("Your RHOBEAR session needs to be signed in again")
+    }
+    return session
+  }
   return {
+    profile: async () => {
+      const session = await profileCredential()
+      const device = deviceProfile(deps.home)
+      if (!session) return { account: null, profile: device, device: null }
+      try {
+        return { account: accountOf(session), profile: await cloudProfile(session.url, session.token, deps.send ?? fetch), device }
+      } catch (error) {
+        if (error instanceof ProfileRouteMissing) return null
+        throw error
+      }
+    },
+    setProfile: async (account: string | null, revision: string | null, fields: Fields | null) => {
+      const session = await profileCredential()
+      if (account !== (session ? accountOf(session) : null)) throw new Error("The signed-in account changed. Load your answers again.")
+      if (!session) return { account, profile: saveDeviceProfile(deps.home, revision, fields), device: null }
+      const body = { app: "openrho", revision }
+      let update: Fields | null = null
+      if (fields) {
+        const { role_other, ...selected } = fields
+        update = fields.role === "other" ? { ...selected, role_other: role_other?.trim() || null } : selected
+      }
+      const profile = await cloudProfile(session.url, session.token, deps.send ?? fetch, update ? "PUT" : "DELETE",
+        update ? { ...update, ...body } : { revision })
+      return { account, profile, device: deviceProfile(deps.home) }
+    },
+    discardDeviceProfile: async (revision: string) => {
+      saveDeviceProfile(deps.home, revision, null)
+      return null
+    },
     keys: async () => {
       // An unreadable record only loses the "This app" tag here; revoking stays refused below.
       const app = await appKey().catch(() => undefined)
@@ -56,6 +96,44 @@ export function makeRhoPanels(deps: Dependencies) {
     credit: () => signedIn(async (cloud, session) => ({ balanceUsd: await inferenceCredit(cloud, session, deps.send) })),
     mcp: () => signedIn((cloud, session) => mcpUsage(cloud, session, deps.send)),
     servers: () => signedIn(async (cloud, session) => ({ servers: await accountServers(cloud, session, deps.send) })),
+    /** This computer as one of the account's computers: the switch, which computer it is, and whether it is online. */
+    remote,
+    /** Off closes the relay socket (the running server reads the switch); on connects again as the same computer. */
+    setRemote: async (enabled: boolean) => {
+      if (!(await readCloudCredential(deps.vault, deps.home))) return null
+      writeRemoteSetting(deps.home, { enabled })
+      return remote()
+    },
+    /** Remove this computer from the account and turn remote control off, so it does not register again. */
+    removeComputer: async () => {
+      const credential = await readCloudCredential(deps.vault, deps.home)
+      if (!credential) return null
+      writeRemoteSetting(deps.home, { enabled: false })
+      return { removed: await forgetMachine(credential, deps.vault, deps.home, deps.send) }
+    },
+  }
+
+  async function remote() {
+    const credential = await readCloudCredential(deps.vault, deps.home)
+    if (!credential) return null
+    const setting = readRemoteSetting(deps.home)
+    const machine = readMachine(credential, deps.home)
+    let online: boolean | null = null
+    if (machine) {
+      try {
+        const response = await (deps.send ?? fetch)(`${cloudBase(credential.url)}/v1/machines/${encodeURIComponent(machine.id)}`, {
+          headers: { authorization: `Bearer ${credential.token}` }, redirect: "error", signal: AbortSignal.timeout(15_000),
+        })
+        const body = response.ok ? ((await response.json()) as { machine?: { online?: unknown } }) : undefined
+        online = response.status === 404 ? false : typeof body?.machine?.online === "boolean" ? body.machine.online : null
+      } catch { online = null }
+    }
+    return {
+      enabled: setting.enabled,
+      removed: setting.removed === true,
+      machine: machine ? { id: machine.id, name: machine.name } : null,
+      online,
+    }
   }
 }
 

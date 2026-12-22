@@ -40,8 +40,8 @@ export default {
   "error.installDistro": "Namestitev distribucije ni uspela: {{distro}}",
   "error.installOpencode": "Namestitev OpenRho ni uspela",
   "error.alreadyAdded": "{{distro}} je že dodan",
-  "error.opencodeMissing": "opencode ni nameščen v tej distribuciji",
-  "error.opencodeCannotRun": "opencode je nameščen, vendar se ne more zagnati",
+  "error.opencodeMissing": "OpenRho ni nameščen v tej distribuciji",
+  "error.opencodeCannotRun": "OpenRho je nameščen, vendar se ne more zagnati",
   "error.opencodeNotInstalled": "OpenRho ni nameščen v {{distro}}",
   "error.updateVersion":
     "Posodobitev OpenRho je končana, vendar {{distro}} še vedno poroča {{installed}}; pričakovano {{expected}}",

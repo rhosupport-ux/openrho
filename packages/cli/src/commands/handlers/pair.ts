@@ -16,11 +16,13 @@ export default Runtime.handler(
     const config = yield* ServiceConfig.read()
     if (config.disabled === true)
       return yield* Effect.fail(
-        new Error("Pairing requires the background service; run `opencode service unset disabled` first"),
+        new Error("Pairing requires the background service; run `rho service unset disabled` first"),
       )
     if (input.remote && Option.isSome(input.url))
       return yield* Effect.fail(new Error("--remote cannot be combined with --url"))
     if (input.remote && config.remote === undefined) {
+      // The policy check may start the service, so a run that could never be accepted stops before it.
+      if (!canConsent(config, input)) return
       yield* ServiceConfig.assertRemoteAllowed()
       if (!(yield* remoteConsent(config, input))) return
       // Changing the setting restarts the service, and the ensure below starts it again with the tunnel.
@@ -66,7 +68,7 @@ export default Runtime.handler(
         `  ssh -L ${url.port}:${url.hostname}:${url.port} <host>`,
         `  If port ${url.port} is busy locally, forward another port and use it in the link.`,
         "",
-        "  To connect from other devices, run `opencode service set hostname 0.0.0.0`.",
+        "  To connect from other devices, run `rho service set hostname 0.0.0.0`.",
         "",
       ].join(EOL) + EOL,
     )
@@ -74,9 +76,9 @@ export default Runtime.handler(
 )
 
 export const remoteWarning = [
-  "This will expose your OpenCode server to the internet.",
+  "This will expose your OpenRho server to the internet.",
   "Traffic is end-to-end encrypted, and access requires your server password.",
-  "To pair locally instead, run `opencode pair` without the --remote flag.",
+  "To pair locally instead, run `rho pair` without the --remote flag.",
 ].join(EOL)
 
 export interface RemoteConsentPrompt {
@@ -89,6 +91,18 @@ const terminalPrompt: RemoteConsentPrompt = {
   confirm: () => confirm({ message: "Expose your server to the internet?", initialValue: true }),
 }
 
+// Without a terminal to ask on, only --yes or an earlier acceptance can turn remote access on.
+const canConsent = (
+  config: ServiceConfig.Info,
+  input: { readonly yes: boolean },
+  terminal: RemoteConsentPrompt = terminalPrompt,
+) => {
+  if (config.remote !== undefined || config.remoteAccepted === true || input.yes || terminal.interactive()) return true
+  process.stderr.write([remoteWarning, "Run interactively or pass --yes to continue."].join(EOL) + EOL)
+  process.exitCode = 1
+  return false
+}
+
 // Remote access is only explained and accepted the first time it is turned on; once accepted, pairing goes straight
 // through. Returns whether remote access may be enabled.
 export const remoteConsent = Effect.fn("cli.pair.remote-consent")(function* (
@@ -97,21 +111,17 @@ export const remoteConsent = Effect.fn("cli.pair.remote-consent")(function* (
   terminal: RemoteConsentPrompt = terminalPrompt,
 ) {
   if (config.remote !== undefined || config.remoteAccepted === true) return true
-  if (!input.yes && !terminal.interactive()) {
-    process.stderr.write([remoteWarning, "Run interactively or pass --yes to continue."].join(EOL) + EOL)
-    process.exitCode = 1
-    return false
-  }
+  if (!canConsent(config, input, terminal)) return false
   log.warn(remoteWarning)
   if (!input.yes) {
     const accepted = yield* Effect.promise(terminal.confirm)
     if (isCancel(accepted)) {
-      cancel("Remote access was not enabled. To pair locally, run `opencode pair`.")
+      cancel("Remote access was not enabled. To pair locally, run `rho pair`.")
       process.exitCode = 130
       return false
     }
     if (accepted !== true) {
-      log.info("Remote access was not enabled. To pair locally, run `opencode pair`.")
+      log.info("Remote access was not enabled. To pair locally, run `rho pair`.")
       return false
     }
   }
@@ -145,9 +155,9 @@ const remoteURL = Effect.fnUntraced(function* (client: ReturnType<typeof OpenCod
         Effect.fail(
           new Error(
             [
-              "Timed out waiting for the remote tunnel; run `opencode pair --remote` again to retry.",
+              "Timed out waiting for the remote tunnel; run `rho pair --remote` again to retry.",
               // The service may not inherit the shell's environment, and Bun ignores the Windows system (WinINET) proxy.
-              "Behind an HTTP proxy, give the background service its address with `opencode service set env HTTPS_PROXY <url>` (and `NO_PROXY` for hosts to reach directly).",
+              "Behind an HTTP proxy, give the background service its address with `rho service set env HTTPS_PROXY <url>` (and `NO_PROXY` for hosts to reach directly).",
             ].join(EOL),
           ),
         ),

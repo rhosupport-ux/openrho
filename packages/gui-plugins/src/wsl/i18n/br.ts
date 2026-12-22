@@ -40,8 +40,8 @@ export default {
   "error.installDistro": "Falha ao instalar a distribuição: {{distro}}",
   "error.installOpencode": "Falha na instalação do OpenRho",
   "error.alreadyAdded": "{{distro}} já foi adicionada",
-  "error.opencodeMissing": "O opencode não está instalado nesta distribuição",
-  "error.opencodeCannotRun": "O opencode está instalado, mas não pôde ser executado",
+  "error.opencodeMissing": "O OpenRho não está instalado nesta distribuição",
+  "error.opencodeCannotRun": "O OpenRho está instalado, mas não pôde ser executado",
   "error.opencodeNotInstalled": "O OpenRho não está instalado em {{distro}}",
   "error.updateVersion":
     "A atualização do OpenRho foi concluída, mas {{distro}} ainda informa a versão {{installed}}; a versão esperada é {{expected}}",

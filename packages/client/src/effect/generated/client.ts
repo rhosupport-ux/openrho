@@ -396,6 +396,15 @@ import type {
   ExperimentalRhobearCreditOutput,
   ExperimentalRhobearMcpOutput,
   ExperimentalRhobearServersOutput,
+  ExperimentalRhobearRemoteGetOutput,
+  ExperimentalRhobearRemoteUpdateInput,
+  ExperimentalRhobearRemoteUpdateOutput,
+  ExperimentalRhobearRemoteRemoveOutput,
+  ExperimentalRhobearProfileGetOutput,
+  ExperimentalRhobearProfileUpdateInput,
+  ExperimentalRhobearProfileUpdateOutput,
+  ExperimentalRhobearProfileDiscardDeviceInput,
+  ExperimentalRhobearProfileDiscardDeviceOutput,
   WebsearchProvidersInput,
   WebsearchProvidersOutput,
   WebsearchQueryInput,
@@ -404,6 +413,12 @@ import type {
   ExperimentalUsageLimitsOutput,
   ExperimentalFlagGetInput,
   ExperimentalFlagGetOutput,
+  ExperimentalMemoryGetInput,
+  ExperimentalMemoryGetOutput,
+  ExperimentalMemoryUpdateInput,
+  ExperimentalMemoryUpdateOutput,
+  ExperimentalMemoryForgetInput,
+  ExperimentalMemoryForgetOutput,
   ConfigGetInput,
   ConfigGetOutput,
   ConfigShellsOutput,
@@ -2476,6 +2491,43 @@ const EndpointExperimentalRhobearMcp = (raw: RawClient["server.rhobear"]) => () 
 const EndpointExperimentalRhobearServers = (raw: RawClient["server.rhobear"]) => () =>
   preserveEffect<ExperimentalRhobearServersOutput>()(raw["rhobear.servers"]({}).pipe(Effect.mapError(mapClientError)))
 
+const EndpointExperimentalRhobearRemoteGet = (raw: RawClient["server.rhobear"]) => () =>
+  preserveEffect<ExperimentalRhobearRemoteGetOutput>()(
+    raw["rhobear.remote.get"]({}).pipe(Effect.mapError(mapClientError)),
+  )
+
+const EndpointExperimentalRhobearRemoteUpdate =
+  (raw: RawClient["server.rhobear"]) => (input: ExperimentalRhobearRemoteUpdateInput) =>
+    preserveEffect<ExperimentalRhobearRemoteUpdateOutput>()(
+      raw["rhobear.remote.update"]({ payload: { enabled: input["enabled"] } }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalRhobearRemoteRemove = (raw: RawClient["server.rhobear"]) => () =>
+  preserveEffect<ExperimentalRhobearRemoteRemoveOutput>()(
+    raw["rhobear.remote.remove"]({}).pipe(Effect.mapError(mapClientError)),
+  )
+
+const EndpointExperimentalRhobearProfileGet = (raw: RawClient["server.rhobear"]) => () =>
+  preserveEffect<ExperimentalRhobearProfileGetOutput>()(
+    raw["rhobear.profile.get"]({}).pipe(Effect.mapError(mapClientError)),
+  )
+
+const EndpointExperimentalRhobearProfileUpdate =
+  (raw: RawClient["server.rhobear"]) => (input: ExperimentalRhobearProfileUpdateInput) =>
+    preserveEffect<ExperimentalRhobearProfileUpdateOutput>()(
+      raw["rhobear.profile.update"]({
+        payload: { account: input["account"], revision: input["revision"], fields: input["fields"] },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalRhobearProfileDiscardDevice =
+  (raw: RawClient["server.rhobear"]) => (input: ExperimentalRhobearProfileDiscardDeviceInput) =>
+    preserveEffect<ExperimentalRhobearProfileDiscardDeviceOutput>()(
+      raw["rhobear.profile.discardDevice"]({ payload: { revision: input["revision"] } }).pipe(
+        Effect.mapError(mapClientError),
+      ),
+    )
+
 const adaptGroupExperimentalRhobear = (raw: RawClient["server.rhobear"]) => ({
   keys: {
     list: EndpointExperimentalRhobearKeysList(raw),
@@ -2485,6 +2537,16 @@ const adaptGroupExperimentalRhobear = (raw: RawClient["server.rhobear"]) => ({
   credit: EndpointExperimentalRhobearCredit(raw),
   mcp: EndpointExperimentalRhobearMcp(raw),
   servers: EndpointExperimentalRhobearServers(raw),
+  remote: {
+    get: EndpointExperimentalRhobearRemoteGet(raw),
+    update: EndpointExperimentalRhobearRemoteUpdate(raw),
+    remove: EndpointExperimentalRhobearRemoteRemove(raw),
+  },
+  profile: {
+    get: EndpointExperimentalRhobearProfileGet(raw),
+    update: EndpointExperimentalRhobearProfileUpdate(raw),
+    discardDevice: EndpointExperimentalRhobearProfileDiscardDevice(raw),
+  },
 })
 
 const EndpointWebsearchProviders = (raw: RawClient["server.websearch"]) => (input?: WebsearchProvidersInput) =>
@@ -2520,6 +2582,29 @@ const EndpointExperimentalFlagGet = (raw: RawClient["server.flag"]) => (input?: 
   )
 
 const adaptGroupExperimentalFlag = (raw: RawClient["server.flag"]) => ({ get: EndpointExperimentalFlagGet(raw) })
+
+const EndpointExperimentalMemoryGet = (raw: RawClient["server.memory"]) => (input?: ExperimentalMemoryGetInput) =>
+  preserveEffect<ExperimentalMemoryGetOutput>()(
+    raw["memory.get"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError)),
+  )
+
+const EndpointExperimentalMemoryUpdate = (raw: RawClient["server.memory"]) => (input: ExperimentalMemoryUpdateInput) =>
+  preserveEffect<ExperimentalMemoryUpdateOutput>()(
+    raw["memory.update"]({ query: { location: input["location"] }, payload: { enabled: input["enabled"] } }).pipe(
+      Effect.mapError(mapClientError),
+    ),
+  )
+
+const EndpointExperimentalMemoryForget = (raw: RawClient["server.memory"]) => (input?: ExperimentalMemoryForgetInput) =>
+  preserveEffect<ExperimentalMemoryForgetOutput>()(
+    raw["memory.forget"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError)),
+  )
+
+const adaptGroupExperimentalMemory = (raw: RawClient["server.memory"]) => ({
+  get: EndpointExperimentalMemoryGet(raw),
+  update: EndpointExperimentalMemoryUpdate(raw),
+  forget: EndpointExperimentalMemoryForget(raw),
+})
 
 const EndpointConfigGet = (raw: RawClient["server.config"]) => (input?: ConfigGetInput) =>
   preserveEffect<ConfigGetOutput>()(
@@ -2564,6 +2649,7 @@ const adaptClient = (raw: RawClient) => {
       rhobear: adaptGroupExperimentalRhobear(raw["server.rhobear"]),
       usage: adaptGroupExperimentalUsage(raw["server.usage"]),
       flag: adaptGroupExperimentalFlag(raw["server.flag"]),
+      memory: adaptGroupExperimentalMemory(raw["server.memory"]),
       config: adaptGroupExperimentalConfig(raw["server.config"]),
     },
     message: adaptGroupMessage(raw["server.message"]),

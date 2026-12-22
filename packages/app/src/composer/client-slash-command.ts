@@ -17,7 +17,13 @@ export function parseClientSlashCommand(options: readonly ClientSlashCommand[], 
   const command = parseSlashCommand(text)
 
   if (!command) return
-  const option = options.find((item) => item.type === "builtin" && item.arguments && item.trigger === command.name)
+
+  const option = options.find(
+    (item) =>
+      item.type === "builtin" &&
+      item.trigger === command.name &&
+      (item.arguments === true || (item.arguments === false && !command.input)),
+  )
 
   if (!option) return
 

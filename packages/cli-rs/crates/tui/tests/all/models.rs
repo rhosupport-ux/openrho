@@ -12,7 +12,7 @@ use opencode_local::model_pref::Model;
 use opencode_parity::fixtures_dir;
 use opencode_store::{Data, Options as StoreOptions};
 use opencode_tui::dialogs::model;
-use opencode_tui::dialogs::{agent, usage, usage_model, variant};
+use opencode_tui::dialogs::{agent, variant};
 use opencode_tui::local::{Files, Local};
 use opencode_tui::{Deps, Route};
 use opencode_ui::dialog::{DialogKeymap, Dialogs, route_keys};
@@ -193,21 +193,6 @@ fn a_connection_reads_the_catalogs_again_after_the_server_answered_before_its_pr
     assert_eq!(reads, 2, "{:?}", fixture.seen());
 }
 
-/// Closing frees each dialog's select, which its own handlers reach only while it is open.
-#[test]
-fn closing_the_model_and_usage_dialogs_frees_their_rows() {
-    let (kit, marker) = (kit(90, 60), Rc::new(()));
-    model::show(&kit.local, None);
-    kit.wait_for("Claude Haiku");
-    support::mark_at(&kit.app, "Claude Haiku", 3, &marker);
-    // Usage replaces the picker, then closes.
-    usage::show(&kit.local);
-    kit.wait_for("$0.50 left");
-    support::mark_at(&kit.app, "$0.50 left", 3, &marker);
-    kit.local.dialogs.clear();
-    assert!(kit.app.wait_until(WAIT, || Rc::strong_count(&marker) == 1), "a closed dialog kept its rows");
-}
-
 #[test]
 fn agent_and_variant_dialogs_match_typescript() {
     let kit = kit(90, 34);
@@ -220,61 +205,12 @@ fn agent_and_variant_dialogs_match_typescript() {
 }
 
 #[test]
-fn usage_dialogs_match_typescript() {
-    let kit = kit(90, 34);
-    usage::show(&kit.local);
-    kit.wait_for("left");
-    support::wait_fixture(&kit.app, "E.16/usage");
-    kit.app.press("down");
-    kit.wait_for("Grok Code");
-    support::wait_fixture(&kit.app, "E.16/usage-down");
-    let sonnet = kit.local.models(|models| models[0].clone());
-    usage_model::show(&kit.local, sonnet);
-    kit.wait_for("remaining");
-    support::wait_fixture(&kit.app, "E.16/usage-model");
-}
-
-/// The Go allowance comes above the Console limits.
-#[test]
-fn a_go_allowance_matches_typescript() {
-    let mut server = Arc::into_inner(Server::new()).unwrap();
-    let limits = &mut server.routes["/api/experimental/usage/limits"];
-    let at = limits["budgets"][0]["resetsAt"].clone();
-    let meter = |percent: f64| json!({ "percent": percent, "limited": percent == 100.0, "resetsAt": at });
-    limits["go"] = json!({ "rolling": meter(100.0), "weekly": meter(61.5), "monthly": meter(0.4) });
-    let kit = kit_with(90, 34, Arc::new(server));
-    usage::show(&kit.local);
-    kit.wait_for("5-hour");
-    support::wait_fixture(&kit.app, "E.16/usage-go");
-}
-
-/// A limit on whole vendors names them as a list, and its price floor in dollars.
-#[test]
-fn a_vendor_limit_names_its_vendors_and_its_price_floor() {
-    let mut server = Arc::into_inner(Server::new()).unwrap();
-    let budgets = server.routes["/api/experimental/usage/limits"]["budgets"].as_array_mut().unwrap();
-    let mut vendors = budgets[1].clone();
-    vendors["id"] = json!("vendors");
-    vendors["per"] = json!("set");
-    vendors["vendors"] = json!(["Anthropic", "OpenAI", "xAI"]);
-    vendors["inputPriceAtLeast"] = json!(1234.5);
-    budgets.push(vendors);
-    let kit = kit_with(90, 34, Arc::new(server));
-    let sonnet = kit.local.models(|models| models[0].clone());
-    usage_model::show(&kit.local, sonnet);
-    let words = || kit.app.text().split_whitespace().collect::<Vec<_>>().join(" ");
-    let named =
-        kit.app.wait_until(WAIT, || words().contains("Anthropic, OpenAI, and xAI models over $1,234.50 per 1M"));
-    assert!(named, "{}", kit.app.text());
-}
-
-#[test]
 fn dialogs_send_reads_only() {
     let kit = kit(90, 34);
     model::show(&kit.local, None);
     kit.wait_for("favorite");
-    usage::show(&kit.local);
-    kit.wait_for("left");
+    agent::show(&kit.local);
+    kit.wait_for("plan");
     let seen = kit.fixture.seen();
     assert!(seen.iter().all(|(method, _)| method == "GET"), "{seen:?}");
     assert!(seen.iter().all(|(_, path)| !path.contains("session/stats")), "{seen:?}");
@@ -534,18 +470,6 @@ fn leader_a_switches_the_agent() {
     h.app.press("return");
     assert_eq!(h.tui.local.agent().map(|agent| agent.id.0).as_deref(), Some("plan"));
     assert!(!h.tui.dialogs.is_open());
-}
-
-#[test]
-fn usage_opens_from_its_command_and_a_row_opens_its_limits() {
-    let h = mount();
-    h.tui.keymap.dispatch("usage.show", None);
-    h.wait_for("$0.50 left");
-    h.app.press("return");
-    let screen = h.wait_for("Usage › Claude Sonnet");
-    assert!(screen.contains("$9.50 used of $10"), "{screen}");
-    assert!(screen.contains("Only you"), "{screen}");
-    assert_no_writes(&h.fixture);
 }
 
 #[test]

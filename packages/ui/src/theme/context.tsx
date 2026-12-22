@@ -76,7 +76,7 @@ function knownThemes() {
 
 const names = new Map(
   Object.entries({
-    "oc-2": "OpenCode",
+    "oc-2": "OpenRho Classic",
     openrho: "OpenRho",
     alabaster: "Alabaster",
     amoled: "AMOLED",
@@ -128,6 +128,7 @@ const names = new Map(
 )
 
 // The bundled OpenRho theme is derived from the pinned RHOBEAR tokens.
+// SAFETY: this is our own bundled theme file, not untrusted input.
 const openrhoTheme = openrhoThemeJson as DesktopTheme
 
 // Storage access throws where localStorage is missing or blocked; every caller treats that as no stored value.

@@ -1,3 +1,5 @@
+import { profileNode, ProfileReader } from "@opencode/core/rho/profile"
+import type { Profile } from "@opencode/schema/rho-profile"
 import { describe, expect, test } from "bun:test"
 import {
   AIError,
@@ -168,6 +170,7 @@ const recoveryModel = testModel("recovery", { context: 200_000, output: 1_000 })
 const fittedOutputModel = testModel("fitted-output", { context: 100_000, output: 64_000 })
 const smallWindowModel = testModel("small-window", { context: 64_000, output: 16_000 })
 const largeOutputModel = testModel("large-output", { context: 1_000_000, output: 1_000_000 })
+const unknownOutputModel = testModel("unknown-output", { context: 200_000, output: 0 })
 
 test("calculates step cost using the matching context tier", () => {
   expect(
@@ -248,6 +251,7 @@ const makeRunnerState = (compaction?: SessionRunnerModel.Resolved["compaction"])
     }).pipe(Effect.andThen(Deferred.succeed(barrier.release, undefined)), Effect.asVoid)
   return {
     currentModel: model,
+    profile: null as Profile | null,
     compaction,
     modelResolveHook: resolvesModel,
     systemBaseline: "Initial context",
@@ -478,6 +482,7 @@ const layer = Layer.unwrap(
       PluginSupervisor.node.replace(Layer.empty),
       Plugin.node.replace(Layer.mock(Plugin.Service, { awaitActivation: Effect.suspend(() => state.activationHook) })),
       SessionModelTransport.node.replace(modelTransport),
+      profileNode.replace(Layer.succeed(ProfileReader, async () => state.profile)),
     ]
     const runnerLayer = AppNodeBuilder.build(SessionRunnerLLM.node, [
       ...replacements,
@@ -1044,6 +1049,32 @@ const watchRename = Effect.fnUntraced(function* (sessionID: Session.ID) {
 })
 
 describe("SessionRunnerLLM", () => {
+  scenario("uses only the latest opted-in profile in the first model request of each session", function* (s) {
+    for (const role of [null, "student", "maker"] as const) {
+      const id = Session.ID.make("ses_profile_" + (role ?? "skip"))
+      yield* insertSession(id)
+      s.profile = role
+        ? {
+            role,
+            role_other: null,
+            view_mode: "results",
+            answers: { openrho: { work: "games", remember: true } },
+            asked_by_app: "openrho",
+            answered_at: "",
+            revision: "example",
+          }
+        : null
+      yield* s.llm.push(TestLLM.text("Assistant response", "profile-answer"))
+      yield* s.session.prompt({ sessionID: id, text: "Hello", resume: false })
+      yield* s.session.resume(id)
+      const context = s.requests.at(-1)?.system.map((part) => part.text)
+      expect(context).toBeDefined()
+      if (role === null) expect(context?.join("\n")).not.toContain("About this person")
+      if (role === "student") expect(context?.[0]).toContain("Role: Student")
+      if (role === "maker") expect(context?.[0]).toContain("Role: Maker or hobbyist")
+    }
+  })
+
   scenario("generates the title while the first model step is still running", function* (s) {
     yield* prepareTitleGeneration
 
@@ -4520,12 +4551,22 @@ describe("SessionRunnerLLM", () => {
     expect(s.requests[1]?.maxTokens).toBeGreaterThan(99_000 - 50_000 - 200)
   })
 
-  scenario("caps the output limit a large model advertises", function* (s) {
+  // No output cap of ours by default. The turn asks for the model's whole advertised output, fitted to its window.
+  scenario("asks for the whole output limit a large model advertises", function* (s) {
     s.currentModel = largeOutputModel
     yield* s.llm.push(TestLLM.text("Answer", "text-large-output"))
     yield* s.runPrompt("Question")
 
-    expect(s.requests[0]?.maxTokens).toBe(256_000)
+    expect(s.requests[0]?.maxTokens).toBeGreaterThan(256_000)
+    expect(s.requests[0]?.maxTokens).toBeLessThanOrEqual(1_000_000)
+  })
+
+  scenario("sends no output limit when the catalog has none, so the provider default applies", function* (s) {
+    s.currentModel = unknownOutputModel
+    yield* s.llm.push(TestLLM.text("Answer", "text-unknown-output"))
+    yield* s.runPrompt("Question")
+
+    expect(s.requests[0]?.maxTokens).toBeUndefined()
   })
 
   scenario("gives the summary its full output limit when the conversation overshot the threshold", function* (s) {
@@ -5861,13 +5902,13 @@ describe("SessionRunnerLLM", () => {
     yield* s.runPrompt("Run correlated request")
 
     expect(s.requests[0]?.http?.headers).toEqual({
-      "x-opencode-session-id": sessionID,
+      "x-openrho-session-id": sessionID,
       "x-session-affinity": sessionID,
       "X-Session-Id": sessionID,
       "User-Agent": App.useragent(App.make()),
-      "x-opencode-project": Project.ID.global,
-      "x-opencode-session": sessionID,
-      "x-opencode-client": "opencode",
+      "x-openrho-project": Project.ID.global,
+      "x-openrho-session": sessionID,
+      "x-openrho-client": "openrho",
     })
   })
 
@@ -5883,12 +5924,12 @@ describe("SessionRunnerLLM", () => {
     yield* s.runPrompt("Run child request")
 
     expect(s.requests[0]?.http?.headers).toMatchObject({
-      "x-opencode-session-id": sessionID,
-      "x-opencode-parent-session-id": parentID,
+      "x-openrho-session-id": sessionID,
+      "x-openrho-parent-session-id": parentID,
       "x-session-affinity": parentID,
       "X-Session-Id": parentID,
       "x-parent-session-id": parentID,
-      "x-opencode-session": parentID,
+      "x-openrho-session": parentID,
     })
     expect(s.requests[0]?.affinity).toBe(parentID)
   })
@@ -7762,8 +7803,7 @@ describe("SessionRunnerLLM", () => {
         data: {
           error: {
             type: "provider.go-limit",
-            message:
-              "OpenCode Go 5 hour usage limit reached. Switch to a free model, or turn on Extra Usage on the Go page in OpenCode Console to keep going.",
+            message: "5 hour usage limit reached. Switch models or check your provider’s usage settings.",
             status: 429,
             response: { body },
             retryAfterMs: 3_600_000,

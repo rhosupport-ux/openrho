@@ -7,7 +7,7 @@ import { Tabs } from "@opencode/ui/tabs"
 import { IconButton } from "@opencode/ui/icon-button"
 import { Icon } from "@opencode/ui/icon"
 import { ResizeHandle } from "@opencode/ui/resize-handle"
-import { OpenRhoMark } from "@/openrho/brand"
+import { OpenRhoSmallMark } from "@/openrho/brand"
 import { Keybind } from "@opencode/ui/keybind"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { Menu } from "@opencode/ui/menu"
@@ -445,7 +445,7 @@ export function PaneTabs(props: {
               fallback={
                 <div class="relative pt-2 flex-1 min-h-0 overflow-hidden">
                   <div class="h-full px-6 pb-42 -mt-4 flex flex-col items-center justify-center text-center gap-6">
-                    <OpenRhoMark class="size-14 opacity-30" />
+                    <OpenRhoSmallMark class="size-12 opacity-30" />
                     <div class="text-14-regular text-text-weak max-w-56">{language.t("session.files.selectToOpen")}</div>
                   </div>
                 </div>

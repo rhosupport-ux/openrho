@@ -31,6 +31,7 @@ export interface DialogProps extends ParentProps {
   variant?: "default" | "settings"
   class?: ComponentProps<"div">["class"]
   containerClass?: ComponentProps<"div">["class"]
+  "data-theme"?: "light" | "night"
   classList?: ComponentProps<"div">["classList"]
   onCloseAutoFocus?: ComponentProps<typeof Content>["onCloseAutoFocus"]
   preventBackdropDismiss?: boolean
@@ -112,6 +113,7 @@ export function Dialog(props: DialogProps) {
     "variant",
     "class",
     "containerClass",
+    "data-theme",
     "classList",
     "fit",
     "children",
@@ -131,7 +133,7 @@ export function Dialog(props: DialogProps) {
       data-fit={local.fit ? true : undefined}
       data-size={local.size || "normal"}
     >
-      <div data-slot="dialog-container" class={local.containerClass}>
+      <div data-slot="dialog-container" class={local.containerClass} data-theme={local["data-theme"]}>
         <Content
           data-slot="dialog-content"
           data-focus-scope

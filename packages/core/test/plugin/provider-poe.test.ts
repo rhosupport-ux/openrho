@@ -6,6 +6,7 @@ import { ModelResolver } from "@opencode/core/model-resolver"
 import { Plugin } from "@opencode/core/plugin"
 import { PluginHost } from "@opencode/core/plugin/host"
 import { ProviderPlugins } from "@opencode/core/plugin/provider"
+import { oauthClients } from "@opencode/core/plugin/provider/oauth-clients"
 import { PoePlugin } from "@opencode/core/plugin/provider/poe"
 import { Provider } from "@opencode/core/provider"
 import { expect } from "bun:test"
@@ -106,7 +107,7 @@ for (const expiry of [3600, null, undefined]) {
       expect(url.origin + url.pathname).toBe("https://poe.com/oauth/authorize")
       expect(Object.fromEntries(url.searchParams)).toMatchObject({
         response_type: "code",
-        client_id: "client_728290227fc048cc9262091a1ea197ea",
+        client_id: oauthClients.poe,
         scope: "apikey:create",
         code_challenge_method: "S256",
       })
@@ -126,7 +127,7 @@ for (const expiry of [3600, null, undefined]) {
       const form = new URLSearchParams(yield* Effect.promise(() => exchange.text()))
       expect(Object.fromEntries(form)).toMatchObject({
         grant_type: "authorization_code",
-        client_id: "client_728290227fc048cc9262091a1ea197ea",
+        client_id: oauthClients.poe,
         code: "auth-code",
         redirect_uri: url.searchParams.get("redirect_uri"),
       })
@@ -149,6 +150,7 @@ for (const expiry of [3600, null, undefined]) {
       if (saved?.type !== "oauth") throw new Error("Expected OAuth credential")
       expect(saved.access).toBe("poe-key")
       expect(saved.refresh).toBe("")
+      expect(saved.metadata).toEqual({ clientID: oauthClients.poe })
       if (expiry == null) expect(saved.expires).toBe(8_640_000_000_000_000)
       if (expiry != null) {
         expect(saved.expires).toBeGreaterThanOrEqual(now + expiry * 1000)
@@ -341,6 +343,30 @@ for (const cancel of [false, true]) {
     }),
   )
 }
+
+it.effect("says why a key made under another client ID needs a new login", () =>
+  Effect.gen(function* () {
+    const test = yield* fixture
+    const saved = yield* test.credentials.create({
+      integrationID,
+      value: Credential.OAuth.make({
+        type: "oauth",
+        methodID,
+        access: "poe-key",
+        refresh: "",
+        expires: 1,
+        metadata: { clientID: "client_before_the_swap" },
+      }),
+    })
+    yield* TestClock.adjust("1 second")
+    const error = yield* test.integrations.connection
+      .resolve({ type: "credential" as const, method: "oauth" as const, id: saved.id, label: saved.label })
+      .pipe(Effect.flip)
+    expect(error.message).toBe(
+      "OpenRho now signs in to Poe under its own name, so this older sign-in can't be renewed. Connect Poe again.",
+    )
+  }),
+)
 
 it.effect("keeps near-expiry keys usable and requires a new login after expiry", () =>
   Effect.gen(function* () {

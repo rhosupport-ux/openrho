@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { createWslRuntime, wslArgs } from "./runtime"
+import { createWslRuntime, wslArgs, wslCliInstallCommand } from "./runtime"
 
 test("wslArgs bypasses the distro default shell", () => {
   expect(wslArgs(["sh", "-lc", 'printf "%s\\n" "$HOME"'], "Debian")).toEqual([
@@ -40,3 +40,14 @@ test.skipIf(!distro)(
   },
   30_000,
 )
+
+test("the WSL install downloads only our CLI build and checks it against SHA256SUMS before unpacking", () => {
+  const script = wslCliInstallCommand({ version: "2.5.4" })
+  const both = [script, wslCliInstallCommand({ version: "2.5.4", binary: "C:\\build\\rho" })].join("\n")
+  expect(both).not.toMatch(/npmjs|anomalyco|raw\.githubusercontent|opencode\.ai/)
+  expect(script).toContain("https://models.rhobear.ai/releases/bin/2.5.4/openrho-cli-")
+  expect(script).toContain("$stage/bin/rho")
+  expect(script).toContain("SHA256SUMS.txt")
+  expect(script.indexOf("SHA256SUMS.txt")).toBeLessThan(script.indexOf("tar -xzf"))
+  expect(script).toMatch(/sha256sum|shasum -a 256/)
+})

@@ -13,7 +13,7 @@ import { type OpenRhoInbox, useMachineName } from "./frame"
 import type { Panel } from "./panel-model"
 import { keysRevoked } from "./key-changes"
 import "./openrho.css"
-import { openRhoMark as mark } from "./mark"
+import { OpenRhoLockup } from "./brand"
 import rho from "../../vendor/rhobear-design/icons/rho.png"
 import machines from "../../vendor/rhobear-design/icons/machines.png"
 import plug from "../../vendor/rhobear-design/icons/plug.png"
@@ -21,7 +21,7 @@ import key from "../../vendor/rhobear-design/icons/key.png"
 import spaces from "../../vendor/rhobear-design/icons/spaces.png"
 
 /**
- * The OpenRho sidebar (builds-2 mockup): the claw-key mark and the wordmark, New chat, the chats with their state,
+ * The OpenRho sidebar (builds-2 mockup): the OpenRho lockup, New chat, the chats with their state,
  * then Agents, Machines, MCPs, API and Servers. The chats are OpenCode's inbox, which already knows each one's status.
  */
 export function OpenRhoSidebar(props: {
@@ -41,8 +41,7 @@ export function OpenRhoSidebar(props: {
   return (
     <aside data-component="openrho-sidebar" class="rb-side">
       <div class="rb-titlebar openrho-side-top" classList={{ "openrho-mac-inset": props.macInset }} data-tauri-drag-region>
-        <img src={mark} alt="" class="openrho-mark" />
-        <span class="rb-wordmark rb-grow">{language.t("openrho.name")}</span>
+        <OpenRhoLockup />
         <button
           type="button"
           class="rb-iconbtn rb-clear"

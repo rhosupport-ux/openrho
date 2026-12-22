@@ -82,12 +82,11 @@ In Vite development mode, `origin` uses `VITE_OPENCODE_SERVER_HOST` / `VITE_OPEN
 (default: `http://localhost:4096`) instead of the frontend origin. Both modes restore user-added servers
 from storage. Desktop provides the local server it discovers or starts through native initialization.
 
-With no configured servers, or when the only server rejects the saved credentials, the app shows a full-screen
-connection form. Enter a server address and password, paste a link from `opencode pair`, or choose
-**Scan QR code** to read its QR code. Pairing links are single-use; the app exchanges them for a session token
-and immediately attempts to connect. Failed connections leave the details available
-to edit and retry with **Connect**. Credentials are checked before saving the server. Camera access requires
-HTTPS (or localhost) and browser permission. Saved offline servers continue to use the normal app UI.
+With no reachable server, OpenRho opens to a local composer. Sending a message shows how to connect
+an engine. Type `/server` to browse the live catalog, or choose **Connect a computer** to enter an
+address and password, paste a pairing link, or scan its QR code. Pairing links are single-use.
+The app checks credentials before saving the connection. Camera access requires HTTPS (or localhost)
+and browser permission.
 
 When the service is exposed through an HTTPS reverse proxy, advertise its external address at runtime:
 

@@ -5,6 +5,12 @@ import {
   REMOTE_READ_RETRIES,
   REMOTE_READ_TIMEOUT_MS,
   SCREEN_TIMEOUT_MS,
+  TAILSCALE_CHECK_TIMEOUT_MS,
+  TAILSCALE_DOWNLOAD_URL,
+  TAILSCALE_LOGIN_TIMEOUT_MS,
+  TAILSCALE_RETRIES,
+  TAILSCALE_RETRY_DELAY_MS,
+  TAILSCALE_SERVE_TIMEOUT_MS,
   TUNNEL_RETRIES,
   TUNNEL_RETRY_DELAY_MS,
   TUNNEL_TIMEOUT_MS,
@@ -238,7 +244,7 @@ describe("transitionPairing", () => {
   test("main going inactive turns a failed dialog unavailable, so Try again cannot call a missing main", () => {
     const failed = failReads(step(started, { type: "dialog.opened" }).state).state
 
-    expect(viewDialog(failed.dialog)).toEqual({ kind: "failed" })
+    expect(viewDialog(failed.dialog)).toEqual({ kind: "failed", reason: "remote" })
 
     const inactive = step(failed, { type: "main.changed", main: { status: "inactive" } }).state
 
@@ -265,7 +271,7 @@ describe("transitionPairing", () => {
 
     const failed = failReads(reading).state
 
-    expect(viewDialog(failed.dialog)).toEqual({ kind: "failed" })
+    expect(viewDialog(failed.dialog)).toEqual({ kind: "failed", reason: "remote" })
     expect(dialogUrl(failed.dialog)).toBeUndefined()
   })
 
@@ -771,5 +777,287 @@ describe("an address the user chose", () => {
 
   test("a store that fails to write ends nothing", () => {
     expect(pairingEffectFailed({ type: "store-address", address: ADDRESS })).toBeUndefined()
+  })
+})
+
+describe("Use Tailscale", () => {
+  const LOGIN_URL = "https://login.tailscale.com/a/abc"
+
+  const tailscaleView = (state: PairingState) =>
+    state.dialog.status === "tailscale" ? viewDialog(state.dialog) : undefined
+
+  test("pressing it in the ready dialog ends the code work and checks Tailscale", () => {
+    const pressed = step(ready, { type: "tailscale.requested" })
+
+    expect(pressed.state.dialog).toEqual({
+      status: "tailscale",
+      attempt: 5,
+      step: "checking",
+      url: undefined,
+      retries: 0,
+    })
+    expect(pressed.effects).toEqual([{ type: "tailscale-check", attempt: 5, timeoutMs: TAILSCALE_CHECK_TIMEOUT_MS }])
+  })
+
+  test("Tailscale not installed opens the download page and offers to get it", () => {
+    const { state, effects } = replay(
+      [{ type: "tailscale.requested" }, { type: "tailscale.result", attempt: 4, result: { status: "not-installed" } }],
+      polling,
+    )
+
+    expect(state.dialog).toEqual({ status: "tailscale", attempt: 4, step: "install", url: undefined, retries: 0 })
+    expect(effects).toEqual([
+      { type: "abort", attempt: 3 },
+      { type: "tailscale-check", attempt: 4, timeoutMs: TAILSCALE_CHECK_TIMEOUT_MS },
+      { type: "abort", attempt: 4 },
+      { type: "open-external", url: TAILSCALE_DOWNLOAD_URL },
+    ])
+
+    const again = step(state, { type: "tailscale.requested" })
+
+    expect(again.state.dialog).toEqual({ status: "tailscale", attempt: 5, step: "checking", url: undefined, retries: 0 })
+    expect(again.effects).toEqual([
+      { type: "abort", attempt: 4 },
+      { type: "tailscale-check", attempt: 5, timeoutMs: TAILSCALE_CHECK_TIMEOUT_MS },
+    ])
+  })
+
+  test("logged out opens the sign-in URL once and polls while the person signs in", () => {
+    const login = replay(
+      [
+        { type: "tailscale.requested" },
+        { type: "tailscale.result", attempt: 4, result: { status: "login", url: LOGIN_URL } },
+      ],
+      polling,
+    )
+
+    expect(login.state.dialog).toEqual({ status: "tailscale", attempt: 4, step: "login", url: LOGIN_URL, retries: 0 })
+    expect(login.effects).toEqual([
+      { type: "abort", attempt: 3 },
+      { type: "tailscale-check", attempt: 4, timeoutMs: TAILSCALE_CHECK_TIMEOUT_MS },
+      { type: "abort", attempt: 4 },
+      { type: "open-external", url: LOGIN_URL },
+      { type: "wait", for: "tailscale", attempt: 4, delayMs: TAILSCALE_RETRY_DELAY_MS },
+    ])
+
+    // The same answer on the next poll never opens the browser again.
+    const polled = replay(
+      [{ type: "wait.ended", for: "tailscale", attempt: 4 }, { type: "tailscale.result", attempt: 5, result: { status: "login", url: LOGIN_URL } }],
+      login.state,
+    )
+
+    expect(polled.state.dialog).toEqual({ status: "tailscale", attempt: 5, step: "login", url: LOGIN_URL, retries: 1 })
+    expect(polled.effects).toEqual([
+      { type: "tailscale-check", attempt: 5, timeoutMs: TAILSCALE_CHECK_TIMEOUT_MS },
+      { type: "abort", attempt: 5 },
+      { type: "wait", for: "tailscale", attempt: 5, delayMs: TAILSCALE_RETRY_DELAY_MS },
+    ])
+
+    // A new sign-in URL, as when the last one expired, opens again.
+    const renewed = step(polled.state, { type: "tailscale.result", attempt: 5, result: { status: "login", url: "https://login.tailscale.com/a/def" } })
+
+    expect(renewed.state.dialog).toEqual({ status: "tailscale", attempt: 5, step: "login", url: "https://login.tailscale.com/a/def", retries: 1 })
+    expect(renewed.effects).toEqual([
+      { type: "abort", attempt: 5 },
+      { type: "open-external", url: "https://login.tailscale.com/a/def" },
+      { type: "wait", for: "tailscale", attempt: 5, delayMs: TAILSCALE_RETRY_DELAY_MS },
+    ])
+  })
+
+  test("giving up after the retries shows the failure, and trying again checks afresh", () => {
+    // One poll short of the cap: the next logged-out answer fails the flow.
+    const at: PairingState = {
+      ...polling,
+      issued: 4,
+      dialog: { status: "tailscale", attempt: 4, step: "login", url: LOGIN_URL, retries: TAILSCALE_RETRIES - 1 },
+    }
+
+    const failed = step(at, { type: "tailscale.result", attempt: 4, result: { status: "login", url: LOGIN_URL } })
+
+    expect(failed.state.dialog).toEqual({ status: "failed", reason: "tailscale" })
+    expect(failed.effects).toEqual([{ type: "abort", attempt: 4 }])
+
+    const again = step(failed.state, { type: "tailscale.requested" })
+
+    expect(again.state.dialog).toEqual({ status: "tailscale", attempt: 5, step: "checking", url: undefined, retries: 0 })
+    expect(again.effects).toEqual([{ type: "tailscale-check", attempt: 5, timeoutMs: TAILSCALE_CHECK_TIMEOUT_MS }])
+  })
+
+  test("a machine that needs signing in starts the sign-in, which answers with the URL to open", () => {
+    const started = replay(
+      [
+        { type: "tailscale.requested" },
+        { type: "tailscale.result", attempt: 4, result: { status: "login-needed" } },
+        { type: "tailscale.result", attempt: 5, result: { status: "login", url: LOGIN_URL } },
+      ],
+      polling,
+    )
+
+    expect(started.state.dialog).toEqual({ status: "tailscale", attempt: 5, step: "login", url: LOGIN_URL, retries: 0 })
+    expect(started.effects).toEqual([
+      { type: "abort", attempt: 3 },
+      { type: "tailscale-check", attempt: 4, timeoutMs: TAILSCALE_CHECK_TIMEOUT_MS },
+      { type: "abort", attempt: 4 },
+      { type: "tailscale-login", attempt: 5, timeoutMs: TAILSCALE_LOGIN_TIMEOUT_MS },
+      { type: "abort", attempt: 5 },
+      { type: "open-external", url: LOGIN_URL },
+      { type: "wait", for: "tailscale", attempt: 5, delayMs: TAILSCALE_RETRY_DELAY_MS },
+    ])
+  })
+
+  test("logged in sets up Serve, and the address it finds pairs the dialog with no typing", () => {
+    const serve = replay(
+      [
+        { type: "tailscale.requested" },
+        { type: "tailscale.result", attempt: 4, result: { status: "ready" } },
+      ],
+      polling,
+    )
+
+    expect(serve.state.dialog).toEqual({ status: "tailscale", attempt: 5, step: "serving", url: undefined, retries: 0 })
+    expect(serve.effects).toEqual([
+      { type: "abort", attempt: 3 },
+      { type: "tailscale-check", attempt: 4, timeoutMs: TAILSCALE_CHECK_TIMEOUT_MS },
+      { type: "abort", attempt: 4 },
+      { type: "tailscale-serve", attempt: 5, timeoutMs: TAILSCALE_SERVE_TIMEOUT_MS },
+    ])
+
+    const address = "https://computer.example.ts.net"
+    const served = step(serve.state, { type: "tailscale.result", attempt: 5, result: { status: "served", address } })
+
+    expect(served.state.address).toBe(address)
+    expect(served.state.dialog).toEqual({ status: "code", attempt: 6, address })
+    expect(served.effects).toEqual([
+      { type: "abort", attempt: 5 },
+      { type: "store-address", address },
+      { type: "fetch-code", attempt: 6, timeoutMs: CODE_TIMEOUT_MS },
+    ])
+  })
+
+  test("Serve needing HTTPS shows Tailscale's own link and tries Serve again", () => {
+    const { state, effects } = replay(
+      [
+        { type: "tailscale.requested" },
+        { type: "tailscale.result", attempt: 4, result: { status: "ready" } },
+        { type: "tailscale.result", attempt: 5, result: { status: "https-off", url: "https://login.tailscale.com/a/consent" } },
+      ],
+      polling,
+    )
+
+    expect(state.dialog).toEqual({
+      status: "tailscale",
+      attempt: 5,
+      step: "https-off",
+      url: "https://login.tailscale.com/a/consent",
+      retries: 0,
+    })
+    expect(effects.at(-1)).toEqual({ type: "abort", attempt: 5 })
+
+    // Trying again runs the check from the top, so Serve runs once HTTPS is on.
+    const again = step(state, { type: "tailscale.requested" })
+
+    expect(again.state.dialog).toEqual({ status: "tailscale", attempt: 6, step: "checking", url: undefined, retries: 0 })
+    expect(again.effects).toEqual([
+      { type: "abort", attempt: 5 },
+      { type: "tailscale-check", attempt: 6, timeoutMs: TAILSCALE_CHECK_TIMEOUT_MS },
+    ])
+  })
+
+  test("a failed call ends the flow with its own failure, and trying again checks afresh", () => {
+    const { state } = replay(
+      [
+        { type: "tailscale.requested" },
+        { type: "tailscale.failed", attempt: 4 },
+      ],
+      polling,
+    )
+
+    expect(state.dialog).toEqual({ status: "failed", reason: "tailscale" })
+    expect(viewDialog(state.dialog)).toEqual({ kind: "failed", reason: "tailscale" })
+
+    const again = step(state, { type: "tailscale.requested" })
+
+    expect(again.state.dialog).toEqual({ status: "tailscale", attempt: 5, step: "checking", url: undefined, retries: 0 })
+    expect(again.effects).toEqual([{ type: "tailscale-check", attempt: 5, timeoutMs: TAILSCALE_CHECK_TIMEOUT_MS }])
+  })
+
+  test("answers for another attempt change nothing", () => {
+    const { state } = replay([{ type: "tailscale.requested" }], polling)
+
+    expect(step(state, { type: "tailscale.result", attempt: 99, result: { status: "not-installed" } }).state).toBe(
+      state,
+    )
+    expect(step(state, { type: "tailscale.failed", attempt: 99 }).state).toBe(state)
+  })
+
+  test("closing the dialog ends the flow's requests", () => {
+    const { state, effects } = replay(
+      [{ type: "tailscale.requested" }, { type: "tailscale.result", attempt: 4, result: { status: "login", url: LOGIN_URL } }],
+      polling,
+    )
+
+    expect(effects).toEqual([
+      { type: "abort", attempt: 3 },
+      { type: "tailscale-check", attempt: 4, timeoutMs: TAILSCALE_CHECK_TIMEOUT_MS },
+      { type: "abort", attempt: 4 },
+      { type: "open-external", url: LOGIN_URL },
+      { type: "wait", for: "tailscale", attempt: 4, delayMs: TAILSCALE_RETRY_DELAY_MS },
+    ])
+
+    const closed = step(state, { type: "dialog.closed" })
+
+    expect(closed.state.dialog).toEqual({ status: "closed" })
+    expect(closed.effects).toContainEqual({ type: "abort", attempt: 4 })
+  })
+
+  test("the local server going away during the flow shows unavailable", () => {
+    const { state } = replay(
+      [
+        { type: "tailscale.requested" },
+        { type: "tailscale.result", attempt: 4, result: { status: "ready" } },
+        { type: "server.changed", available: false },
+      ],
+      polling,
+    )
+
+    expect(state.dialog).toEqual({ status: "unavailable" })
+  })
+
+  test("the views say where the flow is", () => {
+    const { state: checking } = replay([{ type: "tailscale.requested" }], polling)
+
+    expect(tailscaleView(checking)).toEqual({ kind: "tailscale-checking" })
+
+    const { state: login } = replay(
+      [{ type: "tailscale.requested" }, { type: "tailscale.result", attempt: 4, result: { status: "login", url: LOGIN_URL } }],
+      polling,
+    )
+
+    expect(tailscaleView(login)).toEqual({ kind: "tailscale-login", url: true })
+
+    const { state: serving } = replay(
+      [{ type: "tailscale.requested" }, { type: "tailscale.result", attempt: 4, result: { status: "ready" } }],
+      polling,
+    )
+
+    expect(tailscaleView(serving)).toEqual({ kind: "tailscale-serving" })
+
+    const { state: install } = replay(
+      [{ type: "tailscale.requested" }, { type: "tailscale.result", attempt: 4, result: { status: "not-installed" } }],
+      polling,
+    )
+
+    expect(tailscaleView(install)).toEqual({ kind: "tailscale-install" })
+
+    const { state: https } = replay(
+      [
+        { type: "tailscale.requested" },
+        { type: "tailscale.result", attempt: 4, result: { status: "ready" } },
+        { type: "tailscale.result", attempt: 5, result: { status: "https-off", url: "https://login.tailscale.com/a/consent" } },
+      ],
+      polling,
+    )
+
+    expect(tailscaleView(https)).toEqual({ kind: "tailscale-https", url: "https://login.tailscale.com/a/consent" })
   })
 })

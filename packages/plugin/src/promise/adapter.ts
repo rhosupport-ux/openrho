@@ -494,43 +494,46 @@ export function fromPromise(plugin: Plugin) {
                     remove: editor.remove,
                     method: {
                       list: editor.method.list,
-                      update: (input) => {
-                        if (!("authorize" in input)) return editor.method.update(input)
+                      update: (input, options) => {
+                        if (!("authorize" in input)) return editor.method.update(input, options)
                         const refresh = input.refresh
                         const revoke = input.revoke
-                        editor.method.update({
-                          ...input,
-                          authorize: (answer) =>
-                            Effect.tryPromise({ try: () => input.authorize(answer), catch: (error) => error }).pipe(
-                              Effect.map((authorization) => {
-                                if (authorization.mode === "code")
+                        editor.method.update(
+                          {
+                            ...input,
+                            authorize: (answer) =>
+                              Effect.tryPromise({ try: () => input.authorize(answer), catch: (error) => error }).pipe(
+                                Effect.map((authorization) => {
+                                  if (authorization.mode === "code")
+                                    return {
+                                      ...authorization,
+                                      callback: (code: string) => Effect.promise(() => authorization.callback(code)),
+                                    }
+                                  const submit = authorization.submit
                                   return {
                                     ...authorization,
-                                    callback: (code: string) => Effect.promise(() => authorization.callback(code)),
+                                    callback: Effect.promise(() => authorization.callback),
+                                    // A rejected paste keeps its own error, which the dialog shows as is.
+                                    submit: submit
+                                      ? (redirect: string) =>
+                                          Effect.tryPromise({ try: () => submit(redirect), catch: (error) => error })
+                                      : undefined,
                                   }
-                                const submit = authorization.submit
-                                return {
-                                  ...authorization,
-                                  callback: Effect.promise(() => authorization.callback),
-                                  // A rejected paste keeps its own error, which the dialog shows as is.
-                                  submit: submit
-                                    ? (redirect: string) =>
-                                        Effect.tryPromise({ try: () => submit(redirect), catch: (error) => error })
-                                    : undefined,
-                                }
-                              }),
-                            ),
-                          refresh:
-                            refresh === undefined
-                              ? undefined
-                              : (credential) =>
-                                  Effect.tryPromise({ try: () => refresh(credential), catch: (error) => error }),
-                          revoke:
-                            revoke === undefined
-                              ? undefined
-                              : (credential) =>
-                                  Effect.tryPromise({ try: () => revoke(credential), catch: (error) => error }),
-                        })
+                                }),
+                              ),
+                            refresh:
+                              refresh === undefined
+                                ? undefined
+                                : (credential) =>
+                                    Effect.tryPromise({ try: () => refresh(credential), catch: (error) => error }),
+                            revoke:
+                              revoke === undefined
+                                ? undefined
+                                : (credential) =>
+                                    Effect.tryPromise({ try: () => revoke(credential), catch: (error) => error }),
+                          },
+                          options,
+                        )
                       },
                       remove: editor.method.remove,
                     },

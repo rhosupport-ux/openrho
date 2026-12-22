@@ -9,6 +9,7 @@ import { AutomationTools } from "@opencode/core/tool/plugin/automation"
 import { ImageGenerateTool } from "@opencode/core/tool/plugin/image-generate"
 import { VideoGenerateTool } from "@opencode/core/tool/plugin/video-generate"
 import { WebSearchTool } from "@opencode/core/tool/plugin/websearch"
+import { WebSearch } from "@opencode/core/websearch"
 import { SessionInterruptTool } from "@opencode/core/tool/plugin/session-interrupt"
 import { CancelTool } from "@opencode/core/tool/plugin/cancel"
 import { PluginTestLayer } from "./fixture"
@@ -93,13 +94,15 @@ describe("PluginInternal flags", () => {
     Effect.gen(function* () {
       const directory = yield* tmpdirScoped()
       const locations = yield* LocationServiceMap.Service
-      const { registered, direct } = yield* Effect.gen(function* () {
+      const { registered, direct, search } = yield* Effect.gen(function* () {
         const plugins = yield* Plugin.Service
         yield* plugins.awaitActivation
         const tools = yield* Tool.Service
+        const websearch = yield* WebSearch.Service
         return {
           registered: (yield* tools.list()).map((tool) => tool.id),
           direct: (yield* toolDefinitions(tools)).map((definition) => definition.name),
+          search: (yield* websearch.providers()).map((provider) => provider.id),
         }
       }).pipe(
         Effect.scoped,
@@ -111,6 +114,8 @@ describe("PluginInternal flags", () => {
       expect(registered).toContain("opencode_session_interrupt")
       expect(registered).not.toContain(TodoTool.name)
       expect(direct).not.toContain("shell")
+      // No keyless third-party search: RHOBEAR's own MCP is the only built-in provider.
+      expect(search).toEqual([WebSearch.ID.make("rhobear")])
     }).pipe(Effect.provideService(Flag.Overrides, undefined)),
   )
 })

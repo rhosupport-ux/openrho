@@ -40,8 +40,8 @@ export default {
   "error.installDistro": "ڈسٹرو انسٹال نئیں ہو سکیا: ⁨{{distro}}⁩",
   "error.installOpencode": "OpenRho دی تنصیب ناکام ہو گئی",
   "error.alreadyAdded": "⁨{{distro}}⁩ پہلے ای شامل اے",
-  "error.opencodeMissing": "اس ڈسٹرو وچ opencode انسٹال نئیں اے",
-  "error.opencodeCannotRun": "opencode انسٹال اے پر چل نئیں سکیا",
+  "error.opencodeMissing": "اس ڈسٹرو وچ OpenRho انسٹال نئیں اے",
+  "error.opencodeCannotRun": "OpenRho انسٹال اے پر چل نئیں سکیا",
   "error.opencodeNotInstalled": "⁨{{distro}}⁩ وچ OpenRho انسٹال نئیں اے",
   "error.updateVersion":
     "OpenRho دی اپ ڈیٹ پوری ہو گئی پر ⁨{{distro}}⁩ ہلے وی ⁨{{installed}}⁩ دس رہیا اے؛ ⁨{{expected}}⁩ چاہیدا سی",

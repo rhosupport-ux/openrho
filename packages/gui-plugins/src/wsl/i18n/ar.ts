@@ -39,8 +39,8 @@ export default {
   "error.installDistro": "فشل تثبيت التوزيعة: {{distro}}",
   "error.installOpencode": "فشل تثبيت OpenRho",
   "error.alreadyAdded": "تمت إضافة {{distro}} بالفعل",
-  "error.opencodeMissing": "opencode غير مثبت في هذه التوزيعة",
-  "error.opencodeCannotRun": "opencode مثبت، لكن تعذر تشغيله",
+  "error.opencodeMissing": "OpenRho غير مثبت في هذه التوزيعة",
+  "error.opencodeCannotRun": "OpenRho مثبت، لكن تعذر تشغيله",
   "error.opencodeNotInstalled": "OpenRho غير مثبت في {{distro}}",
   "error.updateVersion":
     "اكتمل تحديث OpenRho، لكن {{distro}} ما زالت تعرض الإصدار {{installed}}؛ الإصدار المتوقع هو {{expected}}",

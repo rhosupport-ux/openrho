@@ -15,3 +15,8 @@ packages/core/src/models-dev/snapshot.txt :: hermes
 # TRACKED DRIFT: the console docs (17 locales, their glossaries, stamps and navigation) are upstream's and document Hermes as a harness to set up. Whether
 # they stay is the OpenRho lane's call (2.5.3 OpenCode-branding work, support/openrho.md); remove with that PR.
 services/site/src/docs/ :: hermes
+# Drafting-grid backgrounds and a typeface style, in the design skills: ordinary words, not product or people names.
+.opencode/skills/background-blueprint-grid/ :: blueprint
+.opencode/skills/background-design/ :: blueprint
+packages/cli/src/rho-backgrounds.ts :: blueprint
+.opencode/skills/typography/SKILL.md :: neo

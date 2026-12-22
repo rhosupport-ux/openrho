@@ -612,3 +612,122 @@ test("deleting a session's tab in the customized sidebar removes it from the lis
   // The session the app had loaded must not come back as a recent row, which would open a missing session.
   await expect(sidebar.getByText(first.title)).toHaveCount(0)
 })
+
+test.describe("server marketplace without an engine", () => {
+  const catalogURL = "https://api.rhobear.ai/v1/servers/catalog"
+
+  const rows = [
+    { id: "live-arm", city: "Helsinki", country: "Finland", countryCode: "FI", arch: "ARM", inStock: true, orderable: true },
+    { id: "live-x86", city: "Nuremberg", country: "Germany", countryCode: "DE", arch: "x86", inStock: false, orderable: false },
+    { id: "preview", city: "Montreal", country: "Canada", countryCode: "CA", arch: "x86", inStock: true, orderable: false },
+  ].map((row, index) => ({
+    ...row,
+    provider: "test",
+    providerName: "Northwind",
+    model: "Catalog " + row.id,
+    memoryGb: index + 2,
+    vcpu: 2,
+    storageGb: 40,
+    transfer: { allowanceTb: 4 },
+    priceMonthly: 15 + index,
+  }))
+
+  test.beforeEach(async ({ page }) => {
+    await page.route(/\/api\/info(?:\?|$)/, (route) => route.fulfill({ status: 503, body: "" }))
+  })
+
+  test("cards never name the provider or its box model", async ({ page }) => {
+    await page.route(catalogURL, (route) =>
+      route.fulfill({
+        json: { configs: rows, live: true, sources: { test: "ok" }, ordering: { test: true } },
+        headers: { "access-control-allow-origin": "*" },
+      }),
+    )
+    await page.goto("/")
+    const composer = page.getByRole("textbox", { name: "Message OpenRho" })
+    await composer.fill("/server")
+    await composer.press("Enter")
+    const market = page.getByRole("dialog", { name: "Find your server" })
+    await expect(market.getByRole("article")).toHaveCount(3)
+    // White label: RHOBEAR is the host, so no card shows a provider or provider product name.
+    await expect(market.getByText("Northwind")).toHaveCount(0)
+    await expect(market.getByText(/Catalog live/)).toHaveCount(0)
+    await expect(market.getByRole("article", { name: "Helsinki, 2 vCPU · ARM" })).toBeVisible()
+    await expect(market.getByRole("button", { name: "Buy", exact: true })).toHaveCount(1)
+  })
+
+  test("opens the normal composer and handles sends and /server locally", async ({ page, context }) => {
+    const writes: string[] = []
+    page.on("request", (request) => {
+      if (request.method() === "POST") writes.push(request.url())
+    })
+    await page.route(catalogURL, (route) =>
+      route.fulfill({
+        json: { configs: rows, live: true, sources: { test: "ok" }, ordering: { test: true } },
+        headers: { "access-control-allow-origin": "*" },
+      }),
+    )
+    await page.goto("/")
+    const composer = page.getByRole("textbox", { name: "Message OpenRho" })
+    await composer.fill("Help me build a project")
+    await composer.press("Enter")
+    await expect(page.getByText("No engine connected. Connect a server with /server, or connect a computer.")).toBeVisible()
+    await expect(page.getByText("Help me build a project", { exact: true })).toBeVisible()
+    await expect(composer).toHaveValue("")
+
+    await page.getByRole("button", { name: "Connect a computer", exact: true }).click()
+    await expect(page.getByRole("dialog", { name: "Add server" })).toBeVisible()
+    await page.keyboard.press("Escape")
+
+    await composer.fill("/server")
+    await composer.press("Enter")
+    const market = page.getByRole("dialog", { name: "Find your server" })
+    await expect(market.getByRole("article")).toHaveCount(3)
+    await expect(market.getByRole("article", { name: "Helsinki, 2 vCPU · ARM" }).getByRole("button", { name: "Buy" })).toBeVisible()
+    await expect(market.getByRole("article", { name: "Nuremberg, 2 vCPU · x86" })).toContainText("Sold out")
+    await expect(market.getByRole("article", { name: "Montreal, 2 vCPU · x86" })).toContainText("Coming soon")
+    await expect(market.getByRole("button", { name: "Buy", exact: true })).toHaveCount(1)
+    const checkoutURL = "https://api.rhobear.ai/buy/servers?server=live-arm"
+    await context.route(checkoutURL, (route) => route.fulfill({ body: "Checkout handoff test" }))
+    const checkout = context.waitForEvent("page")
+    await market.getByRole("button", { name: "Buy", exact: true }).click()
+    const checkoutPage = await checkout
+    await expect(checkoutPage).toHaveURL(checkoutURL)
+    await expect(market.getByText(/After purchase, we’ll set up your server/)).toBeVisible()
+    await checkoutPage.close()
+    await market.getByRole("button", { name: "Germany", exact: true }).click()
+    await expect(market.getByRole("article")).toHaveCount(1)
+    await expect(market.getByRole("article", { name: "Nuremberg, 2 vCPU · x86" })).toBeVisible()
+    expect(writes).toEqual([])
+  })
+
+  test("shows loading, retry, no stock and offline feedback", async ({ page, context }) => {
+    let answer: "error" | "ready" = "error"
+    await page.route(catalogURL, (route) =>
+      route.fulfill({
+        status: answer === "error" ? 503 : 200,
+        json: { configs: [rows[1]], live: true, sources: { test: "ok" }, ordering: { test: true } },
+        headers: { "access-control-allow-origin": "*" },
+      }),
+    )
+    const request = await holdRoute(page, catalogURL)
+    await page.goto("/")
+    const composer = page.getByRole("textbox", { name: "Message OpenRho" })
+    await composer.fill("Hello")
+    await composer.press("Enter")
+    await page.getByRole("button", { name: "See servers", exact: true }).click()
+    const market = page.getByRole("dialog", { name: "Find your server" })
+    await request.arrived
+    await expect(market.getByText("Loading servers…")).toBeVisible()
+    request.release()
+    await expect(market.getByText("Couldn’t load the server catalog.")).toBeVisible()
+    answer = "ready"
+    await market.getByRole("button", { name: "Try again" }).click()
+    await expect(market.getByText("No servers are in stock right now.")).toBeVisible()
+    await page.keyboard.press("Escape")
+
+    await context.setOffline(true)
+    await page.getByRole("button", { name: "See servers", exact: true }).click()
+    await expect(market.getByText("You’re offline.")).toBeVisible()
+  })
+})

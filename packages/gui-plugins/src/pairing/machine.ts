@@ -29,6 +29,39 @@ export const CODE_TIMEOUT_MS = 15_000
 /** How long one read or change of the display sleep setting may take. */
 export const SCREEN_TIMEOUT_MS = 15_000
 
+/** How long one read of Tailscale's state may take. */
+export const TAILSCALE_CHECK_TIMEOUT_MS = 15_000
+
+/**
+ * How long starting the sign-in may take: `tailscale up --json` answers when the person finishes signing in, or as
+ * soon as the state carries the sign-in URL.
+ */
+export const TAILSCALE_LOGIN_TIMEOUT_MS = 60_000
+
+/** How long setting up Tailscale Serve for the local server may take. */
+export const TAILSCALE_SERVE_TIMEOUT_MS = 30_000
+
+/** How many answers the flow waits through while the person signs in, one a second: about three minutes. */
+export const TAILSCALE_RETRIES = 180
+
+/** The wait between the flow's answers while the person signs in. */
+export const TAILSCALE_RETRY_DELAY_MS = 1_000
+
+/** Where the person gets Tailscale when the machine does not have it. */
+export const TAILSCALE_DOWNLOAD_URL = "https://tailscale.com/download"
+
+/**
+ * What main learned about Tailscale on this machine. `login` carries the URL the person signs in at, which
+ * `tailscale up` prints; `https-off` carries Tailscale's own link that turns HTTPS certificates on.
+ */
+export type TailscaleStep =
+  | { readonly status: "not-installed" }
+  | { readonly status: "login-needed" }
+  | { readonly status: "login"; readonly url: string }
+  | { readonly status: "ready" }
+  | { readonly status: "served"; readonly address: string }
+  | { readonly status: "https-off"; readonly url: string }
+
 /** Pairing's main side as the page reads it: remote access changes only through it. */
 export type MainStatus =
   | { readonly status: "active"; readonly generation: number }
@@ -114,7 +147,20 @@ export type DialogState =
       readonly refreshing: number | undefined
     }
   | { readonly status: "code-error"; readonly address: string }
-  | { readonly status: "failed"; readonly reason: "remote" | "tunnel" }
+  /** The dialog is setting pairing up through Tailscale instead of remote access. */
+  | {
+      readonly status: "tailscale"
+      readonly attempt: number
+      /**
+       * checking: main is reading Tailscale's state; install: the machine does not have Tailscale; login: the
+       * sign-in URL is open and the flow waits for it; serving: Serve is being set up; https-off: Serve needs
+       * HTTPS certificates turned on first, at `url`.
+       */
+      readonly step: "checking" | "install" | "login" | "serving" | "https-off"
+      readonly url: string | undefined
+      readonly retries: number
+    }
+  | { readonly status: "failed"; readonly reason: "remote" | "tunnel" | "tailscale" }
 
 /**
  * The pairing page: the remote access setting, the dialog that turns it on, and the display sleep setting. One
@@ -163,7 +209,7 @@ export type PairingEvent =
   /** The server advertises no tunnel yet, or the request failed or timed out. */
   | { readonly type: "tunnel.missing"; readonly attempt: number }
   /** A `wait` effect's delay ended; `for` names the phase it belongs to, as the effect did. */
-  | { readonly type: "wait.ended"; readonly for: "read" | "screen" | "tunnel"; readonly attempt: number }
+  | { readonly type: "wait.ended"; readonly for: "read" | "screen" | "tunnel" | "tailscale"; readonly attempt: number }
   | {
       readonly type: "code.loaded"
       readonly attempt: number
@@ -176,6 +222,12 @@ export type PairingEvent =
   | { readonly type: "code.refresh" }
   /** The user saved the dialog's address field; undefined, from an empty field, returns to remote access. */
   | { readonly type: "address.saved"; readonly address: string | undefined }
+  /** The user pressed "Use Tailscale". */
+  | { readonly type: "tailscale.requested" }
+  /** Main answered about Tailscale on this machine. */
+  | { readonly type: "tailscale.result"; readonly attempt: number; readonly result: TailscaleStep }
+  /** The Tailscale call failed or timed out. */
+  | { readonly type: "tailscale.failed"; readonly attempt: number }
   | { readonly type: "retry" }
   /** The dialog's clock: a code that expired, even while the window slept, is replaced. */
   | { readonly type: "tick"; readonly now: number }
@@ -206,7 +258,7 @@ export type PairingEffect =
    */
   | {
       readonly type: "wait"
-      readonly for: "read" | "screen" | "tunnel"
+      readonly for: "read" | "screen" | "tunnel" | "tailscale"
       readonly attempt: number
       readonly delayMs: number
     }
@@ -217,6 +269,14 @@ export type PairingEffect =
   | { readonly type: "close-dialog" }
   /** Remembers the chosen address, so the next pairing uses it too. */
   | { readonly type: "store-address"; readonly address: string | undefined }
+  /** Reads Tailscale's state: not installed, signed out, or ready to set Serve up. */
+  | { readonly type: "tailscale-check"; readonly attempt: number; readonly timeoutMs: number }
+  /** Starts signing in to Tailscale, whose sign-in URL the answer carries. */
+  | { readonly type: "tailscale-login"; readonly attempt: number; readonly timeoutMs: number }
+  /** Sets Tailscale Serve up for the local server. */
+  | { readonly type: "tailscale-serve"; readonly attempt: number; readonly timeoutMs: number }
+  /** Opens a Tailscale page in the system browser: their download, sign-in, or HTTPS setup. */
+  | { readonly type: "open-external"; readonly url: string }
 
 export type PairingTransition = { readonly state: PairingState; readonly effects: readonly PairingEffect[] }
 
@@ -411,8 +471,37 @@ export function transitionPairing(state: PairingState, event: PairingEvent): Pai
     ])
   }
 
+  if (event.type === "tailscale.requested") {
+    if (dialog.status === "closed") return { state, effects: NONE }
+
+    const attempt = state.issued + 1
+
+    return {
+      state: {
+        ...state,
+        issued: attempt,
+        dialog: { status: "tailscale", attempt, step: "checking", url: undefined, retries: 0 },
+      },
+      effects: [...abortDialog(dialog), { type: "tailscale-check", attempt, timeoutMs: TAILSCALE_CHECK_TIMEOUT_MS }],
+    }
+  }
+
   if (event.type === "retry") {
     if (dialog.status !== "failed") return { state, effects: NONE }
+
+    // A failed Tailscale flow checks again from the top.
+    if (dialog.reason === "tailscale") {
+      const attempt = state.issued + 1
+
+      return {
+        state: {
+          ...state,
+          issued: attempt,
+          dialog: { status: "tailscale", attempt, step: "checking", url: undefined, retries: 0 },
+        },
+        effects: [{ type: "tailscale-check", attempt, timeoutMs: TAILSCALE_CHECK_TIMEOUT_MS }],
+      }
+    }
 
     const retrying: PairingState = { ...state, dialog: { status: "turning-on" } }
 
@@ -601,6 +690,35 @@ function transitionCode(state: PairingState, event: PairingEvent): PairingTransi
     }
   }
 
+  if (event.type === "tailscale.result") {
+    if (dialog.status !== "tailscale" || dialog.attempt !== event.attempt) return { state, effects: NONE }
+
+    return transitionTailscale(state, dialog, event.result)
+  }
+
+  if (event.type === "tailscale.failed") {
+    if (dialog.status !== "tailscale" || dialog.attempt !== event.attempt) return { state, effects: NONE }
+
+    return { state: { ...state, dialog: { status: "failed", reason: "tailscale" as const } }, effects: abortDialog(dialog) }
+  }
+
+  if (event.type === "wait.ended" && event.for === "tailscale") {
+    // Signing in is waited out: the flow asks about Tailscale again, until it reports the machine ready.
+    if (dialog.status !== "tailscale" || dialog.step !== "login" || dialog.attempt !== event.attempt)
+      return { state, effects: NONE }
+
+    const attempt = state.issued + 1
+
+    return {
+      state: {
+        ...state,
+        issued: attempt,
+        dialog: { ...dialog, attempt, step: "checking" },
+      },
+      effects: [{ type: "tailscale-check", attempt, timeoutMs: TAILSCALE_CHECK_TIMEOUT_MS }],
+    }
+  }
+
   if (event.type === "code.loaded" || event.type === "code.failed") {
     const current =
       (dialog.status === "code" && dialog.attempt === event.attempt) ||
@@ -652,6 +770,69 @@ function transitionCode(state: PairingState, event: PairingEvent): PairingTransi
   }
 
   return { state, effects: NONE }
+}
+
+/** What the dialog does with one answer about Tailscale on this machine. */
+function transitionTailscale(
+  state: PairingState,
+  dialog: Extract<DialogState, { status: "tailscale" }>,
+  result: TailscaleStep,
+): PairingTransition {
+  const attempt = state.issued + 1
+  // The answer ends the request that ran, so its timer never fails the phase that follows.
+  const abort = abortDialog(dialog)
+
+  if (result.status === "not-installed")
+    return {
+      state: { ...state, dialog: { ...dialog, step: "install", url: undefined } },
+      effects: [...abort, { type: "open-external", url: TAILSCALE_DOWNLOAD_URL }],
+    }
+
+  // Signing in starts with its own command, which answers with the URL to open.
+  if (result.status === "login-needed")
+    return {
+      state: { ...state, issued: attempt, dialog: { ...dialog, attempt, step: "login", url: undefined } },
+      effects: [...abort, { type: "tailscale-login", attempt, timeoutMs: TAILSCALE_LOGIN_TIMEOUT_MS }],
+    }
+
+  if (result.status === "login") {
+    // The same sign-in URL on the next poll never opens the browser again; a renewed one does.
+    const same = dialog.url === result.url
+    const retries = same ? dialog.retries + 1 : dialog.retries
+
+    if (retries >= TAILSCALE_RETRIES)
+      return { state: { ...state, dialog: { status: "failed", reason: "tailscale" as const } }, effects: abort }
+
+    const open: readonly PairingEffect[] = same ? [] : [{ type: "open-external", url: result.url }]
+
+    return {
+      state: { ...state, dialog: { ...dialog, step: "login", url: result.url, retries } },
+      effects: [
+        ...abort,
+        ...open,
+        { type: "wait", for: "tailscale", attempt: dialog.attempt, delayMs: TAILSCALE_RETRY_DELAY_MS },
+      ],
+    }
+  }
+
+  if (result.status === "ready")
+    return {
+      state: { ...state, issued: attempt, dialog: { ...dialog, attempt, step: "serving", url: undefined } },
+      effects: [...abort, { type: "tailscale-serve", attempt, timeoutMs: TAILSCALE_SERVE_TIMEOUT_MS }],
+    }
+
+  // Serve is up: pairing goes through the address it found, as if the person had typed it.
+  if (result.status === "served") {
+    const next = state.issued + 1
+
+    return {
+      state: { ...state, address: result.address, issued: next, dialog: { status: "code", attempt: next, address: result.address } },
+      effects: [...abort, { type: "store-address", address: result.address }, { type: "fetch-code", attempt: next, timeoutMs: CODE_TIMEOUT_MS }],
+    }
+  }
+
+  // Serve needs HTTPS certificates turned on first, at Tailscale's own link.
+  return { state: { ...state, dialog: { ...dialog, step: "https-off", url: result.url } }, effects: abort }
 }
 
 function refreshCode(state: PairingState, dialog: Extract<DialogState, { status: "ready" }>): PairingTransition {
@@ -730,6 +911,9 @@ function settle(state: PairingState, effects: readonly PairingEffect[]): Pairing
     return setUp(state, effects)
   }
 
+  // The Tailscale flow runs while remote access settles; it moves again when its own answer arrives.
+  if (dialog.status === "tailscale") return { state, effects }
+
   if (dialog.status === "failed") {
     if (remote.status === "inactive") return toDialog(state, effects, { status: "unavailable" })
 
@@ -806,7 +990,8 @@ function abortScreen(screen: ScreenState): readonly PairingEffect[] {
 }
 
 function abortDialog(dialog: DialogState): readonly PairingEffect[] {
-  if (dialog.status === "tunnel" || dialog.status === "code") return [{ type: "abort", attempt: dialog.attempt }]
+  if (dialog.status === "tunnel" || dialog.status === "code" || dialog.status === "tailscale")
+    return [{ type: "abort", attempt: dialog.attempt }]
 
   if (dialog.status === "ready" && dialog.refreshing !== undefined)
     return [{ type: "abort", attempt: dialog.refreshing }]
@@ -829,6 +1014,9 @@ export function pairingEffectFailed(effect: PairingEffect): PairingEvent | undef
   if (effect.type === "wait") return { type: "wait.ended", for: effect.for, attempt: effect.attempt }
 
   if (effect.type === "fetch-code") return { type: "code.failed", attempt: effect.attempt }
+
+  if (effect.type === "tailscale-check" || effect.type === "tailscale-login" || effect.type === "tailscale-serve")
+    return { type: "tailscale.failed", attempt: effect.attempt }
 
   if (effect.type === "open-dialog") return { type: "dialog.closed" }
 
@@ -874,12 +1062,32 @@ export type DialogView =
       readonly refreshing: boolean
     }
   | { readonly kind: "code-error" }
-  | { readonly kind: "failed" }
+  | { readonly kind: "failed"; readonly reason: "remote" | "tunnel" | "tailscale" }
+  /** The dialog is setting pairing up through Tailscale. */
+  | { readonly kind: "tailscale-checking" }
+  | { readonly kind: "tailscale-serving" }
+  /** `url` says whether the sign-in URL is open; before it, the flow is still starting the sign-in. */
+  | { readonly kind: "tailscale-login"; readonly url: boolean }
+  | { readonly kind: "tailscale-install" }
+  /** Serve needs HTTPS certificates on first, at Tailscale's own link. */
+  | { readonly kind: "tailscale-https"; readonly url: string }
 
 export function viewDialog(dialog: DialogState): DialogView {
   if (dialog.status === "turning-on" || dialog.status === "tunnel") return { kind: "loading", setup: true }
 
   if (dialog.status === "code") return { kind: "loading", setup: false }
+
+  if (dialog.status === "tailscale") {
+    if (dialog.step === "install") return { kind: "tailscale-install" }
+
+    if (dialog.step === "login") return { kind: "tailscale-login", url: dialog.url !== undefined }
+
+    if (dialog.step === "serving") return { kind: "tailscale-serving" }
+
+    if (dialog.step === "https-off" && dialog.url) return { kind: "tailscale-https", url: dialog.url }
+
+    return { kind: "tailscale-checking" }
+  }
 
   if (dialog.status === "ready")
     return {
@@ -891,7 +1099,7 @@ export function viewDialog(dialog: DialogState): DialogView {
 
   if (dialog.status === "code-error") return { kind: "code-error" }
 
-  if (dialog.status === "failed") return { kind: "failed" }
+  if (dialog.status === "failed") return { kind: "failed", reason: dialog.reason }
 
   return { kind: "unavailable" }
 }

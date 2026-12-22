@@ -32,6 +32,7 @@ import { OpenResponsesOptions } from "./utils/open-responses-options.js"
 import { Lifecycle } from "./utils/lifecycle.js"
 import { ToolStream } from "./utils/tool-stream.js"
 import { OpenAIFreeform } from "./openai-freeform.js"
+import * as ThinkTags from "./think-tags.js"
 
 const ADAPTER = "openai-chat"
 const RESERVED_REASONING_FIELDS = new Set(["role", "content", "refusal", "tool_calls"])
@@ -321,6 +322,8 @@ export interface ParserState {
   /** Latest `reasoning_opaque`; interleaved reasoning sends a new one before each tool call. */
   readonly reasoningOpaque?: string
   readonly reasoningEmitted: boolean
+  /** `<think>` tags the server left in the content stream. */
+  readonly think: ThinkTags.State
   readonly latestToolIndex?: number
   readonly nextToolIndex: number
   readonly requireFinishReason: boolean
@@ -1149,7 +1152,16 @@ const step = (state: ParserState, event: OpenAIChatEvent) =>
     // Reasoning is one response-wide channel: it stays open alongside text and
     // refusal output so late reasoning deltas and details join the same block,
     // and `finishEvents` closes it once with the complete metadata.
-    if (delta?.content) lifecycle = Lifecycle.textDelta(lifecycle, events, "text-0", delta.content)
+    let think = state.think
+    if (delta?.content) {
+      const [next, segments] = ThinkTags.push(think, delta.content)
+      think = next
+      for (const segment of segments)
+        lifecycle =
+          segment.kind === "reasoning"
+            ? Lifecycle.reasoningDelta(lifecycle, events, "reasoning-0", segment.text, deltaMetadata)
+            : Lifecycle.textDelta(lifecycle, events, "text-0", segment.text)
+    }
 
     if (delta?.refusal) lifecycle = Lifecycle.refused(Lifecycle.textDelta(lifecycle, events, "text-0", delta.refusal))
 
@@ -1245,7 +1257,8 @@ const step = (state: ParserState, event: OpenAIChatEvent) =>
         reasoningDetails: state.reasoningDetails,
         reasoningDetailsObserved,
         reasoningOpaque,
-        reasoningEmitted,
+        reasoningEmitted: reasoningEmitted || lifecycle.reasoning.has("reasoning-0"),
+        think,
         latestToolIndex,
         nextToolIndex,
         requireFinishReason: state.requireFinishReason,
@@ -1275,6 +1288,12 @@ export const finishEvents = Effect.fnUntraced(function* (state: ParserState) {
       }),
     })
   const events: StreamEvent[] = []
+  let flushed = state.lifecycle
+  for (const segment of ThinkTags.flush(state.think))
+    flushed =
+      segment.kind === "reasoning"
+        ? Lifecycle.reasoningDelta(flushed, events, "reasoning-0", segment.text)
+        : Lifecycle.textDelta(flushed, events, "text-0", segment.text)
   const toolCallEvents =
     state.finish === undefined && Object.keys(state.tools).length > 0
       ? (yield* finishTools(state, state.tools, state.customCalls)).events
@@ -1294,12 +1313,12 @@ export const finishEvents = Effect.fnUntraced(function* (state: ParserState) {
   const started =
     (state.reasoningDetailsObserved || state.reasoningOpaque !== undefined) && !state.reasoningEmitted
       ? Lifecycle.reasoningStart(
-          state.lifecycle,
+          flushed,
           events,
           "reasoning-0",
           reasoningMetadata(state.metadataKey, state.reasoningField),
         )
-      : state.lifecycle
+      : flushed
   const ended = Lifecycle.reasoningEnd(started, events, "reasoning-0", metadata)
   const lifecycle = toolCallEvents.length ? Lifecycle.start(ended) : ended
   events.push(...toolCallEvents)
@@ -1336,6 +1355,7 @@ export const protocol = Protocol.make({
       reasoningDetails: [],
       reasoningDetailsObserved: false,
       reasoningEmitted: false,
+      think: ThinkTags.initial(request.model.compatibility?.thinkInPrompt === true),
       nextToolIndex: 0,
       requireFinishReason: request.model.compatibility?.requireFinishReason ?? true,
     }),

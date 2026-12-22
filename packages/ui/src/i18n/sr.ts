@@ -278,8 +278,6 @@ export const dict = {
   "ui.sessionTurn.budgetLimit.modelsUntilReset": "Достигнут буџет модела · овај модел је паузиран до ресетовања",
   "ui.sessionTurn.budgetLimit.useFreeModel": "Користи бесплатан модел",
   "ui.sessionTurn.budgetLimit.switchModel": "Промени модел",
-  "ui.sessionTurn.goLimit.title": "Достигли сте ограничење потрошње за OpenCode Go.",
-  "ui.sessionTurn.goLimit.lineReset": "Достигли сте ограничење потрошње за OpenCode Go. Ресетује се у {{time}}.",
   "dialog.usageExceeded.freeTier.reset": "Ваше бесплатне поруке се ресетују у {{time}}.",
   "ui.messagePart.compaction.queued": "Компактовање сесије је у реду чекања",
   "ui.messagePart.compaction.done": "Компактовано",

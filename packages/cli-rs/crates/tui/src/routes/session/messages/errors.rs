@@ -6,7 +6,6 @@ use opencode_api::generated::{SessionMessageAssistant, SessionMessageAssistantRe
 use opencode_util::time::{self, Zone};
 
 use super::list::Context;
-use crate::dialogs::usage;
 use crate::prelude::*;
 
 const DAY_MS: f64 = 86_400_000.0;
@@ -264,7 +263,7 @@ fn limit_notice(
             message.time.completed.unwrap_or(message.time.created),
         )
     });
-    let resets = reset.map_or_else(String::new, |at| format!("Resets {}. ", usage::format_reset(at)));
+    let resets = reset.map_or_else(String::new, |at| format!("Resets {}. ", format_reset(at)));
     let key = Some(cx.keys.model_list.clone().unwrap_or_else(|| "/models".to_owned()));
     let name = local.models(|models| {
         models
@@ -299,19 +298,23 @@ fn limit_notice(
             key,
             link: None,
         }),
-        _ if error.status == Some(402)
-            && usage::served_by_console(local.provider(message.model.provider_id.as_str()).as_ref()) =>
-        {
-            let workspace = local.usage().flatten().and_then(|info| info.workspace.name.clone());
-            Some(LimitNotice {
-                title: format!("{} is out of credits", workspace.as_deref().unwrap_or("Your workspace")),
-                body: "Paid models are paused until an admin adds credits.".to_owned(),
-                key: None,
-                link: None,
-            })
-        }
         _ => None,
     }
+}
+
+/// `formatReset`: the time today, else the day with the time unless it is midnight here.
+fn format_reset(at: f64) -> String {
+    let now = time::now_ms();
+    let Some(date) = Zone::Local.at(at as i64) else { return "Invalid Date".into() };
+    let time = date.short_time();
+    if Zone::Local.at(now).is_some_and(|now| now.date == date.date) {
+        return format!("{time} today");
+    }
+    let day = date.month_day();
+    if date.hour == 0 && date.minute == 0 {
+        return day;
+    }
+    format!("{day}, {time}")
 }
 
 pub fn free_limit_reset(delay: Option<f64>, base: f64, now: f64) -> Option<String> {

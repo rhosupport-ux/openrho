@@ -40,8 +40,8 @@ export default {
   "error.installDistro": "ཌིསི་ཊོ་གཞི་བཙུགས་འབད་ནི་ལུ་འཐུས་ཤོར་བྱུང་ཡོདཔ།: {{distro}}",
   "error.installOpencode": "OpenRhoགཞི་བཙུགས་འཐུས་ཤོར་འབྱུང་ཡོདཔ།",
   "error.alreadyAdded": "{{distro}} འདི་ ཧེ་མ་ལས་རང་ཁ་སྐོང་བརྐྱབ་ཟིན།",
-  "error.opencodeMissing": "ཌིསི་ཊོ་འདི་ནང་ opencode གཞི་བཙུགས་མ་འབད་བས།",
-  "error.opencodeCannotRun": "opencode འདི་གཞི་བཙུགས་འབད་ཡོད་རུང་ གཡོག་བཀོལ་མ་ཚུགས།",
+  "error.opencodeMissing": "ཌིསི་ཊོ་འདི་ནང་ OpenRho གཞི་བཙུགས་མ་འབད་བས།",
+  "error.opencodeCannotRun": "OpenRho འདི་གཞི་བཙུགས་འབད་ཡོད་རུང་ གཡོག་བཀོལ་མ་ཚུགས།",
   "error.opencodeNotInstalled": "OpenRho འདི་ {{distro}} ནང་གཞི་བཙུགས་མ་འབད་བས།",
   "error.updateVersion":
     "OpenRho དུས་མཐུན་བཟོ་ཚར་ཡི་ དེ་འབདཝ་ད་ {{distro}}གིས་ ད་ལྟོ་ཡང་ {{installed}} སྙན་ཞུ་འབདཝ་ཨིན། རེ་བ་བསྐྱེད་པའི་ {{expected}}",

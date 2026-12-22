@@ -199,7 +199,7 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
             return yield* Effect.fail(
               new Error(
                 `Managed service port ${port} on ${hostname} is already in use by ${owner ?? "another process"}. ` +
-                  "Configure another port with `opencode service set port <port>` and start the service again.",
+                  "Configure another port with `rho service set port <port>` and start the service again.",
                 { cause: error },
               ),
             )
@@ -226,6 +226,17 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
                 },
               }),
             )
+      }
+      // The phone reaches this computer through one outbound socket to the RHOBEAR relay; never a public port, and
+      // never while managed policy denies remote access.
+      if (!truthy(process.env.OPENCODE_SIMULATE) && NetAddress.isInetAddress(server.address) && (yield* server.remoteAccessDenied) === undefined) {
+        const bound = NetAddress.formatIp(server.address.address)
+        const target =
+          bound === "0.0.0.0" || bound === "::"
+            ? `http://127.0.0.1:${server.address.port}`
+            : HttpServer.formatAddress(server.address)
+        const { RhoRemote } = yield* Effect.promise(() => import("@opencode/server/rho-remote"))
+        yield* RhoRemote.run({ target, password, version: OPENCODE_VERSION })
       }
       const url = HttpServer.formatAddress(server.address)
       console.log(options.mode === "stdio" ? JSON.stringify({ url }) : `server listening on ${url}`)

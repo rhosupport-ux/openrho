@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import path from "node:path"
 import { Message, ToolMessage, ToolResultPart, Media, UserMessage, TextPart } from "@opencode/ai/effect"
-import { boundMedia, unsupportedParts } from "@opencode/core/session/model-request"
+import { boundMedia, primaryOutputLimit, unsupportedParts } from "@opencode/core/session/model-request"
 
 const capabilities = (input: string[]) => ({ tools: true, input, output: ["text"] })
 
@@ -438,5 +438,21 @@ describe("SessionModelRequest.boundMedia", () => {
         value: [{ type: "text" }, { type: "file", name: "second.png" }],
       },
     })
+  })
+})
+
+// No output cap of ours by default. A turn asks for the model's own advertised output; with no catalog limit it
+// sends none, so the provider's default applies instead of a number we picked.
+describe("SessionModelRequest.primaryOutputLimit", () => {
+  test("asks for the catalog output limit when the window has room", () => {
+    expect(primaryOutputLimit({ context: 1_000_000, output: 384_000 })).toBe(384_000)
+    expect(primaryOutputLimit({ context: 200_000, output: 128_000 })).toBe(128_000)
+    // Fitted only to the room the prompt leaves, never below the floor.
+    expect(primaryOutputLimit({ context: 200_000, output: 128_000 }, { measured: 150_000, estimated: 0 })).toBe(48_000)
+  })
+
+  test("sends no output limit when the catalog has none", () => {
+    expect(primaryOutputLimit({ context: 1_000_000, output: 0 })).toBeUndefined()
+    expect(primaryOutputLimit({ context: 0, output: 0 }, { measured: 10_000, estimated: 0 })).toBeUndefined()
   })
 })

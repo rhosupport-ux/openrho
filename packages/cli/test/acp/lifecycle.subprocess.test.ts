@@ -28,7 +28,7 @@ describe.concurrent("acp lifecycle subprocess", () => {
 
       expect(await acp.exited).toBe(1)
       await acp[Symbol.asyncDispose]()
-      expect(acp.stderr()).toContain("opencode acp: server exited unexpectedly (signal SIGKILL)")
+      expect(acp.stderr()).toContain("rho acp: server exited unexpectedly (signal SIGKILL)")
     },
     60_000,
   )

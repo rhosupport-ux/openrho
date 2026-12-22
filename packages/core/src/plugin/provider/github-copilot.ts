@@ -16,10 +16,11 @@ import { SessionAffinity } from "../../session/affinity.js"
 import type { Session } from "@opencode/schema/session"
 import { SharedCache } from "../../shared-cache.js"
 import { activeCredential, credentialSettings } from "./credential-settings.js"
+import { oauthClients } from "./oauth-clients.js"
 import { ProviderRefresh } from "./refresh.js"
 import type { PluginInternal } from "../internal.js"
 
-const clientID = "Ov23li8tweQw6odWQebz"
+const clientID = oauthClients.githubCopilot
 const apiVersion = "2026-08-01"
 const userApiVersion = "2025-04-01"
 const pollingSafetyMargin = 3000

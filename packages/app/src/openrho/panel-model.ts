@@ -156,3 +156,21 @@ export function keyDetail(
     ? { key: "openrho.keys.used", params: { made, used: ago(used, now, locale) } }
     : { key: "openrho.keys.never", params: { made } }
 }
+
+/** This computer as the phone sees it (GET /api/experimental/rhobear/remote). */
+export type Remote = {
+  enabled: boolean
+  removed: boolean
+  machine: { id: string; name: string } | null
+  online: boolean | null
+}
+
+export function remoteStatus(remote: Remote): Status {
+  if (remote.removed) return { key: "openrho.status.removed", tone: "amber" }
+
+  if (!remote.enabled) return { key: "openrho.status.off", tone: "neutral" }
+
+  if (!remote.machine || remote.online === null) return { key: "openrho.status.checking", tone: "amber" }
+
+  return remote.online ? { key: "openrho.status.reachable", tone: "green" } : { key: "openrho.status.offline", tone: "neutral" }
+}

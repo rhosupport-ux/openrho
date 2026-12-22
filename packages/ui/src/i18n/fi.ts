@@ -265,8 +265,6 @@ export const dict = {
     "Mallin budjetti saavutettu · tämä malli on keskeytetty nollaukseen asti",
   "ui.sessionTurn.budgetLimit.useFreeModel": "Käytä ilmaista mallia",
   "ui.sessionTurn.budgetLimit.switchModel": "Vaihda mallia",
-  "ui.sessionTurn.goLimit.title": "Olet saavuttanut OpenCode Go -käyttörajasi.",
-  "ui.sessionTurn.goLimit.lineReset": "Olet saavuttanut OpenCode Go -käyttörajasi. Se nollautuu {{time}}.",
   "dialog.usageExceeded.freeTier.reset": "Ilmaiset viestisi nollautuvat {{time}}.",
   "ui.messagePart.compaction.queued": "Istunnon tiivistys jonossa",
   "ui.messagePart.compaction.done": "Tiivistetty",

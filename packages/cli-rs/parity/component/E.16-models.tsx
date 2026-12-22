@@ -1,5 +1,5 @@
 /** @jsxImportSource @opentui/solid */
-// P-COMP fixtures for the model, agent, variant, usage, model usage, and Go upsell dialogs (E.16):
+// P-COMP fixtures for the model, agent and variant dialogs (E.16):
 // crates/tui/tests/all/models.rs. Each dialog opens over the real TUI providers, LocalProvider included, against
 // the routes in parity/fixtures/E.16/server.json and the model.json below, which the Rust test serves too. Times
 // render in UTC here; the Rust test shifts each `resetsAt` by its local offset.
@@ -13,7 +13,6 @@ import path from "node:path"
 import type { JSX } from "solid-js"
 import { DialogAgent } from "../../../tui/src/component/dialog-agent"
 import { DialogVariant } from "../../../tui/src/component/dialog-variant"
-import { DialogUsage, DialogUsageModel } from "../../../tui/src/component/usage"
 import { ConfigProvider } from "../../../tui/src/config"
 import { ArgsProvider } from "../../../tui/src/context/args"
 import { ClientProvider } from "../../../tui/src/context/client"
@@ -257,28 +256,3 @@ const size = { width: 90, height: 34 }
 // The model picker differs from TS's by design (parity/deviations/E16-model-picker.md), so it is not recorded.
 await capture({ ...size, fixture: "agent", dialog: () => <DialogAgent />, ready: (f) => f.includes("plan") })
 await capture({ ...size, fixture: "variant", dialog: () => <DialogVariant />, ready: (f) => f.includes("high") })
-await capture({ ...size, fixture: "usage", dialog: () => <DialogUsage />, ready: (f) => f.includes("left") })
-await capture({
-  ...size,
-  fixture: "usage-down",
-  dialog: () => <DialogUsage />,
-  ready: (f) => f.includes("left"),
-  act: (setup) => setup.mockInput.pressArrow("down"),
-})
-await capture({
-  ...size,
-  fixture: "usage-go",
-  dialog: () => <DialogUsage />,
-  ready: (f) => f.includes("5-hour"),
-  go: {
-    rolling: { percent: 100, limited: true, resetsAt },
-    weekly: { percent: 61.5, limited: false, resetsAt },
-    monthly: { percent: 0.4, limited: false, resetsAt },
-  },
-})
-await capture({
-  ...size,
-  fixture: "usage-model",
-  dialog: () => <DialogUsageModel model={server["/api/model"][0] as never} />,
-  ready: (f) => f.includes("remaining"),
-})

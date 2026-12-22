@@ -1,6 +1,7 @@
 import { hostname } from "node:os"
 import { define } from "@opencode/plugin/effect/plugin"
-import { Effect, Scope } from "effect"
+import { Effect, Schema, Scope } from "effect"
+import { HttpClient } from "effect/http"
 import { Bus } from "../../bus"
 import { Money } from "@opencode/schema/money"
 import { Integration } from "../../integration"
@@ -16,6 +17,8 @@ import { CLAUDE_LINK_INTEGRATION, makeClaudeLinkOAuth, makeRhoBrowserOAuth, make
 import { claudeLinkStatus } from "../../rho/claude-link"
 import { authorizeInferenceRequest } from "../../rho/request"
 import { readCloudCredential, readCloudSession, rhoHome } from "../../rho/session"
+import { WebSearch } from "../../websearch"
+import { WebSearchMcp } from "../websearch/mcp"
 import { activeCredential } from "./credential-settings"
 import { ProviderRefresh } from "./refresh"
 
@@ -31,9 +34,18 @@ type Catalog = { sessionId?: string; baseUrl?: string; models: (InferenceModel &
 type ClaudeCatalog = { sessionId?: string; baseUrl?: string; models: { id: string; name: string }[]; connection?: Catalog["connection"] }
 
 export function makeRhoPlugin(deps: Dependencies) {
-  return define<Bus.Service | Scope.Scope>({
+  return define<Bus.Service | Scope.Scope | HttpClient.HttpClient>({
     id: "rho.provider.rhobear",
     effect: Effect.fn(function* (ctx) {
+      const http = yield* HttpClient.HttpClient
+      // Web search is RHOBEAR's own MCP tool, never a third-party provider a person did not pick.
+      yield* ctx.websearch.transform((editor) => {
+        editor.add({
+          id: WebSearch.ID.make("rhobear"),
+          name: "RHOBEAR",
+          execute: (input) => search(deps, http, input.query),
+        })
+      })
       yield* ctx.integration.transform((editor) => {
         editor.update(integrationID, (integration) => { integration.name = "RHOBEAR" })
         // Apple, Google and GitHub plus email on every RHOBEAR sign-in; phone approval stays for OpenRho users.
@@ -175,6 +187,89 @@ export function makeRhoPlugin(deps: Dependencies) {
     }),
   })
 }
+
+const SearchOutput = Schema.Struct({
+  structuredContent: Schema.Struct({
+    results: Schema.Array(
+      Schema.Struct({
+        title: Schema.String,
+        url: Schema.String,
+        description: Schema.String,
+      }),
+    ),
+  }),
+})
+
+/** RHOBEAR's hosted `web.search` over MCP. The session token only goes back to the cloud that issued it. */
+const search = Effect.fn("RhoWebSearch.search")(function* (
+  deps: Dependencies,
+  http: HttpClient.HttpClient,
+  query: string,
+) {
+  const session = yield* Effect.tryPromise({
+    try: () => readCloudCredential(deps.vault, deps.home),
+    catch: (cause) => cause,
+  })
+  if (!session) return yield* Effect.fail(new Error("Sign in to RHOBEAR to search the web"))
+
+  const url = new URL("/mcp", session.url).toString()
+  const headers = { authorization: `Bearer ${session.token}` }
+  const client = HttpClient.withScope(HttpClient.filterStatusOk(http))
+  const run = Effect.gen(function* () {
+    const initialized = yield* client.execute(
+      WebSearchMcp.postJson(
+        url,
+        {
+          jsonrpc: "2.0",
+          id: 1,
+          method: "initialize",
+          params: {
+            protocolVersion: "2025-06-18",
+            capabilities: {},
+            clientInfo: { name: "OpenRho", version: "1.0" },
+          },
+        },
+        headers,
+      ),
+    )
+    const sessionID = initialized.headers["mcp-session-id"]
+    yield* WebSearchMcp.readBody(initialized, "RHOBEAR search initialize")
+    if (!sessionID) return yield* Effect.fail(new Error("RHOBEAR search did not start a session"))
+
+    // MCP requires this notification on the same session before any other request.
+    yield* client.execute(
+      WebSearchMcp.postJson(
+        url,
+        { jsonrpc: "2.0", method: "notifications/initialized" },
+        { ...headers, "mcp-session-id": sessionID },
+      ),
+    )
+
+    const response = yield* client.execute(
+      WebSearchMcp.postJson(
+        url,
+        {
+          jsonrpc: "2.0",
+          id: 2,
+          method: "tools/call",
+          params: { name: "web.search", arguments: { query, max_results: 8 } },
+        },
+        { ...headers, "mcp-session-id": sessionID },
+      ),
+    )
+    const body = yield* WebSearchMcp.readBody(response, "RHOBEAR web search")
+    const result = yield* WebSearchMcp.parseResponse(body.toString("utf8"), SearchOutput)
+    if (!result) return []
+    return result.structuredContent.results.map((item) => ({
+      url: item.url,
+      title: item.title,
+      content: item.description,
+      time: {},
+    }))
+  })
+
+  return yield* run.pipe(WebSearchMcp.withTimeout("RHOBEAR web search"))
+})
 
 export const RhoPlugin = makeRhoPlugin({ home: rhoHome(), vault: systemVault({ home: rhoHome() }), label: hostname() })
 

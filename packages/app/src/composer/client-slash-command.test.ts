@@ -18,3 +18,10 @@ test.each([
 ])("parses $text as a client argument command", (row) => {
   expect(parseClientSlashCommand(options, row.text)).toEqual(row.result)
 })
+
+test("an argument-free builtin accepts its bare slash command", () => {
+  const commands = [{ id: "server.marketplace", trigger: "server", arguments: false, type: "builtin" as const }]
+
+  expect(parseClientSlashCommand(commands, "/server")).toEqual({ id: "server.marketplace", input: "" })
+  expect(parseClientSlashCommand(commands, "/server unexpected")).toBeUndefined()
+})

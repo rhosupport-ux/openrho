@@ -4,7 +4,7 @@ use crate::support::{self, WAIT};
 
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use opencode_api::generated::V2Event;
@@ -16,7 +16,6 @@ use opencode_ui::theme::TerminalColors;
 use opentui::prelude::*;
 use opentui::testing::TestApp;
 use serde_json::{Value, json};
-use tokio::sync::Semaphore;
 
 const DIRECTORY: &str = "/project";
 const WORKTREE: &str = "/project/wt";
@@ -154,32 +153,6 @@ fn mount_with(width: u16, id: &str, config: Value, routes: Vec<MemoryRoute>) -> 
     mount_transport(width, id, config, memory.clone(), Arc::new(memory))
 }
 
-/// Holds the event stream until the test releases it, so the first `server.connected` lands after the reads it
-/// would invalidate have been answered.
-struct Deferred {
-    memory: Memory,
-    release: Semaphore,
-}
-
-impl Transport for Deferred {
-    fn send(&self, request: Request) -> BoxFuture<'_, Result<Response, String>> {
-        let stream = request.url.path() == "/api/event";
-        Box::pin(async move {
-            if stream {
-                self.release.acquire().await.unwrap().forget();
-            }
-            self.memory.send(request).await
-        })
-    }
-}
-
-/// A mount whose event stream waits for the returned handle's release.
-fn mount_deferred(width: u16, id: &str, config: Value, routes: Vec<MemoryRoute>) -> (Harness, Arc<Deferred>) {
-    let memory = Memory::new(routes);
-    let deferred = Arc::new(Deferred { memory: memory.clone(), release: Semaphore::new(0) });
-    (mount_transport(width, id, config, memory, deferred.clone()), deferred)
-}
-
 /// A mount over a wrapped transport, with `memory` logging the requests the test reads.
 fn mount_transport(width: u16, id: &str, config: Value, memory: Memory, transport: Arc<dyn Transport>) -> Harness {
     let deps = Deps {
@@ -238,27 +211,6 @@ impl Harness {
         self.app.text()
     }
 
-    fn limits(&self) -> Vec<Option<String>> {
-        self.memory
-            .requests()
-            .iter()
-            .filter(|logged| logged.method == "GET" && logged.path == LIMITS)
-            .map(|logged| logged.query.get("location[directory]").and_then(|values| values.first().cloned()))
-            .collect()
-    }
-
-    /// The locations whose limits were asked for, each once: a read the stream made stale is read again.
-    fn location_reads(&self) -> Vec<Option<String>> {
-        let mut asked = self.limits();
-        asked.dedup();
-        asked
-    }
-
-    /// Reads of `path` the fixture answered.
-    fn reads(&self, path: &str) -> usize {
-        self.memory.requests().iter().filter(|logged| logged.method == "GET" && logged.path == path).count()
-    }
-
     /// Pages up until the reader is away from the bottom, then sends a prompt.
     fn send_while_away(&self) {
         self.wait_for("Answer 30 three.");
@@ -302,7 +254,6 @@ fn the_sidebar_and_footer_skip_other_sessions_and_follow_their_own() {
         h.apply(kind, seq, json!({ "sessionID": format!("ses_other{}", seq % 3) }));
         h.settle();
     };
-    // The limit section reads the usage limits outside the store on any change.
     run(1);
 
     let before = h.next_widget();
@@ -310,7 +261,6 @@ fn the_sidebar_and_footer_skip_other_sessions_and_follow_their_own() {
     assert_eq!(h.next_widget(), before + 1, "{}", h.app.text());
 
     // The session's own step ends show, from an earlier reply until the last one has tokens.
-    // The usage limits toast covers the section's first lines; its share shows.
     h.ended(21, "msg_029b", 2_000);
     h.wait_for("1% used");
     h.ended(22, "msg_030b", 12_000);
@@ -376,73 +326,6 @@ fn a_catalog_read_inside_the_messages_visitor_loads_after_the_render() {
     assert!(asked, "{:?}", h.memory.requests());
 }
 
-#[test]
-fn the_sidebar_limit_follows_the_selected_model() {
-    use opencode_local::model_pref::Model;
-    let model = |id: &str, name: &str| {
-        json!({
-            "id": id, "modelID": id, "providerID": "opencode", "name": name, "status": "active",
-            "enabled": true, "capabilities": { "tools": true, "input": ["text"], "output": ["text"] },
-            "cost": [{ "input": 10.0, "output": 30.0, "cache": { "read": 0, "write": 0 } }],
-            "limit": { "context": 200000, "output": 32000 }, "time": { "released": 0 }, "variants": [],
-        })
-    };
-    let models = json!({
-        "location": location_at(DIRECTORY),
-        "data": [model("big", "Big Pickle"), model("small", "Small Pickle")],
-    });
-    let mut routes = routes();
-    routes.insert(0, MemoryRoute::json("GET", "/api/model", 200, &models));
-    let h = mount_with(170, "ses_a", json!({ "animations": false }), routes);
-    h.wait_for("Running low on Big Pickle");
-    h.tui.toasts.dismiss();
-    h.wait_for("$5 remaining");
-    h.tui.local.set(&Model::new("opencode", "small"), false);
-    h.wait("the limit to go", || !h.app.text().contains("remaining"));
-    h.tui.local.set(&Model::new("opencode", "big"), false);
-    h.wait_for("$5 remaining");
-}
-
-/// Holds the usage limits answer until the test releases it.
-struct Gated {
-    memory: Memory,
-    asked: AtomicBool,
-    release: Semaphore,
-}
-
-impl Transport for Gated {
-    fn send(&self, request: Request) -> BoxFuture<'_, Result<Response, String>> {
-        Box::pin(async move {
-            if request.url.path() == LIMITS {
-                self.asked.store(true, Ordering::SeqCst);
-                self.release.acquire().await.unwrap().forget();
-            }
-            self.memory.send(request).await
-        })
-    }
-}
-
-#[test]
-fn the_sidebar_limit_shows_once_the_limits_load() {
-    let gated =
-        Arc::new(Gated { memory: Memory::new(routes()), asked: AtomicBool::new(false), release: Semaphore::new(0) });
-    let deps = Deps {
-        config: support::config(support::decode(r#"{ "animations": false }"#)),
-        route: support::session_route("ses_a"),
-        events: true,
-        ..support::deps(gated.clone())
-    };
-    let support::Harness { app, tui } = support::mount(170, 30, deps);
-    let h = Harness { app, tui, memory: gated.memory.clone() };
-    h.wait_for("Answer 30 three.");
-    h.wait("the limits request", || gated.asked.load(Ordering::SeqCst));
-    h.settle();
-    gated.release.add_permits(1);
-    h.wait_for("Running low on Big Pickle");
-    h.tui.toasts.dismiss();
-    h.wait_for("$5 remaining");
-}
-
 /// Fails the first read of the pending permissions, then answers with one of `ses_a`.
 struct Flaky {
     memory: Memory,
@@ -482,103 +365,6 @@ fn a_failed_permission_read_is_read_again_on_the_next_session_change() {
     let tokens = json!({ "input": 1, "output": 0, "reasoning": 0, "cache": { "read": 0, "write": 0 } });
     h.apply("session.usage.updated", 1, json!({ "sessionID": "ses_a", "cost": 0.01, "tokens": tokens }));
     h.wait_for("Allow once");
-}
-
-/// Holds the limits read that replaces a stale one until the test releases it, then answers it as `$4 left`
-/// instead of `$5`, so the test can see the re-read itself rather than the quiet before it starts.
-struct Reread {
-    memory: Memory,
-    reads: AtomicUsize,
-    asked: AtomicBool,
-    release: Semaphore,
-}
-
-impl Transport for Reread {
-    fn send(&self, request: Request) -> BoxFuture<'_, Result<Response, String>> {
-        if request.url.path() != LIMITS || self.reads.fetch_add(1, Ordering::SeqCst) == 0 {
-            return self.memory.send(request);
-        }
-        self.asked.store(true, Ordering::SeqCst);
-        Box::pin(async move {
-            self.release.acquire().await.unwrap().forget();
-            // Ask the fixture too, so `limits()` counts this read, then replace its stale answer with a fresh one.
-            let _ = self.memory.send(request).await?.bytes().await?;
-            Ok(support::respond(200, &json!({ "location": location_at(DIRECTORY), "data": limits(6.0) })))
-        })
-    }
-}
-
-#[test]
-fn a_limits_read_made_stale_is_read_again() {
-    // Held, so the read the credential change invalidates is in flight every time: its answer still shows once it
-    // comes, but it does not settle the read, so the footer reads that location again. That read is held too and
-    // answered as `$4 left`, so the test sees the re-read and its answer, not the quiet before the read starts.
-    let memory = Memory::new(
-        routes().into_iter().map(|route| if route.path == LIMITS { route.held() } else { route }).collect(),
-    );
-    let reread = Arc::new(Reread {
-        memory: memory.clone(),
-        reads: AtomicUsize::new(0),
-        asked: AtomicBool::new(false),
-        release: Semaphore::new(0),
-    });
-    let h = mount_transport(100, "ses_a", json!({ "animations": false }), memory, reread.clone());
-    h.wait("the held limits request", || h.reads(LIMITS) == 1);
-    let event: V2Event = serde_json::from_value(json!({
-        "id": "evt_credential", "created": 1, "type": "credential.updated",
-        "data": { "integrationID": "opencode", "credentialID": "credential" },
-    }))
-    .unwrap();
-    h.tui.data.apply(vec![event]);
-    h.memory.release(LIMITS);
-    h.wait_for("$5 left");
-    h.wait("the read after the stale one", || reread.asked.load(Ordering::SeqCst));
-    reread.release.add_permits(1);
-    h.wait_for("$4 left");
-    assert_eq!(h.limits().len(), 2);
-    assert_eq!(h.location_reads(), [Some(DIRECTORY.to_owned())]);
-}
-
-#[test]
-fn usage_limits_are_kept_per_location() {
-    let (h, connection) = mount_deferred(100, "ses_a", json!({ "animations": false }), routes());
-    // The limits answer is in before the stream opens, so the first connection does not read the location again:
-    // let it land, then count.
-    h.wait_for("$5 left");
-    connection.release.add_permits(1);
-    h.wait("the first connection's reads", || h.reads("/api/model") >= 2);
-    assert_eq!(h.location_reads(), [Some(DIRECTORY.to_owned())]);
-
-    h.tui.navigate(support::session_route("ses_wt"));
-    h.wait_for("Worktree work");
-    h.wait_for("$4 left");
-    h.wait("the worktree's limits read", || h.memory.in_flight() == 0);
-    assert_eq!(h.location_reads(), [Some(DIRECTORY.to_owned()), Some(WORKTREE.to_owned())]);
-    let asked = h.limits();
-
-    // Back in the project, its limits show again without another request.
-    h.tui.navigate(support::session_route("ses_a"));
-    h.wait_for("$5 left");
-    h.settle();
-    assert_eq!(h.limits(), asked);
-}
-
-#[test]
-fn a_credential_change_reads_the_footer_limits_again() {
-    let (h, connection) = mount_deferred(100, "ses_a", json!({ "animations": false }), routes());
-    // The limits answer is in before the stream opens, so the change makes the next read; let the first connection
-    // land before taking the baseline.
-    h.wait_for("$5 left");
-    connection.release.add_permits(1);
-    h.wait("the first connection's reads", || h.reads("/api/model") >= 2);
-    let before = h.limits().len();
-    let event: V2Event = serde_json::from_value(json!({
-        "id": "evt_credential", "created": 1, "type": "credential.updated",
-        "data": { "integrationID": "opencode", "credentialID": "credential" },
-    }))
-    .unwrap();
-    h.tui.data.apply(vec![event]);
-    h.wait("the limits read again", || h.limits().len() > before);
 }
 
 #[test]

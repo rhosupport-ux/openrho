@@ -30,6 +30,8 @@ export const Compatibility = Schema.Struct({
   requireReasoning: Schema.Boolean.pipe(optional),
   /** OpenAI Chat: body field for the output token limit. Unset detects it from the provider. */
   maxTokensField: MaxTokensField.pipe(optional),
+  /** OpenAI Chat: the chat template writes `<think>` into the prompt, so a reply starts inside its reasoning and ends it with a bare `</think>`. Set it only for a server that leaves the tags in the content (no vLLM `--reasoning-parser`, no llama.cpp `--reasoning-format deepseek`). */
+  thinkInPrompt: Schema.Boolean.pipe(optional),
   /** OpenAI Chat: fail a stream that ends without `finish_reason`. Defaults to true. */
   requireFinishReason: Schema.Boolean.pipe(optional),
   /** OpenAI Chat: insert an assistant message between a tool result and the next user message. */

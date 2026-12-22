@@ -21,8 +21,9 @@ import {
   type MainStatus,
   type PairingEffect,
   type PairingEvent,
+  type TailscaleStep,
 } from "./machine"
-import { parseAddress, remoteAddress } from "./remote"
+import { localPort, parseAddress, remoteAddress } from "./remote"
 
 type Client = IpcClient<typeof Pairing.spec>
 
@@ -171,8 +172,39 @@ export default function PairingPage(props: {
       return void start(attempt, effect.delayMs, () => dispatch({ type: "wait.ended", for: phase, attempt }))
     }
 
+    if (effect.type === "open-external") return ctx.system.openExternal(effect.url)
+
     const attempt = effect.attempt
     const server = props.server()
+
+    if (effect.type === "tailscale-check" || effect.type === "tailscale-login" || effect.type === "tailscale-serve") {
+      const fail = () => dispatch({ type: "tailscale.failed", attempt })
+
+      const live = main()
+
+      if (!live || !server) return fail()
+
+      const signal = start(attempt, effect.timeoutMs, fail)
+      const answer = (result: TailscaleStep) => dispatch({ type: "tailscale.result", attempt, result })
+
+      if (effect.type === "tailscale-check")
+        return void Promise.try(() => live.value.tailscale({ signal })).then(answer, fail)
+
+      if (effect.type === "tailscale-login")
+        return void Promise.try(() => live.value.tailscaleLogin({ signal })).then(answer, fail)
+
+      // Serve proxies the local server's own port, which the server advertises among its addresses. Both calls
+      // share the one `start` above: a second timer would expire while Serve is still running.
+      return void server.client.server
+        .info({ signal })
+        .then((info) => {
+          const port = localPort(info.urls)
+
+          if (port === undefined) return fail()
+
+          return Promise.try(() => live.value.tailscaleServe(port, { signal })).then(answer, fail)
+        }, fail)
+    }
 
     if (effect.type === "poll-tunnel") {
       const missing = () => dispatch({ type: "tunnel.missing", attempt })
@@ -296,7 +328,12 @@ function DialogPairing(props: {
   /** The address the user chose, which the editor starts from; undefined while pairing goes through remote access. */
   address: Accessor<string | undefined>
   onEvent: (
-    event: Extract<PairingEvent, { type: "code.refresh" | "retry" | "tick" | "dialog.closed" | "address.saved" }>,
+    event: Extract<
+      PairingEvent,
+      {
+        type: "code.refresh" | "retry" | "tick" | "dialog.closed" | "address.saved" | "tailscale.requested"
+      }
+    >,
   ) => void
 }) {
   const ctx = usePlugin()
@@ -448,6 +485,19 @@ function DialogPairing(props: {
     return current.kind === "ready" ? current : undefined
   })
 
+  // The Tailscale views that carry their own link or state.
+  const tailscaleLogin = createMemo(() => {
+    const current = view()
+
+    return current.kind === "tailscale-login" ? current : undefined
+  })
+
+  const tailscaleHttps = createMemo(() => {
+    const current = view()
+
+    return current.kind === "tailscale-https" ? current : undefined
+  })
+
   const loading = createMemo(() => {
     const current = view()
 
@@ -499,6 +549,10 @@ function DialogPairing(props: {
                     </span>
                     {/* The actions wrap together, so a narrow dialog keeps them in one row, right-aligned under the countdown. */}
                     <div class="ms-auto flex items-center gap-2">
+                      {/* Pairing through Tailscale Serve instead of the tunnel: one click signs up, signs in and fills the address. */}
+                      <Button variant="ghost" onClick={() => props.onEvent({ type: "tailscale.requested" })}>
+                        {ctx.t("tailscale.use")}
+                      </Button>
                       <Button variant="ghost" onClick={edit}>
                         {ctx.t("edit")}
                       </Button>
@@ -535,15 +589,98 @@ function DialogPairing(props: {
               </div>
             )}
           </Match>
+          <Match when={view().kind === "tailscale-checking" || view().kind === "tailscale-serving"}>
+            <div
+              class={`${frame} flex flex-col items-center justify-center gap-2 bg-v2-background-bg-layer-01 p-6 text-center`}
+              role="status"
+            >
+              <Loader class="size-5 text-v2-icon-icon-muted" />
+              <span class="text-[13px] font-[530] leading-[var(--line-height-compact)] text-v2-text-text-base">
+                {view().kind === "tailscale-checking" ? ctx.t("tailscale.checking") : ctx.t("tailscale.serving")}
+              </span>
+            </div>
+          </Match>
+          <Match when={tailscaleLogin()} keyed>
+            {(current) => (
+              <div
+                class={`${frame} flex flex-col items-center justify-center gap-2 bg-v2-background-bg-layer-01 p-6 text-center`}
+                role="status"
+              >
+                <Loader class="size-5 text-v2-icon-icon-muted" />
+                <span class="text-[13px] font-[530] leading-[var(--line-height-compact)] text-v2-text-text-base">
+                  {current.url ? ctx.t("tailscale.login.title") : ctx.t("tailscale.login.opening")}
+                </span>
+                <span class="text-12-regular leading-[var(--line-height-compact)] text-v2-text-text-muted">
+                  {ctx.t("tailscale.login.description")}
+                </span>
+              </div>
+            )}
+          </Match>
+          <Match when={view().kind === "tailscale-install"}>
+            <div
+              class={`${frame} flex flex-col items-center justify-center gap-3 bg-v2-background-bg-layer-01 p-6 text-center`}
+            >
+              <p class="text-[13px] font-[530] leading-[var(--line-height-compact)] text-v2-text-text-base">
+                {ctx.t("tailscale.install.title")}
+              </p>
+              <p class="text-12-regular leading-[var(--line-height-compact)] text-v2-text-text-muted">
+                {ctx.t("tailscale.install.description")}
+              </p>
+              <div class="flex flex-wrap items-center justify-center gap-2">
+                <Button
+                  variant="ghost"
+                  onClick={() => system.openExternal("https://tailscale.com/download")}
+                >
+                  {ctx.t("tailscale.install.get")}
+                </Button>
+                <Button variant="neutral" onClick={() => props.onEvent({ type: "tailscale.requested" })}>
+                  {ctx.t("retry")}
+                </Button>
+              </div>
+            </div>
+          </Match>
+          <Match when={view().kind === "tailscale-https"}>
+            <div
+              class={`${frame} flex flex-col items-center justify-center gap-3 bg-v2-background-bg-layer-01 p-6 text-center`}
+            >
+              <p class="text-[13px] font-[530] leading-[var(--line-height-compact)] text-v2-text-text-base">
+                {ctx.t("tailscale.https.title")}
+              </p>
+              <p class="text-12-regular leading-[var(--line-height-compact)] text-v2-text-text-muted">
+                {ctx.t("tailscale.https.description")}
+              </p>
+              <div class="flex flex-wrap items-center justify-center gap-2">
+                <Show when={tailscaleHttps()} keyed>
+                  {(current) => (
+                    <Button variant="ghost" onClick={() => system.openExternal(current.url)}>
+                      {ctx.t("tailscale.https.open")}
+                    </Button>
+                  )}
+                </Show>
+                <Button variant="neutral" onClick={() => props.onEvent({ type: "tailscale.requested" })}>
+                  {ctx.t("retry")}
+                </Button>
+              </div>
+            </div>
+          </Match>
           <Match when={view().kind === "failed"}>
             <div
               class={`${frame} flex flex-col items-center justify-center gap-3 bg-v2-background-bg-layer-01 p-6 text-center`}
             >
               <p class="text-text-danger-base" role="alert">
-                {ctx.t("setup.error")}
+                {(() => {
+                  const current = view()
+
+                  return current.kind === "failed" && current.reason === "tailscale"
+                    ? ctx.t("tailscale.error")
+                    : ctx.t("setup.error")
+                })()}
               </p>
               {/* Remote access failed, so an address that already reaches this computer is the other way to pair. */}
               <div class="flex flex-wrap items-center justify-center gap-2">
+                <Button variant="ghost" onClick={() => props.onEvent({ type: "tailscale.requested" })}>
+                  {ctx.t("tailscale.use")}
+                </Button>
                 <Button variant="ghost" disabled={editing()} onClick={edit}>
                   {ctx.t("address.use")}
                 </Button>

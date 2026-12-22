@@ -46,6 +46,7 @@ import { MediaLimit } from "./media-limit.js"
 import { SessionModelTransport } from "./model-transport.js"
 import { SessionRunnerModel } from "./runner/model.js"
 import { SessionSchema } from "./schema.js"
+import { aboutPerson, profileNode, ProfileReader } from "../rho/profile.js"
 import { SessionSystemPrompt } from "./system-prompt.js"
 import { toLLMMessages } from "./runner/to-llm-message.js"
 import type { SessionMessage } from "./message.js"
@@ -58,9 +59,9 @@ const AUDIO_VIDEO_TRIGGER = { bytes: 60 * 1024 * 1024, count: 4 }
 const AUDIO_VIDEO_TARGET = { bytes: 30 * 1024 * 1024, count: 2 }
 const IMAGE_REMOVED =
   "[This image was removed to reduce the request size and is no longer visible. Do not make claims about its contents from memory. If needed, retrieve it again with an available tool or ask the user to attach it again.]"
-// Used when the catalog has no output limit for the model.
+// Compaction's summary sizing only: a turn sends no output limit when the catalog has none (primaryOutputLimit).
 const OUTPUT_TOKEN_FALLBACK = 32_000
-// No reply needs more, however much the model allows.
+// Compaction's summary sizing only; a turn asks for the model's whole catalog output.
 const OUTPUT_TOKEN_MAX = 256_000
 // Prompt text is estimated at about 4 characters per token, which can run low on dense text such as code.
 const ESTIMATE_ERROR = 0.15
@@ -99,9 +100,7 @@ export interface Input {
   readonly inputTokens?: { readonly measured: number; readonly estimated: number }
 }
 
-/** The default output limit: the catalog limit, fitted to the room the prompt leaves in the context window. */
-export const outputLimit = (limit: Model.Info["limit"], inputTokens?: Input["inputTokens"], headroom = 0) => {
-  const requested = Math.min(limit.output > 0 ? limit.output : OUTPUT_TOKEN_FALLBACK, OUTPUT_TOKEN_MAX)
+const fitted = (requested: number, limit: Model.Info["limit"], inputTokens?: Input["inputTokens"], headroom = 0) => {
   if (inputTokens === undefined || limit.context <= 0) return requested
   const room =
     Math.floor(limit.context * (1 - headroom)) -
@@ -109,6 +108,25 @@ export const outputLimit = (limit: Model.Info["limit"], inputTokens?: Input["inp
     Math.ceil(inputTokens.estimated * (1 + ESTIMATE_ERROR))
   return Math.min(requested, Math.max(OUTPUT_TOKEN_MIN, room))
 }
+
+/** The output limit compaction sizes its summary with: the catalog limit, fitted to the room the prompt leaves. */
+export const outputLimit = (limit: Model.Info["limit"], inputTokens?: Input["inputTokens"], headroom = 0) =>
+  fitted(
+    Math.min(limit.output > 0 ? limit.output : OUTPUT_TOKEN_FALLBACK, OUTPUT_TOKEN_MAX),
+    limit,
+    inputTokens,
+    headroom,
+  )
+
+/**
+ * A turn's default output limit: no cap of ours. The model's whole catalog output, fitted only
+ * to the room left in its window. With no catalog limit it is undefined, so the provider's own default applies.
+ */
+export const primaryOutputLimit = (
+  limit: Model.Info["limit"],
+  inputTokens?: Input["inputTokens"],
+  headroom = WINDOW_HEADROOM,
+) => (limit.output > 0 ? fitted(limit.output, limit, inputTokens, headroom) : undefined)
 
 export const baseTranscript = (input: {
   readonly agent: Agent.Info
@@ -441,11 +459,14 @@ export const layer = Layer.effect(
     const hooks = yield* PluginHooks.Service
     const transport = yield* SessionModelTransport.Service
     const app = yield* App.Service
+    const readProfile = yield* ProfileReader
     const mediaLimits = Option.getOrUndefined(yield* Effect.serviceOption(MediaLimit.Service))
     const prepare = Effect.fn("SessionModelRequest.prepare")(function* <
       S extends SessionRequest & { tools?: Definitions },
     >(kind: SessionRequestKind, input: Input, shape: (draft: SessionRequest, tools: Definitions) => Effect.Effect<S>) {
       const session = input.session
+      const profile = kind === "primary" ? yield* Effect.promise(() => readProfile().catch(() => null)) : null
+      const about = aboutPerson(profile)
       const model = input.model
       const scope = { sessionID: session.id, agent: input.agent, model: model.ref, kind }
       const tools = input.tools ?? {
@@ -469,11 +490,14 @@ export const layer = Layer.effect(
         {
           sessionID: session.id,
           model: model.ref,
-          system: input.system,
+          system: about ? [SystemPart.make(about), ...input.system] : input.system,
           messages: converted ? input.messages.map(SessionHookMessage.toHook) : input.messages,
           options:
             kind === "primary"
-              ? { maxTokens: outputLimit(model.limit, input.inputTokens, WINDOW_HEADROOM) }
+              ? (() => {
+                  const maxTokens = primaryOutputLimit(model.limit, input.inputTokens)
+                  return maxTokens === undefined ? {} : { maxTokens }
+                })()
               : kind === "compaction"
                 ? { maxTokens: outputLimit(model.limit, input.inputTokens) }
                 : {},
@@ -499,15 +523,15 @@ export const layer = Layer.effect(
         model: model.model,
         http: {
           headers: {
-            "x-opencode-session-id": session.id,
-            ...(session.parentID ? { "x-opencode-parent-session-id": session.parentID } : {}),
+            "x-openrho-session-id": session.id,
+            ...(session.parentID ? { "x-openrho-parent-session-id": session.parentID } : {}),
             "x-session-affinity": affinity,
             "X-Session-Id": affinity,
             ...(session.parentID ? { "x-parent-session-id": session.parentID } : {}),
             "User-Agent": App.useragent(app),
-            "x-opencode-project": session.projectID,
-            "x-opencode-session": affinity,
-            "x-opencode-client": app.name,
+            "x-openrho-project": session.projectID,
+            "x-openrho-session": affinity,
+            "x-openrho-client": app.name,
           },
         },
         // TODO: Persist cache lineage so nested forks reuse the root session's cache key.
@@ -652,5 +676,5 @@ export const layer = Layer.effect(
 export const node = makeLocationNode({
   service: Service,
   layer,
-  deps: [PluginHooks.node, SessionModelTransport.node, App.node, MediaLimit.node],
+  deps: [PluginHooks.node, SessionModelTransport.node, App.node, MediaLimit.node, profileNode],
 })

@@ -20,7 +20,7 @@ import { ProviderRefresh } from "./refresh.js"
 
 // First-time sign-in registers a user-owned client; OpenAI returns its issued client ID on the callback.
 const registrationClientID = "dynamic_agent_client"
-const agentName = "OpenCode"
+const agentName = "OpenRho"
 const issuer = "https://auth.openai.com"
 const tokenURL = `${issuer}/api/accounts/oauth/token`
 const revokeURL = `${issuer}/api/accounts/oauth/revoke`
@@ -247,7 +247,11 @@ export const ChatGPTPlugin = define({
     })
 
     yield* ctx.integration.transform((editor) => {
-      editor.method.update(signIn(ctx.app, () => chatgpt, ctx.storage))
+      // The first choice: it signs people in as OpenRho, where the Codex methods use the Codex CLI's own client.
+      editor.method.update(
+        signIn(ctx.app, () => chatgpt, ctx.storage),
+        { first: true },
+      )
     })
     yield* Effect.forEach(
       yield* credentials.list(Integration.ID.make("openai")),

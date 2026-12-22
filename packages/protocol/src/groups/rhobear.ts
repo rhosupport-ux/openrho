@@ -1,3 +1,4 @@
+import { Fields, Profile } from "@opencode/schema/rho-profile"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 import { ForbiddenError, ServiceUnavailableError } from "../errors.js"
@@ -11,6 +12,9 @@ const Key = Schema.Struct({
 })
 // A RHOBEAR account as core names it: an opaque id, never its email or session.
 const Account = Schema.String.check(Schema.isPattern(/^[0-9a-f]{32}$/u))
+const ProfileScope = Schema.NullOr(Account)
+const ProfileState = Schema.Struct({ account: ProfileScope, profile: Schema.NullOr(Profile), device: Schema.NullOr(Profile) })
+const Revision = Schema.String.check(Schema.isPattern(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu))
 const McpUsage = Schema.Struct({
   pack: Schema.optional(
     Schema.Struct({
@@ -29,6 +33,16 @@ const Server = Schema.Struct({
   tier: Schema.String,
   status: Schema.String,
   createdAt: Schema.optional(Schema.String),
+})
+
+// This computer as one of the account's computers, for the phone app (core/rho/remote.ts). No token, ever.
+const Remote = Schema.Struct({
+  enabled: Schema.Boolean,
+  // The account removed this computer (from the phone), which turned remote control off.
+  removed: Schema.Boolean,
+  machine: Schema.NullOr(Schema.Struct({ id: Schema.String, name: Schema.String })),
+  // Whether the relay has this computer dialled in right now; null when the cloud could not say.
+  online: Schema.NullOr(Schema.Boolean),
 })
 
 const route = (identifier: string, summary: string, description: string) =>
@@ -112,5 +126,58 @@ export const RhobearGroup = HttpApiGroup.make("server.rhobear")
     }).annotateMerge(
       route("experimental.rhobear.servers", "List rented servers", "The servers the RHOBEAR account rents."),
     ),
+  )
+  .add(
+    HttpApiEndpoint.get("rhobear.remote.get", "/api/experimental/rhobear/remote", {
+      success: Schema.NullOr(Remote),
+      error: [ForbiddenError, ServiceUnavailableError],
+    }).annotateMerge(
+      route(
+        "experimental.rhobear.remote.get",
+        "Get remote control",
+        "Whether this computer is reachable from the phone app, as which of the account's computers, and whether it is online.",
+      ),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.put("rhobear.remote.update", "/api/experimental/rhobear/remote", {
+      payload: Schema.Struct({ enabled: Schema.Boolean }),
+      success: Schema.NullOr(Remote),
+      error: [ForbiddenError, ServiceUnavailableError],
+    }).annotateMerge(
+      route(
+        "experimental.rhobear.remote.update",
+        "Turn remote control on or off",
+        "Off closes this computer's relay socket at once; on connects it again as the same computer.",
+      ),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.delete("rhobear.remote.remove", "/api/experimental/rhobear/remote/machine", {
+      success: Schema.NullOr(Schema.Struct({ removed: Schema.Boolean })),
+      error: [ForbiddenError, ServiceUnavailableError],
+    }).annotateMerge(
+      route(
+        "experimental.rhobear.remote.remove",
+        "Remove this computer",
+        "Remove this computer from the account's computers and turn remote control off; its token stops working.",
+      ),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.get("rhobear.profile.get", "/api/experimental/rhobear/profile", {
+      success: Schema.NullOr(ProfileState),
+      error: [ForbiddenError, ServiceUnavailableError],
+    }).annotateMerge(route("experimental.rhobear.profile.get", "Get About you", "Read the current account or device profile.")),
+    HttpApiEndpoint.put("rhobear.profile.update", "/api/experimental/rhobear/profile", {
+      payload: Schema.Struct({ account: ProfileScope, revision: Schema.NullOr(Revision), fields: Schema.NullOr(Fields) }),
+      success: ProfileState,
+      error: [ForbiddenError, ServiceUnavailableError],
+    }).annotateMerge(route("experimental.rhobear.profile.update", "Save or delete About you", "Apply changes to the current profile revision, or delete it.")),
+    HttpApiEndpoint.put("rhobear.profile.discardDevice", "/api/experimental/rhobear/profile/device", {
+      payload: Schema.Struct({ revision: Revision }),
+      success: Schema.Null,
+      error: [ForbiddenError, ServiceUnavailableError],
+    }).annotateMerge(route("experimental.rhobear.profile.discardDevice", "Discard device answers", "Remove the signed-out About you answers from this service.")),
   )
   .annotateMerge(OpenApi.annotations({ title: "rhobear", description: "Experimental RHOBEAR account routes." }))

@@ -40,8 +40,8 @@ export default {
   "error.installDistro": "Dağıtım kurulamadı: {{distro}}",
   "error.installOpencode": "OpenRho kurulamadı",
   "error.alreadyAdded": "{{distro}} zaten eklendi",
-  "error.opencodeMissing": "opencode bu dağıtımda kurulu değil",
-  "error.opencodeCannotRun": "opencode kurulu ancak çalıştırılamadı",
+  "error.opencodeMissing": "OpenRho bu dağıtımda kurulu değil",
+  "error.opencodeCannotRun": "OpenRho kurulu ancak çalıştırılamadı",
   "error.opencodeNotInstalled": "OpenRho, {{distro}} içinde kurulu değil",
   "error.updateVersion":
     "OpenRho güncellemesi tamamlandı ancak {{distro}} hâlâ {{installed}} sürümünü bildiriyor; beklenen sürüm: {{expected}}",

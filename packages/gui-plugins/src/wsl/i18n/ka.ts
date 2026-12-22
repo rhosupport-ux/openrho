@@ -40,8 +40,8 @@ export default {
   "error.installDistro": "დისტროს დაყენება ვერ მოხერხდა: {{distro}}",
   "error.installOpencode": "OpenRho ინსტალაცია ვერ მოხერხდა",
   "error.alreadyAdded": "{{distro}} უკვე დამატებულია",
-  "error.opencodeMissing": "opencode არ არის დაინსტალირებული ამ დისტროში",
-  "error.opencodeCannotRun": "opencode დაინსტალირებულია, მაგრამ ვერ გაშვება",
+  "error.opencodeMissing": "OpenRho არ არის დაინსტალირებული ამ დისტროში",
+  "error.opencodeCannotRun": "OpenRho დაინსტალირებულია, მაგრამ ვერ გაშვება",
   "error.opencodeNotInstalled": "OpenRho არ არის დაინსტალირებული {{distro}}",
   "error.updateVersion":
     "OpenRho განახლება დასრულდა, მაგრამ {{distro}} კვლავ იუწყება {{installed}}; მოსალოდნელია {{expected}}",

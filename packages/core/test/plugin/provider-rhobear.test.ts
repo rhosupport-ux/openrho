@@ -4,9 +4,10 @@ import { Plugin } from "@opencode/core/plugin"
 import { PluginHost } from "@opencode/core/plugin/host"
 import { catalogNames, makeRhoPlugin } from "@opencode/core/plugin/provider/rhobear"
 import { VAULT_MARKER } from "@opencode/core/rho/oauth"
+import { WebSearch } from "@opencode/core/websearch"
 import { expect } from "bun:test"
 import { Effect, Exit } from "effect"
-import { HttpClientRequest, HttpClientResponse } from "effect/http"
+import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { testEffect } from "../lib/effect"
 import { PluginTestLayer } from "./fixture"
 
@@ -391,4 +392,97 @@ it.live("keeps the Claude connection until the cloud confirms the unlink, and re
   expect(Exit.isFailure(yield* Effect.exit(integrations.connection.remove(kept.id)))).toBe(true)
   expect(linkCalls.length).toBe(before)
   expect(linked).toBe("connected")
+}))
+
+it.effect("searches the web through RHOBEAR's own MCP with the signed-in session", () => Effect.gen(function* () {
+  const { mkdtemp, rm, writeFile } = yield* Effect.promise(() => import("node:fs/promises"))
+  const { tmpdir } = yield* Effect.promise(() => import("node:os"))
+  const { join } = yield* Effect.promise(() => import("node:path"))
+  const home = yield* Effect.acquireRelease(
+    Effect.promise(() => mkdtemp(join(tmpdir(), "rho-search-test-"))),
+    (path) => Effect.promise(() => rm(path, { recursive: true, force: true })),
+  )
+  yield* Effect.promise(() => writeFile(join(home, "cloud.json"), JSON.stringify({
+    url: "https://cloud.example.test",
+    email: "person@example.test",
+    sessionId: "session-1",
+    signedInAt: "2026-01-01T00:00:00Z",
+  })))
+  const secrets = new Map([["rho-session-session-1", "token-1"]])
+  const vault = {
+    available: async () => null,
+    get: async (id: string) => secrets.get(id) ?? null,
+    probe: async (id: string) => secrets.get(id) ?? null,
+    set: async () => {},
+    delete: async () => {},
+  }
+  const requests: { url: string; headers: Record<string, string>; body: any }[] = []
+  let initialized = false
+  const http = HttpClient.make((request) =>
+    Effect.sync(() => {
+      if (request.body._tag !== "Uint8Array") throw new Error(`Unexpected request body: ${request.body._tag}`)
+      const body = JSON.parse(new TextDecoder().decode(request.body.body))
+      requests.push({ url: request.url, headers: request.headers, body })
+      if (body.method === "notifications/initialized") {
+        if (request.headers["mcp-session-id"] !== "mcp-session-1") throw new Error("notifications/initialized must carry the mcp-session-id header")
+        initialized = true
+        return HttpClientResponse.fromWeb(request, new Response(null, { status: 202 }))
+      }
+      const initialize = body.method === "initialize"
+      if (body.method === "tools/call" && !initialized) {
+        return HttpClientResponse.fromWeb(
+          request,
+          new Response(JSON.stringify({ jsonrpc: "2.0", id: 2, error: { code: -32002, message: "notifications/initialized not received" } }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+        )
+      }
+      return HttpClientResponse.fromWeb(
+        request,
+        new Response(
+          JSON.stringify(initialize
+            ? { jsonrpc: "2.0", id: 1, result: {} }
+            : {
+                jsonrpc: "2.0",
+                id: 2,
+                result: {
+                  content: [{ type: "text", text: "{}" }],
+                  structuredContent: {
+                    results: [{ title: "Example", url: "https://example.test", description: "A result" }],
+                  },
+                },
+              }),
+          {
+            status: 200,
+            headers: {
+              "content-type": "application/json",
+              ...(initialize ? { "mcp-session-id": "mcp-session-1" } : {}),
+            },
+          },
+        ),
+      )
+    }),
+  )
+  const plugin = yield* Plugin.Service
+  const host = yield* PluginHost.make(plugin, "test")
+  yield* makeRhoPlugin({ home, vault, label: "test" }).effect(host).pipe(
+    Effect.provideService(HttpClient.HttpClient, http),
+  )
+  const websearch = yield* WebSearch.Service
+  expect(yield* websearch.providers()).toContainEqual({ id: WebSearch.ID.make("rhobear"), name: "RHOBEAR" })
+  const result = yield* websearch.query({ query: "rho", providerID: WebSearch.ID.make("rhobear") })
+  expect(result.results).toEqual([
+    { url: "https://example.test", title: "Example", content: "A result", time: {} },
+  ])
+  expect(requests.map((request) => request.url)).toEqual([
+    "https://cloud.example.test/mcp",
+    "https://cloud.example.test/mcp",
+    "https://cloud.example.test/mcp",
+  ])
+  expect(requests[0]?.headers.authorization).toBe("Bearer token-1")
+  expect(requests[1]?.body).toEqual({ jsonrpc: "2.0", method: "notifications/initialized" })
+  expect(requests[1]?.headers["mcp-session-id"]).toBe("mcp-session-1")
+  expect(requests[2]?.body.params).toEqual({ name: "web.search", arguments: { query: "rho", max_results: 8 } })
+  expect(requests[2]?.headers["mcp-session-id"]).toBe("mcp-session-1")
 }))

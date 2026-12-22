@@ -284,8 +284,6 @@ export const dict = {
     "Modelbudgettet er nået · denne model er sat på pause, indtil det nulstilles",
   "ui.sessionTurn.budgetLimit.useFreeModel": "Brug en gratis model",
   "ui.sessionTurn.budgetLimit.switchModel": "Skift model",
-  "ui.sessionTurn.goLimit.title": "Du har nået din forbrugsgrænse for OpenCode Go.",
-  "ui.sessionTurn.goLimit.lineReset": "Du har nået din forbrugsgrænse for OpenCode Go. Den nulstilles kl. {{time}}.",
   "dialog.usageExceeded.freeTier.reset": "Dine gratis beskeder nulstilles kl. {{time}}.",
   "ui.messagePart.compaction.queued": "Sessionskomprimering i kø",
   "ui.messagePart.compaction.done": "Komprimeret",

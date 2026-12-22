@@ -76,6 +76,7 @@ test("exposes every standard HTTP API group", () => {
     "rhobear",
     "usage",
     "flag",
+    "memory",
     "config",
   ])
   expect(Object.keys(client.experimental.job)).toEqual(["list", "cancel"])

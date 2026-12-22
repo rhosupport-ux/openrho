@@ -43,7 +43,7 @@ describe("LLMGatewayPlugin", () => {
         Existing: "value",
         "HTTP-Referer": "https://rhobear.ai/",
         "X-Title": "OpenRho",
-        "X-Source": "opencode",
+        "X-Source": "openrho",
       })
       expect((yield* catalog.get(Provider.ID.openrouter))?.headers).toBeUndefined()
     }),

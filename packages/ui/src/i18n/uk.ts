@@ -315,8 +315,6 @@ export const dict = {
   "ui.sessionTurn.budgetLimit.modelsUntilReset": "Бюджет моделі вичерпано · цю модель призупинено до скидання",
   "ui.sessionTurn.budgetLimit.useFreeModel": "Використати безкоштовну модель",
   "ui.sessionTurn.budgetLimit.switchModel": "Змінити модель",
-  "ui.sessionTurn.goLimit.title": "Ви досягли ліміту використання OpenCode Go.",
-  "ui.sessionTurn.goLimit.lineReset": "Ви досягли ліміту використання OpenCode Go. Його буде скинуто о {{time}}.",
   "dialog.usageExceeded.freeTier.reset": "Ваші безкоштовні повідомлення буде скинуто о {{time}}.",
   "ui.messagePart.compaction.queued": "Стиснення сесії в черзі",
   "ui.messagePart.compaction.done": "Стиснуто",

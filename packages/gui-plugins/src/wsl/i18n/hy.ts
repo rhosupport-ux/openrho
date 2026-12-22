@@ -40,8 +40,8 @@ export default {
   "error.installDistro": "Չհաջողվեց տեղադրել բաշխում՝ {{distro}}",
   "error.installOpencode": "OpenRho տեղադրումը ձախողվեց",
   "error.alreadyAdded": "{{distro}} արդեն ավելացված է",
-  "error.opencodeMissing": "opencode-ը տեղադրված չէ այս բաշխում",
-  "error.opencodeCannotRun": "opencode-ը տեղադրված է, բայց չի կարող գործարկվել",
+  "error.opencodeMissing": "OpenRho-ը տեղադրված չէ այս բաշխում",
+  "error.opencodeCannotRun": "OpenRho-ը տեղադրված է, բայց չի կարող գործարկվել",
   "error.opencodeNotInstalled": "OpenRho տեղադրված չէ {{distro}}",
   "error.updateVersion":
     "OpenRho թարմացումն ավարտված է, բայց {{distro}}-ը դեռ հայտնում է {{installed}}; սպասվում է {{expected}}",

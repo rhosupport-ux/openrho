@@ -1,3 +1,4 @@
+import { AboutYouSettings } from "@/openrho/about-you"
 import { Component, Show, createMemo } from "solid-js"
 import { createMediaQuery } from "@solid-primitives/media"
 import { Select } from "@opencode/ui/select"
@@ -422,6 +423,8 @@ export const SettingsGeneral: Component = () => {
       </div>
       <div class="settings-tab-body settings-tab-body--sectioned">
         <GeneralSection />
+
+        <AboutYouSettings />
 
         <Show when={settings.general.newNavigation()}>
           <NavigationSettingsSection />

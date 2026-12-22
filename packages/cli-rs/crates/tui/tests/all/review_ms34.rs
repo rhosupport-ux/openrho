@@ -2,7 +2,6 @@ use crate::support::{self, WAIT};
 
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use opencode_api::memory::{Memory, Route as MemoryRoute};
 use opencode_api::transport::{BoxFuture, Request, Response, Transport};
@@ -243,17 +242,8 @@ impl Harness {
         self.wait(text, || self.app.text().contains(text));
     }
 
-    fn settle(&self) {
-        self.app.wait_until(Duration::from_millis(150), || false);
-        self.app.render();
-    }
-
     fn log(&self) -> Vec<String> {
         self.server.memory.requests().iter().map(|logged| format!("{} {}", logged.method, logged.path)).collect()
-    }
-
-    fn count(&self, method: &str, path: &str) -> usize {
-        self.server.memory.requests().iter().filter(|logged| logged.method == method && logged.path == path).count()
     }
 
     fn writes(&self) -> Vec<String> {
@@ -334,61 +324,6 @@ fn tui_prompt_append_appends_to_the_prompt_of_the_current_location() {
     h.wait("the append", || h.prompt_text() == "hello world");
     h.app.type_text("!");
     h.wait("typing after it", || h.prompt_text() == "hello world!");
-}
-
-#[test]
-fn console_limits_load_show_in_the_prompt_reload_after_a_turn_and_warn_once() {
-    let h = mount(session_route("ses_a"), Args::default(), animations_off());
-    h.wait_for("Fix the parser");
-    // Big Pickle is served by OpenCode Console, so its limits load without opening `/models` or `/usage`.
-    h.wait("the limits", || h.count("GET", LIMITS) == 1);
-    h.wait_for("$5 left");
-    h.wait_for("Running low on Big Pickle");
-
-    *h.server.limits.lock().unwrap() = limits(10.0);
-    let succeeded = |id: &str, session: &str| {
-        json!({
-            "id": id, "created": 2, "type": "session.execution.succeeded",
-            "durable": { "aggregateID": session, "seq": 1, "version": 1 },
-            "location": { "directory": DIRECTORY }, "data": { "sessionID": session },
-        })
-    };
-    h.server.memory.emit(&succeeded("evt_other", "ses_other"));
-    h.settle();
-    assert_eq!(h.count("GET", LIMITS), 1);
-    h.server.memory.emit(&succeeded("evt_done", "ses_a"));
-    h.wait("the reload", || h.count("GET", LIMITS) == 2);
-    h.wait_for("Limit reached");
-    h.wait_for("Big Pickle limit reached");
-    assert_eq!(h.writes(), Vec::<String>::new());
-}
-
-#[test]
-fn a_model_another_client_selects_warns_of_its_limits() {
-    let h = mount(session_route("ses_a"), Args::default(), animations_off());
-    h.wait_for("Running low on Big Pickle");
-    let event = |seq: u64, kind: &str, data: Value| {
-        json!({
-            "id": format!("evt_{seq}"), "created": seq, "type": kind,
-            "durable": { "aggregateID": "ses_a", "seq": seq, "version": 1 },
-            "location": { "directory": DIRECTORY }, "data": data,
-        })
-    };
-    let select = |seq, provider: &str, id: &str| {
-        let model = json!({ "sessionID": "ses_a", "model": { "providerID": provider, "id": id } });
-        h.server.memory.emit(&event(seq, "session.model.selected", model));
-        h.wait("the other client's model", || h.tui.local.current() == Some(Model::new(provider, id)));
-    };
-    select(1, "demo", "other");
-    // The limits run out while the session is on a model they do not cover: the reload warns of nothing.
-    *h.server.limits.lock().unwrap() = limits(10.0);
-    h.tui.local.load_usage(true);
-    h.wait("the reload", || h.count("GET", LIMITS) == 2);
-    h.settle();
-    assert!(!h.app.text().contains("Big Pickle limit reached"), "{}", h.app.text());
-    // Only the store's sync of the session's selection warns now.
-    select(2, "opencode", "big");
-    h.wait_for("Big Pickle limit reached");
 }
 
 #[test]

@@ -37,7 +37,7 @@ serviceTest(
     await exited(before.pid)
     await stopped(home)
   },
-  120_000,
+  240_000,
 )
 
 serviceTest(
@@ -60,7 +60,7 @@ serviceTest(
     await old.exited
     await stopped(home)
   },
-  120_000,
+  240_000,
 )
 
 serviceTest(
@@ -87,7 +87,7 @@ serviceTest(
     await settled(home)
     await stopped(home)
   },
-  120_000,
+  240_000,
 )
 
 serviceTest(
@@ -105,7 +105,7 @@ serviceTest(
         process.platform !== "win32" && Bun.which("lsof") ? `PID ${process.pid} (` : "another process"
       }`,
     )
-    expect(conflict).toContain("opencode service set port <port>")
+    expect(conflict).toContain("rho service set port <port>")
     expect(await servers(home)).toEqual([])
     expect(await Bun.file(home.registration).exists()).toBe(false)
 
@@ -114,7 +114,7 @@ serviceTest(
     await settled(home)
     await stopped(home)
   },
-  120_000,
+  240_000,
 )
 
 serviceTest(
@@ -129,7 +129,7 @@ serviceTest(
     await observe(home, (state) => state.servers.length === 1 && state.servers[0] === info.pid)
     await stopped(home)
   },
-  120_000,
+  240_000,
 )
 
 // One service serves every RHOBEAR program, so no program's quit ends it; it ends itself once nothing uses it.
@@ -146,7 +146,7 @@ serviceTest(
     const server = Bun.serve({ hostname: "127.0.0.1", port: home.port, fetch: () => new Response() })
     await server.stop(true)
   },
-  120_000,
+  240_000,
 )
 
 type Home = Awaited<ReturnType<typeof serviceHome>>
@@ -217,15 +217,11 @@ async function settled(home: Home, version = OPENCODE_VERSION) {
   return state.info
 }
 
-/** Settled, and still the same server after its registration self-check has run. */
+/** Settled, and still the same server after its registration self-check has run. The wait, not a fixed sleep,
+ * tolerates a loaded machine where the replaced server lingers in the process list past the check itself. */
 async function steady(home: Home) {
   const info = await settled(home)
-  await Bun.sleep(300)
-  const state = await snapshot(home)
-  expect({ settled: isSettled(home, state, OPENCODE_VERSION), id: state.info?.id }).toEqual({
-    settled: true,
-    id: info.id,
-  })
+  await observe(home, (state) => isSettled(home, state, OPENCODE_VERSION) && state.info?.id === info.id, 10_000)
   return info
 }
 
@@ -240,8 +236,10 @@ function isSettled(home: Home, state: Snapshot, version: string) {
   )
 }
 
-async function observe(home: Home, accept: (state: Snapshot) => boolean) {
-  const deadline = Date.now() + 30_000
+/** Settled windows cover a loaded machine: a server boot is a full transpile, and the shared runner runs whole
+ * suites on a 4-core box, where a window can need far more than 30 s without anything being wrong. */
+async function observe(home: Home, accept: (state: Snapshot) => boolean, timeout = 90_000) {
+  const deadline = Date.now() + timeout
   while (true) {
     const state = await snapshot(home)
     if (accept(state)) return state

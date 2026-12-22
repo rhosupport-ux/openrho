@@ -11,6 +11,7 @@ import { LayerNode } from "@opencode/util/effect/layer-node"
 import type { Fetch } from "../src/rho/device"
 import type { CredentialVault } from "../src/rho/credential-vault"
 import { provisionInferenceKey } from "../src/rho/inference"
+import { registerMachine } from "../src/rho/machine"
 import { makeRhoOAuth, VAULT_MARKER } from "../src/rho/oauth"
 import { commitCloudCredential, readCloudCredential, readCloudSession } from "../src/rho/session"
 import { testEffect } from "./lib/effect"
@@ -267,4 +268,54 @@ it.live("a sign-in that waits for the account lock during sign-out saves no mark
   yield* Fiber.join(removal)
   expect(Exit.isFailure(yield* Fiber.join(saving))).toBe(true)
   expect(yield* credentials.list(integrationID)).toEqual([])
+}))
+
+it.live("signing out removes this computer from the account before the session ends, and forgets its token", () => Effect.gen(function* () {
+  const home = yield* Effect.acquireRelease(Effect.promise(() => mkdtemp(join(tmpdir(), "rho-integration-test-"))), (path) => Effect.promise(() => rm(path, { recursive: true, force: true })))
+  const store = vault()
+  const session = yield* Effect.promise(() => fixture(home, store))
+  yield* Effect.promise(() => registerMachine(session, store, home, { name: "Studio PC", os: "linux", harnesses: ["openrho"] },
+    async () => Response.json({ machine: { id: "m-1", name: "Studio PC" }, token: "rho_mch_synthetic-connector-token" }, { status: 201 })))
+  const calls: string[] = []
+  const send: Fetch = async (input, init) => {
+    const url = String(input)
+    calls.push(`${init?.method} ${url}`)
+    if (url.endsWith("/v1/machines/m-1")) return Response.json({ ok: true })
+    if (url.endsWith("/v1/inference/keys/key-1")) return Response.json({ ok: true })
+    if (url.endsWith("/v1/auth/devices")) return Response.json({ devices: [{ id: "device-1", current: true }] })
+    if (url.endsWith("/v1/auth/devices/device-1")) return Response.json({ ok: true })
+    throw new Error("unexpected request")
+  }
+  const integrations = yield* Integration.Service
+  yield* integrations.transform((editor) => editor.method.update(registration(home, store, send)))
+  const credentials = yield* Credential.Service
+  const marker = yield* credentials.create({
+    integrationID,
+    value: Credential.OAuth.make({ type: "oauth", methodID: Integration.MethodID.make("device"), access: VAULT_MARKER, refresh: VAULT_MARKER, expires: 0, metadata: { sessionId: session.sessionId } }),
+  })
+  yield* integrations.connection.remove(marker.id)
+  expect(calls[0]).toBe("DELETE https://example.test/v1/machines/m-1")
+  expect(calls.at(-1)).toBe("DELETE https://example.test/v1/auth/devices/device-1")
+  expect(yield* Effect.promise(() => store.probe(`rho-machine-${session.sessionId}`))).toBeNull()
+  expect(yield* Effect.promise(() => readdir(home))).not.toContain("machine.json")
+}))
+
+it.live("a computer the cloud will not remove keeps the sign-in, so signing out can be tried again", () => Effect.gen(function* () {
+  const home = yield* Effect.acquireRelease(Effect.promise(() => mkdtemp(join(tmpdir(), "rho-integration-test-"))), (path) => Effect.promise(() => rm(path, { recursive: true, force: true })))
+  const store = vault()
+  const session = yield* Effect.promise(() => fixture(home, store))
+  yield* Effect.promise(() => registerMachine(session, store, home, { name: "Studio PC", os: "linux", harnesses: ["openrho"] },
+    async () => Response.json({ machine: { id: "m-1", name: "Studio PC" }, token: "rho_mch_synthetic-connector-token" }, { status: 201 })))
+  const send: Fetch = async (input) => (String(input).endsWith("/v1/machines/m-1") ? new Response("", { status: 502 }) : Response.json({ ok: true }))
+  const integrations = yield* Integration.Service
+  yield* integrations.transform((editor) => editor.method.update(registration(home, store, send)))
+  const credentials = yield* Credential.Service
+  const marker = yield* credentials.create({
+    integrationID,
+    value: Credential.OAuth.make({ type: "oauth", methodID: Integration.MethodID.make("device"), access: VAULT_MARKER, refresh: VAULT_MARKER, expires: 0, metadata: { sessionId: session.sessionId } }),
+  })
+  const exit = yield* Effect.exit(integrations.connection.remove(marker.id))
+  expect(Exit.isFailure(exit)).toBe(true)
+  expect(readCloudSession(home)?.sessionId).toBe(session.sessionId)
+  expect(yield* Effect.promise(() => store.probe(`rho-machine-${session.sessionId}`))).toBe("rho_mch_synthetic-connector-token")
 }))

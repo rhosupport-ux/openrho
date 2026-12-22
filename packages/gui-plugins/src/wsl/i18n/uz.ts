@@ -41,7 +41,7 @@ export default {
   "error.installOpencode": "OpenRho oʻrnatilmadi",
   "error.alreadyAdded": "{{distro}} allaqachon qo'shilgan",
   "error.opencodeMissing": "Opencode ushbu tarqatishda o'rnatilmagan",
-  "error.opencodeCannotRun": "opencode o'rnatilgan, lekin ishga tushirilmadi",
+  "error.opencodeCannotRun": "OpenRho o'rnatilgan, lekin ishga tushirilmadi",
   "error.opencodeNotInstalled": "OpenRho {{distro}} da o'rnatilmagan",
   "error.updateVersion":
     "OpenRho yangilanishi tugallandi, lekin {{distro}} hali ham {{installed}} haqida xabar beradi; kutilgan {{expected}}",

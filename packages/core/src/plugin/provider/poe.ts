@@ -4,10 +4,11 @@ import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { Credential } from "../../credential.js"
 import { Integration } from "../../integration.js"
 import { OauthLoopback } from "../../oauth/loopback.js"
+import { inheritedClients, oauthClients, reconnectMessage } from "./oauth-clients.js"
 
 const integrationID = Integration.ID.make("poe")
 const methodID = Integration.MethodID.make("browser")
-const clientID = "client_728290227fc048cc9262091a1ea197ea"
+const clientID = oauthClients.poe
 const issuer = "https://poe.com"
 const maxExpiry = 8_640_000_000_000_000
 const Token = Schema.Struct({
@@ -34,7 +35,14 @@ export const PoePlugin = define({
             Effect.flatMap((now) =>
               value.expires > now
                 ? Effect.succeed(value)
-                : Effect.fail(new Error("Poe API key expired. Log in with Poe again.")),
+                : Effect.fail(
+                    new Error(
+                      // Sign-ins saved before the ID was recorded were made under the inherited one.
+                      (value.metadata?.clientID ?? inheritedClients.poe) === clientID
+                        ? "Poe API key expired. Log in with Poe again."
+                        : reconnectMessage("Poe"),
+                    ),
+                  ),
             ),
           ),
         authorize: () =>
@@ -120,6 +128,13 @@ function exchangeCode(http: HttpClient.HttpClient, input: { code: string; redire
       token.api_key_expires_in == null ? maxExpiry : (yield* Clock.currentTimeMillis) + token.api_key_expires_in * 1000
     if (!Number.isSafeInteger(expires) || expires > maxExpiry)
       return yield* Effect.fail(new Error("Invalid Poe API key expiry"))
-    return Credential.OAuth.make({ type: "oauth", methodID, access: token.api_key, refresh: "", expires })
+    return Credential.OAuth.make({
+      type: "oauth",
+      methodID,
+      access: token.api_key,
+      refresh: "",
+      expires,
+      metadata: { clientID },
+    })
   })
 }

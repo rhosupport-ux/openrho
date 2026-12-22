@@ -40,8 +40,8 @@ export default {
   "error.installDistro": "Nepavyko įdiegti distributyvo: {{distro}}",
   "error.installOpencode": "OpenRho įdiegti nepavyko",
   "error.alreadyAdded": "{{distro}} jau pridėtas",
-  "error.opencodeMissing": "opencode šiame distributyve neįdiegtas",
-  "error.opencodeCannotRun": "opencode įdiegtas, bet jo paleisti nepavyko",
+  "error.opencodeMissing": "OpenRho šiame distributyve neįdiegtas",
+  "error.opencodeCannotRun": "OpenRho įdiegtas, bet jo paleisti nepavyko",
   "error.opencodeNotInstalled": "OpenRho neįdiegtas distributyve {{distro}}",
   "error.updateVersion":
     "OpenRho naujinimas baigtas, bet {{distro}} vis dar praneša {{installed}}; tikėtasi {{expected}}",

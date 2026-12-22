@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { parseAddress, remoteAddress } from "./remote"
+import { localPort, parseAddress, remoteAddress } from "./remote"
 
 test.each([
   [
@@ -16,6 +16,15 @@ test.each([
   ["nothing from a malformed address", ["not a url"], undefined],
 ])("remote address: %s", (_, urls, expected) => {
   expect(remoteAddress(urls)).toBe(expected)
+})
+
+test.each([
+  ["the local HTTP port the server listens on", ["http://127.0.0.1:49374", "http://192.168.10.248:49374"], 49374],
+  ["the plain HTTP default as 80", ["http://127.0.0.1"], 80],
+  ["nothing from a LAN or tunnel address alone", ["http://192.168.10.248:49374"], undefined],
+  ["nothing from a malformed address", ["not a url"], undefined],
+])("local port: %s", (_, urls, expected) => {
+  expect(localPort(urls)).toBe(expected)
 })
 
 test.each([

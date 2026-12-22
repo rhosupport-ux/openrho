@@ -7,7 +7,6 @@ import { Persistence } from "@/runtime/persistence/schema"
 import { useSessionLayout } from "./session-layout"
 import { useDialog, useI18n } from "@opencode/ui/context"
 import { DialogUsageExceeded } from "@/providers/connect/usage-exceeded"
-import { GoUpsellHero } from "@/providers/connect/go-upsell-hero"
 import { useLocal, type ModelSelection } from "@/providers/models/selection"
 import { API_URL } from "../openrho/model"
 
@@ -107,7 +106,6 @@ export function useUsageExceededDialogs(input?: {
         }
         actionLabel={t("dialog.usageExceeded.freeTier.actionLabel")}
         link={API_URL}
-        hero={<GoUpsellHero />}
         onClose={(dontShowAgain) => {
           if (dontShowAgain) setGoUpsellState(GO_UPSELL_FREE_TIER_DONT_SHOW, Date.now())
           else {

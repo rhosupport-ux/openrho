@@ -278,8 +278,6 @@ export const dict = {
   "ui.sessionTurn.budgetLimit.modelsUntilReset": "הגעת לתקציב המודל · מודל זה מושהה עד לאיפוס",
   "ui.sessionTurn.budgetLimit.useFreeModel": "השתמש במודל חינמי",
   "ui.sessionTurn.budgetLimit.switchModel": "החלף מודל",
-  "ui.sessionTurn.goLimit.title": "הגעת למגבלת השימוש שלך ב-OpenCode Go.",
-  "ui.sessionTurn.goLimit.lineReset": "הגעת למגבלת השימוש שלך ב-OpenCode Go. היא תתאפס ב-{{time}}.",
   "dialog.usageExceeded.freeTier.reset": "ההודעות החינמיות שלך יתאפסו ב-{{time}}.",
   "ui.messagePart.compaction.queued": "דחיסת ההפעלה ממתינה בתור",
   "ui.messagePart.compaction.done": "נדחס",

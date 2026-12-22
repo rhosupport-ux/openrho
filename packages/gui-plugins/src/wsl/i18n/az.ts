@@ -40,8 +40,8 @@ export default {
   "error.installDistro": "Distribütivi quraşdırmaq mümkün olmadı: {{distro}}",
   "error.installOpencode": "OpenRho quraşdırılması uğursuz oldu",
   "error.alreadyAdded": "{{distro}} artıq əlavə edilib",
-  "error.opencodeMissing": "Bu distribütivdə opencode quraşdırılmayıb",
-  "error.opencodeCannotRun": "opencode quraşdırılıb, lakin onu işə salmaq mümkün olmadı",
+  "error.opencodeMissing": "Bu distribütivdə OpenRho quraşdırılmayıb",
+  "error.opencodeCannotRun": "OpenRho quraşdırılıb, lakin onu işə salmaq mümkün olmadı",
   "error.opencodeNotInstalled": "OpenRho {{distro}} distribütivində quraşdırılmayıb",
   "error.updateVersion":
     "OpenRho yeniləməsi tamamlandı, lakin {{distro}} hələ də {{installed}} versiyasını bildirir; gözlənilən versiya: {{expected}}",

@@ -40,8 +40,8 @@ export default {
   "error.installDistro": "Не вдалося встановити дистрибутив: {{distro}}",
   "error.installOpencode": "Не вдалося встановити OpenRho",
   "error.alreadyAdded": "{{distro}} уже додано",
-  "error.opencodeMissing": "opencode не встановлено в цьому дистрибутиві",
-  "error.opencodeCannotRun": "opencode встановлено, але його не вдалося запустити",
+  "error.opencodeMissing": "OpenRho не встановлено в цьому дистрибутиві",
+  "error.opencodeCannotRun": "OpenRho встановлено, але його не вдалося запустити",
   "error.opencodeNotInstalled": "OpenRho не встановлено в {{distro}}",
   "error.updateVersion":
     "Оновлення OpenRho завершено, але {{distro}} усе ще повідомляє про версію {{installed}}; очікувалася {{expected}}",

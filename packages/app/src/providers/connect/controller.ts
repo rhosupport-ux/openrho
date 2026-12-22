@@ -27,8 +27,6 @@ import {
 } from "./dialog-machine"
 import { connectMethods, type ProviderConnectEffect, type ProviderConnectEvent } from "./machine"
 
-const signInDefaults = new Map([["google-ai-plan", { modelID: "gemini-4-hydrogen", variant: "high" }]])
-
 export function createProviderDialogController(options: {
   /** The Location a sign-in belongs to, fixed when the dialog opens. */
   directory: string | undefined
@@ -108,22 +106,6 @@ export function createProviderDialogController(options: {
       (model) => ids.has(model.providerID) && model.enabled && model.status !== "deprecated",
     )
   })
-
-  // Google's recommended default right after sign-in, if the provider offers it.
-  const signInModel = (provider: string) => {
-    const preset = signInDefaults.get(provider)
-
-    const model =
-      preset && connectionModels().find((item) => item.providerID === provider && item.id === preset.modelID)
-
-    if (!model) return
-
-    return {
-      providerID: provider,
-      modelID: model.id,
-      variant: model.variants.some((variant) => variant.id === preset.variant) ? preset.variant : undefined,
-    }
-  }
 
   const connectionGroups = createMemo(() => {
     const models = connectionModels()
@@ -280,6 +262,7 @@ export function createProviderDialogController(options: {
   const runConnect = (input: Extract<ProviderDialogEffect, { type: "connect.effect" }>) => {
     const effect = input.effect
     const integrationID = input.provider
+
     const result = (event: ProviderConnectEvent, catalog?: ProviderCatalogSnapshot) =>
       dispatch({ type: "connect.result", session: input.session, provider: integrationID, event, catalog })
 
@@ -532,10 +515,7 @@ export function createProviderDialogController(options: {
   ) => {
     await sync()
 
-    result(
-      { type: "refresh.succeeded", attempt: effect.attempt },
-      { hasModels: hasModels(), signInModel: signInModel(integrationID) },
-    )
+    result({ type: "refresh.succeeded", attempt: effect.attempt }, { hasModels: hasModels() })
   }
 
   const claudePhase = createMemo(() => {

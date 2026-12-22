@@ -1,5 +1,7 @@
 import { Prompt, type PromptRef } from "../component/prompt"
-import { createEffect, createMemo, createSignal, For, onMount, Show, untrack } from "solid-js"
+import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show, untrack } from "solid-js"
+import type { OptimizedBuffer } from "@opentui/core"
+import { useRenderer, useTerminalDimensions } from "@opentui/solid"
 import { Logo } from "../component/logo"
 import { useArgs } from "../context/args"
 import { useRouteData } from "../context/route"
@@ -14,6 +16,8 @@ import { useTheme } from "../context/theme"
 import { useUpdateNotification } from "../context/update-notification"
 import { useExit } from "../context/exit"
 import { FadeInText } from "../component/fade-in-text"
+import { orbPalette, orbTier, supportsBraille, type HomeWatermarkRenderable } from "../component/home-watermark"
+import { useConfig } from "../config"
 
 const hints = [
   ["/", "commands"],
@@ -38,6 +42,18 @@ export function Home() {
   const data = useData()
   const location = useLocation()
   const theme = useTheme()
+  const config = useConfig().data
+  const braille = supportsBraille(process.platform, process.env)
+  const pane = useTerminalDimensions()
+  const watermark = createMemo(() =>
+    braille && config.orb_watermark !== false ? orbTier(pane().width, pane().height) : undefined,
+  )
+  const palette = createMemo(() => orbPalette(theme.background.base, theme.text.base, theme.hue.accent[500]))
+  const renderer = useRenderer()
+  let orb: HomeWatermarkRenderable | undefined
+  const clearAround = (buffer: OptimizedBuffer) => orb?.clearAround(buffer)
+  renderer.addPostProcessFn(clearAround)
+  onCleanup(() => renderer.removePostProcessFn(clearAround))
   const [logoWidth, setLogoWidth] = createSignal(0)
   // Global MCP elicitations can arrive without a session route, so keep them reachable from Home.
   const currentLocation = () => route.location ?? data.location.default()
@@ -88,13 +104,21 @@ export function Home() {
   })
 
   return (
-    <>
-      <box
-        flexGrow={1}
-        alignItems="center"
-        paddingLeft={1}
-        paddingRight={1}
-      >
+    <box position="relative" flexGrow={1} minHeight={0}>
+      <Show when={watermark()}>
+        <box position="absolute" width="100%" height="100%">
+          <rho_home_watermark
+            ref={(value: HomeWatermarkRenderable) => (orb = value)}
+            id="home.orb-watermark"
+            width="100%"
+            height="100%"
+            tier={watermark()?.name ?? "compact"}
+            palette={palette()}
+            animate={config.animations !== false}
+          />
+        </box>
+      </Show>
+      <box flexGrow={1} alignItems="center" paddingLeft={1} paddingRight={1} zIndex={1}>
         <box flexGrow={1} minHeight={0} />
         <box height={1} minHeight={0} flexShrink={1} />
         <box
@@ -108,12 +132,12 @@ export function Home() {
         <box height={1} flexShrink={0} />
         <UpdateNotification width={logoWidth()} />
         <box width="100%" maxWidth={75} zIndex={1000} paddingTop={1} flexShrink={0} position="relative">
-          <Prompt ref={bind} placeholders={placeholder} disabled={forms().length > 0} />
+          <Prompt ref={bind} placeholders={placeholder} transparent={!!watermark()} disabled={forms().length > 0} />
         </box>
         <box width="100%" maxWidth={75} flexDirection="row" gap={3}>
           <For each={hints}>
             {([key, word]) => (
-              <text fg={theme.text.muted} wrapMode="none">
+              <text fg={theme.text.muted} bg={watermark() ? theme.background.base : undefined} wrapMode="none">
                 <span style={{ fg: theme.text.base, bold: true }}>{key}</span> {word}
               </text>
             )}
@@ -121,7 +145,7 @@ export function Home() {
         </box>
         <box flexGrow={1} minHeight={0} />
       </box>
-      <box width="100%" flexShrink={0}>
+      <box width="100%" flexShrink={0} zIndex={1}>
         <Slot path="home.footer" />
       </box>
       <Show when={forms()[0]?.id} keyed>
@@ -136,7 +160,7 @@ export function Home() {
           ) : null
         }}
       </Show>
-    </>
+    </box>
   )
 }
 

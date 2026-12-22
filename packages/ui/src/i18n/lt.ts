@@ -292,8 +292,6 @@ export const dict = {
     "Modelio biudžetas išnaudotas · šis modelis pristabdytas, kol biudžetas atsinaujins",
   "ui.sessionTurn.budgetLimit.useFreeModel": "Naudoti nemokamą modelį",
   "ui.sessionTurn.budgetLimit.switchModel": "Keisti modelį",
-  "ui.sessionTurn.goLimit.title": "Pasiekėte OpenCode Go naudojimo limitą.",
-  "ui.sessionTurn.goLimit.lineReset": "Pasiekėte OpenCode Go naudojimo limitą. Jis atsinaujins {{time}}.",
   "dialog.usageExceeded.freeTier.reset": "Jūsų nemokami pranešimai atsinaujins {{time}}.",
   "ui.messagePart.compaction.queued": "Seanso glaudinimas įtrauktas į eilę",
   "ui.messagePart.compaction.done": "Suglaudinta",

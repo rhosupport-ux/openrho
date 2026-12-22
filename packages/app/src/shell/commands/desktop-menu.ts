@@ -1,5 +1,5 @@
 import type { DesktopNativeKey } from "@/runtime/i18n/desktop-native"
-import { DOCS_URL } from "../../openrho/model"
+import { DOCS_URL, SUPPORT_URL } from "../../openrho/model"
 
 export type DesktopMenuPlatform = "macos" | "windows"
 
@@ -272,18 +272,18 @@ export const DESKTOP_MENU: DesktopMenu[] = [
     labelKey: "desktop.menu.help",
     items: [
       { type: "item", labelKey: "desktop.menu.documentation", href: DOCS_URL },
-      { type: "item", labelKey: "desktop.menu.supportForum", href: "https://discord.com/invite/opencode" },
+      { type: "item", labelKey: "desktop.menu.supportForum", href: SUPPORT_URL },
       { type: "item", labelKey: "desktop.menu.exportLogs", command: "logs.export" },
       { type: "separator" },
       {
         type: "item",
         labelKey: "desktop.menu.shareFeedback",
-        href: "https://github.com/anomalyco/opencode/issues/new?template=feature_request.yml",
+        href: SUPPORT_URL,
       },
       {
         type: "item",
         labelKey: "desktop.menu.reportBug",
-        href: "https://github.com/anomalyco/opencode/issues/new?template=bug_report.yml",
+        href: SUPPORT_URL,
       },
     ],
   },

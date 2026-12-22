@@ -1,6 +1,6 @@
 {
   "$schema": "https://models.rhobear.ai/schemas/openrho/desktop-theme.json",
-  "name": "OpenCode",
+  "name": "OpenRho Classic",
   "id": "oc-2",
   "light": {
     "palette": {

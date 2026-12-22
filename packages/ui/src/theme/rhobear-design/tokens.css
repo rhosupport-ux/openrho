@@ -1,5 +1,5 @@
 /* RHOBEAR house look: the tokens. One source of truth for every app (OpenRho, Forge, GoRho, Reviews, the sites).
-   Rules (Neo 2026-12-10, README "The look"): inside an app the ground is plain (white or #f5f5f7, one deep colour
+   Rules (README "The look"): inside an app the ground is plain (white or #f5f5f7, one deep colour
    at night); the pastel wallpaper is for the RHOBEAR OS home and lock screen only; glass is only for surfaces that
    float over content; colour lives in the icons and pictures; one accent.
    Accent, state colours, wallpaper and the night ground come from the RHOBEAR OS deck (prototyping

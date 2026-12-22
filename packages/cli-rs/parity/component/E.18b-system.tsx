@@ -70,7 +70,6 @@ const BUILTINS = [
   "opencode.prompt.footer",
   "opencode.btw",
   "opencode.sidebar.context",
-  "opencode.sidebar.limit",
   "opencode.sidebar.mcp",
   "opencode.sidebar.todo",
   "opencode.sidebar.footer",

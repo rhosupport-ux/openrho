@@ -292,8 +292,6 @@ export const dict = {
   "ui.sessionTurn.budgetLimit.modelsUntilReset": "Dosežen je proračun modela · ta model je ustavljen do ponastavitve",
   "ui.sessionTurn.budgetLimit.useFreeModel": "Uporabi brezplačni model",
   "ui.sessionTurn.budgetLimit.switchModel": "Zamenjaj model",
-  "ui.sessionTurn.goLimit.title": "Dosegli ste omejitev porabe OpenCode Go.",
-  "ui.sessionTurn.goLimit.lineReset": "Dosegli ste omejitev porabe OpenCode Go. Ponastavi se ob {{time}}.",
   "dialog.usageExceeded.freeTier.reset": "Vaša brezplačna sporočila se ponastavijo ob {{time}}.",
   "ui.messagePart.compaction.queued": "Kompaktiranje seje je v čakalni vrsti",
   "ui.messagePart.compaction.done": "Kompaktirano",

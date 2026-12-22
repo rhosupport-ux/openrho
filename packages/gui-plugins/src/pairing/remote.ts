@@ -7,6 +7,21 @@ export function remoteAddress(urls: readonly string[]) {
 }
 
 /**
+ * The local HTTP port the server listens on, which Tailscale Serve proxies; only `http://127.0.0.1` proxies, so a
+ * LAN, tunnel or socket address alone has none.
+ */
+export function localPort(urls: readonly string[]) {
+  for (const value of urls) {
+    const url = URL.parse(value)
+
+    if (url?.protocol === "http:" && (url.hostname === "127.0.0.1" || url.hostname === "localhost"))
+      return url.port === "" ? 80 : Number(url.port)
+  }
+
+  return undefined
+}
+
+/**
  * An address the user typed for pairing, read as `opencode pair --url` reads it (`parseServerURL`): no user name,
  * password, query or fragment, and no trailing slashes. Only HTTPS, as another device reaches it from outside.
  * An empty field returns to remote access; undefined means the address can't be used.

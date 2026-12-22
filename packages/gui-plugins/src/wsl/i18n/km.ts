@@ -40,8 +40,8 @@ export default {
   "error.installDistro": "បរាជ័យក្នុងការដំឡើង distro៖ {{distro}}",
   "error.installOpencode": "ការដំឡើង OpenRho បានបរាជ័យ",
   "error.alreadyAdded": "{{distro}} ត្រូវបានបន្ថែមរួចហើយ",
-  "error.opencodeMissing": "opencode មិនត្រូវបានដំឡើងនៅក្នុង distro នេះទេ។",
-  "error.opencodeCannotRun": "opencode ត្រូវបានដំឡើង ប៉ុន្តែមិនអាចដំណើរការបានទេ។",
+  "error.opencodeMissing": "OpenRho មិនត្រូវបានដំឡើងនៅក្នុង distro នេះទេ។",
+  "error.opencodeCannotRun": "OpenRho ត្រូវបានដំឡើង ប៉ុន្តែមិនអាចដំណើរការបានទេ។",
   "error.opencodeNotInstalled": "OpenRho មិនត្រូវបានដំឡើងនៅក្នុង {{distro}} ទេ។",
   "error.updateVersion":
     "ការធ្វើបច្ចុប្បន្នភាព OpenRho បានបញ្ចប់ ប៉ុន្តែ {{distro}} នៅតែរាយការណ៍ {{installed}}; {{expected}} រំពឹងទុក",

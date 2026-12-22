@@ -40,8 +40,8 @@ export default {
   "error.installDistro": "Nepodarilo sa nainštalovať distribúciu: {{distro}}",
   "error.installOpencode": "Inštalácia OpenRho zlyhala",
   "error.alreadyAdded": "{{distro}} je už pridaná",
-  "error.opencodeMissing": "opencode nie je v tejto distribúcii nainštalovaný",
-  "error.opencodeCannotRun": "opencode je nainštalovaný, ale nedá sa spustiť",
+  "error.opencodeMissing": "OpenRho nie je v tejto distribúcii nainštalovaný",
+  "error.opencodeCannotRun": "OpenRho je nainštalovaný, ale nedá sa spustiť",
   "error.opencodeNotInstalled": "OpenRho nie je nainštalovaný v {{distro}}",
   "error.updateVersion":
     "Aktualizácia OpenRho bola dokončená, ale {{distro}} stále hlási {{installed}}; očakávané {{expected}}",

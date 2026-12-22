@@ -39,6 +39,21 @@ test("/rename with a title renames the chat", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "Named by slash" })).toBeVisible()
 })
 
+test("/server opens the catalog from a connected chat", async ({ page }) => {
+  const catalog = "https://api.rhobear.ai/v1/servers/catalog"
+  await page.route(catalog, (route) =>
+    route.fulfill({
+      json: { configs: [], live: true, sources: {}, ordering: {} },
+      headers: { "access-control-allow-origin": "*" },
+    }),
+  )
+
+  const editor = page.locator('[data-component="composer-editor"]')
+  await editor.fill("/server")
+  await editor.press("Enter")
+  await expect(page.getByRole("dialog", { name: "Find your server" })).toBeVisible()
+})
+
 test("the palette's Delete session asks before deleting the chat", async ({ page }) => {
   await runCommand(page, "Delete session")
 

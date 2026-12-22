@@ -1,6 +1,6 @@
-# OpenCode
+# OpenRho
 
-This is an index of core OpenCode concepts. Before answering a question or
+This is an index of core OpenRho concepts. Before answering a question or
 editing config, fetch the linked page at <https://rhobear.ai/docs> and use it
 as the source of truth. Follow links from that page for detail.
 
@@ -28,7 +28,7 @@ inline JSON over it. Most settings are also under `Ctrl+P` → **Open settings**
   with `preventDefault`; disable with `"none"` or `false`). Never guess
   command IDs, defaults, or key syntax.
 
-## [OpenCode configuration](https://rhobear.ai/docs)
+## [OpenRho configuration](https://rhobear.ai/docs)
 
 Server and project configuration uses JSON or JSONC with the published schema:
 
@@ -49,10 +49,10 @@ Common fields: `model`, `default_agent`, `permissions`, `agents`,
 `commands`, `plugins`, `providers`, `mcp`, `skills`, `instructions`,
 `references`, `formatter`, `lsp`.
 
-Config changes apply live without a restart; OpenCode watches config files and
+Config changes apply live without a restart; OpenRho watches config files and
 reloads agents, commands, skills, MCP servers, and plugins on save (and the TUI
 watches `cli.json`). Use `/reload` to force a full reload. Don't tell the
-user to restart OpenCode after editing config.
+user to restart OpenRho after editing config.
 
 Preserve unrelated settings when editing, never guess field shapes, and keep
 `$schema` in examples without fetching it as a V2 reference.
@@ -63,13 +63,13 @@ Configured under `mcp.servers`. Prefer the CLI so unrelated config is
 preserved; pass `--global` unless the user wants project-local config:
 
 ```sh
-opencode mcp add <name> --global --url <remote-url>
-opencode mcp list
+rho mcp add <name> --global --url <remote-url>
+rho mcp list
 ```
 
 Remote servers use OAuth by default. If `mcp list` shows a server needs auth,
 tell the user to run `/mcps`, select it, and sign in. Do not run
-`opencode mcp auth` through the shell tool (its interactive auth link can be
+`rho mcp auth` through the shell tool (its interactive auth link can be
 hidden). Report the server as awaiting sign-in until status confirms connected.
 
 Do not ask for or store an API key when OAuth is supported. For header-based
@@ -98,8 +98,8 @@ sessions, config, plugins, permissions, and tool execution. It starts
 automatically; only restart it if stuck or unhealthy, not for config changes:
 
 ```sh
-opencode service restart
-opencode service status
+rho service restart
+rho service status
 ```
 
 ## [API](https://rhobear.ai/docs)
@@ -107,14 +107,14 @@ opencode service status
 The server exposes an HTTP API described at `/openapi.json`.
 
 Use your built-in tools first (including `tools.opencode.*` and other Code Mode
-namespaces in `search(...)`). Only fall back to `opencode api` for things they
+namespaces in `search(...)`). Only fall back to `rho api` for things they
 do not cover; it handles service discovery and auth and accepts either
 `<method> <path>` or an OpenAPI operation ID:
 
 ```sh
-opencode api get /api/info
-opencode api post /api/example --data '{"key":"value"}'
-opencode api get /api/example --header 'X-Example:value'
+rho api get /api/info
+rho api post /api/example --data '{"key":"value"}'
+rho api get /api/example --header 'X-Example:value'
 ```
 
 Request bodies default to `Content-Type: application/json`. When connected to
@@ -130,7 +130,7 @@ Node.
 
 ## [SDK](https://rhobear.ai/docs)
 
-Embeds OpenCode in-process without an HTTP listener. See the
+Embeds OpenRho in-process without an HTTP listener. See the
 [Effect SDK](https://rhobear.ai/docs) and
 [Cloudflare Durable Objects SDK](https://rhobear.ai/docs)
 guides.
@@ -140,8 +140,8 @@ guides.
 First determine whether the problem is in the client, shared server, or one
 project:
 
-- Check `opencode service status` and `opencode api get /api/info`.
-- Run `opencode --standalone` (private server) to isolate shared-service issues.
+- Check `rho service status` and `rho api get /api/info`.
+- Run `rho --standalone` (private server) to isolate shared-service issues.
 - Inspect `~/.local/share/opencode/log/opencode.log` (`role=cli` for client
   startup, `role=server` for sessions, providers, plugins, permissions, tools).
 - Reproduce once with `OPENCODE_LOG_LEVEL=DEBUG` when normal logs aren't enough.

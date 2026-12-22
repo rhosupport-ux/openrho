@@ -31,6 +31,7 @@ import { ReferenceInstructions } from "../reference/instructions.js"
 import { SkillInstructions } from "../skill/instructions.js"
 import { Tool } from "../tool.js"
 import { modelTools } from "../tool/model-policy.js"
+import { SessionMemory } from "../rho/memory.js"
 import { WebSearch } from "../websearch.js"
 import { SessionCwd } from "./cwd.js"
 import { SessionCwdInstructions } from "./cwd-instructions.js"
@@ -115,6 +116,7 @@ const layer = Layer.effect(
     const skillInstructions = yield* SkillInstructions.Service
     const store = yield* SessionStore.Service
     const registry = yield* Tool.Service
+    const memory = yield* SessionMemory.Service
     const services = yield* CodeModeTool.services
     const api = yield* CodeModeApi.Service
     const agentRunner = yield* CodeModeAgents.Service
@@ -197,6 +199,11 @@ const layer = Layer.effect(
         agents: codeModeAgents,
         ...(full && replFlag ? { repl: true, ...(session.parentID !== undefined ? { subagent: true } : {}) } : {}),
       }
+      const toolPolicy = modelTools({ model: policyModel, websearch: hasWebSearch, fullCodeMode: mode.full })
+      // Memory lives on this machine, so a confined workspace environment never sees it.
+      const memoryOn =
+        environment.id === Environment.localID && location.workspaceID === undefined && (yield* memory.enabled)
+      if (!memoryOn) for (const name of SessionMemory.toolNames) toolPolicy.hidden.add(name)
       const tools = yield* registry.snapshot(policy, {
         mode,
         services,
@@ -207,7 +214,7 @@ const layer = Layer.effect(
         ).pipe(Context.add(Location.Service, location)),
         agents: agentRunner,
         // An agent that can't run `execute` (such as explore) keeps every tool direct, so give it the flag-off policy.
-        tools: modelTools({ model: policyModel, websearch: hasWebSearch, fullCodeMode: mode.full }),
+        tools: toolPolicy,
       })
       const cwd = yield* sessionCwd.current(session.id)
       const loaded = yield* Effect.all(
@@ -261,11 +268,16 @@ const layer = Layer.effect(
         selection.instructions,
         model.ref,
       )
+      const recalled = selection.tools.definitions.some((tool) => tool.name === "vault_search")
+        ? yield* memory.context(selection.session)
+        : undefined
       return {
         session: selection.session,
         agent: selection.agent,
         model,
-        initial: history.initial,
+        initial: recalled
+          ? [...history.initial, { key: Instructions.Key.make("core/local-memory"), text: recalled }]
+          : history.initial,
         messages: history.entries.map((entry) => entry.message),
         tools: selection.tools,
       }
@@ -318,6 +330,7 @@ export const node = makeLocationNode({
     SessionRunnerModel.node,
     SessionModelRequest.node,
     SessionStore.node,
+    SessionMemory.node,
     SkillInstructions.node,
     ThinkingSignature.node,
     Tool.node,

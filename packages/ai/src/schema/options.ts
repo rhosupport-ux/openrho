@@ -221,6 +221,8 @@ export class LanguageModelCompatibility extends Schema.Class<LanguageModelCompat
   requireReasoning: Schema.optional(Schema.Boolean),
   maxTokensField: Schema.optional(LanguageModelMaxTokensFieldCompatibility),
   requireFinishReason: Schema.optional(Schema.Boolean),
+  /** The chat template writes `<think>` into the prompt: a reply starts inside its reasoning and ends it with a bare `</think>`. */
+  thinkInPrompt: Schema.optional(Schema.Boolean),
   requireAssistantAfterTool: Schema.optional(Schema.Boolean),
   /** Send `""` instead of `null` content on assistant messages that only carry tool calls. */
   requireAssistantContent: Schema.optional(Schema.Boolean),

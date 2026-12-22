@@ -290,8 +290,6 @@ export const dict: Record<Keys, string> = {
     "Modellbudsjettet er nådd · denne modellen er satt på pause til det tilbakestilles",
   "ui.sessionTurn.budgetLimit.useFreeModel": "Bruk en gratis modell",
   "ui.sessionTurn.budgetLimit.switchModel": "Bytt modell",
-  "ui.sessionTurn.goLimit.title": "Du har nådd forbruksgrensen for OpenCode Go.",
-  "ui.sessionTurn.goLimit.lineReset": "Du har nådd forbruksgrensen for OpenCode Go. Den tilbakestilles {{time}}.",
   "dialog.usageExceeded.freeTier.reset": "Gratismeldingene dine tilbakestilles {{time}}.",
   "ui.messagePart.compaction.queued": "Øktkomprimering i kø",
   "ui.messagePart.compaction.done": "Komprimert",

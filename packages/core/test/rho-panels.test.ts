@@ -154,3 +154,101 @@ test("signed in, the MCP and servers panels read the account through its session
     await rm(home, { recursive: true, force: true })
   }
 })
+
+test("remote control: shows this computer and whether the relay has it online, never its token", async () => {
+  const calls: string[] = []
+  const { home, store, panels } = await signedIn(async (url, init) => {
+    calls.push(`${init?.method ?? "GET"} ${url}`)
+    if (String(url).endsWith("/v1/machines") && init?.method === "POST") return Response.json({ machine: { id: "m-1", name: "Studio PC" }, token: "rho_mch_synthetic-connector-token" }, { status: 201 })
+    if (String(url).endsWith("/v1/machines/m-1") && (init?.method ?? "GET") === "GET") return Response.json({ machine: { id: "m-1", name: "Studio PC", online: true } })
+    if (String(url).endsWith("/v1/machines/m-1") && init?.method === "DELETE") return Response.json({ ok: true })
+    throw new Error(`unexpected ${url}`)
+  })
+  try {
+    expect(await panels.remote()).toEqual({ enabled: true, removed: false, machine: null, online: null })
+    const session = readCloudSession(home)!
+    const { registerMachine } = await import("../src/rho/machine")
+    const fresh = makeRhoPanels({ home, vault: store, send: async (url, init) => {
+      calls.push(`${init?.method ?? "GET"} ${url}`)
+      if (String(url).endsWith("/v1/machines") && init?.method === "POST") return Response.json({ machine: { id: "m-1", name: "Studio PC" }, token: "rho_mch_synthetic-connector-token" }, { status: 201 })
+      if ((init?.method ?? "GET") === "GET") return Response.json({ machine: { id: "m-1", name: "Studio PC", online: true } })
+      return Response.json({ ok: true })
+    } })
+    await registerMachine({ ...session, token: "synthetic-session" }, store, home, { name: "Studio PC", os: "linux", harnesses: ["openrho"] },
+      async () => Response.json({ machine: { id: "m-1", name: "Studio PC" }, token: "rho_mch_synthetic-connector-token" }, { status: 201 }))
+    const shown = await fresh.remote()
+    expect(shown).toEqual({ enabled: true, removed: false, machine: { id: "m-1", name: "Studio PC" }, online: true })
+    expect(JSON.stringify(shown)).not.toContain("rho_mch_")
+    expect(await fresh.setRemote(false)).toMatchObject({ enabled: false })
+    expect(await fresh.setRemote(true)).toMatchObject({ enabled: true })
+    expect(await fresh.removeComputer()).toEqual({ removed: true })
+    expect(await fresh.remote()).toEqual({ enabled: false, removed: false, machine: null, online: null })
+    expect(calls).toContain("DELETE https://cloud.example.test/v1/machines/m-1")
+  } finally { await rm(home, { recursive: true, force: true }) }
+})
+
+test("remote control reads null while signed out", async () => {
+  const home = await mkdtemp(join(tmpdir(), "rho-panels-test-"))
+  try {
+    const panels = makeRhoPanels({ home, vault: vault(), send: async () => { throw new Error("no call") } })
+    expect(await panels.remote()).toBeNull()
+    expect(await panels.setRemote(false)).toBeNull()
+    expect(await panels.removeComputer()).toBeNull()
+  } finally { await rm(home, { recursive: true, force: true }) }
+})
+
+test("guest answers stay on the device until a signed-in user chooses to transfer them", async () => {
+  const calls: string[] = []
+  const send: Fetch = async (input, init) => {
+    expect(String(input)).toBe("https://cloud.example.test/v1/account/profile")
+    calls.push(init?.method ?? "GET")
+    if (init?.method !== "PUT") return Response.json({ profile: null })
+    expect(new Headers(init.headers).get("authorization")).toBe("Bearer synthetic-session")
+    expect(JSON.parse(String(init.body))).toEqual({ app: "openrho", revision: null, role: "student" })
+    return Response.json({ profile: {
+      role: "student", role_other: null, view_mode: null, answers: {}, asked_by_app: "openrho",
+      answered_at: "", revision: "server-revision",
+    } })
+  }
+  const { home, store, panels } = await signedIn(send)
+  try {
+    await signOut(store, home)
+    const guest = await panels.setProfile(null, null, { role: "student" })
+    expect(guest.profile?.role).toBe("student")
+    expect(calls).toEqual([])
+
+    await commitCloudCredential({
+      url: "https://cloud.example.test", email: "a@example.test", token: "synthetic-session", signedInAt: "",
+    }, store, home)
+    const current = await panels.profile()
+    if (!current) throw new Error("expected the account profile state")
+    expect(typeof current.account).toBe("string")
+    expect(current.profile).toBeNull()
+    expect(current.device?.role).toBe("student")
+    await expect(panels.setProfile(null, null, { role: "student" })).rejects.toThrow("account changed")
+    expect(calls).toEqual(["GET"])
+
+    const saved = await panels.setProfile(current.account, null, { role: "student", role_other: null })
+    expect(saved.profile?.role).toBe("student")
+    await panels.discardDeviceProfile(guest.profile!.revision)
+    expect(await panels.profile()).toMatchObject({ device: null })
+    expect(calls).toEqual(["GET", "PUT", "GET"])
+  } finally { await rm(home, { recursive: true, force: true }) }
+})
+
+test("an older account service leaves About you unavailable until the route is present", async () => {
+  let response = () => Response.json({ error: "not_found" }, { status: 404 })
+  const { home, panels } = await signedIn(async () => response())
+  try {
+    expect(await panels.profile()).toBeNull()
+    response = () => Response.json({ profile: null })
+    expect(await panels.profile()).toMatchObject({ account: expect.any(String), profile: null })
+    // Only the account API's own not_found answer means the route is missing; a proxy or other 404 stays an error.
+    response = () => new Response("<html>not found</html>", { status: 404 })
+    await expect(panels.profile()).rejects.toThrow("404")
+    response = () => Response.json({ error: "other" }, { status: 404 })
+    await expect(panels.profile()).rejects.toThrow("404")
+    response = () => Response.json({ error: "unauthorized" }, { status: 401 })
+    await expect(panels.profile()).rejects.toThrow("401")
+  } finally { await rm(home, { recursive: true, force: true }) }
+})

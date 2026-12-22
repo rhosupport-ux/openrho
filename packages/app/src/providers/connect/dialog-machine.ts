@@ -86,8 +86,6 @@ export type ProviderDialogState =
 
 export type ProviderCatalogSnapshot = {
   readonly hasModels: boolean
-  /** The provider's model to select right after sign-in instead of opening the models step. */
-  readonly signInModel?: ModelChoice
 }
 
 export type ModelChoice = { readonly providerID: string; readonly modelID: string; readonly variant?: string }
@@ -299,8 +297,7 @@ export function providerBackTarget(state: ProviderDialogState): ProviderBackTarg
   )
     return "accounts"
 
-  if (view.methods.length > 1 && view.methodIndex !== undefined)
-    return "methods"
+  if (view.methods.length > 1 && view.methodIndex !== undefined) return "methods"
 
   return picker
 }
@@ -676,6 +673,7 @@ function connectTransition(
   }
 
   const notify: ProviderDialogEffect[] = [...effects, { type: "connected.notify", provider: state.provider }]
+
   if (step.kind === "claude") {
     // Each connect saves a new account, so drop the ones this check replaces.
     const replacing = step.phase.status === "starting" ? step.phase.replacing : []
@@ -702,17 +700,6 @@ function connectTransition(
   // The picker only lists the newest model per family by default, which hides most of what a new connection
   // just unlocked. Show everything the connected integration offers.
   const reveal: ProviderDialogEffect[] = [...notify, { type: "models.reveal", provider: state.provider }]
-
-  if (catalog?.signInModel)
-    return {
-      state: { ...notified, completed: true, closed: true },
-      effects: [
-        ...reveal,
-        { type: "toast.connected", provider: state.provider },
-        { type: "dialog.close" },
-        { type: "model.apply", selection: catalog.signInModel },
-      ],
-    }
 
   const finished = finish(notified, !!catalog?.hasModels)
 

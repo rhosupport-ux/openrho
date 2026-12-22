@@ -40,7 +40,7 @@ export default {
   "error.installOpencode": "OpenRho gurmak şowsuz",
   "error.alreadyAdded": "{{distro}} eýýäm goşuldy",
   "error.opencodeMissing": "açyk kod bu distroda gurlanok",
-  "error.opencodeCannotRun": "opencode guruldy, ýöne işledip bilmedi",
+  "error.opencodeCannotRun": "OpenRho guruldy, ýöne işledip bilmedi",
   "error.opencodeNotInstalled": "OpenRho {{distro}} gurulmady",
   "error.updateVersion":
     "OpenRho täzelenmesi gutardy, ýöne {{distro}} henizem {{installed}} habar berýär; garaşylýan {{expected}}",

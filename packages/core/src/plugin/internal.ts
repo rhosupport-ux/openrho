@@ -94,6 +94,8 @@ import { ArtifactTools } from "../tool/plugin/artifact.js"
 import { AutomationTools } from "../tool/plugin/automation.js"
 import { SessionInterruptTool } from "../tool/plugin/session-interrupt.js"
 import { CancelTool } from "../tool/plugin/cancel.js"
+import { SessionMemory } from "../rho/memory.js"
+import { VaultMemoryTools } from "../tool/plugin/vault-memory.js"
 import { SessionSearchTools } from "../tool/plugin/session-search.js"
 import { ShellTool } from "../tool/plugin/shell.js"
 import { SkillTool } from "../tool/plugin/skill.js"
@@ -122,7 +124,6 @@ import { ModelsDevPlugin } from "./models-dev.js"
 import { McpCodeModeDefaultsPlugin } from "./mcp-codemode-defaults.js"
 import { ProviderPlugins } from "./provider.js"
 import { DynamicProviderPlugin } from "./provider/dynamic.js"
-import { WebSearchPlugins } from "./websearch/index.js"
 import { SkillPlugin } from "./skill.js"
 import { McpSkillPlugin } from "./mcp-skill.js"
 import { VcsHgPlugin } from "./vcs/hg.js"
@@ -186,6 +187,7 @@ const nodes = [
   SessionCompaction.node,
   SessionInstructions.node,
   SessionSearch.node,
+  SessionMemory.node,
   SessionSearchBuild.node,
   SubagentJob.node,
   SharedCache.node,
@@ -227,7 +229,6 @@ const pre = [
   VcsHgPlugin.Plugin,
   ModelsDevPlugin,
   ...ProviderPlugins,
-  ...WebSearchPlugins,
   PatchTool.Plugin,
   ...OptimizePlugin.Plugins,
   VerbosityPlugin.Plugin,
@@ -251,6 +252,7 @@ const pre = [
   MachineTools.Plugin,
   SessionInterruptTool.Plugin,
   SessionSearchTools.Plugin,
+  VaultMemoryTools.Plugin,
   ShellTool.Plugin,
   SkillTool.Plugin,
   SubagentTool.Plugin,

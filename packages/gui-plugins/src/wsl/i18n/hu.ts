@@ -40,8 +40,8 @@ export default {
   "error.installDistro": "A disztribúció telepítése sikertelen: {{distro}}",
   "error.installOpencode": "Az OpenRho telepítése sikertelen",
   "error.alreadyAdded": "A(z) {{distro}} már hozzá van adva",
-  "error.opencodeMissing": "Az opencode nincs telepítve ebben a disztribúcióban",
-  "error.opencodeCannotRun": "Az opencode telepítve van, de nem futtatható",
+  "error.opencodeMissing": "Az OpenRho nincs telepítve ebben a disztribúcióban",
+  "error.opencodeCannotRun": "Az OpenRho telepítve van, de nem futtatható",
   "error.opencodeNotInstalled": "Az OpenRho nincs telepítve ebben: {{distro}}",
   "error.updateVersion":
     "Az OpenRho frissítése befejeződött, de a(z) {{distro}} továbbra is ezt jelenti: {{installed}}; a várt érték: {{expected}}",

@@ -16,6 +16,7 @@ import { usePlatform } from "@/runtime/platform/platform"
 import { showToast } from "@/shell/notifications/toast"
 import { keyRevoked, keysRevoked } from "./key-changes"
 import { toaster } from "@opencode/ui/toast"
+import { Switch as Toggle } from "@opencode/ui/switch"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useCommand } from "@/shell/commands/command"
 import { useDialog } from "@opencode/ui/context/dialog"
@@ -29,7 +30,8 @@ import { useMcpController } from "@/providers/connect/mcp"
 import { sessionTitle } from "@/session/title"
 import type { SessionInbox } from "@/shell/titlebar/inbox-model"
 import type { Provider } from "@/runtime/server/types"
-import { API_URL, SERVERS_URL } from "./model"
+import { API_URL } from "./model"
+import { useServerMarketplace } from "@/servers/marketplace/command"
 import {
   agentStatus,
   KEY_LIMIT,
@@ -45,6 +47,8 @@ import {
   usagePercent,
   type Panel,
   type Status,
+  remoteStatus,
+  type Remote,
 } from "./panel-model"
 import keyIcon from "../../vendor/rhobear-design/icons/key.png"
 import plugIcon from "../../vendor/rhobear-design/icons/plug.png"
@@ -60,6 +64,7 @@ import teamsIcon from "../../vendor/rhobear-design/icons/teams.png"
 import reviewsIcon from "../../vendor/rhobear-design/icons/reviews.png"
 import voiceIcon from "../../vendor/rhobear-design/icons/voice.png"
 import "./panels.css"
+import { product } from "./product-names"
 
 const decodeString = Schema.decodeUnknownOption(Schema.String)
 
@@ -900,20 +905,6 @@ function Models() {
   )
 }
 
-// Tool ids keep the old product keys; people read the new names (rename 12-17). A short name like "mcp" is an acronym.
-const PRODUCT_NAMES = new Map([
-  ["forge", "ShapeRho"],
-  ["herald", "CallRho"],
-  ["computer", "DriveRho"],
-  ["capturd", "DemoRho"],
-  ["regent", "DialRho"],
-  ["builds", "OpenRho"],
-])
-
-const product = (name: string) =>
-  PRODUCT_NAMES.get(name) ??
-  (name.length <= 3 ? name.toUpperCase() : name.slice(0, 1).toUpperCase() + name.slice(1))
-
 const PRODUCT_ICONS = new Map(
   Object.entries({
     forge: forgeIcon,
@@ -1123,7 +1114,7 @@ function McpConnections() {
 function Servers() {
   const t = useT()
   const language = useLanguage()
-  const platform = usePlatform()
+  const openMarketplace = useServerMarketplace()
   const rhobear = useRhobear()
   const [servers, actions] = createResource(() => rhobear.servers())
   const date = (at?: string) => shortDate(at, language.intl())
@@ -1144,9 +1135,8 @@ function Servers() {
               <img class="rb-ic" src={serverIcon} alt="" />
               <h2>{t("openrho.servers.none.title")}</h2>
               <p>{t("openrho.servers.none.body")}</p>
-              <button class="rb-btn rb-primary" type="button" onClick={() => platform.openExternal(SERVERS_URL)}>
+              <button class="rb-btn rb-primary" type="button" onClick={openMarketplace}>
                 {t("openrho.servers.see")}
-                <Outbound />
               </button>
             </div>
           }
@@ -1166,14 +1156,103 @@ function Servers() {
           </Group>
           <p class="rb-note">{t("openrho.servers.note")}</p>
           <div class="openrho-panel-actions">
-            <button class="rb-btn" type="button" onClick={() => platform.openExternal(SERVERS_URL)}>
+            <button class="rb-btn" type="button" onClick={openMarketplace}>
               {t("openrho.servers.rent")}
-              <Outbound />
             </button>
           </div>
         </Show>
       )}
     </Account>
+  )
+}
+
+// This computer as one of the RHOBEAR account's computers, so the phone app can reach it through the relay.
+function ThisComputer() {
+  const t = useT()
+  const rhobear = useRhobear()
+  const [remote, actions] = createResource(() => rhobear.remote.get())
+  const [busy, setBusy] = createSignal(false)
+  const [failed, setFailed] = createSignal(false)
+
+  const change = async (run: () => Promise<Remote | null>) => {
+    if (busy()) return
+
+    setBusy(true)
+    setFailed(false)
+
+    try {
+      actions.mutate(await run())
+    } catch {
+      setFailed(true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // The relay takes a moment to answer after the switch is turned on, so a "checking" status is read again.
+  createEffect(() => {
+    const read = remote()
+
+    if (!read || remoteStatus(read).key !== "openrho.status.checking") return
+
+    const again = setTimeout(() => void actions.refetch(), 3000)
+    onCleanup(() => clearTimeout(again))
+  })
+
+  const detail = (read: Remote) =>
+    read.removed
+      ? t("openrho.remote.removedDetail")
+      : !read.enabled
+        ? t("openrho.remote.offDetail")
+        : read.machine
+          ? t("openrho.remote.as", { name: read.machine.name })
+          : t("openrho.remote.connecting")
+
+  return (
+    <Show when={!remote.error} fallback={<Notice text={t("openrho.remote.failed")} retry={() => void actions.refetch()} />}>
+      <Show when={remote()}>
+        {(read) => (
+          <Group title={t("openrho.remote.title")}>
+            <Row icon={machineIcon} title={t("openrho.remote.reachable")} detail={detail(read())}>
+              <Tag status={remoteStatus(read())} />
+            </Row>
+            <div class="rb-pad openrho-panel-actions" data-action="openrho-remote-control">
+              <span class="rb-grow">{t("openrho.remote.switch")}</span>
+              <Toggle
+                checked={read().enabled}
+                disabled={busy()}
+                onChange={(checked) => void change(() => rhobear.remote.update({ enabled: checked }))}
+              />
+            </div>
+            <Show when={read().machine && read().enabled}>
+              <div class="rb-pad openrho-panel-actions">
+                <button
+                  class="rb-btn rb-small"
+                  type="button"
+                  disabled={busy()}
+                  onClick={() => void change(async () => {
+                    const result = await rhobear.remote.remove()
+
+                    // The cloud kept the computer (or could not answer): show the failure instead of quietly staying.
+                    if (result && !result.removed) throw new Error("This computer was not removed")
+
+                    return rhobear.remote.get()
+                  })}
+                >
+                  {t("openrho.remote.remove")}
+                </button>
+              </div>
+            </Show>
+            <Show when={failed()}>
+              <p class="rb-pad rb-note" role="alert">{t("openrho.remote.removeFailed")}</p>
+            </Show>
+          </Group>
+        )}
+      </Show>
+      <Show when={remote()}>
+        <p class="rb-note">{t("openrho.remote.note")}</p>
+      </Show>
+    </Show>
   )
 }
 
@@ -1236,6 +1315,11 @@ function Machines(props: {
             <>
               <Show when={props.agents}>
                 <p class="rb-note">{t("openrho.agents.intro")}</p>
+              </Show>
+              <Show when={!props.agents}>
+                <LocalAccount>
+                  <ThisComputer />
+                </LocalAccount>
               </Show>
               <Group
                 title={props.agents ? t("openrho.agents.yours") : t("openrho.machines.yours", { count: connected() })}

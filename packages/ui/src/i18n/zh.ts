@@ -286,8 +286,6 @@ export const dict = {
   "ui.sessionTurn.budgetLimit.modelsUntilReset": "已达模型预算上限 · 此模型暂停至预算重置",
   "ui.sessionTurn.budgetLimit.useFreeModel": "使用免费模型",
   "ui.sessionTurn.budgetLimit.switchModel": "切换模型",
-  "ui.sessionTurn.goLimit.title": "你已达到 OpenCode Go 用量上限。",
-  "ui.sessionTurn.goLimit.lineReset": "你已达到 OpenCode Go 用量上限，将于 {{time}} 重置。",
   "dialog.usageExceeded.freeTier.reset": "你的免费消息将于 {{time}} 重置。",
   "ui.messagePart.compaction.queued": "会话压缩已排队",
   "ui.messagePart.compaction.done": "已压缩",

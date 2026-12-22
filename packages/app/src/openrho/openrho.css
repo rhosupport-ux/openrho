@@ -4,6 +4,23 @@
 @import "../../../ui/src/theme/rhobear-design/web.css";
 @import "../../../ui/src/theme/rhobear-design/chat.css";
 
+.openrho-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--rb-space-2);
+  min-width: 0;
+}
+.openrho-lockup .rb-wordmark {
+  color: var(--rb-ink);
+  font-family: Inter, var(--rb-font);
+  line-height: 1;
+}
+.openrho-lockup-mark {
+  width: var(--rb-space-6);
+  height: auto;
+  flex: none;
+}
+
 [data-component="openrho-sign-in"] {
   position: absolute;
   inset: 0;
@@ -22,14 +39,10 @@
   text-align: center;
 }
 [data-component="openrho-sign-in"] .openrho-lockup {
-  display: flex;
-  align-items: center;
-  gap: var(--rb-space-3);
   margin-bottom: var(--rb-space-3);
 }
-[data-component="openrho-sign-in"] .openrho-lockup img {
-  width: var(--rb-size-xxl);
-  height: var(--rb-size-xxl);
+[data-component="openrho-sign-in"] .openrho-lockup-mark {
+  width: calc(2 * var(--rb-space-5));
 }
 [data-component="openrho-sign-in"] .rb-note {
   max-width: var(--rb-width-text);
@@ -93,10 +106,14 @@
 .openrho-side-top.openrho-mac-inset {
   padding-left: calc(var(--rb-space-8) + var(--rb-space-7));
 }
-.openrho-mark {
-  width: var(--rb-size-xl);
-  height: var(--rb-size-xl);
-  flex: none;
+.openrho-side-top .openrho-lockup {
+  margin-inline-end: auto;
+}
+.openrho-side-top .rb-wordmark {
+  font-size: var(--rb-size-l);
+}
+.openrho-side-top.openrho-mac-inset .rb-wordmark {
+  font-size: var(--rb-size-m);
 }
 .openrho-new {
   margin: var(--rb-space-1) 0 var(--rb-space-3);

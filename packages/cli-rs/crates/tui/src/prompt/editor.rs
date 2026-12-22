@@ -851,7 +851,6 @@ impl Inner {
                     model,
                     provider,
                     variant: selection.model.as_ref().and_then(|model| model.variant.clone()),
-                    limit: tui.local.limit_label(),
                 }
             }
             _ => Display::default(),

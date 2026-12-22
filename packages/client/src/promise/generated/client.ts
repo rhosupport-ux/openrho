@@ -400,6 +400,15 @@ import type {
   ExperimentalRhobearCreditOutput,
   ExperimentalRhobearMcpOutput,
   ExperimentalRhobearServersOutput,
+  ExperimentalRhobearRemoteGetOutput,
+  ExperimentalRhobearRemoteUpdateInput,
+  ExperimentalRhobearRemoteUpdateOutput,
+  ExperimentalRhobearRemoteRemoveOutput,
+  ExperimentalRhobearProfileGetOutput,
+  ExperimentalRhobearProfileUpdateInput,
+  ExperimentalRhobearProfileUpdateOutput,
+  ExperimentalRhobearProfileDiscardDeviceInput,
+  ExperimentalRhobearProfileDiscardDeviceOutput,
   WebsearchProvidersInput,
   WebsearchProvidersOutput,
   WebsearchQueryInput,
@@ -408,6 +417,12 @@ import type {
   ExperimentalUsageLimitsOutput,
   ExperimentalFlagGetInput,
   ExperimentalFlagGetOutput,
+  ExperimentalMemoryGetInput,
+  ExperimentalMemoryGetOutput,
+  ExperimentalMemoryUpdateInput,
+  ExperimentalMemoryUpdateOutput,
+  ExperimentalMemoryForgetInput,
+  ExperimentalMemoryForgetOutput,
   ConfigGetInput,
   ConfigGetOutput,
   ConfigShellsOutput,
@@ -2458,6 +2473,79 @@ export function make(options: ClientOptions) {
             },
             requestOptions,
           ),
+        remote: {
+          get: (requestOptions?: RequestOptions) =>
+            request<ExperimentalRhobearRemoteGetOutput>(
+              {
+                method: "GET",
+                path: `/api/experimental/rhobear/remote`,
+                successStatus: 200,
+                declaredStatuses: [400, 401, 403, 503],
+                empty: false,
+              },
+              requestOptions,
+            ),
+          update: (input: ExperimentalRhobearRemoteUpdateInput, requestOptions?: RequestOptions) =>
+            request<ExperimentalRhobearRemoteUpdateOutput>(
+              {
+                method: "PUT",
+                path: `/api/experimental/rhobear/remote`,
+                body: { enabled: input["enabled"] },
+                successStatus: 200,
+                declaredStatuses: [400, 401, 403, 503],
+                empty: false,
+              },
+              requestOptions,
+            ),
+          remove: (requestOptions?: RequestOptions) =>
+            request<ExperimentalRhobearRemoteRemoveOutput>(
+              {
+                method: "DELETE",
+                path: `/api/experimental/rhobear/remote/machine`,
+                successStatus: 200,
+                declaredStatuses: [400, 401, 403, 503],
+                empty: false,
+              },
+              requestOptions,
+            ),
+        },
+        profile: {
+          get: (requestOptions?: RequestOptions) =>
+            request<ExperimentalRhobearProfileGetOutput>(
+              {
+                method: "GET",
+                path: `/api/experimental/rhobear/profile`,
+                successStatus: 200,
+                declaredStatuses: [400, 401, 403, 503],
+                empty: false,
+              },
+              requestOptions,
+            ),
+          update: (input: ExperimentalRhobearProfileUpdateInput, requestOptions?: RequestOptions) =>
+            request<ExperimentalRhobearProfileUpdateOutput>(
+              {
+                method: "PUT",
+                path: `/api/experimental/rhobear/profile`,
+                body: { account: input["account"], revision: input["revision"], fields: input["fields"] },
+                successStatus: 200,
+                declaredStatuses: [400, 401, 403, 503],
+                empty: false,
+              },
+              requestOptions,
+            ),
+          discardDevice: (input: ExperimentalRhobearProfileDiscardDeviceInput, requestOptions?: RequestOptions) =>
+            request<ExperimentalRhobearProfileDiscardDeviceOutput>(
+              {
+                method: "PUT",
+                path: `/api/experimental/rhobear/profile/device`,
+                body: { revision: input["revision"] },
+                successStatus: 200,
+                declaredStatuses: [400, 401, 403, 503],
+                empty: false,
+              },
+              requestOptions,
+            ),
+        },
       },
       usage: {
         limits: (input?: ExperimentalUsageLimitsInput, requestOptions?: RequestOptions) =>
@@ -2482,6 +2570,45 @@ export function make(options: ClientOptions) {
               query: { location: input?.["location"] },
               successStatus: 200,
               declaredStatuses: [400, 401, 404],
+              empty: false,
+            },
+            requestOptions,
+          ),
+      },
+      memory: {
+        get: (input?: ExperimentalMemoryGetInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalMemoryGetOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/memory`,
+              query: { location: input?.["location"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 503],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        update: (input: ExperimentalMemoryUpdateInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalMemoryUpdateOutput>(
+            {
+              method: "PATCH",
+              path: `/api/experimental/memory`,
+              query: { location: input["location"] },
+              body: { enabled: input["enabled"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 503],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        forget: (input?: ExperimentalMemoryForgetInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalMemoryForgetOutput>(
+            {
+              method: "DELETE",
+              path: `/api/experimental/memory/project`,
+              query: { location: input?.["location"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 503],
               empty: false,
             },
             requestOptions,

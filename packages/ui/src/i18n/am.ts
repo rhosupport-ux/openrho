@@ -262,8 +262,6 @@ export const dict = {
   "ui.sessionTurn.budgetLimit.modelsUntilReset": "የሞዴል በጀት ላይ ደርሷል · ይህ ሞዴል ዳግም እስኪጀመር ቆሟል",
   "ui.sessionTurn.budgetLimit.useFreeModel": "ነፃ ሞዴል ተጠቀም",
   "ui.sessionTurn.budgetLimit.switchModel": "ሞዴል ቀይር",
-  "ui.sessionTurn.goLimit.title": "የOpenCode Go አጠቃቀም ገደብዎ ላይ ደርሰዋል።",
-  "ui.sessionTurn.goLimit.lineReset": "የOpenCode Go አጠቃቀም ገደብዎ ላይ ደርሰዋል። በ{{time}} ዳግም ይጀምራል።",
   "dialog.usageExceeded.freeTier.reset": "ነፃ መልእክቶችዎ በ{{time}} ዳግም ይጀምራሉ።",
   "ui.messagePart.compaction.queued": "የክፍለ ጊዜ ማጠቃለያ ወረፋ ላይ ነው",
   "ui.messagePart.compaction.done": "ተጠቃሏል",

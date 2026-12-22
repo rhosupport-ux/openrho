@@ -1227,7 +1227,6 @@ fn builtins(external: Vec<Builtin>) -> Vec<Builtin> {
         super::prompt_footer::plugin().into(),
         super::btw::plugin().into(),
         super::sidebar_context::plugin().into(),
-        super::sidebar_limit::plugin().into(),
         super::sidebar_mcp::plugin().into(),
         super::sidebar_todo::plugin().into(),
         super::sidebar_footer::plugin().into(),

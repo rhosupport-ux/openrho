@@ -40,8 +40,8 @@ export default {
   "error.installDistro": "Инсталација дистрибуције није успела: {{distro}}",
   "error.installOpencode": "OpenRho инсталација није успела",
   "error.alreadyAdded": "{{distro}} је већ додат",
-  "error.opencodeMissing": "opencode није инсталиран у овој дистрибуцији",
-  "error.opencodeCannotRun": "opencode је инсталиран, али не може да се покрене",
+  "error.opencodeMissing": "OpenRho није инсталиран у овој дистрибуцији",
+  "error.opencodeCannotRun": "OpenRho је инсталиран, али не може да се покрене",
   "error.opencodeNotInstalled": "OpenRho није инсталиран у {{distro}}",
   "error.updateVersion":
     "OpenRho ажурирање је завршено, али {{distro}} и даље извештава {{installed}}; очекивано {{expected}}",

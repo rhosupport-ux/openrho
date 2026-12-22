@@ -8,6 +8,7 @@ import blurredPhotoImage from "../../../.opencode/skills/background-blurred-phot
 import cloudSky from "../../../.opencode/skills/background-cloud-sky/SKILL.md" with { type: "text" }
 import contourLines from "../../../.opencode/skills/background-contour-lines/SKILL.md" with { type: "text" }
 import life from "../../../.opencode/skills/background-design/life.js" with { type: "text" }
+// @ts-expect-error Imported as text; TypeScript only sees the script.
 import qa from "../../../.opencode/skills/background-design/qa.mjs" with { type: "text" }
 import recipes from "../../../.opencode/skills/background-design/RECIPES.md" with { type: "text" }
 import design from "../../../.opencode/skills/background-design/SKILL.md" with { type: "text" }
@@ -34,6 +35,7 @@ import cornersSpacingConcentricCheck from "../../../.opencode/skills/corners-spa
 import depthLight from "../../../.opencode/skills/depth-light/SKILL.md" with { type: "text" }
 import depthLightDepthCheck from "../../../.opencode/skills/depth-light/depth_check.js" with { type: "text" }
 import designRules from "../../../.opencode/skills/design-rules/SKILL.md" with { type: "text" }
+// @ts-expect-error Imported as text; TypeScript only sees the script.
 import designRulesRun from "../../../.opencode/skills/design-rules/run.mjs" with { type: "text" }
 import honestCommerce from "../../../.opencode/skills/honest-commerce/SKILL.md" with { type: "text" }
 import honestCommerceCommerceCheck from "../../../.opencode/skills/honest-commerce/commerce_check.js" with { type: "text" }
@@ -46,6 +48,7 @@ import uiMotion from "../../../.opencode/skills/ui-motion/SKILL.md" with { type:
 import uiMotionMotionCheck from "../../../.opencode/skills/ui-motion/motion_check.js" with { type: "text" }
 import uiMotionSpring from "../../../.opencode/skills/ui-motion/spring.js" with { type: "text" }
 import uiStates from "../../../.opencode/skills/ui-states/SKILL.md" with { type: "text" }
+// @ts-expect-error Imported as text; TypeScript only sees the script.
 import uiStatesStatesHarness from "../../../.opencode/skills/ui-states/states_harness.mjs" with { type: "text" }
 import uxLaws from "../../../.opencode/skills/ux-laws/SKILL.md" with { type: "text" }
 import uxLawsUxCheck from "../../../.opencode/skills/ux-laws/ux_check.js" with { type: "text" }

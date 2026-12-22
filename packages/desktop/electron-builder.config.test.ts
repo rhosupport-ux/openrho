@@ -65,7 +65,12 @@ test.each(channels)("channel identity for $channel", ({ channel, appId, productN
   // Only prod follows OpenRho's own feed on models.rhobear.ai; dev and beta have none, so no packaged OpenRho can
   // offer OpenCode's updates from opencode.ai. macOS stays off until the app is Developer ID signed.
   if (channel === "prod") {
-    expect(config.publish).toEqual({ provider: "generic", url: "https://models.rhobear.ai/releases/openrho-desktop" })
+    expect(config.publish).toEqual({
+      provider: "generic",
+      url: "https://models.rhobear.ai/releases/openrho-desktop",
+      // electron-updater would otherwise batch up to 1000 Range headers, which models.rhobear.ai answers 400.
+      useMultipleRangeRequest: false,
+    })
     expect(config.mac?.publish).toBeNull()
   } else {
     expect(config.publish).toBeNull()

@@ -40,8 +40,8 @@ export default {
   "error.installDistro": "توزیع توزیع نصب نشد: {{distro}}",
   "error.installOpencode": "نصب OpenRho انجام نشد",
   "error.alreadyAdded": "{{distro}} قبلاً اضافه شده است",
-  "error.opencodeMissing": "opencode در این توزیع نصب نشده است",
-  "error.opencodeCannotRun": "opencode نصب شده است اما اجرا نمی شود",
+  "error.opencodeMissing": "OpenRho در این توزیع نصب نشده است",
+  "error.opencodeCannotRun": "OpenRho نصب شده است اما اجرا نمی شود",
   "error.opencodeNotInstalled": "OpenRho در {{distro}} نصب نشده است",
   "error.updateVersion":
     "به‌روزرسانی OpenRho به پایان رسید، اما {{distro}} همچنان {{installed}} را گزارش می‌کند. مورد انتظار {{expected}}",

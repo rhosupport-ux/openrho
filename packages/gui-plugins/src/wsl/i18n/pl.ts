@@ -40,8 +40,8 @@ export default {
   "error.installDistro": "Nie udało się zainstalować dystrybucji: {{distro}}",
   "error.installOpencode": "Nie udało się zainstalować OpenRho",
   "error.alreadyAdded": "Dystrybucja {{distro}} została już dodana",
-  "error.opencodeMissing": "Program opencode nie jest zainstalowany w tej dystrybucji",
-  "error.opencodeCannotRun": "Program opencode jest zainstalowany, ale nie można go uruchomić",
+  "error.opencodeMissing": "Program OpenRho nie jest zainstalowany w tej dystrybucji",
+  "error.opencodeCannotRun": "Program OpenRho jest zainstalowany, ale nie można go uruchomić",
   "error.opencodeNotInstalled": "OpenRho nie jest zainstalowany w dystrybucji {{distro}}",
   "error.updateVersion":
     "Aktualizacja OpenRho została ukończona, ale dystrybucja {{distro}} nadal zgłasza wersję {{installed}}; oczekiwano {{expected}}",

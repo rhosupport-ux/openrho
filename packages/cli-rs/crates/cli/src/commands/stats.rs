@@ -237,7 +237,7 @@ pub fn render_stats(stats: &SessionStatsInfo, options: &RenderOptions, palette: 
     let mut lines: Vec<String> = if details {
         vec![style(&format!("{} · {}", options.label, options.scope), "2")]
     } else if empty {
-        vec![heading, String::new(), style("no activity in this range", "2"), String::new(), style("opencode.ai", "2")]
+        vec![heading, String::new(), style("no activity in this range", "2"), String::new(), style("rhobear.ai", "2")]
     } else {
         let mut lines = vec![heading, String::new()];
         lines.extend(render_activity(stats, options, palette, zone));
@@ -257,7 +257,7 @@ pub fn render_stats(stats: &SessionStatsInfo, options: &RenderOptions, palette: 
                 if stats.streak == 1 { "" } else { "s" }
             ),
             String::new(),
-            style("opencode.ai", "2"),
+            style("rhobear.ai", "2"),
         ]);
         lines
     };
