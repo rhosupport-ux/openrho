@@ -1,0 +1,184 @@
+name: openrho-cli-sign
+run-name: "Sign OpenRho CLI ${{ inputs.version }} @ ${{ github.sha }}"
+
+# Signs the OpenRho CLI archives of an already published version: Windows rho.exe by Sun Sponge, LLC (Azure Artifact
+# Signing through OpenID Connect, the desktop's path) and macOS rho by the Developer ID, notarised. It signs the exact
+# bytes in models.rhobear.ai/releases/bin/<version>/ after checking them against that version's SHA256SUMS.txt, so the
+# version string and the program stay what the desktop's SSH and WSL installs already fetch; only the signature is new.
+# Each repo signs the platform whose secrets it holds, named by the repo variable OPENRHO_CLI_SIGN: the private rho repo
+# 'windows' (Azure accepts only main and v* tags), the public rhosupport-ux/openrho repo 'macos' (free macOS minutes,
+# the Developer ID secrets are set there too). Publishing is a separate, reviewed step (rhobear-operations
+# releases/upload-build.sh), so this workflow only produces artifacts.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Published CLI version X.Y.Z to sign (its archives are read from models.rhobear.ai/releases/bin/X.Y.Z/)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.version }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  fetch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Published archives, checked against SHA256SUMS.txt
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version must be X.Y.Z"; exit 1; }
+          base="https://models.rhobear.ai/releases/bin/$VERSION"
+          mkdir in
+          curl -fsSL --retry 3 -o in/SHA256SUMS.txt "$base/SHA256SUMS.txt"
+          # Only the platforms that get signed here; Linux archives are not signed.
+          while read -r sum name; do
+            case "$name" in
+              openrho-cli-darwin-*.tar.gz|openrho-cli-windows-*.zip) curl -fsSL --retry 3 -o "in/$name" "$base/$name" ;;
+            esac
+          done < in/SHA256SUMS.txt
+          ls in/*.tar.gz in/*.zip
+          (cd in && sha256sum -c SHA256SUMS.txt --ignore-missing)
+          test "$(ls in/*.tar.gz | wc -l)" -ge 1 && test "$(ls in/*.zip | wc -l)" -ge 1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: openrho-cli-published
+          path: in
+          if-no-files-found: error
+          retention-days: 3
+
+  sign-windows:
+    needs: fetch
+    # Azure's federated credentials accept only main, v* tags and the release environment. A branch run would fail at
+    # the sign step, so it does not start.
+    if: ${{ vars.OPENRHO_CLI_SIGN == 'windows' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
+    runs-on: windows-2025
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: openrho-cli-published
+          path: ${{ runner.temp }}/in
+      - name: Unpack the Windows archives
+        run: |
+          mkdir -p "$RUNNER_TEMP/win"
+          for z in "$RUNNER_TEMP"/in/openrho-cli-windows-*.zip; do
+            t=$(basename "$z" .zip); t=${t#openrho-cli-}
+            7z x -y "-o$RUNNER_TEMP/win/$t" "$z" > /dev/null
+            test -f "$RUNNER_TEMP/win/$t/bin/rho.exe"
+          done
+          ls "$RUNNER_TEMP/win"
+      - name: Sign in to Azure (OpenID Connect)
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+      - name: Sign rho.exe
+        uses: azure/trusted-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ vars.ARTIFACT_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.ARTIFACT_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.ARTIFACT_SIGNING_PROFILE }}
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: OpenRho CLI
+          description-url: https://rhobear.ai
+          files-folder: ${{ runner.temp }}\win
+          files-folder-filter: exe
+          files-folder-recurse: true
+          exclude-environment-credential: true
+          exclude-workload-identity-credential: true
+          exclude-managed-identity-credential: true
+          exclude-shared-token-cache-credential: true
+          exclude-visual-studio-credential: true
+          exclude-visual-studio-code-credential: true
+          exclude-azure-powershell-credential: true
+          exclude-azure-developer-cli-credential: true
+          exclude-interactive-browser-credential: true
+      - name: Repack the archives and write checksums
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          for d in "$RUNNER_TEMP"/win/*/; do
+            t=$(basename "$d")
+            (cd "$d" && 7z a -tzip -mx=5 "$RUNNER_TEMP/out/openrho-cli-$t.zip" '*' > /dev/null)
+          done
+          bash packages/desktop/script/sha256sums.sh "$RUNNER_TEMP/out"
+          cat "$RUNNER_TEMP/out/SHA256SUMS.txt"
+      - name: Windows signatures on the repacked archives (signtool verify /pa /v)
+        shell: pwsh
+        run: |
+          $check = Join-Path $env:RUNNER_TEMP 'check'
+          foreach ($z in Get-ChildItem (Join-Path $env:RUNNER_TEMP 'out') -Filter *.zip) {
+            $dir = Join-Path $check $z.BaseName
+            Expand-Archive -Path $z.FullName -DestinationPath $dir -Force
+          }
+          $files = @(Get-ChildItem -Path $check -Recurse -Filter rho.exe)
+          if ($files.Count -eq 0) { throw 'no rho.exe in the repacked archives' }
+          ./packages/desktop/script/verify-signature.ps1 -Path $files.FullName
+      - name: Smoke (x64)
+        run: |
+          "$RUNNER_TEMP/check/openrho-cli-windows-x64/bin/rho.exe" --version
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: openrho-cli-signed-windows
+          path: ${{ runner.temp }}/out
+          if-no-files-found: error
+          retention-days: 14
+
+  sign-macos:
+    needs: fetch
+    if: ${{ vars.OPENRHO_CLI_SIGN == 'macos' }}
+    # macos-15 (Apple silicon, the GA image): macos-26 jobs were never acquired on 2026-12-20 (hosted macOS arm64 capacity).
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: openrho-cli-published
+          path: ${{ runner.temp }}/in
+      - name: Sign and notarise
+        env:
+          MAC_DEVID_P12_B64: ${{ secrets.MAC_DEVID_P12_B64 }}
+          MAC_DEVID_P12_PASSWORD: ${{ secrets.MAC_DEVID_P12_PASSWORD }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_B64: ${{ secrets.ASC_KEY_P8_B64 }}
+        run: |
+          packages/cli/script/sign-mac-cli.sh "$RUNNER_TEMP/out" "$RUNNER_TEMP"/in/openrho-cli-darwin-*.tar.gz
+          cat "$RUNNER_TEMP/out/SHA256SUMS.txt"
+      - name: "Smoke (arm64, quarantined like a download)"
+        run: |
+          d="$RUNNER_TEMP/smoke"
+          mkdir -p "$d"
+          tar -xzf "$RUNNER_TEMP/out/openrho-cli-darwin-arm64.tar.gz" -C "$d"
+          xattr -w com.apple.quarantine "0083;$(printf '%x' "$(date +%s)");Safari;" "$d/bin/rho"
+          codesign -dvv "$d/bin/rho" 2>&1 | grep -E "Authority|TeamIdentifier|flags"
+          "$d/bin/rho" --version
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: openrho-cli-signed-macos
+          path: ${{ runner.temp }}/out
+          if-no-files-found: error
+          retention-days: 14

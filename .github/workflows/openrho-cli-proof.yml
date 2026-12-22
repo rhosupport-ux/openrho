@@ -1,0 +1,65 @@
+name: openrho-cli-proof
+run-name: "OpenRho CLI install proof on a clean Mac and a clean Windows"
+
+# Proves the published CLI on a clean GitHub-hosted Mac and a clean GitHub-hosted Windows: the one-line install from
+# rhobear.ai, rho --version, and the signature facts. It holds no model key and makes no model call.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - name: One-line install, as a person types it
+        run: |
+          echo "$(sw_vers -productName) $(sw_vers -productVersion) $(uname -m), /bin/sh is $(/bin/sh -c 'echo $0')"
+          echo '$ curl -fsSL https://rhobear.ai/install | sh'
+          curl -fsSL https://rhobear.ai/install | sh
+      - name: rho --version
+        run: |
+          export PATH="$HOME/.rhobear/bin:$PATH"
+          echo '$ rho --version'
+          rho --version
+      - name: Signature and notarisation facts
+        run: |
+          bin="$HOME/.rhobear/bin/rho"
+          codesign --verify --strict --verbose=2 "$bin"
+          codesign -dvv "$bin" 2>&1 | grep -E "Identifier|Authority|TeamIdentifier|flags|Timestamp"
+          # A browser download carries the quarantine flag; run the file that way.
+          cp "$bin" "$RUNNER_TEMP/rho-quarantined"
+          xattr -w com.apple.quarantine "0083;$(printf '%x' "$(date +%s)");Safari;" "$RUNNER_TEMP/rho-quarantined"
+          xattr -l "$RUNNER_TEMP/rho-quarantined" | head -2
+          "$RUNNER_TEMP/rho-quarantined" --version
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: One-line install in Windows PowerShell 5.1, as a person types it
+        shell: powershell
+        run: |
+          "$((Get-CimInstance Win32_OperatingSystem).Caption), PowerShell $($PSVersionTable.PSVersion), $env:PROCESSOR_ARCHITECTURE"
+          '$ irm https://rhobear.ai/install.ps1 | iex'
+          irm https://rhobear.ai/install.ps1 | iex
+      - name: rho --version, and the signature on the installed rho.exe
+        shell: powershell
+        run: |
+          $exe = Join-Path $env:LOCALAPPDATA 'rhobear\bin\rho.exe'
+          '$ rho --version'
+          & $exe --version
+          $sig = Get-AuthenticodeSignature -FilePath $exe
+          "Status: $($sig.Status)"
+          "Signer: $($sig.SignerCertificate.Subject)"
+          "Timestamp: $($sig.TimeStamperCertificate.Subject)"
+          if ($sig.Status -ne 'Valid') { throw 'rho.exe is not validly signed' }
+      - name: Same install in PowerShell 7
+        shell: pwsh
+        run: |
+          Remove-Item -Recurse -Force (Join-Path $env:LOCALAPPDATA 'rhobear')
+          irm https://rhobear.ai/install.ps1 | iex
+          & (Join-Path $env:LOCALAPPDATA 'rhobear\bin\rho.exe') --version
