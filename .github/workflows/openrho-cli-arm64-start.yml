@@ -1,0 +1,28 @@
+name: openrho-cli-arm64-start
+on:
+  push:
+    branches: ["check/cli-arm64-start"]
+permissions:
+  contents: read
+jobs:
+  start:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - name: Start the published Apple silicon CLI, quarantined like a download
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          b=https://models.rhobear.ai/releases/openrho-cli/2.5.7; f=openrho-cli-darwin-arm64.tar.gz
+          curl -fsSLO "$b/$f"; curl -fsSLO "$b/SHA256SUMS.txt"
+          grep " $f\$" SHA256SUMS.txt | shasum -a 256 -c -
+          mkdir x && tar -xzf "$f" -C x
+          xattr -w com.apple.quarantine "0083;$(printf '%x' "$(date +%s)");Safari;" x/bin/rho
+          codesign --verify --strict --verbose=2 x/bin/rho
+          test "$(x/bin/rho --version)" = "rho v2.5.7"
+          x/bin/rho --help | head -5
+          echo STARTED-ON-APPLE-SILICON
