@@ -270,8 +270,6 @@ export const dict = {
   "error.page.action.checkUpdates": "ពិនិត្យមើលបច្ចុប្បន្នភាព",
   "error.page.action.updateTo": "ធ្វើបច្ចុប្បន្នភាពទៅ {{version}}",
   "error.page.circular": "[សារាចរ]",
-  "error.page.report.prefix": "សូមរាយការណ៍ពីកំហុសនេះទៅកាន់ក្រុម OpenRho",
-  "error.page.report.discord": "នៅលើ Discord",
   "error.page.version": "កំណែ៖ {{version}}",
   "error.dev.rootNotFound":
     "រកមិនឃើញធាតុឫសទេ។ តើអ្នកភ្លេចបន្ថែមវាទៅ index.html របស់អ្នកទេ? ឬប្រហែលជាគុណលក្ខណៈលេខសម្គាល់ត្រូវបានសរសេរខុស?",
@@ -1296,8 +1294,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "បង្ហាញការជូនដំណឹងប្រព័ន្ធនៅពេលភ្នាក់ងារសួរសំណួរ",
   "settings.general.sounds.questions.title": "សំណួរ",
   "settings.general.sounds.questions.description": "ចាក់សំឡេងនៅពេលភ្នាក់ងារសួរសំណួរ",
-  "settings.general.sounds.interface.title": "ចំណុចប្រទាក់",
-  "settings.general.sounds.interface.description": "ចាក់សំឡេងស្រាលៗនៅពេលស្លាកសញ្ញាបង្ហាញ និងនៅពេលអ្នកលេងជាមួយវា",
   "settings.shortcuts.unbind": "ដកការកំណត់",
   "settings.providers.account.manage": "គ្រប់គ្រងគណនី {{provider}}",
   "settings.providers.account.group": "គណនី",

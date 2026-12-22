@@ -301,8 +301,6 @@ export const dict = {
   "error.page.action.checking": "檢查中…",
   "error.page.action.checkUpdates": "檢查更新",
   "error.page.action.updateTo": "更新到 {{version}}",
-  "error.page.report.prefix": "請將此錯誤回報給 OpenRho 團隊",
-  "error.page.report.discord": "在 Discord 上",
   "error.page.version": "版本: {{version}}",
 
   "error.dev.rootNotFound": "找不到根元素。你是不是忘了把它新增到 index.html？或者 id 屬性拼錯了？",
@@ -1313,8 +1311,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "當代理程式提出問題時顯示系統通知",
   "settings.general.sounds.questions.title": "問題",
   "settings.general.sounds.questions.description": "當代理程式提出問題時播放聲音",
-  "settings.general.sounds.interface.title": "介面",
-  "settings.general.sounds.interface.description": "在標誌字樣出現及你與它互動時播放細微音效",
   "settings.shortcuts.unbind": "解除綁定",
   "settings.providers.account.manage": "管理 {{provider}} 帳戶",
   "settings.providers.account.group": "帳戶",

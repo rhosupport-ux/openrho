@@ -301,8 +301,6 @@ export const dict = {
   "error.page.action.checking": "กำลังตรวจสอบ…",
   "error.page.action.checkUpdates": "ตรวจสอบการอัปเดต",
   "error.page.action.updateTo": "อัปเดตเป็น {{version}}",
-  "error.page.report.prefix": "โปรดรายงานข้อผิดพลาดนี้ให้ทีม OpenRho",
-  "error.page.report.discord": "บน Discord",
   "error.page.version": "เวอร์ชัน: {{version}}",
 
   "error.dev.rootNotFound": "ไม่พบองค์ประกอบรูท คุณลืมเพิ่มใน index.html หรือบางทีแอตทริบิวต์ id อาจสะกดผิด?",
@@ -1344,8 +1342,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "แสดงการแจ้งเตือนระบบเมื่อเอเจนต์ถามคำถาม",
   "settings.general.sounds.questions.title": "คำถาม",
   "settings.general.sounds.questions.description": "เล่นเสียงเมื่อเอเจนต์ถามคำถาม",
-  "settings.general.sounds.interface.title": "อินเทอร์เฟซ",
-  "settings.general.sounds.interface.description": "เล่นเสียงเบา ๆ เมื่อโลโก้ตัวอักษรปรากฏและเมื่อคุณเล่นกับมัน",
   "settings.shortcuts.unbind": "ยกเลิกการกำหนด",
   "settings.providers.account.manage": "จัดการบัญชี {{provider}}",
   "settings.providers.account.group": "บัญชี",

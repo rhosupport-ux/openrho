@@ -272,8 +272,6 @@ export const dict = {
   "error.page.action.checkUpdates": "اپ ڈیٹس لئی چیک کرو",
   "error.page.action.updateTo": "\u2068{{version}}\u2069 تے اپ ڈیٹ کرو",
   "error.page.circular": "[چکری]",
-  "error.page.report.prefix": "مہربانی کر کے اس غلطی دی اطلاع OpenRho ٹیم نوں دیو",
-  "error.page.report.discord": "Discord تے",
   "error.page.version": "ورژن: \u2068{{version}}\u2069",
   "error.dev.rootNotFound":
     "عنصر نئیں لبیا۔ کی تسی ایہنوں اپنے index.html چ شامل کرنا بھل گئے او؟ یا شاید id وصف غلط ہجے ہو گیا اے؟",
@@ -1314,9 +1312,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "جدوں ایجنٹ کوئی سوال پچھے تے سسٹم نوٹیفکیشن وکھاؤ",
   "settings.general.sounds.questions.title": "سوال",
   "settings.general.sounds.questions.description": "جدوں ایجنٹ کوئی سوال پچھے تے آواز چلاؤ",
-  "settings.general.sounds.interface.title": "انٹرفیس",
-  "settings.general.sounds.interface.description":
-    "جدوں ورڈ مارک ظاہر ہووے تے جدوں تسیں ایہدے نال کھیڈو تے ہلکیاں آوازاں چلاؤ",
   "settings.shortcuts.unbind": "ہٹاؤ",
   "settings.providers.account.manage": "⁨{{provider}}⁩ اکاؤنٹ سنبھالو",
   "settings.providers.account.group": "اکاؤنٹ",

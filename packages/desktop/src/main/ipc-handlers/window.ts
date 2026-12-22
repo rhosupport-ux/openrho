@@ -17,7 +17,7 @@ import {
 } from "../windows"
 import { storedZoomLevel } from "../windows/defaults"
 import { requestAttention } from "../windows/attention"
-import { focusWindow, showWindow } from "../windows/focus"
+import { raiseWindow, showWindow } from "../windows/focus"
 import { sender } from "./context"
 
 export const windowHandlers = WindowRpcs.toLayer(
@@ -48,7 +48,7 @@ export const windowHandlers = WindowRpcs.toLayer(
       WindowGetFullscreen: (_args, context) =>
         Effect.sync(() => BrowserWindow.fromWebContents(sender(handoff, context))?.isFullScreen() ?? false),
       WindowSetFocus: (_args, context) =>
-        Effect.sync(() => focusWindow(BrowserWindow.fromWebContents(sender(handoff, context)), app)),
+        Effect.sync(() => raiseWindow(BrowserWindow.fromWebContents(sender(handoff, context)), app)),
       WindowShow: (_args, context) =>
         Effect.sync(() => showWindow(BrowserWindow.fromWebContents(sender(handoff, context)))),
       WindowOpenSettings: ({ url }) =>

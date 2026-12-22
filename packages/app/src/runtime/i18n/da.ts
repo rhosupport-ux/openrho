@@ -414,8 +414,6 @@ export const dict = {
   "error.page.action.checking": "Tjekker…",
   "error.page.action.checkUpdates": "Tjek for opdateringer",
   "error.page.action.updateTo": "Opdater til {{version}}",
-  "error.page.report.prefix": "Rapporter venligst denne fejl til OpenRho-teamet",
-  "error.page.report.discord": "på Discord",
   "error.page.version": "Version: {{version}}",
 
   "error.dev.rootNotFound":
@@ -1361,8 +1359,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "Vis systemmeddelelse, når agenten stiller et spørgsmål",
   "settings.general.sounds.questions.title": "Spørgsmål",
   "settings.general.sounds.questions.description": "Afspil lyd, når agenten stiller et spørgsmål",
-  "settings.general.sounds.interface.title": "Grænseflade",
-  "settings.general.sounds.interface.description": "Afspil diskrete lyde, når ordmærket vises, og når du leger med det",
   "settings.shortcuts.unbind": "Fjern tildeling",
   "settings.providers.account.manage": "Administrer {{provider}}-konti",
   "settings.providers.account.group": "Konti",

@@ -20,6 +20,7 @@
   align-items: center;
   gap: var(--rb-space-2);
   padding-inline: var(--rb-space-5);
+  padding-right: calc(var(--rb-space-5) + var(--openrho-window-controls, 0px));
   border-bottom: 1px solid var(--rb-line);
   app-region: drag;
 }

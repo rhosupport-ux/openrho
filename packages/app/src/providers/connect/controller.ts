@@ -225,6 +225,8 @@ export function createProviderDialogController(options: {
     if (effect.type === "connected.notify") return options.onConnected?.(effect.provider)
 
     if (effect.type === "toast.connected") {
+      // The person is still in the browser the sign-in finished in.
+      void platform.comeForward?.().catch(() => undefined)
       const name = providerName()
       showToast({
         variant: "success",

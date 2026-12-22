@@ -6,6 +6,7 @@ import { ResizeHandle } from "@opencode/ui/resize-handle"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { prefersReducedMotion } from "@opencode/ui/motion"
 import { Titlebar } from "@/shell/titlebar/titlebar"
+import { useTitlebarItems } from "@/runtime/plugin/titlebar-items"
 import { usePlatform } from "@/runtime/platform/platform"
 import { ToastRegion } from "@/shell/notifications/toast"
 import { createTipToasts } from "@/tips/model"
@@ -179,6 +180,8 @@ function MainShell(props: ParentProps) {
   // The chats OpenRho's sidebar and strip read. Made only while the frame shows; the frame replaces the titlebar's
   // tabs, so it is then the window's only inbox.
   const inbox = whileFrame(openrho, () => createSessionInbox())
+  // The frame hides the titlebar, so what add-ons put there (the updater's Update button) shows in the sidebar.
+  const titlebarItems = useTitlebarItems()
   const [panel, setPanel] = createSignal<Panel>()
   const panelVisible = () => openrho() && !!panel()
   const closePanel = () => setPanel(undefined)
@@ -363,6 +366,13 @@ function MainShell(props: ParentProps) {
         classList={{ "rb-app": openrho() }}
         data-component={openrho() ? "openrho-shell" : undefined}
         data-theme={openrho() ? (theme.mode() === "dark" ? "night" : "light") : undefined}
+        style={{
+          // Windows draws its minimize, maximize and close buttons over the top right corner of the frame's headers.
+          "--openrho-window-controls":
+            platform.platform === "desktop" && platform.os === "windows"
+              ? `calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - ${settingsWindowsControlsBaseWidth / Math.max(platform.webviewZoom?.() ?? 1, 1)}px)))`
+              : undefined,
+        }}
       >
         <Show when={inbox()}>
           {(inbox) => (
@@ -374,6 +384,7 @@ function MainShell(props: ParentProps) {
                 panel={panel()}
                 navigate={setPanel}
                 closePanel={closePanel}
+                items={titlebarItems}
               />
             </>
           )}

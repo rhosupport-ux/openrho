@@ -263,8 +263,6 @@ export const dict = {
   "error.page.action.checkUpdates": "Patikrinkite, ar nėra atnaujinimų",
   "error.page.action.updateTo": "Atnaujinkite į {{version}}",
   "error.page.circular": "[Aplinkraštis]",
-  "error.page.report.prefix": "Praneškite apie šią klaidą OpenRho komandai",
-  "error.page.report.discord": "ant Discord",
   "error.page.version": "Versija: {{version}}",
   "error.dev.rootNotFound":
     "Šakninis elementas nerastas. Ar pamiršote jį įtraukti į index.html? O gal id atributas buvo neteisingai parašytas?",
@@ -1340,9 +1338,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "Rodyti sistemos pranešimą, kai agentas užduoda klausimą",
   "settings.general.sounds.questions.title": "Klausimai",
   "settings.general.sounds.questions.description": "Leisti garsą, kai agentas užduoda klausimą",
-  "settings.general.sounds.interface.title": "Sąsaja",
-  "settings.general.sounds.interface.description":
-    "Leisti subtilius garsus, kai pasirodo logotipas ir kai su juo žaidžiate",
   "settings.shortcuts.unbind": "Atsieti",
   "settings.providers.account.manage": "Tvarkyti {{provider}} paskyras",
   "settings.providers.account.group": "Paskyros",

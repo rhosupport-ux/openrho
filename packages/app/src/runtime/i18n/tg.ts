@@ -263,8 +263,6 @@ export const dict = {
   "error.page.action.checkUpdates": "Барои навсозиҳо санҷед",
   "error.page.action.updateTo": "Навсозӣ ба {{version}}",
   "error.page.circular": "[Даврача]",
-  "error.page.report.prefix": "Лутфан дар бораи ин хато ба дастаи OpenRho хабар диҳед",
-  "error.page.report.discord": "дар Discord",
   "error.page.version": "Версия: {{version}}",
   "error.dev.rootNotFound":
     "Элементи решавӣ ёфт нашуд. Оё шумо онро ба index.html илова карданро фаромӯш кардаед? Ё шояд атрибути id хато навишта шудааст?",
@@ -1320,9 +1318,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "Вақте ки агент савол медиҳад, огоҳии системаро нишон диҳед",
   "settings.general.sounds.questions.title": "Саволҳо",
   "settings.general.sounds.questions.description": "Вақте ки агент савол медиҳад, садо навозед",
-  "settings.general.sounds.interface.title": "Интерфейс",
-  "settings.general.sounds.interface.description":
-    "Ҳангоми пайдо шудани логотип ва ҳангоми бозӣ кардан бо он садоҳои нарм навозед",
   "settings.shortcuts.unbind": "Бекор кардани пайвастагӣ",
   "settings.providers.account.manage": "Идораи ҳисобҳои {{provider}}",
   "settings.providers.account.group": "Ҳисобҳо",

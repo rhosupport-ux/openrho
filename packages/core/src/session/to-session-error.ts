@@ -58,7 +58,7 @@ export function toSessionError(cause: unknown): SessionError.Error {
           if (refusal?.reason !== undefined && refusal.workspace !== undefined)
             return providerError("provider.go-access", cause.reason)
         }
-        return providerError("provider.auth", cause.reason)
+        return cause.reason.http?.status === 401 ? rejected(cause.reason) : providerError("provider.auth", cause.reason)
       case "QuotaExceeded":
         if (cause.reason.body?.includes("FreeUsageLimitError"))
           return { ...providerError("provider.free-limit", cause.reason), message: FREE_USAGE_LIMIT_MESSAGE }
@@ -144,6 +144,18 @@ function goLimit(reason: AIError["reason"]): SessionError.Error {
   return {
     ...providerError("provider.go-limit", reason),
     message: `${name ? `${name} ` : ""}usage limit reached. Switch models or check your provider’s usage settings.`,
+  }
+}
+
+// Providers word a rejected key in ways that don't say so ("User is not authorized to access this resource"). ChatGPT's
+// own codes already have words that say what to do.
+function rejected(reason: AIError["reason"]): SessionError.Error {
+  const error = providerError("provider.auth", reason)
+  if (error.message !== reason.message) return error
+  const host = reason.http && URL.parse(reason.http.url)?.hostname
+  return {
+    ...error,
+    message: `${host || "The provider"} rejected the key or sign-in on this computer. Paste a new key, or pick another model.`,
   }
 }
 

@@ -10,6 +10,7 @@ import { BUNDLED_CLI_VERSION_KEY } from "../storage/keys"
 import { getStore } from "../storage/store"
 import { parseCliVersion, stageName } from "./cli-version"
 import { DesktopCliState } from "./desktop-cli-state"
+import { warmExecutable } from "./warm-executable"
 
 const execFileAsync = promisify(execFile)
 
@@ -150,6 +151,11 @@ const installCli = Effect.fn("DesktopCli.install")(function* (source: string, ve
     .rename(temp, destination)
     .pipe(Effect.catch((error) => fs.remove(temp, { force: true }).pipe(Effect.andThen(Effect.fail(error)))))
   yield* Effect.logInfo("v2 CLI executable staged", { source, path: destination, version })
+
+  if (process.platform === "win32") {
+    const problem = yield* Effect.promise(() => warmExecutable(destination))
+    yield* Effect.logInfo("v2 CLI executable scanned", { problem })
+  }
 
   return destination
 })

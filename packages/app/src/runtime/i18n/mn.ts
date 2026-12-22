@@ -263,8 +263,6 @@ export const dict = {
   "error.page.action.checkUpdates": "Шинэчлэлт байгаа эсэхийг шалгана уу",
   "error.page.action.updateTo": "{{version}} руу шинэчлэх",
   "error.page.circular": "[Тойрог]",
-  "error.page.report.prefix": "Энэ алдааг OpenRho багт мэдэгдэнэ үү",
-  "error.page.report.discord": "Discord дээр",
   "error.page.version": "Хувилбар: {{version}}",
   "error.dev.rootNotFound":
     "Үндэс элемент олдсонгүй. Та үүнийг index.html дээрээ нэмэхээ мартсан уу? Эсвэл id атрибутыг буруу бичсэн байж магадгүй юм уу?",
@@ -1314,8 +1312,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "Агент асуулт асуух үед системийн мэдэгдэл харуулах",
   "settings.general.sounds.questions.title": "Асуултууд",
   "settings.general.sounds.questions.description": "Агент асуулт асуух үед дуу тоглуулах",
-  "settings.general.sounds.interface.title": "Интерфэйс",
-  "settings.general.sounds.interface.description": "Лого гарч ирэх болон түүнтэй тоглох үед зөөлөн дуу тоглуулах",
   "settings.shortcuts.unbind": "Товчлолыг арилгах",
   "settings.providers.account.manage": "{{provider}} бүртгэлүүдийг удирдах",
   "settings.providers.account.group": "Бүртгэлүүд",

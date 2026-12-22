@@ -37,6 +37,21 @@ describe("background service notice", () => {
       ],
       commands: [{ type: "show" }],
     },
+    {
+      name: "starting the app again closes the notice, and the app stays",
+      events: [
+        { type: "quit.requested", keepRunning: true },
+        { type: "app.started-again" },
+        // The dialog reports the close as if Quit was pressed.
+        { type: "dialog.closed", choice: "quit" },
+      ],
+      commands: [{ type: "show" }, { type: "persist-shown" }, { type: "dismiss" }],
+    },
+    {
+      name: "starting the app again without a notice changes nothing",
+      events: [{ type: "app.started-again" }],
+      commands: [],
+    },
   ] satisfies { name: string; events: Event[]; commands: unknown[] }[])("$name", (row) => {
     expect(replay(row.events, initialState(false)).commands).toEqual(row.commands)
   })

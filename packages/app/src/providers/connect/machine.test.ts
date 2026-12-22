@@ -511,3 +511,25 @@ test("Back while the form opens the browser ignores the late result", () => {
     transitionProviderConnect(back.state, { type: "form.browser.opened", attempt: 1, browser: 1, opened: true }).state,
   ).toBe(back.state)
 })
+
+test("a sign-in that starts in the mail or on the phone opens no page: its server's bare address shows a person nothing", () => {
+  const start = (url: string) => {
+    const starting = replay([loaded([key, oauth]), { type: "method.selected", index: 1 }])
+    const effect = starting.effects.find((item) => item.type === "start")
+
+    if (effect?.type !== "start") throw new Error("expected a start effect")
+
+    return replay(
+      [{ type: "oauth.started", attempt: effect.attempt, authorization: { ...authorization("auto"), url } }],
+      starting.state,
+    )
+  }
+
+  const mailed = start("https://api.example.test")
+  expect(mailed.effects.map((effect) => effect.type)).toEqual(["poll"])
+  expect(mailed.state.status).toBe("waiting")
+  expect(start("https://auth.example.test/google?state=1").effects.map((effect) => effect.type)).toEqual([
+    "open.browser",
+    "poll",
+  ])
+})

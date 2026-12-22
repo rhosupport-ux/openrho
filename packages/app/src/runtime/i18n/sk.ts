@@ -288,8 +288,6 @@ export const dict = {
   "error.page.action.checkUpdates": "Skontrolovať aktualizácie",
   "error.page.action.updateTo": "Aktualizovať na {{version}}",
   "error.page.circular": "[Cyklické]",
-  "error.page.report.prefix": "Nahláste túto chybu tímu OpenRho",
-  "error.page.report.discord": "na Discorde",
   "error.page.version": "Verzia: {{version}}",
   "error.dev.rootNotFound":
     "Koreňový prvok sa nenašiel. Pridali ste ho do index.html? Alebo je atribút id napísaný nesprávne?",
@@ -1350,8 +1348,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "Zobraziť systémové oznámenie, keď agent položí otázku",
   "settings.general.sounds.questions.title": "Otázky",
   "settings.general.sounds.questions.description": "Prehrať zvuk, keď agent položí otázku",
-  "settings.general.sounds.interface.title": "Rozhranie",
-  "settings.general.sounds.interface.description": "Prehrávať jemné zvuky, keď sa zobrazí logo a keď sa s ním hráte",
   "settings.shortcuts.unbind": "Zrušiť priradenie",
   "settings.providers.account.manage": "Spravovať účty {{provider}}",
   "settings.providers.account.group": "Účty",

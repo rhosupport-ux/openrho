@@ -266,8 +266,6 @@ export const dict = {
   "error.page.action.checking": "Sprawdzanie…",
   "error.page.action.checkUpdates": "Sprawdź aktualizacje",
   "error.page.action.updateTo": "Zaktualizuj do {{version}}",
-  "error.page.report.prefix": "Proszę zgłosić ten błąd do zespołu OpenRho",
-  "error.page.report.discord": "na Discordzie",
   "error.page.version": "Wersja: {{version}}",
   "error.dev.rootNotFound":
     "Nie znaleziono elementu głównego. Czy zapomniałeś dodać go do swojego index.html? A może atrybut id został błędnie wpisany?",
@@ -1363,9 +1361,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "Pokaż powiadomienie systemowe, gdy agent zada pytanie",
   "settings.general.sounds.questions.title": "Pytania",
   "settings.general.sounds.questions.description": "Odtwórz dźwięk, gdy agent zada pytanie",
-  "settings.general.sounds.interface.title": "Interfejs",
-  "settings.general.sounds.interface.description":
-    "Odtwarzaj subtelne dźwięki, gdy pojawia się logo i gdy się nim bawisz",
   "settings.shortcuts.unbind": "Usuń przypisanie",
   "settings.providers.account.manage": "Zarządzaj kontami {{provider}}",
   "settings.providers.account.group": "Konta",

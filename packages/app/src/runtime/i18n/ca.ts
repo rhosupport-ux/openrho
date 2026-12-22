@@ -262,8 +262,6 @@ export const dict = {
   "error.page.action.checkUpdates": "Comproveu si hi ha actualitzacions",
   "error.page.action.updateTo": "Actualitza a {{version}}",
   "error.page.circular": "[Circular]",
-  "error.page.report.prefix": "Informeu aquest error a l'equip OpenRho.",
-  "error.page.report.discord": "a Discord",
   "error.page.version": "Versió: {{version}}",
   "error.dev.rootNotFound":
     "No s'ha trobat l'element arrel. T'has oblidat d'afegir-lo al teu index.html? O potser l'atribut id s'ha escrit malament?",
@@ -1335,8 +1333,6 @@ export const dict = {
     "Mostra una notificació del sistema quan l'agent fa una pregunta",
   "settings.general.sounds.questions.title": "Preguntes",
   "settings.general.sounds.questions.description": "Reprodueix un so quan l'agent fa una pregunta",
-  "settings.general.sounds.interface.title": "Interfície",
-  "settings.general.sounds.interface.description": "Reprodueix sons subtils quan apareix el logotip i quan hi jugueu",
   "settings.shortcuts.unbind": "Desassigna",
   "settings.providers.account.manage": "Gestiona els comptes de {{provider}}",
   "settings.providers.account.group": "Comptes",

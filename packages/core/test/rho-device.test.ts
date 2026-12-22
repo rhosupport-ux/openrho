@@ -1,6 +1,6 @@
 import type { Fetch } from "../src/rho/device"
 import { describe, expect, test } from "bun:test"
-import { awaitDeviceApproval, pollDeviceSignIn, startDeviceSignIn } from "../src/rho/device"
+import { awaitDeviceApproval, startBrowserSignIn, pollDeviceSignIn, startDeviceSignIn } from "../src/rho/device"
 
 describe("RHOBEAR device sign-in", () => {
   test("starts a phone approval using the configured cloud", async () => {
@@ -91,4 +91,9 @@ describe("RHOBEAR device sign-in", () => {
     expect(calls).toBe(0)
   })
 
+  test("a refused run of sign-in mails is told to the person in words", async () => {
+    const send = async () => Response.json({ error: "too_many_sign_in_emails" }, { status: 429 })
+    await expect(startBrowserSignIn("https://example.test", { method: "email", port: 1, label: "Studio", email: "a@example.test" }, send))
+      .rejects.toThrow("Too many sign-ins in a row. Use another way to sign in, or try again in an hour.")
+  })
 })

@@ -391,8 +391,6 @@ export const dict = {
   "error.page.action.checkUpdates": "Tarkista päivitykset",
   "error.page.action.updateTo": "Päivitä versioon {{version}}",
   "error.page.circular": "[Kehäviittaus]",
-  "error.page.report.prefix": "Ilmoita tästä virheestä OpenRho-tiimille",
-  "error.page.report.discord": "Discordissa",
   "error.page.version": "Versio: {{version}}",
   "error.dev.rootNotFound":
     "Juurielementtiä ei löydy. Unohditko lisätä sen index.html-tiedostoosi? Tai ehkä id-attribuutti on kirjoitettu väärin?",
@@ -1305,8 +1303,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "Näytä järjestelmäilmoitus, kun agentti esittää kysymyksen",
   "settings.general.sounds.questions.title": "Kysymykset",
   "settings.general.sounds.questions.description": "Toista ääni, kun agentti esittää kysymyksen",
-  "settings.general.sounds.interface.title": "Käyttöliittymä",
-  "settings.general.sounds.interface.description": "Toista hienovaraisia ääniä, kun logo ilmestyy ja kun leikit sillä",
   "settings.shortcuts.unbind": "Poista määritys",
   "settings.providers.account.manage": "Hallitse palveluntarjoajan {{provider}} tilejä",
   "settings.providers.account.group": "Tilit",

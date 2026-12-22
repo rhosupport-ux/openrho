@@ -262,8 +262,6 @@ export const dict = {
   "error.page.action.checkUpdates": "Kanna fyri dagføringum",
   "error.page.action.updateTo": "Dagfør til {{version}}",
   "error.page.circular": "[Rundskriv]",
-  "error.page.report.prefix": "Vinarliga melda hendan feilin til OpenRho toymið",
-  "error.page.report.discord": "á Discord",
   "error.page.version": "Útgáva: {{version}}",
   "error.dev.rootNotFound":
     "Rótarevni ikki funnið. Gloymdi tú at leggja tað til títt index.html? Ella kanska fekk id eginleikin skeivt stavað?",
@@ -1299,9 +1297,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "Vís skipanarfráboðan, tá agenturin setur ein spurning",
   "settings.general.sounds.questions.title": "Spurningar",
   "settings.general.sounds.questions.description": "Spæl ljóð, tá agenturin setur ein spurning",
-  "settings.general.sounds.interface.title": "Viðmót",
-  "settings.general.sounds.interface.description":
-    "Spæl lin ljóð, tá orðmerkið kemur til sjóndar, og tá tú spælir við tað",
   "settings.shortcuts.unbind": "Tak av",
   "settings.providers.account.manage": "Umsit {{provider}} kontur",
   "settings.providers.account.group": "Kontur",

@@ -264,8 +264,6 @@ export const dict = {
   "error.page.action.checkUpdates": "Ellenőrizze a frissítéseket",
   "error.page.action.updateTo": "Frissítés a {{version}}-re",
   "error.page.circular": "[Kör alakú]",
-  "error.page.report.prefix": "Kérjük, jelentse ezt a hibát a OpenRho csapatának",
-  "error.page.report.discord": "a Discord-n",
   "error.page.version": "Kivitel: {{version}}",
   "error.dev.rootNotFound":
     "A gyökérelem nem található. Elfelejtette hozzáadni az index.html-hez? Vagy lehet, hogy az id attribútumot rosszul írták?",
@@ -1311,9 +1309,6 @@ export const dict = {
     "Rendszerértesítés megjelenítése, amikor az ügynök kérdést tesz fel",
   "settings.general.sounds.questions.title": "Kérdések",
   "settings.general.sounds.questions.description": "Hang lejátszása, amikor az ügynök kérdést tesz fel",
-  "settings.general.sounds.interface.title": "Felület",
-  "settings.general.sounds.interface.description":
-    "Halk hangok lejátszása, amikor a logó megjelenik, és amikor játszik vele",
   "settings.shortcuts.unbind": "Hozzárendelés törlése",
   "settings.providers.account.manage": "A(z) {{provider}}-fiókok kezelése",
   "settings.providers.account.group": "Fiókok",

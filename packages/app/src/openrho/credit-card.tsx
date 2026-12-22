@@ -1,8 +1,10 @@
+import { useDialog } from "@opencode/ui/context/dialog"
 import { Show } from "solid-js"
 import { SessionErrorCard, setSessionErrorCard } from "@opencode/session-ui/message-part"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useOpenRhoFrame } from "./frame"
+import { DialogPasteKey } from "./paste-key"
 import { useCommand } from "@/shell/commands/command"
 import { HANDOFF_COMMAND, HANDOFF_LABEL } from "./handoff"
 import { API_URL, creditCard, PLANS_URL } from "./model"
@@ -27,6 +29,7 @@ function CreditCard() {
   const language = useLanguage()
   const platform = usePlatform()
   const command = useCommand()
+  const dialog = useDialog()
 
   return (
     <section class="rb-out rb-chat-credit" data-component="openrho-credit">
@@ -43,6 +46,9 @@ function CreditCard() {
         </button>
         <button type="button" class="rb-btn rb-small" onClick={() => platform.openExternal(PLANS_URL)}>
           {language.t("openrho.credit.plans")}
+        </button>
+        <button type="button" class="rb-btn rb-small" onClick={() => void dialog.show(() => <DialogPasteKey />)}>
+          {language.t("openrho.key.title")}
         </button>
         <button type="button" class="rb-btn rb-small" onClick={() => command.trigger(HANDOFF_COMMAND)}>
           {HANDOFF_LABEL}

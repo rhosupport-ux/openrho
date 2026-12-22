@@ -272,8 +272,6 @@ export const dict = {
   "error.page.action.checkUpdates": "בדוק אם יש עדכונים",
   "error.page.action.updateTo": "עדכון ל-{{version}}",
   "error.page.circular": "[מעגלי]",
-  "error.page.report.prefix": "אנא דווח על שגיאה זו לצוות OpenRho",
-  "error.page.report.discord": "ב-Discord",
   "error.page.version": "גרסה: {{version}}",
   "error.dev.rootNotFound":
     "רכיב השורש לא נמצא. שכחת להוסיף אותו ל-index.html שלך? או שאולי התכונה id נכתבה בצורה שגויה?",
@@ -1295,8 +1293,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "הצג הודעת מערכת כאשר הסוכן שואל שאלה",
   "settings.general.sounds.questions.title": "שאלות",
   "settings.general.sounds.questions.description": "השמע צליל כאשר הסוכן שואל שאלה",
-  "settings.general.sounds.interface.title": "ממשק",
-  "settings.general.sounds.interface.description": "השמע צלילים עדינים כשהסמליל מופיע וכשאתה משחק בו",
   "settings.shortcuts.unbind": "בטל הקצאה",
   "settings.providers.account.manage": "נהל חשבונות {{provider}}",
   "settings.providers.account.group": "חשבונות",

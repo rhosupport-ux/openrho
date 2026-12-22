@@ -9,7 +9,7 @@
  */
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 /** Why a machine cannot keep a secret in its credential store, kept as a small closed set so no backend's own words travel with it. */
@@ -58,12 +58,14 @@ const TOKEN = /^[A-Za-z0-9._~+/=-]{8,512}$/;
 const ACCOUNT = /^[A-Za-z0-9:/._-]{1,200}$/;
 /** What a store command that never answered reports; the deadline covers service activation, search, IPC and the write, so a timeout alone does not say why the store stopped answering. */
 const DID_NOT_ANSWER = "did not answer";
+/** Starting PowerShell alone takes many seconds on a slow or busy Windows computer, so it gets longer than the others. */
+const DEADLINE_MS = process.platform === "win32" ? 60_000 : 15_000;
 
 export const runCommand: RunCommand = (command, args, stdin = "", env) => new Promise((resolve, reject) => {
   const child = spawn(command, args, { stdio: ["pipe", "pipe", "pipe"], windowsHide: true, env: env ? { ...process.env, ...env } : process.env });
   let stdout = "";
   let stderr = "";
-  const timer = setTimeout(() => { child.kill(); reject(new VaultUnavailable(`${command} ${DID_NOT_ANSWER}`)); }, 15_000);
+  const timer = setTimeout(() => { child.kill(); reject(new VaultUnavailable(`${command} ${DID_NOT_ANSWER}`)); }, DEADLINE_MS);
   child.stdout.on("data", (chunk) => { stdout += String(chunk); });
   child.stderr.on("data", (chunk) => { stderr += String(chunk); });
   child.once("error", (error) => { clearTimeout(timer); reject(error); });
@@ -184,7 +186,23 @@ export function systemVault(options: { platform?: NodeJS.Platform; run?: RunComm
       const quoted = (path: string) => `'${path.replaceAll("'", "''")}'`;
       const shell = (script: string, stdin?: string) => call("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script], stdin);
       const load = "Add-Type -AssemblyName System.Security;";
+      // Opening a blob starts PowerShell, and one sign-in asks for the same few secrets many times over. The same blob
+      // always holds the same secret, so it is opened once; a replaced or removed file is a different answer.
+      const opened = new Map<string, { blob: string; secret: Promise<string | null> }>();
       const read = async (account: string): Promise<string | null> => {
+        let blob: string;
+        try { blob = readFileSync(file(account), "utf8"); }
+        catch { opened.delete(account); return open(account); }
+        const known = opened.get(account);
+        if (known?.blob === blob) return known.secret;
+        const entry = { blob, secret: open(account) };
+        opened.set(account, entry);
+        const forget = () => { if (opened.get(account) === entry) opened.delete(account); };
+        // A read that failed says nothing about the secret, so the next caller asks again.
+        entry.secret.then((secret) => { if (secret === null) forget(); }, forget);
+        return entry.secret;
+      };
+      const open = async (account: string): Promise<string | null> => {
         const done = await shell(`${load}$f=${quoted(file(account))};if(-not(Test-Path -LiteralPath $f)){exit 3};$b=[Convert]::FromBase64String([IO.File]::ReadAllText($f));[Console]::Out.Write([Text.Encoding]::UTF8.GetString([System.Security.Cryptography.ProtectedData]::Unprotect($b,$null,'CurrentUser')))`);
         if (done.code === 3) return null;
         if (done.code !== 0) throw new VaultUnavailable(`no credential store: Windows could not unprotect it`);

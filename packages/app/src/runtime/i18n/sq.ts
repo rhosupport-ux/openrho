@@ -263,8 +263,6 @@ export const dict = {
   "error.page.action.checkUpdates": "Kontrolloni për përditësime",
   "error.page.action.updateTo": "Përditëso në {{version}}",
   "error.page.circular": "[Rrethore]",
-  "error.page.report.prefix": "Ju lutemi raportoni këtë gabim te ekipi i OpenRho",
-  "error.page.report.discord": "mbi Mosmarrëveshjen",
   "error.page.version": "Versioni: {{version}}",
   "error.dev.rootNotFound":
     "Elementi rrënjë nuk u gjet. A keni harruar ta shtoni atë në index.html tuaj? Apo ndoshta atributi id është shkruar gabim?",
@@ -1310,8 +1308,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "Shfaq njoftimin e sistemit kur agjenti bën një pyetje",
   "settings.general.sounds.questions.title": "Pyetjet",
   "settings.general.sounds.questions.description": "Luaj tingull kur agjenti bën një pyetje",
-  "settings.general.sounds.interface.title": "Ndërfaqja",
-  "settings.general.sounds.interface.description": "Luaj tinguj të lehtë kur shfaqet logoja dhe kur luani me të",
   "settings.shortcuts.unbind": "Hiq caktimin",
   "settings.providers.account.manage": "Menaxho llogaritë e {{provider}}",
   "settings.providers.account.group": "Llogaritë",

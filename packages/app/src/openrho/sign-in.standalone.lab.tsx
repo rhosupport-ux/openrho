@@ -1,5 +1,6 @@
 import { DialogLabRuntime, LAB_RHOBEAR } from "@/lab/dialog-runtime"
-import { RefusedNotice } from "./refused-notice"
+import { NoModelNotice } from "./no-model-notice"
+import { AllRefusedNotice, RefusedNotice } from "./refused-notice"
 import { OpenRhoSignIn } from "./sign-in"
 
 export default {
@@ -25,3 +26,35 @@ export const Refused = {
     </DialogLabRuntime>
   ),
 }
+
+/** Every key on this computer rejected, before anything is sent. */
+export const AllRefused = {
+  render: () => (
+    <DialogLabRuntime integrations={[LAB_RHOBEAR]}>
+      <AllRefusedNotice
+        refused={[
+          { id: "chutes", name: "Chutes", reason: "key" },
+          { id: "deepinfra", name: "Deep Infra", reason: "key" },
+        ]}
+        held={false}
+      />
+    </DialogLabRuntime>
+  ),
+}
+
+const signedIn = {
+  ...LAB_RHOBEAR,
+  connections: [{ type: "credential" as const, method: "oauth" as const, id: "cred_lab", label: "Default" }],
+}
+
+/** A message sent with no model, by a person who is signed in and by one who is not. */
+export const NoModel = {
+  args: { signedIn: true },
+  render: (args: { signedIn: boolean }) => (
+    <DialogLabRuntime integrations={[args.signedIn ? signedIn : LAB_RHOBEAR]}>
+      <NoModelNotice directory={undefined} />
+    </DialogLabRuntime>
+  ),
+}
+
+export const NoModelSignedOut = { ...NoModel, args: { signedIn: false } }

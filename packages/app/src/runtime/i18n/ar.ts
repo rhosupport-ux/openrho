@@ -275,8 +275,6 @@ export const dict = {
   "error.page.action.checking": "جارٍ التحقق…",
   "error.page.action.checkUpdates": "التحقق من وجود تحديثات",
   "error.page.action.updateTo": "تحديث إلى {{version}}",
-  "error.page.report.prefix": "يرجى الإبلاغ عن هذا الخطأ لفريق OpenRho",
-  "error.page.report.discord": "على Discord",
   "error.page.version": "الإصدار: {{version}}",
   "error.dev.rootNotFound":
     "لم يتم العثور على العنصر الجذري. هل نسيت إضافته إلى index.html؟ أو ربما تمت كتابة سمة id بشكل خاطئ؟",
@@ -1385,8 +1383,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "عرض إشعار النظام عندما يطرح الوكيل سؤالًا",
   "settings.general.sounds.questions.title": "الأسئلة",
   "settings.general.sounds.questions.description": "تشغيل صوت عندما يطرح الوكيل سؤالًا",
-  "settings.general.sounds.interface.title": "الواجهة",
-  "settings.general.sounds.interface.description": "تشغيل أصوات خفيفة عند ظهور الشعار النصي وعند التفاعل معه",
   "settings.shortcuts.unbind": "إلغاء التعيين",
   "settings.providers.account.manage": "إدارة حسابات {{provider}}",
   "settings.providers.account.group": "الحسابات",

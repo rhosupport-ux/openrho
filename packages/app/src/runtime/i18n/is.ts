@@ -263,8 +263,6 @@ export const dict = {
   "error.page.action.checkUpdates": "Leitaðu að uppfærslum",
   "error.page.action.updateTo": "Uppfærsla í {{version}}",
   "error.page.circular": "[Hringbréf]",
-  "error.page.report.prefix": "Vinsamlegast tilkynnið þessa villu til OpenRho teymisins",
-  "error.page.report.discord": "á Discord",
   "error.page.version": "Útgáfa: {{version}}",
   "error.dev.rootNotFound":
     "Rótarþáttur fannst ekki. Gleymdirðu að bæta því við index.html þinn? Eða er id eigindin kannski rangt stafsett?",
@@ -1290,9 +1288,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "Sýna kerfistilkynningu þegar fulltrúinn spyr spurningar",
   "settings.general.sounds.questions.title": "Spurningar",
   "settings.general.sounds.questions.description": "Spila hljóð þegar fulltrúinn spyr spurningar",
-  "settings.general.sounds.interface.title": "Viðmót",
-  "settings.general.sounds.interface.description":
-    "Spila lágvær hljóð þegar orðmerkið birtist og þegar þú leikur þér með það",
   "settings.shortcuts.unbind": "Aftengja",
   "settings.providers.account.manage": "Stjórna {{provider}}-reikningum",
   "settings.providers.account.group": "Reikningar",

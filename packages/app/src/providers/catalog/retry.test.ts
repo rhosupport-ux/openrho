@@ -82,3 +82,12 @@ describe("catalog retry", () => {
     }
   })
 })
+
+test("an engine that is still starting or stopping is worth another read", () => {
+  // The body the engine answers with (server/src/process.ts), thrown by the client as an Error with these fields.
+  const answer = (code: string) => Object.assign(new Error(undefined), { code })
+
+  expect(isRetryableCatalogError(answer("service_starting"))).toBe(true)
+  expect(isRetryableCatalogError(answer("service_stopping"))).toBe(true)
+  expect(isRetryableCatalogError(answer("service_failed"))).toBe(false)
+})

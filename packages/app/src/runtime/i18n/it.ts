@@ -412,8 +412,6 @@ export const dict = {
   "error.page.action.checkUpdates": "Controlla gli aggiornamenti",
   "error.page.action.updateTo": "Aggiorna a {{version}}",
   "error.page.circular": "[Circular]",
-  "error.page.report.prefix": "Segnala questo errore al team OpenRho",
-  "error.page.report.discord": "su Discord",
   "error.page.version": "Versione: {{version}}",
   "error.dev.rootNotFound":
     "Elemento radice non trovato. Hai dimenticato di aggiungerlo al tuo index.html? O forse l'attributo id è stato scritto in modo errato?",
@@ -1333,8 +1331,6 @@ export const dict = {
     "Mostra una notifica di sistema quando l'agente fa una domanda",
   "settings.general.sounds.questions.title": "Domande",
   "settings.general.sounds.questions.description": "Riproduci un suono quando l'agente fa una domanda",
-  "settings.general.sounds.interface.title": "Interfaccia",
-  "settings.general.sounds.interface.description": "Riproduci suoni discreti quando appare il logo e quando ci giochi",
   "settings.shortcuts.unbind": "Rimuovi assegnazione",
   "settings.providers.account.manage": "Gestisci account {{provider}}",
   "settings.providers.account.group": "Account",

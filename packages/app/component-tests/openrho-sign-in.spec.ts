@@ -107,6 +107,18 @@ test.describe("paste a key", () => {
   })
 })
 
+test("with every key on this computer dead, the note names them all and offers both ways on", async ({
+  mount,
+  page,
+}) => {
+  await mount("app-openrho-sign-in--all-refused")
+  const notice = page.locator('[data-component="openrho-all-refused"]')
+  await expect(notice).toContainText("The keys found on this computer (Chutes, Deep Infra) don't work any more.")
+  await expect(notice.getByRole("button", { name: "Sign in with RHOBEAR" })).toBeVisible()
+  await notice.getByRole("button", { name: "Paste a key" }).click()
+  await expect(page.getByRole("dialog", { name: "Paste a key" })).toBeVisible()
+})
+
 test("over a model whose provider refuses, the new chat says why and offers a key or a sign-in", async ({
   mount,
   page,
@@ -118,4 +130,23 @@ test("over a model whose provider refuses, the new chat says why and offers a ke
   await expect(notice.getByRole("button", { name: "Sign in" })).toBeVisible()
   await notice.getByRole("button", { name: "Paste a key" }).click()
   await expect(page.getByRole("dialog", { name: "Paste a key" })).toBeVisible()
+})
+
+test("a message no model can take says why and stays: signed in, the way on is the models, not another sign-in", async ({
+  mount,
+  page,
+}) => {
+  await mount("app-openrho-sign-in--no-model")
+  const note = page.getByRole("alert")
+  await expect(note).toContainText("You're signed in. Getting your models.")
+  await expect(note.getByRole("button", { name: "Ask again now" })).toBeVisible()
+  await expect(note.getByRole("button", { name: "Sign in" })).toHaveCount(0)
+  await expect(note.getByRole("button", { name: "Paste a key" })).toBeVisible()
+})
+
+test("a message no model can take offers the sign-in to a person who is not signed in", async ({ mount, page }) => {
+  await mount("app-openrho-sign-in--no-model-signed-out")
+  const note = page.getByRole("alert")
+  await expect(note).toContainText("Pick what answers you first")
+  await expect(note.getByRole("button", { name: "Sign in" })).toBeVisible()
 })

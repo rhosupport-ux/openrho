@@ -32,6 +32,7 @@ import {
   selectDrawingPaused,
   selectFirstLaunch,
   selectFirstLaunchSplash,
+  selectFirstStart,
   selectInterfaceMounted,
   selectOverlayFading,
   selectOverlayMounted,
@@ -170,6 +171,7 @@ export function DesktopApp(props: { api: ElectronAPI; version: string }) {
             }}
           >
             <LoadingSplash
+              firstStart={selectFirstStart(startup.state())}
               firstLaunch={selectFirstLaunchSplash(startup.state())}
               deep={selectSplashDeep(startup.state())}
               platform={platform}

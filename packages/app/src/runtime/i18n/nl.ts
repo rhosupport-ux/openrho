@@ -463,8 +463,6 @@ export const dict = {
   "error.page.action.checkUpdates": "Controleer op updates",
   "error.page.action.updateTo": "Update naar {{version}}",
   "error.page.circular": "[Circulair]",
-  "error.page.report.prefix": "Rapporteer deze fout aan het OpenRho-team",
-  "error.page.report.discord": "op Discord",
   "error.page.version": "Versie: {{version}}",
   "error.dev.rootNotFound":
     "Root-element niet gevonden. Ben je vergeten het toe te voegen aan je index.html? Of is het id-attribuut misschien verkeerd gespeld?",
@@ -1321,9 +1319,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "Systeemmelding tonen wanneer de agent een vraag stelt",
   "settings.general.sounds.questions.title": "Vragen",
   "settings.general.sounds.questions.description": "Speel geluid af wanneer de agent een vraag stelt",
-  "settings.general.sounds.interface.title": "Interface",
-  "settings.general.sounds.interface.description":
-    "Speel subtiele geluiden af wanneer het woordmerk verschijnt en wanneer je ermee speelt",
   "settings.shortcuts.unbind": "Ontkoppelen",
   "settings.providers.account.manage": "{{provider}}-accounts beheren",
   "settings.providers.account.group": "Accounts",

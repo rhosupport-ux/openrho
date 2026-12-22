@@ -128,14 +128,6 @@ describe("the OpenRho name", () => {
   })
 })
 
-// The narrow layout (no OpenRho frame) is OpenCode's own screens, the new chat's wordmark and its games among them;
-// it is renamed on its own.
-const NARROW_LAYOUT = new Set([
-  "new-session/wordmark.tsx",
-  "new-session/wordmark.lab.tsx",
-  "new-session/brick-breaker.tsx",
-])
-
 /** Every screen file under `dir`, relative to it; tests and lab stories are not screens. */
 const screens = (dir: string) =>
   fs
@@ -145,9 +137,7 @@ const screens = (dir: string) =>
 describe("the OpenRho mark", () => {
   test("no screen draws OpenCode's logo or wordmark, or loads its icon", () => {
     const files = [
-      ...screens(src)
-        .filter((file) => !NARROW_LAYOUT.has(file))
-        .map((file) => ({ name: file, at: path.join(src, file) })),
+      ...screens(src).map((file) => ({ name: file, at: path.join(src, file) })),
       ...screens(renderer).map((file) => ({ name: `desktop/${file}`, at: path.join(renderer, file) })),
     ]
 

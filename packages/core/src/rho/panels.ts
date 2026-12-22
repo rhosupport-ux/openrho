@@ -1,16 +1,20 @@
+import { accountAsked } from "./account-asked"
 import { accountServers, createInferenceKey, inferenceCredit, inferenceKeys, mcpUsage, revokeInferenceKey } from "./account"
-import { systemVault, type CredentialVault } from "./credential-vault"
+import { systemVault, VaultUnavailable, type CredentialVault } from "./credential-vault"
 import type { Fetch } from "./device"
 import { inferenceKeyId } from "./inference"
 import { forgetMachine, readMachine } from "./machine"
 import { readRemoteSetting, writeRemoteSetting } from "./remote"
-import { readCloudCredential, readCloudSessionState, rhoHome, type CloudSession } from "./session"
+import { readCloudCredential, readCloudSession, readCloudSessionState, rhoHome, type CloudSession } from "./session"
 import { cloudBase } from "./device"
 import { cloudProfile, deviceProfile, ProfileRouteMissing, saveDeviceProfile } from "./profile"
 import type { Fields } from "@opencode/schema/rho-profile"
 import { createHash } from "node:crypto"
 
 type Dependencies = { home: string; vault: CredentialVault; send?: Fetch }
+
+/** How long the account row waits for the secret store before it names the saved session. */
+const ACCOUNT_WAIT_MS = 1_000
 
 /**
  * What the desktop's API, MCPs and Servers panels read from the RHOBEAR account. Core holds the account session and
@@ -36,8 +40,20 @@ export function makeRhoPanels(deps: Dependencies) {
   return {
     /** Who is signed in here, for the app's account row. No token and no cloud call. */
     account: async () => {
-      const credential = await readCloudCredential(deps.vault, deps.home)
-      return credential ? { email: credential.email } : null
+      const session = readCloudSession(deps.home)
+      if (!session) return null
+      // Only a secret that is confirmed gone means signed out. A store that is slow or does not answer is not: the saved
+      // session already says who it is, and the side bar must not offer a sign-in that has just been made.
+      const read = readCloudCredential(deps.vault, deps.home).then(
+        (credential) => (credential ? { email: credential.email } : null),
+        (error) => {
+          if (error instanceof VaultUnavailable) return { email: session.email }
+          throw error
+        },
+      )
+      const slow = Promise.withResolvers<{ email: string }>()
+      const timer = setTimeout(() => slow.resolve({ email: session.email }), ACCOUNT_WAIT_MS)
+      return Promise.race([read, slow.promise]).finally(() => clearTimeout(timer))
     },
     profile: async () => {
       const session = await profileCredential()
@@ -98,7 +114,10 @@ export function makeRhoPanels(deps: Dependencies) {
           : { revoked: await revokeInferenceKey(cloud, session, id, deps.send) },
       )
     },
-    credit: () => signedIn(async (cloud, session) => ({ balanceUsd: await inferenceCredit(cloud, session, deps.send) })),
+    credit: () => {
+      accountAsked()
+      return signedIn(async (cloud, session) => ({ balanceUsd: await inferenceCredit(cloud, session, deps.send) }))
+    },
     mcp: () => signedIn((cloud, session) => mcpUsage(cloud, session, deps.send)),
     servers: () => signedIn(async (cloud, session) => ({ servers: await accountServers(cloud, session, deps.send) })),
     /** This computer as one of the account's computers: the switch, which computer it is, and whether it is online. */

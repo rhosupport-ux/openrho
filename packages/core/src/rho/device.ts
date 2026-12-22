@@ -110,6 +110,8 @@ async function postJson(cloud: string, path: string, body: unknown, send: Fetch,
     redirect: "error",
     signal: AbortSignal.timeout(15_000),
   })
+  // The person reads this one: asking for several sign-in mails in a row is a thing people do.
+  if (response.status === 429) throw new Error("Too many sign-ins in a row. Use another way to sign in, or try again in an hour.")
   if (!response.ok) throw new Error(`${failure} (HTTP ${response.status})`)
   const value: unknown = await response.json()
   if (!value || typeof value !== "object") throw new Error("Invalid sign-in response")

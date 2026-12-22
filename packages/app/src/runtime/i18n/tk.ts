@@ -263,8 +263,6 @@ export const dict = {
   "error.page.action.checkUpdates": "Täzelenmeleri barlaň",
   "error.page.action.updateTo": "{{version}} täzeläň",
   "error.page.circular": "[Tegelek]",
-  "error.page.report.prefix": "Bu ýalňyşlygy OpenRho toparyna habar bermegiňizi haýyş edýäris",
-  "error.page.report.discord": "Diskord",
   "error.page.version": "Wersiýa: {{version}}",
   "error.dev.rootNotFound":
     "Kök elementi tapylmady index.html-e goşmagy ýatdan çykardyňyzmy? Ora-da id atributynyň ýalňyş ýazylan bolmagy mümkin?",
@@ -1305,9 +1303,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "Agent sorag berende ulgam habarnamasyny görkeziň",
   "settings.general.sounds.questions.title": "Soraglar",
   "settings.general.sounds.questions.description": "Agent sorag berende ses çalyň",
-  "settings.general.sounds.interface.title": "Interfeýs",
-  "settings.general.sounds.interface.description":
-    "Söz belgisi peýda bolanda we onuň bilen oýnanyňyzda ýumşak sesler çalyň",
   "settings.shortcuts.unbind": "Baglanyşygy aýyr",
   "settings.providers.account.manage": "{{provider}} hasaplaryny dolandyryň",
   "settings.providers.account.group": "Hasaplar",

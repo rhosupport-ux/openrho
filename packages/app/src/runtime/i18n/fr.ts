@@ -476,8 +476,6 @@ export const dict = {
   "error.page.action.checking": "Vérification…",
   "error.page.action.checkUpdates": "Vérifier les mises à jour",
   "error.page.action.updateTo": "Mettre à jour vers {{version}}",
-  "error.page.report.prefix": "Veuillez signaler cette erreur à l'équipe OpenRho",
-  "error.page.report.discord": "sur Discord",
   "error.page.version": "Version : {{version}}",
   "error.dev.rootNotFound":
     "Élément racine introuvable. Avez-vous oublié de l'ajouter à votre index.html ? Ou peut-être que l'attribut id est mal orthographié ?",
@@ -1366,9 +1364,6 @@ export const dict = {
     "Afficher une notification système lorsque l’agent pose une question",
   "settings.general.sounds.questions.title": "Questions",
   "settings.general.sounds.questions.description": "Jouer un son lorsque l’agent pose une question",
-  "settings.general.sounds.interface.title": "Interface",
-  "settings.general.sounds.interface.description":
-    "Jouer des sons discrets lorsque le logo apparaît et lorsque vous jouez avec",
   "settings.shortcuts.unbind": "Supprimer le raccourci",
   "settings.providers.account.manage": "Gérer les comptes {{provider}}",
   "settings.providers.account.group": "Comptes",

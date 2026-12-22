@@ -306,8 +306,6 @@ export const dict = {
   "error.page.action.checkUpdates": "Periksa pembaruan",
   "error.page.action.updateTo": "Perbarui ke {{version}}",
   "error.page.circular": "[Sirkular]",
-  "error.page.report.prefix": "Harap laporkan kesalahan ini ke tim OpenRho",
-  "error.page.report.discord": "di Discord",
   "error.page.version": "Versi: {{version}}",
 
   "error.dev.rootNotFound":
@@ -1372,9 +1370,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "Tampilkan notifikasi sistem saat agen mengajukan pertanyaan",
   "settings.general.sounds.questions.title": "Pertanyaan",
   "settings.general.sounds.questions.description": "Mainkan suara saat agen mengajukan pertanyaan",
-  "settings.general.sounds.interface.title": "Antarmuka",
-  "settings.general.sounds.interface.description":
-    "Mainkan suara halus saat logo teks muncul dan saat Anda bermain dengannya",
   "settings.shortcuts.unbind": "Lepas pintasan",
   "settings.providers.account.manage": "Kelola akun {{provider}}",
   "settings.providers.account.group": "Akun",

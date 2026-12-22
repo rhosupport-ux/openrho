@@ -288,8 +288,6 @@ export const dict = {
   "error.page.action.checkUpdates": "Preverite posodobitve",
   "error.page.action.updateTo": "Posodobite na {{version}}",
   "error.page.circular": "[Okrožnica]",
-  "error.page.report.prefix": "Prosimo, prijavite to napako ekipi OpenRho",
-  "error.page.report.discord": "na Discordu",
   "error.page.version": "Različica: {{version}}",
   "error.dev.rootNotFound":
     "Korenski element ni bil najden. Ste ga pozabili dodati v svoj index.html? Ali pa je morda atribut id narobe črkovan?",
@@ -1349,9 +1347,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "Pokaži sistemsko obvestilo, ko agent postavi vprašanje",
   "settings.general.sounds.questions.title": "Vprašanja",
   "settings.general.sounds.questions.description": "Predvajaj zvok, ko agent postavi vprašanje",
-  "settings.general.sounds.interface.title": "Vmesnik",
-  "settings.general.sounds.interface.description":
-    "Predvajaj nežne zvoke, ko se prikaže logotip in ko se igrate z njim",
   "settings.shortcuts.unbind": "Odstrani bližnjico",
   "settings.providers.account.manage": "Upravljaj račune {{provider}}",
   "settings.providers.account.group": "Računi",

@@ -5,6 +5,7 @@ import { Effect, Exit, Schema, Scope } from "effect"
 import { builtinMainContext } from "@opencode/plugin/gui/builtin"
 import { MenubarItem, type Plugin } from "@opencode/plugin/gui/main"
 import { Updater } from "@opencode/plugin/gui/updater"
+import { installsOnQuitByDefault } from "./client"
 import { UpdaterPreferences } from "./contract"
 import { logContext } from "./log"
 import { make } from "./machine"
@@ -37,10 +38,10 @@ const setup: Plugin.MainSetup = async (ctx) => {
     initial: true,
   })
 
-  // Opt-in preference: install a downloaded update automatically when the app quits.
+  // Preference: install a downloaded update automatically when the app quits.
   const installOnQuit = ctx.storage.store("installOnQuit", {
     schema: Schema.Boolean,
-    initial: false,
+    initial: installsOnQuitByDefault(process.platform, process.env),
   })
 
   const publishPreferences = { changed: () => {} }

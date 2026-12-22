@@ -311,3 +311,57 @@ test("a backend's own diagnostics are never part of what the store reports: a be
     }
   }
 });
+
+/** A Windows store whose PowerShell really writes and reads the protected files, and counts how often it is started. */
+function windowsStore(home: string, options: { fail?: () => boolean } = {}) {
+  let reads = 0;
+  const run: RunCommand = async (_command, args, stdin = "") => {
+    const script = args.join(" ");
+    const file = /'([^']*cloud-[^']*\.dpapi)'/.exec(script)![1]!;
+    if (script.includes("::Protect")) {
+      writeFileSync(file, `${Math.random()}:${Buffer.from(stdin).toString("base64")}`);
+      return { code: 0, stdout: "", stderr: "" };
+    }
+    if (script.includes("Unprotect")) {
+      reads++;
+      if (options.fail?.()) throw new VaultUnavailable("powershell.exe did not answer");
+      if (!existsSync(file)) return { code: 3, stdout: "", stderr: "" };
+      return { code: 0, stdout: Buffer.from(readFileSync(file, "utf8").split(":")[1]!, "base64").toString(), stderr: "" };
+    }
+    rmSync(file, { force: true });
+    return { code: 0, stdout: "", stderr: "" };
+  };
+  return { vault: systemVault({ platform: "win32", run, home }), other: systemVault({ platform: "win32", run, home }), reads: () => reads };
+}
+
+test("windows: an unchanged secret is opened by PowerShell once, however many screens ask for it", async () => {
+  const home = mkdtempSync(join(root, "win-once-"));
+  const store = windowsStore(home);
+  await store.vault.set(ACCOUNT, SECRET);
+  const afterSet = store.reads();
+  assert.deepEqual(await Promise.all([store.vault.get(ACCOUNT), store.vault.get(ACCOUNT), store.vault.probe(ACCOUNT)]), [SECRET, SECRET, SECRET]);
+  assert.equal(store.reads(), afterSet, "the read-back after storing it already opened it");
+  assert.equal(await store.other.get(ACCOUNT), SECRET);
+  assert.equal(store.reads(), afterSet + 1, "another process opens it once itself");
+});
+
+test("windows: a secret another process replaced or removed is never answered from memory", async () => {
+  const home = mkdtempSync(join(root, "win-other-"));
+  const store = windowsStore(home);
+  await store.vault.set(ACCOUNT, SECRET);
+  await store.other.set(ACCOUNT, `${SECRET}-new`);
+  assert.equal(await store.vault.get(ACCOUNT), `${SECRET}-new`);
+  await store.other.delete(ACCOUNT);
+  assert.equal(await store.vault.get(ACCOUNT), null);
+});
+
+test("windows: a read that did not answer is tried again by the next caller", async () => {
+  const home = mkdtempSync(join(root, "win-slow-"));
+  let slow = false;
+  const store = windowsStore(home, { fail: () => slow });
+  await store.vault.set(ACCOUNT, SECRET);
+  slow = true;
+  await assert.rejects(store.other.get(ACCOUNT), VaultUnavailable);
+  slow = false;
+  assert.equal(await store.other.get(ACCOUNT), SECRET);
+});

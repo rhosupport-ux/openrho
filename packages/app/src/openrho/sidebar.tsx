@@ -3,13 +3,14 @@ import { Icon } from "@opencode/ui/icon"
 import { useCommand } from "@/shell/commands/command"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
+import type { useTitlebarItems } from "@/runtime/plugin/titlebar-items"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { useGlobal } from "@/runtime/server/runtime"
 import { ServerProvider } from "@/runtime/server/current"
 import { sessionTitle } from "@/session/title"
 import { useIntegrations } from "@/providers/catalog/integrations"
 import { useProviders } from "@/providers/catalog/providers"
-import { accountMeter, API_URL, inboxState, STATE_KEY } from "./model"
+import { accountMeter, API_URL, inboxState, PLANS_URL, STATE_KEY } from "./model"
 import { type OpenRhoInbox, useMachineName } from "./frame"
 import { panelPlace, type Panel } from "./panel-model"
 import "./openrho.css"
@@ -31,6 +32,8 @@ export function OpenRhoSidebar(props: {
   panel?: Panel
   navigate: (panel: Panel) => void
   closePanel: () => void
+  /** What the add-ons put in the title bar, which this frame hides: the updater's Update button above all. */
+  items: ReturnType<typeof useTitlebarItems>
 }) {
   const language = useLanguage()
   const command = useCommand()
@@ -133,6 +136,26 @@ export function OpenRhoSidebar(props: {
           </ServerProvider>
         )}
       </Show>
+      <For each={props.items.ids()}>
+        {(id) => (
+          <Show when={props.items.item(id)}>
+            {(item) => (
+              <button
+                type="button"
+                class="rb-btn openrho-item"
+                data-item={id}
+                disabled={!!item().busy}
+                aria-busy={!!item().busy}
+                aria-pressed={item().pressed}
+                onClick={() => item().run?.()}
+              >
+                <b>{item().label}</b>
+                <Show when={item().title}>{(title) => <small>{title()}</small>}</Show>
+              </button>
+            )}
+          </Show>
+        )}
+      </For>
       <div class="openrho-account">
         <Show when={servers.list.find((conn) => servers.current(conn))} keyed fallback={<span class="rb-grow" />}>
           {(conn) => (
@@ -203,7 +226,7 @@ function OpenRhoPlaces(props: { panel?: Panel; navigate: (panel: Panel) => void;
         panel: "models",
         icon: world,
         title: language.t("openrho.nav.marketplace"),
-        count: props.counts.credit ? language.t("openrho.nav.api.count", { credit: props.counts.credit }) : "",
+        count: props.counts.credit ?? "",
       },
     ] as const
 
@@ -241,7 +264,17 @@ function OpenRhoMeter(props: { panel?: Panel; onCounts: (counts: Counts) => void
       .list()
       .filter((row) => row.metadata?.source !== "mcp" && row.id !== RHOBEAR && row.connections.length > 0).length
 
-  createEffect(() => props.onCounts({ credit: meter()?.credit, providers: connected() }))
+  const count = () => {
+    const account = meter()
+
+    if (!account) return undefined
+
+    return language.t(account.kind === "plan" ? "openrho.nav.plan.count" : "openrho.nav.api.count", {
+      credit: account.credit,
+    })
+  }
+
+  createEffect(() => props.onCounts({ credit: count(), providers: connected() }))
   onCleanup(() => props.onCounts({}))
 
   return (
@@ -250,11 +283,23 @@ function OpenRhoMeter(props: { panel?: Panel; onCounts: (counts: Counts) => void
         {(account) => (
           <div class="openrho-meter">
             <div class="rb-row">
-              <b class="rb-grow">{language.t("openrho.meter.credit")}</b>
-              <small>{language.t("openrho.meter.left", { credit: account().credit })}</small>
+              <b class="rb-grow">
+                {language.t(account().kind === "plan" ? "openrho.meter.plan" : "openrho.meter.credit")}
+              </b>
+              <small>{language.t("openrho.meter.left", { credit: count() ?? "" })}</small>
             </div>
-            <button type="button" class="rb-link" onClick={() => platform.openExternal(API_URL)}>
-              {language.t(account().empty ? "openrho.meter.empty" : "openrho.meter.add")}
+            <button
+              type="button"
+              class="rb-link"
+              onClick={() => platform.openExternal(account().kind === "plan" ? PLANS_URL : API_URL)}
+            >
+              {language.t(
+                account().kind === "plan"
+                  ? "openrho.credit.plans"
+                  : account().empty
+                    ? "openrho.meter.empty"
+                    : "openrho.meter.add",
+              )}
             </button>
           </div>
         )}

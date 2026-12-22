@@ -267,8 +267,6 @@ export const dict = {
   "error.page.action.checkUpdates": "আপডেটের জন্য চেক করুন",
   "error.page.action.updateTo": "{{version}}-এ আপডেট করুন",
   "error.page.circular": "[সার্কুলার]",
-  "error.page.report.prefix": "অনুগ্রহ করে এই ত্রুটিটি OpenRho টিমের কাছে রিপোর্ট করুন",
-  "error.page.report.discord": "Discord-এ",
   "error.page.version": "সংস্করণ: {{version}}",
   "error.dev.rootNotFound":
     "মূল উপাদান পাওয়া যায়নি. আপনি কি আপনার index.html এ যোগ করতে ভুলে গেছেন? অথবা হয়তো আইডি অ্যাট্রিবিউট ভুল বানান হয়েছে?",
@@ -1309,8 +1307,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "এজেন্ট কোনো প্রশ্ন করলে সিস্টেম বিজ্ঞপ্তি দেখান",
   "settings.general.sounds.questions.title": "প্রশ্ন",
   "settings.general.sounds.questions.description": "এজেন্ট কোনো প্রশ্ন করলে শব্দ বাজান",
-  "settings.general.sounds.interface.title": "ইন্টারফেস",
-  "settings.general.sounds.interface.description": "ওয়ার্ডমার্ক দেখা গেলে এবং আপনি এটি নিয়ে খেললে মৃদু শব্দ বাজান",
   "settings.shortcuts.unbind": "শর্টকাট সরান",
   "settings.providers.account.manage": "{{provider}} অ্যাকাউন্ট পরিচালনা করুন",
   "settings.providers.account.group": "অ্যাকাউন্ট",

@@ -124,6 +124,12 @@ const runtime = Layer.effect(
     }
 
     const secondInstance = (_event: Event, argv: string[]) => {
+      notice.startedAgain()
+
+      // The notice holds the quit after the last window closed: there is no window to focus, so bring it back. Once the
+      // app is stopping, a second start is lost, as it always was: relaunching then could meet an update's installer.
+      if (!isQuitting(driver.state()) && getMainWindows().length === 0) focusWindow(restoreWindows()[0] ?? createWindow())
+
       const task = process.platform === "win32" ? jumpTask(argv) : undefined
 
       if (task === "new-window") {

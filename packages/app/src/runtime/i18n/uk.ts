@@ -316,8 +316,6 @@ export const dict = {
   "error.page.action.checkUpdates": "Перевірити оновлення",
   "error.page.action.updateTo": "Оновити до {{version}}",
   "error.page.circular": "[Циклічне]",
-  "error.page.report.prefix": "Будь ласка, повідомте про цю помилку команді OpenRho",
-  "error.page.report.discord": "у Discord",
   "error.page.version": "Версія: {{version}}",
 
   "error.dev.rootNotFound":
@@ -1410,9 +1408,6 @@ export const dict = {
     "Показувати системне сповіщення, коли агент ставить запитання",
   "settings.general.sounds.questions.title": "Запитання",
   "settings.general.sounds.questions.description": "Відтворювати звук, коли агент ставить запитання",
-  "settings.general.sounds.interface.title": "Інтерфейс",
-  "settings.general.sounds.interface.description":
-    "Відтворювати ледь чутні звуки, коли з’являється логотип і коли ви з ним граєтеся",
   "settings.shortcuts.unbind": "Скасувати призначення",
   "settings.providers.account.manage": "Керувати обліковими записами {{provider}}",
   "settings.providers.account.group": "Облікові записи",

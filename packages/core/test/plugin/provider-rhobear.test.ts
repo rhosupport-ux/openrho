@@ -2,7 +2,8 @@ import { AI, ai } from "@opencode/ai/effect"
 import { Integration } from "@opencode/core/integration"
 import { Plugin } from "@opencode/core/plugin"
 import { PluginHost } from "@opencode/core/plugin/host"
-import { catalogNames, makeRhoPlugin } from "@opencode/core/plugin/provider/rhobear"
+import { accountName, catalogNames, makeRhoPlugin } from "@opencode/core/plugin/provider/rhobear"
+import { accountAsked } from "@opencode/core/rho/account-asked"
 import { VAULT_MARKER } from "@opencode/core/rho/oauth"
 import { WebSearch } from "@opencode/core/websearch"
 import { expect } from "bun:test"
@@ -160,6 +161,84 @@ it.live("recovers a lost key mint on OAuth retry and exposes the account's live 
   expect(requests).toBe(2)
 }))
 
+// A slow computer's credential store can miss its deadline right after a sign-in, and the cloud can drop one request.
+it.live("shows the account's models although the first reads after the sign-in fail", () => Effect.gen(function* () {
+  const { mkdtemp, rm } = yield* Effect.promise(() => import("node:fs/promises"))
+  const { tmpdir } = yield* Effect.promise(() => import("node:os"))
+  const { join } = yield* Effect.promise(() => import("node:path"))
+  const { Provider } = yield* Effect.promise(() => import("@opencode/core/provider"))
+  const { VaultUnavailable } = yield* Effect.promise(() => import("@opencode/core/rho/credential-vault"))
+  const { Schedule } = yield* Effect.promise(() => import("effect"))
+  const home = yield* Effect.acquireRelease(Effect.promise(() => mkdtemp(join(tmpdir(), "rho-provider-slow-"))), (path) => Effect.promise(() => rm(path, { recursive: true, force: true })))
+  const secrets = new Map<string, string>()
+  let keyKept = false
+  let slowReads = 0
+  let down = false
+  let plan: { left: number } | null = null
+  let droppedLists = 0
+  const vault = { available: async () => null, get: async (id: string) => {
+    if (down) throw new VaultUnavailable("powershell.exe did not answer")
+    // The key's own read-back belongs to the sign-in; what follows is the model list's.
+    if (keyKept && slowReads < 7) { slowReads++; throw new VaultUnavailable("powershell.exe did not answer") }
+    return secrets.get(id) ?? null
+  }, probe: async (id: string) => secrets.get(id) ?? null,
+    set: async (id: string, value: string) => { secrets.set(id, value) }, delete: async (id: string) => { secrets.delete(id) } }
+  const send = async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input)
+    if (url.endsWith("/v1/auth/device/start")) return Response.json({ code: "ABCD-2345", poll: "synthetic_poll_handle_12345", expiresAt: "2030-01-01T00:01:00Z" })
+    if (url.endsWith("/v1/auth/device/poll")) return Response.json({ status: "approved", token: "synthetic-session-secret" })
+    if (url.endsWith("/v1/inference/keys") && init?.method === "POST") return Response.json({ id: "key-1", token: "synthetic-inference-key", baseUrl: "https://proxy.example.test/v1" })
+    if (url.endsWith("/v1/models")) {
+      if (droppedLists < 1) { droppedLists++; throw new TypeError("fetch failed") }
+      return Response.json({ data: [{ id: "vendor/model-a", label: "Model A", available: true, capabilities: { function_calling: true } }] })
+    }
+    if (url.endsWith("/v1/inference/credit")) return Response.json({ balanceUsd: 0 })
+    if (url.endsWith("/v1/plans/status")) return Response.json({ active: !!plan, credits: plan, walletAfterPlan: false })
+    if (url.endsWith("/v1/inference/models")) return Response.json({ models: [] })
+    throw new Error(`unexpected request: ${init?.method} ${url}`)
+  }
+  const plugin = yield* Plugin.Service
+  const host = yield* PluginHost.make(plugin, "test")
+  let now = Date.parse("2030-01-01T00:00:00Z")
+  const rho = makeRhoPlugin({ home, vault, label: "Studio", send, retryMs: 5, now: () => now, sleep: async (ms: number) => { now += ms } })
+  yield* rho.effect(host)
+  const integrations = yield* Integration.Service
+  const integrationID = Integration.ID.make("rhobear")
+  const attempt = yield* integrations.oauth.connect({ integrationID, methodID: Integration.MethodID.make("device"), answer: { cloud: "https://example.test", email: "person@example.test" } })
+  const status = yield* integrations.oauth.status({ integrationID, attemptID: attempt.attemptID }).pipe(
+    Effect.tap((value) => Effect.sync(() => { if (value.status !== "pending") keyKept = true })),
+    Effect.repeat({ until: (value) => value.status !== "pending", schedule: Schedule.spaced("1 millis"), times: 1000 }),
+  )
+  expect(status.status).toBe("complete")
+  const providers = yield* Provider.Service
+  const snapshot = yield* providers.snapshot().pipe(
+    Effect.repeat({ until: (value) => !!value.records.get(Provider.ID.make("rhobear"))?.models.size, schedule: Schedule.spaced("10 millis"), times: 200 }),
+  )
+  expect(droppedLists).toBe(1)
+  const rhobear = (value: typeof snapshot) => value.records.get(Provider.ID.make("rhobear"))
+  expect(rhobear(snapshot)?.models.size).toBe(1)
+  expect(rhobear(snapshot)?.provider.name).toBe("RHOBEAR · $0.00 left")
+
+  // They buy a plan while the app is open: asking for the account shows it, without waiting for the ten-minute read.
+  plan = { left: 2950.4 }
+  accountAsked()
+  const bought = yield* providers.snapshot().pipe(
+    Effect.repeat({ until: (value) => rhobear(value)?.provider.name !== "RHOBEAR · $0.00 left", schedule: Schedule.spaced("10 millis"), times: 200 }),
+  )
+  expect(rhobear(bought)?.provider.name).toBe("RHOBEAR · 2,950 plan credits left")
+
+  // From here every read fails. The list that was good stays, also for a folder opened now.
+  down = true
+  accountAsked()
+  yield* Effect.sleep("60 millis")
+  expect(rhobear(yield* providers.snapshot())?.models.size).toBe(1)
+  yield* providers.transform((editor) => editor.remove(Provider.ID.make("rhobear"))).pipe(Effect.ignore)
+  yield* rho.effect(yield* PluginHost.make(plugin, "second-folder"))
+  const opened = yield* providers.snapshot()
+  expect(rhobear(opened)?.models.size).toBe(1)
+  expect(rhobear(opened)?.provider.name).toBe("RHOBEAR · 2,950 plan credits left")
+}))
+
 it.effect("ships in the built-in provider list", () => Effect.gen(function* () {
   const { ProviderPlugins } = yield* Effect.promise(() => import("@opencode/core/plugin/provider"))
   expect(ProviderPlugins.map((item) => item.id)).toContain("rho.provider.rhobear")
@@ -191,6 +270,15 @@ it.effect("turns an out-of-credit reply into a pointer to the buy page", () => E
   const other = yield* respond(Response.json({ error: { message: "bad request" } }, { status: 400 }))
   expect(other).toEqual({ status: 400, body: JSON.stringify({ error: { message: "bad request" } }) })
 }))
+
+it.effect("the account's name says what pays next: the plan, then prepaid credit when they allowed it", () =>
+  Effect.sync(() => {
+    expect(accountName({ creditUsd: 0, plan: { left: 3000, walletAfterPlan: false } })).toBe("RHOBEAR · 3,000 plan credits left")
+    expect(accountName({ creditUsd: 5, plan: { left: 0, walletAfterPlan: false } })).toBe("RHOBEAR · 0 plan credits left")
+    expect(accountName({ creditUsd: 5, plan: { left: 0, walletAfterPlan: true } })).toBe("RHOBEAR · $5.00 left")
+    expect(accountName({ creditUsd: 5, plan: null })).toBe("RHOBEAR · $5.00 left")
+    expect(accountName({})).toBe("RHOBEAR")
+  }))
 
 it.effect("names models from the catalog; without one, or for a model it lacks, the proxy's label or the id", () =>
   Effect.sync(() => {

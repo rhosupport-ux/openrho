@@ -263,8 +263,6 @@ export const dict = {
   "error.page.action.checkUpdates": "Проверете дали има ажурирања",
   "error.page.action.updateTo": "Ажурирајте до {{version}}",
   "error.page.circular": "[Кружни]",
-  "error.page.report.prefix": "Ве молиме пријавете ја оваа грешка на тимот OpenRho",
-  "error.page.report.discord": "на Discord",
   "error.page.version": "Верзија: {{version}}",
   "error.dev.rootNotFound":
     "Не е пронајден корен елемент. Дали заборавивте да го додадете во вашата index.html? Или можеби атрибутот id е погрешно напишан?",
@@ -1318,9 +1316,6 @@ export const dict = {
     "Прикажи системско известување кога агентот поставува прашање",
   "settings.general.sounds.questions.title": "Прашања",
   "settings.general.sounds.questions.description": "Пушти звук кога агентот поставува прашање",
-  "settings.general.sounds.interface.title": "Интерфејс",
-  "settings.general.sounds.interface.description":
-    "Пуштај суптилни звуци кога ќе се појави логото и кога си играте со него",
   "settings.shortcuts.unbind": "Отстрани кратенка",
   "settings.providers.account.manage": "Управувај со {{provider}} сметки",
   "settings.providers.account.group": "Сметки",

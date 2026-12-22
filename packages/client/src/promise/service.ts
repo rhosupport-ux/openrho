@@ -32,6 +32,10 @@ export async function ensure(options: EnsureOptions = {}): Promise<Endpoint> {
   const pool = contenderPool(timing)
   let timeouts: { readonly info: Info; readonly count: number } | undefined
   let announced = false
+  // A registered service whose start failed is replaced once before the failure is the caller's.
+  let retried = false
+  // A service that is still starting, or running but too busy to answer yet, is alive: the deadline does not end it.
+  let starting = false
 
   const announce = (reason: "missing" | "version-mismatch", previousVersion?: string) => {
     if (announced) return
@@ -50,15 +54,16 @@ export async function ensure(options: EnsureOptions = {}): Promise<Endpoint> {
 
   try {
     while (true) {
-      if (Date.now() >= deadline)
+      if (Date.now() >= deadline && !starting && (!pool.alive() || pool.failure() !== undefined))
         throw pool.failure() ?? new Error("Timed out waiting for the background service to start")
       const registration = await registered(options.file, timing.requestTimeout)
+      starting = registration.service?.state === "waiting" || registration.busy
       if (registration.timedOut && registration.info !== undefined) {
         timeouts = {
           info: registration.info,
           count: timeouts !== undefined && same(timeouts.info, registration.info) ? timeouts.count + 1 : 1,
         }
-        if (timeouts.count >= 3) {
+        if (timeouts.count >= (registration.busy ? timing.unansweredBusy : timing.unanswered)) {
           announce("missing")
           console.warn("Background service is unresponsive; recovery cannot preserve persistent terminals")
           await PtyHandoff.clear(options.file ?? fallback())
@@ -73,7 +78,14 @@ export async function ensure(options: EnsureOptions = {}): Promise<Endpoint> {
         pool.serviceAnswered()
         const service = registration.service
         const decision = decide(service, options)
-        if (decision._tag === "fail") throw decision.error
+        if (decision._tag === "fail") {
+          if (service.state !== "failed" || retried) throw decision.error
+          // A service whose start failed keeps its registration, so every later start would meet the same failure.
+          retried = true
+          announce("missing")
+          await stop({ file: options.file }).catch(() => undefined)
+          pool.evict(service.info.pid)
+        }
         if (decision._tag === "reuse") {
           await PtyHandoff.complete(options.file ?? fallback(), service.info)
           return service.endpoint
@@ -88,7 +100,8 @@ export async function ensure(options: EnsureOptions = {}): Promise<Endpoint> {
       } else {
         const failed = pool.reap()
         if (failed !== undefined) throw failed
-        if (pool.shouldRecruit(registration.info !== undefined)) {
+        // A second service would only fight the busy one for its port.
+        if (!registration.busy && pool.shouldRecruit(registration.info !== undefined)) {
           announce("missing")
           pool.add(await spawnContender())
         }
@@ -124,7 +137,7 @@ async function read(file?: string) {
 
 async function registered(file?: string, timeout?: number) {
   const info = await read(file)
-  if (info === undefined) return { info: undefined, service: undefined, timedOut: false }
+  if (info === undefined) return { info: undefined, service: undefined, timedOut: false, busy: false }
   return { info, ...(await probeResult(info, timeout)) }
 }
 

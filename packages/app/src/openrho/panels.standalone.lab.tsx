@@ -34,6 +34,7 @@ function Panels(props: PanelArgs) {
             panel={open() ? props.panel : undefined}
             navigate={(panel) => setRan(`panel ${panel}`)}
             closePanel={() => setOpen(false)}
+            items={{ ids: () => [], item: () => undefined }}
           />
         </OpenRhoFrame.Provider>
       </Show>

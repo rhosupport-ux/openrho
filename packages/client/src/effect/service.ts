@@ -69,16 +69,24 @@ export const ensure = Effect.fn("service.ensure")(function* (options: EnsureOpti
       catch: (cause) => new Error("Failed to start server", { cause }),
     })
   })
+  // A registered service whose start failed is replaced once before the failure is the caller's.
+  let retried = false
+  // A service that is still starting, or running but too busy to answer yet, is alive: the deadline does not end it.
+  let starting = false
+  const deadline = Date.now() + timing.promiseTimeout
   const found = yield* Effect.gen(function* () {
+    if (Date.now() >= deadline && !starting && (!pool.alive() || pool.failure() !== undefined))
+      return yield* Effect.fail(pool.failure() ?? new Error("Timed out waiting for the background service to start"))
     const registration = yield* registered(options.file, timing.requestTimeout)
     const info = registration.info
     const service = registration.service
+    starting = service?.state === "waiting" || registration.busy
     if (registration.timedOut && info !== undefined) {
       timeouts = {
         info,
         count: timeouts !== undefined && same(timeouts.info, info) ? timeouts.count + 1 : 1,
       }
-      if (timeouts.count >= 3) {
+      if (timeouts.count >= (registration.busy ? timing.unansweredBusy : timing.unanswered)) {
         yield* announce("missing")
         yield* Effect.logWarning("Background service is unresponsive; recovery cannot preserve persistent terminals")
         yield* Effect.tryPromise(() => PtyHandoff.clear(options.file ?? fallback()))
@@ -91,7 +99,14 @@ export const ensure = Effect.fn("service.ensure")(function* (options: EnsureOpti
     if (service !== undefined) {
       pool.serviceAnswered()
       const decision = decide(service, options)
-      if (decision._tag === "fail") return yield* Effect.fail(decision.error)
+      if (decision._tag === "fail") {
+        if (service.state !== "failed" || retried) return yield* Effect.fail(decision.error)
+        // A service whose start failed keeps its registration, so every later start would meet the same failure.
+        retried = true
+        yield* announce("missing")
+        yield* stop({ file: options.file }).pipe(Effect.ignore)
+        pool.evict(service.info.pid)
+      }
       if (decision._tag === "reuse") {
         yield* Effect.tryPromise(() => PtyHandoff.complete(options.file ?? fallback(), service.info))
         return Option.some(service)
@@ -108,7 +123,8 @@ export const ensure = Effect.fn("service.ensure")(function* (options: EnsureOpti
 
     const failed = pool.reap()
     if (failed !== undefined) return yield* Effect.fail(failed)
-    if (pool.shouldRecruit(info !== undefined)) {
+    // A second service would only fight the busy one for its port.
+    if (!registration.busy && pool.shouldRecruit(info !== undefined)) {
       yield* announce("missing")
       pool.add(yield* spawnContender)
     }
@@ -116,15 +132,11 @@ export const ensure = Effect.fn("service.ensure")(function* (options: EnsureOpti
   }).pipe(
     Effect.repeat({
       until: Option.isSome,
-      // Probes run sequentially, so a slow probe stretches each iteration; bound the loop by wall clock
-      // like the Promise variant rather than by attempt count.
-      schedule: Schedule.spaced(timing.pollInterval).pipe(Schedule.upTo({ duration: timing.promiseTimeout })),
+      schedule: Schedule.spaced(timing.pollInterval),
     }),
     Effect.ensuring(Effect.sync(() => pool.releaseAll())),
   )
-  if (Option.isNone(found))
-    return yield* Effect.fail(pool.failure() ?? new Error("Timed out waiting for the background service to start"))
-  return found.value.endpoint
+  return Option.getOrThrow(found).endpoint
 })
 
 /** Stop the registered local service. */
@@ -160,7 +172,7 @@ const read = Effect.fnUntraced(function* (file?: string) {
 
 const registered = Effect.fnUntraced(function* (file?: string, timeout?: number) {
   const info = yield* read(file)
-  if (info === undefined) return { info: undefined, service: undefined, timedOut: false }
+  if (info === undefined) return { info: undefined, service: undefined, timedOut: false, busy: false }
   return { info, ...(yield* Effect.promise(() => probeResult(info, timeout))) }
 })
 

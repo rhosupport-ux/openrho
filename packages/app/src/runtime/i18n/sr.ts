@@ -276,8 +276,6 @@ export const dict = {
   "error.page.action.checkUpdates": "Проверите да ли постоје ажурирања",
   "error.page.action.updateTo": "ажурирање на {{version}}",
   "error.page.circular": "[Цирцулар]",
-  "error.page.report.prefix": "пријавите ову грешку OpenRho тиму",
-  "error.page.report.discord": "дана Discord",
   "error.page.version": "Верзија: {{version}}",
   "error.dev.rootNotFound":
     "Основни елемент није пронађен. Да ли сте заборавили да га додате у свој index.html? Или је можда атрибут ид погрешно написан?",
@@ -1328,9 +1326,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "Прикажи системско обавештење када агент постави питање",
   "settings.general.sounds.questions.title": "Питања",
   "settings.general.sounds.questions.description": "Пусти звук када агент постави питање",
-  "settings.general.sounds.interface.title": "Интерфејс",
-  "settings.general.sounds.interface.description":
-    "Пуштај дискретне звукове када се појави логотип и када се играте њиме",
   "settings.shortcuts.unbind": "Уклони пречицу",
   "settings.providers.account.manage": "Управљај налозима за {{provider}}",
   "settings.providers.account.group": "Налози",

@@ -10,12 +10,16 @@ export type Event =
   /** A quit the user started; `keepRunning` is the setting as it stands. */
   | { readonly type: "quit.requested"; readonly keepRunning: boolean }
   | { readonly type: "dialog.closed"; readonly choice: Choice }
+  /** The user opened the app again, from its icon or a link. */
+  | { readonly type: "app.started-again" }
 
 export type Command =
   | { readonly type: "show" }
   | { readonly type: "persist-shown" }
   | { readonly type: "quit" }
   | { readonly type: "open-settings" }
+  /** Closes the dialog unanswered. */
+  | { readonly type: "dismiss" }
 
 /** `holdsQuit`: the quit that raised the event waits; the app quits again through a `quit` command, if at all. */
 export type Transition = { readonly state: State; readonly holdsQuit: boolean; readonly commands: readonly Command[] }
@@ -38,6 +42,14 @@ export function transition(state: State, event: Event): Transition {
   }
 
   if (state.status !== "showing") return { state, holdsQuit: false, commands: [] }
+
+  // They want the app, not to quit it. The notice was on screen, so it is not shown again.
+  if (event.type === "app.started-again")
+    return {
+      state: { status: "done" },
+      holdsQuit: false,
+      commands: [{ type: "persist-shown" }, { type: "dismiss" }],
+    }
 
   return {
     state: { status: "done" },

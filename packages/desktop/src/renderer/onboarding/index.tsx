@@ -10,6 +10,7 @@ import {
   type OnboardingEffect,
   type OnboardingEvent,
 } from "./machine"
+import { seedProject } from "./seed"
 
 export function DesktopFirstLaunchOnboarding(props: {
   api: ElectronAPI
@@ -89,11 +90,13 @@ export function DesktopFirstLaunchOnboarding(props: {
 
           if (!ctx) return
 
-          return Promise.all([
-            ctx.projects.add(directory),
-            ctx.data.location.provider.sync({ directory }),
-            ctx.data.location.model.sync({ directory }),
-          ])
+          return seedProject({
+            add: () => ctx.projects.add(directory),
+            lists: [
+              () => ctx.data.location.provider.sync({ directory }),
+              () => ctx.data.location.model.sync({ directory }),
+            ],
+          })
         }).then(
           () => dispatch({ type: "seed.succeeded", revealed: revealed(), canOpenDraft: canOpenDraft() }),
           (error) => dispatch({ type: "seed.failed", error, revealed: revealed() }),

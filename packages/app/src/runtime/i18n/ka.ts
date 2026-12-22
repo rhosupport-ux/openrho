@@ -262,8 +262,6 @@ export const dict = {
   "error.page.action.checkUpdates": "შეამოწმეთ განახლებები",
   "error.page.action.updateTo": "განახლება {{version}}",
   "error.page.circular": "[Circular]",
-  "error.page.report.prefix": "გთხოვთ, შეატყობინოთ ეს შეცდომა OpenRho გუნდს",
-  "error.page.report.discord": "Discord",
   "error.page.version": "ვერსია: {{version}}",
   "error.dev.rootNotFound":
     "ძირის ელემენტი ვერ მოიძებნა. დაგავიწყდათ მისი დამატება თქვენს index.html-ში? ან იქნებ id ატრიბუტი არასწორად არის დაწერილი?",
@@ -1305,8 +1303,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "სისტემის შეტყობინების ჩვენება, როცა აგენტი კითხვას სვამს",
   "settings.general.sounds.questions.title": "კითხვები",
   "settings.general.sounds.questions.description": "ხმის დაკვრა, როცა აგენტი კითხვას სვამს",
-  "settings.general.sounds.interface.title": "ინტერფეისი",
-  "settings.general.sounds.interface.description": "მსუბუქი ხმების დაკვრა, როცა ლოგო გამოჩნდება და როცა მას ეთამაშებით",
   "settings.shortcuts.unbind": "მიბმის მოხსნა",
   "settings.providers.account.manage": "{{provider}}-ის ანგარიშების მართვა",
   "settings.providers.account.group": "ანგარიშები",

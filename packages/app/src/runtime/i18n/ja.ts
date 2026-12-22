@@ -275,8 +275,6 @@ export const dict = {
   "error.page.action.checking": "確認中…",
   "error.page.action.checkUpdates": "アップデートを確認",
   "error.page.action.updateTo": "{{version}}にアップデート",
-  "error.page.report.prefix": "このエラーをOpenRhoチームに報告してください: ",
-  "error.page.report.discord": "Discord",
   "error.page.version": "バージョン: {{version}}",
   "error.dev.rootNotFound":
     "ルート要素が見つかりません。index.htmlに追加するのを忘れていませんか？またはid属性のスペルが間違っていませんか？",
@@ -1315,8 +1313,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "エージェントが質問したときにシステム通知を表示します",
   "settings.general.sounds.questions.title": "質問",
   "settings.general.sounds.questions.description": "エージェントが質問したときに音を再生します",
-  "settings.general.sounds.interface.title": "インターフェイス",
-  "settings.general.sounds.interface.description": "ワードマークの表示時や操作時に控えめな音を再生します",
   "settings.shortcuts.unbind": "割り当てを解除",
   "settings.providers.account.manage": "{{provider}}のアカウントを管理",
   "settings.providers.account.group": "アカウント",

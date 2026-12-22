@@ -266,8 +266,6 @@ export const dict = {
   "error.page.action.checkUpdates": "යාවත්කාලීන සඳහා පරීක්ෂා කරන්න",
   "error.page.action.updateTo": "{{version}} වෙත යාවත්කාලීන කරන්න",
   "error.page.circular": "[චක්‍රලේඛය]",
-  "error.page.report.prefix": "කරුණාකර මෙම දෝෂය OpenRho කණ්ඩායමට වාර්තා කරන්න",
-  "error.page.report.discord": "Discord මත",
   "error.page.version": "අනුවාදය: {{version}}",
   "error.dev.rootNotFound":
     "මූල මූලද්රව්යය හමු නොවීය. ඔබට එය ඔබගේ index.html වෙත එක් කිරීමට අමතකද? එසේත් නැතිනම් හැඳුනුම්පත වැරදි ලෙස සටහන් වී තිබේද?",
@@ -1307,9 +1305,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "නියෝජිතයා ප්‍රශ්නයක් අසන විට පද්ධති දැනුම්දීමක් පෙන්වන්න",
   "settings.general.sounds.questions.title": "ප්‍රශ්න",
   "settings.general.sounds.questions.description": "නියෝජිතයා ප්‍රශ්නයක් අසන විට ශබ්දයක් වාදනය කරන්න",
-  "settings.general.sounds.interface.title": "අතුරුමුහුණත",
-  "settings.general.sounds.interface.description":
-    "වචන ලාංඡනය දිස්වන විට සහ ඔබ එය සමඟ සෙල්ලම් කරන විට සියුම් ශබ්ද වාදනය කරන්න",
   "settings.shortcuts.unbind": "බැඳීම ඉවත් කරන්න",
   "settings.providers.account.manage": "{{provider}} ගිණුම් කළමනාකරණය කරන්න",
   "settings.providers.account.group": "ගිණුම්",

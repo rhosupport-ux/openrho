@@ -266,8 +266,6 @@ export const dict = {
   "error.page.action.checkUpdates": "އަޕްޑޭޓްތައް ހުރިތޯ ބަލާށެވެ",
   "error.page.action.updateTo": "\u2068{{version}}\u2069 އަށް އަޕްޑޭޓް ކުރާށެވެ",
   "error.page.circular": "[ސާކިއުލާ]",
-  "error.page.report.prefix": "މި އެރަރ OpenRho ޓީމަށް ރިޕޯޓް ކުރައްވާށެވެ",
-  "error.page.report.discord": "Discord ގައި",
   "error.page.version": "ވަރޝަން: \u2068{{version}}\u2069",
   "error.dev.rootNotFound":
     "ރޫޓް އެލިމެންޓް ނުފެނެއެވެ. ތިބާގެ index.html އަށް އެޑް ކުރަން ހަނދާން ނެތުނީ ހެއްޔެވެ؟ ނުވަތަ id އެޓްރިބިއުޓް ގޯސްކޮށް އިމްތިހާނު ވެދާނެ ހެއްޔެވެ؟",
@@ -1346,8 +1344,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "އޭޖެންޓް ސުވާލެއް ކުރާއިރު ސިސްޓަމް ނޮޓިފިކޭޝަން ދައްކާ",
   "settings.general.sounds.questions.title": "ސުވާލުތައް",
   "settings.general.sounds.questions.description": "އޭޖެންޓް ސުވާލެއް ކުރާއިރު އަޑު ކުޅެން",
-  "settings.general.sounds.interface.title": "އިންޓަރފޭސް",
-  "settings.general.sounds.interface.description": "ވޯޑްމާކް ފެންނައިރާއި އެއާ ކުޅޭއިރު ލުއި އަޑުތައް ކުޅެން",
   "settings.shortcuts.unbind": "އަންބައިންޑް",
   "settings.providers.account.manage": "⁨{{provider}}⁩ އެކައުންޓްތައް މެނޭޖްކުރާ",
   "settings.providers.account.group": "އެކައުންޓްތައް",

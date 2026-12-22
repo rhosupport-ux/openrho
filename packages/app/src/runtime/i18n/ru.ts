@@ -291,8 +291,6 @@ export const dict = {
   "error.page.action.checking": "Проверка…",
   "error.page.action.checkUpdates": "Проверить обновления",
   "error.page.action.updateTo": "Обновить до {{version}}",
-  "error.page.report.prefix": "Пожалуйста, сообщите об этой ошибке команде OpenRho",
-  "error.page.report.discord": "в Discord",
   "error.page.version": "Версия: {{version}}",
 
   "error.dev.rootNotFound":
@@ -1417,9 +1415,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "Показывать системное уведомление, когда агент задаёт вопрос",
   "settings.general.sounds.questions.title": "Вопросы",
   "settings.general.sounds.questions.description": "Воспроизводить звук, когда агент задаёт вопрос",
-  "settings.general.sounds.interface.title": "Интерфейс",
-  "settings.general.sounds.interface.description":
-    "Воспроизводить негромкие звуки, когда появляется логотип и когда вы с ним играете",
   "settings.shortcuts.unbind": "Удалить сочетание",
   "settings.providers.account.manage": "Управление аккаунтами {{provider}}",
   "settings.providers.account.group": "Аккаунты",

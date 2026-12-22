@@ -13,6 +13,9 @@ import { DialogSelectModel, ModelSelectorDrawer } from "@/providers/models/selec
 import { DialogSelectModelUnpaid } from "@/providers/models/unpaid"
 import { ModelPresetControl } from "@/providers/models/preset-menu"
 import { useSettings } from "@/settings/model"
+import { useArrivingModels } from "@/openrho/arriving-models"
+import { AllRefusedNotice } from "@/openrho/refused-notice"
+import { NoModelNotice } from "@/openrho/no-model-notice"
 import { formatKeybind, useCommand } from "@/shell/commands/command"
 import { useLanguage } from "@/runtime/i18n/language"
 import type { ModelBadge } from "./adapter"
@@ -53,6 +56,7 @@ export function Composer(props: {
   const secretScope = () => secretScopeKey(layout.params.id, workspace().directory)
 
   const settings = useSettings()
+  const models = useArrivingModels(() => workspace().directory)
   const mobile = createMediaQuery("(max-width: 767px)")
 
   // The preset menu (Settings › Experimental) stands in for the model dialog on wider screens, once the catalog has
@@ -73,6 +77,8 @@ export function Composer(props: {
 
     if (key) return language.t("dialog.model.unavailable", { model: key.modelID })
 
+    if (models.arriving()) return language.t("openrho.model.arriving")
+
     return language.t("dialog.model.select.title")
   }
 
@@ -92,6 +98,21 @@ export function Composer(props: {
 
   return (
     <div class="flex flex-col gap-3">
+      <Show
+        when={!checking() && !props.model.model.loading && props.model.model.selection.refused?.().length}
+        fallback={
+          <Show when={props.model.needsModel?.()}>
+            <NoModelNotice directory={workspace().directory} selection={props.model.model.selection} />
+          </Show>
+        }
+      >
+        <AllRefusedNotice
+          directory={workspace().directory}
+          selection={props.model.model.selection}
+          refused={props.model.model.selection.refused?.() ?? []}
+          held={!!props.model.needsModel?.()}
+        />
+      </Show>
       <ComposerEditor
         controller={props.model}
         borderUnderlay={props.borderUnderlay}
@@ -271,12 +292,7 @@ function ComposerModelControl(props: {
   return (
     <Show when={!props.loading || props.preview}>
       <Show when={props.presets} fallback={chipControl()}>
-        <ModelPresetControl
-          model={props.model}
-          title={props.title}
-          keybind={props.keybind}
-          onClose={props.onClose}
-        />
+        <ModelPresetControl model={props.model} title={props.title} keybind={props.keybind} onClose={props.onClose} />
       </Show>
     </Show>
   )

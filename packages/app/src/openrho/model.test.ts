@@ -101,6 +101,10 @@ describe("accountMeter", () => {
     expect(accountMeter("RHOBEAR · $18.42 left")).toEqual({ kind: "credit", credit: "$18.42", empty: false })
     expect(accountMeter("RHOBEAR · $0.00 left")).toEqual({ kind: "credit", credit: "$0.00", empty: true })
   })
+  test("a plan's credits, so a person who just bought one is not told they are out of credit", () => {
+    expect(accountMeter("RHOBEAR · 2,950 plan credits left")).toEqual({ kind: "plan", credit: "2,950", empty: false })
+    expect(accountMeter("RHOBEAR · 0 plan credits left")).toEqual({ kind: "plan", credit: "0", empty: true })
+  })
   test("nothing to show before the balance loads or when signed out", () => {
     expect(accountMeter("RHOBEAR")).toBeUndefined()
     expect(accountMeter(undefined)).toBeUndefined()

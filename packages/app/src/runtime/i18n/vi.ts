@@ -279,8 +279,6 @@ export const dict = {
   "error.page.action.checkUpdates": "Kiểm tra các bản cập nhật",
   "error.page.action.updateTo": "Cập nhật lên {{version}}",
   "error.page.circular": "[Vòng lặp]",
-  "error.page.report.prefix": "Vui lòng báo cáo lỗi này cho nhóm OpenRho",
-  "error.page.report.discord": "trên Discord",
   "error.page.version": "Phiên bản: {{version}}",
   "error.dev.rootNotFound":
     "Không tìm thấy phần tử gốc. Bạn đã quên thêm nó vào index.html của mình? Hoặc có thể thuộc tính id bị sai chính tả?",
@@ -1307,9 +1305,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "Hiển thị thông báo hệ thống khi tác nhân đặt câu hỏi",
   "settings.general.sounds.questions.title": "Câu hỏi",
   "settings.general.sounds.questions.description": "Phát âm thanh khi tác nhân đặt câu hỏi",
-  "settings.general.sounds.interface.title": "Giao diện",
-  "settings.general.sounds.interface.description":
-    "Phát âm thanh nhẹ khi logo chữ xuất hiện và khi bạn tương tác với nó",
   "settings.shortcuts.unbind": "Bỏ gán",
   "settings.providers.account.manage": "Quản lý tài khoản {{provider}}",
   "settings.providers.account.group": "Tài khoản",

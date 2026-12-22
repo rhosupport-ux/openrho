@@ -130,10 +130,12 @@ export function inboxState(
 }
 
 /**
- * The sidebar's account meter. The app has no RHOBEAR session of its own (core keeps it), so it reads the API credit
- * from the name the RHOBEAR provider gives itself; a plan window joins it once the gateway bills plans to rho.
+ * The sidebar's account meter. The app has no RHOBEAR session of its own (core keeps it), so it reads what is
+ * left, of the plan or of the API credit, from the name the RHOBEAR provider gives itself.
  */
 export function accountMeter(providerName: string | undefined) {
+  const plan = providerName?.match(/^RHOBEAR · ([\d,]+) plan credits left$/)?.[1]
+  if (plan) return { kind: "plan", credit: plan, empty: plan === "0" } as const
   const credit = providerName?.match(/^RHOBEAR · (\$\d+(?:\.\d+)?) left$/)?.[1]
   if (!credit) return undefined
   return { kind: "credit", credit, empty: Number(credit.slice(1)) <= 0 } as const

@@ -404,8 +404,6 @@ export const dict = {
   "error.page.action.checking": "Prüfen…",
   "error.page.action.checkUpdates": "Nach Updates suchen",
   "error.page.action.updateTo": "Auf {{version}} aktualisieren",
-  "error.page.report.prefix": "Bitte melden Sie diesen Fehler dem OpenRho-Team",
-  "error.page.report.discord": "auf Discord",
   "error.page.version": "Version: {{version}}",
   "error.dev.rootNotFound":
     "Wurzelelement nicht gefunden. Haben Sie vergessen, es in Ihre index.html aufzunehmen? Oder wurde das ID-Attribut falsch geschrieben?",
@@ -1341,9 +1339,6 @@ export const dict = {
     "Systembenachrichtigung anzeigen, wenn der Agent eine Frage stellt",
   "settings.general.sounds.questions.title": "Fragen",
   "settings.general.sounds.questions.description": "Ton abspielen, wenn der Agent eine Frage stellt",
-  "settings.general.sounds.interface.title": "Oberfläche",
-  "settings.general.sounds.interface.description":
-    "Dezente Töne abspielen, wenn die Wortmarke erscheint und wenn Sie damit spielen",
   "settings.shortcuts.unbind": "Zuweisung aufheben",
   "settings.providers.account.manage": "{{provider}}-Konten verwalten",
   "settings.providers.account.group": "Konten",

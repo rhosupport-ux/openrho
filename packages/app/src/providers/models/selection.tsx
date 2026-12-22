@@ -46,7 +46,7 @@ import { normalizeAgentList } from "@/runtime/server/global-sync/utils"
 import { useServerSDK } from "@/runtime/server/client"
 import { ScopedKey, type ServerScope } from "@/runtime/server/scope"
 import { useConfiguredModel } from "./configured"
-import { preferWorking, useRefused } from "./refused"
+import { allRefused, preferWorking, useRefused } from "./refused"
 import { clearSwitchedModel } from "@/composer/submit"
 
 const ModelKeySchema = Schema.Struct({
@@ -396,6 +396,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
     })
 
     const refused = useRefused()
+
     // What runs when nobody chose: the last model used, else the first a connected provider lists.
     const unasked = () =>
       preferWorking(
@@ -617,6 +618,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
       preview,
       current,
       /** The current model at its standard speed: the entry that stands for it in a list of models. */
+      refused: () => (key() ? [] : allRefused(providers.connected(), refused.reason)),
       standard() {
         const item = currentKey()
 
@@ -835,10 +837,12 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
   },
 })
 
-type OptionalSelection = "trackSessionCommit" | "preview" | "standard" | "speed"
+type OptionalSelection = "trackSessionCommit" | "preview" | "standard" | "speed" | "refused"
 
 export type ModelSelection = Omit<ReturnType<typeof useLocal>["model"], OptionalSelection> &
   Partial<Pick<ReturnType<typeof useLocal>["model"], OptionalSelection>> & {
     /** The current model is a default nobody chose whose key is still being tried; a send waits for the answer. */
     trying?: () => boolean
+    /** That try has not said yes, however long it takes: nothing is sent to it unless the person presses Send. */
+    unproven?: () => boolean
   }

@@ -257,6 +257,7 @@ describe("Composer submission", () => {
       composer: submitInput(active(state, target, ctl)),
       dispose,
     }))
+
     const submitted = composer.submit(new Event("submit"))
     await new Promise((resolve) => setTimeout(resolve, 5))
 
@@ -266,6 +267,41 @@ describe("Composer submission", () => {
     await new Promise((resolve) => setTimeout(resolve, 5))
     expect(calls).toContain("send")
     expect(models).toEqual(["works"])
+    dispose()
+  })
+
+  test("a message waiting for a try that never answers goes back to the box, unsent; pressing Send again sends it", async () => {
+    const calls: string[] = []
+    const [trying, setTrying] = createSignal(true)
+
+    const ctl = (): ComposerControls => ({
+      ...controls(),
+      model: { selection: { ...selection, trying, unproven: () => true }, paid: true, loading: false },
+    })
+
+    const state = createMemoryComposerState({ prompt: "Hello" }).capture()
+
+    const { composer, dispose } = createRoot((dispose) => ({
+      composer: submitInput(active(state, session({ calls }), ctl), {
+        missingSelection() {},
+        unqueueable() {},
+        failed() {},
+        unproven: () => calls.push("kept"),
+      }),
+      dispose,
+    }))
+
+    const submitted = composer.submit(new Event("submit"))
+    // The three seconds are over; the try has still said nothing.
+    setTrying(false)
+    await submitted
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(calls).toEqual(["kept"])
+    expect(text(state)).toBe("Hello")
+
+    await composer.submit(new Event("submit"))
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(calls).toContain("send")
     dispose()
   })
 

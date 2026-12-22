@@ -3,7 +3,7 @@ import { expect, test } from "bun:test"
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import type { CredentialVault } from "../src/rho/credential-vault"
+import { VaultUnavailable, type CredentialVault } from "../src/rho/credential-vault"
 import { provisionInferenceKey } from "../src/rho/inference"
 import { makeRhoPanels } from "../src/rho/panels"
 import { commitCloudCredential, forgetCloudCredential, readCloudSession } from "../src/rho/session"
@@ -38,6 +38,20 @@ test("every read is null while signed out, and no cloud call is made", async () 
     expect(await panels.createKey("Studio PC")).toBeNull()
     expect(await panels.revokeKey("k-1")).toBeNull()
     expect(called).toBe(false)
+  } finally { await rm(home, { recursive: true, force: true }) }
+})
+
+test("the account row names who is signed in even while the credential store does not answer", async () => {
+  const { home, store, panels } = await signedIn(async () => new Response("", { status: 500 }))
+  try {
+    expect(await panels.account()).toEqual({ email: "a@example.test" })
+    store.get = async () => { throw new VaultUnavailable("powershell.exe did not answer") }
+    expect(await panels.account()).toEqual({ email: "a@example.test" })
+    store.get = () => new Promise(() => {})
+    expect(await panels.account()).toEqual({ email: "a@example.test" })
+    // A secret that is confirmed gone is a sign-in that has to be made again.
+    store.get = async () => null
+    expect(await panels.account()).toBeNull()
   } finally { await rm(home, { recursive: true, force: true }) }
 })
 

@@ -262,8 +262,6 @@ export const dict = {
   "error.page.action.checkUpdates": "Pārbaudīt atjauninājumus",
   "error.page.action.updateTo": "Atjaunināt uz {{version}}",
   "error.page.circular": "[Ciklisks]",
-  "error.page.report.prefix": "Lūdzu, ziņojiet par šo kļūdu OpenRho komandai",
-  "error.page.report.discord": "Discord",
   "error.page.version": "Versija: {{version}}",
   "error.dev.rootNotFound":
     "Saknes elements nav atrasts. Vai aizmirsāt to pievienot index.html? Vai arī id atribūts ir kļūdaini uzrakstīts?",
@@ -1334,9 +1332,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "Rādīt sistēmas paziņojumu, kad aģents uzdod jautājumu",
   "settings.general.sounds.questions.title": "Jautājumi",
   "settings.general.sounds.questions.description": "Atskaņot skaņu, kad aģents uzdod jautājumu",
-  "settings.general.sounds.interface.title": "Saskarne",
-  "settings.general.sounds.interface.description":
-    "Atskaņot smalkas skaņas, kad parādās vārdzīme un kad ar to spēlējaties",
   "settings.shortcuts.unbind": "Noņemt piesaisti",
   "settings.providers.account.manage": "Pārvaldīt {{provider}} kontus",
   "settings.providers.account.group": "Konti",

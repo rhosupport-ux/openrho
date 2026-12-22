@@ -273,8 +273,6 @@ export const dict = {
   "error.page.action.checkUpdates": "དུས་མཐུན་ཚུ་ཞིབ་དཔྱད་འབད།",
   "error.page.action.updateTo": "{{version}} ལུ་དུས་མཐུན་བཟོ།",
   "error.page.circular": "[སྒོར་ཐིག་] .",
-  "error.page.report.prefix": "འཛོལ་བ་འདི་OpenRhoསྡེ་ཚན་ལུ་སྙན་ཞུ་འབད་གནང་།",
-  "error.page.report.discord": "on Discordལུ།",
   "error.page.version": "ཐོན་རིམ: {{version}}",
   "error.dev.rootNotFound":
     "རྩ་བའི་ཆ་ཤས་འཚོལ་མ་ཐོབ། ཁྱོད་ཀྱི་ index.html ལུ་ཁ་སྐོང་འབད་ནི་བརྗེད་སོང་ག? ཡང་ན་ id ཁྱད་ཆོས་འདི་ཡིག་སྡེབ་འཛོལ་བ་འོང་ག?",
@@ -1331,9 +1329,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "ལས་ཚབ་ཀྱིས་ དྲི་བ་ཅིག་དྲིཝ་ད་ རིམ་ལུགས་བརྡ་བསྐུལ་སྟོན།",
   "settings.general.sounds.questions.title": "དྲི་བ་ཚུ།",
   "settings.general.sounds.questions.description": "ལས་ཚབ་ཀྱིས་ དྲི་བ་ཅིག་དྲིཝ་ད་ སྒྲ་གཏང་།",
-  "settings.general.sounds.interface.title": "ངོས་འདྲ་བ།",
-  "settings.general.sounds.interface.description":
-    "ཡིག་རྟགས་འབྱུངམ་ད་དང་ ཁྱོད་ཀྱིས་དེ་དང་གཅིག་ཁར་རྩེདཔ་ད་ སྒྲ་ཆུང་ཀུ་གཏང་།",
   "settings.shortcuts.unbind": "འབྲེལ་བ་བཏོག",
   "settings.providers.account.manage": "{{provider}} རྩིས་ཐོ་ཚུ་འཛིན་སྐྱོང་།",
   "settings.providers.account.group": "རྩིས་ཐོ་ཚུ།",

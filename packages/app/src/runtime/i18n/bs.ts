@@ -292,8 +292,6 @@ export const dict = {
   "error.page.action.checking": "Provjera…",
   "error.page.action.checkUpdates": "Provjeri ažuriranja",
   "error.page.action.updateTo": "Ažuriraj na {{version}}",
-  "error.page.report.prefix": "Molimo prijavi ovu grešku OpenRho timu",
-  "error.page.report.discord": "na Discordu",
   "error.page.version": "Verzija: {{version}}",
 
   "error.dev.rootNotFound":
@@ -1387,9 +1385,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "Prikaži sistemsku obavijest kada agent postavi pitanje",
   "settings.general.sounds.questions.title": "Pitanja",
   "settings.general.sounds.questions.description": "Pusti zvuk kada agent postavi pitanje",
-  "settings.general.sounds.interface.title": "Interfejs",
-  "settings.general.sounds.interface.description":
-    "Pusti suptilne zvukove kada se pojavi logotip i kada se igrate s njim",
   "settings.shortcuts.unbind": "Ukloni prečicu",
   "settings.providers.account.manage": "Upravljaj {{provider}} računima",
   "settings.providers.account.group": "Računi",

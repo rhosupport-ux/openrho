@@ -18,6 +18,22 @@ test.describe("the sidebar and the chat's top bar", () => {
     await expect(top).toContainText("Needs you")
   })
 
+  test("beside Windows' title buttons in a small window the title keeps its words and nothing goes under them", async ({
+    page,
+  }) => {
+    const top = page.locator('[data-component="openrho-chat-top"]')
+    await page.setViewportSize({ width: 784, height: 640 })
+    await top.evaluate((header) => {
+      header.style.setProperty("--openrho-window-controls", "138px")
+      // The app's own column gives way to the window; the lab's is a bare one.
+      header.parentElement!.style.minWidth = "0"
+    })
+    const account = await top.getByRole("button", { name: "Account and settings" }).boundingBox()
+    expect(account!.x + account!.width).toBeLessThanOrEqual(784 - 138)
+    const cut = await top.getByRole("heading").evaluate((title) => title.scrollWidth - title.clientWidth)
+    expect(cut).toBe(0)
+  })
+
   test("the open chat's title is the page's heading, so assistive tech can find it", async ({ page }) => {
     const top = page.locator('[data-component="openrho-chat-top"]')
     await expect(top.getByRole("heading", { level: 1, name: "Fix the login page", exact: true })).toBeVisible()
@@ -42,6 +58,16 @@ test.describe("the sidebar and the chat's top bar", () => {
     await side.getByRole("button", { name: "Settings", exact: true }).click()
     await expect(page.getByTestId("ran")).toHaveText("settings.open")
   })
+})
+
+// The updater's button is a titlebar item and the frame hides the titlebar: 2.5.7 had its update ready and said nothing.
+test("a downloaded update shows in the side bar, and pressing it installs it", async ({ mount, page }) => {
+  await mount("app-openrho-frame--update-ready")
+  const side = page.locator('[data-component="openrho-sidebar"]')
+  const update = side.getByRole("button", { name: "Update Install and restart" })
+  await expect(update).toBeInViewport()
+  await update.click()
+  await expect(side.getByRole("button", { name: "Update Installing…" })).toBeDisabled()
 })
 
 // Outside the frame the steps are OpenCode's own renderers, which need the session's providers; toolView's

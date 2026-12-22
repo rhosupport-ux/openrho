@@ -270,8 +270,6 @@ export const dict = {
   "error.page.action.checkUpdates": "ກວດສອບການອັບເດດ",
   "error.page.action.updateTo": "ອັບເດດເປັນ {{version}}",
   "error.page.circular": "[Circular]",
-  "error.page.report.prefix": "ກະລຸນາລາຍງານຄວາມຜິດພາດນີ້ໃຫ້ທີມງານ OpenRho",
-  "error.page.report.discord": "ໃນ Discord",
   "error.page.version": "ລຸ້ນ: {{version}}",
   "error.dev.rootNotFound":
     "ບໍ່ພົບອົງປະກອບຮາກ. ທ່ານລືມເພີ່ມມັນໃສ່ index.html ຂອງທ່ານບໍ? ຫຼືບາງທີຄຸນສົມບັດ id ມີການສະກົດຜິດ?",
@@ -1289,8 +1287,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "ສະແດງການແຈ້ງເຕືອນລະບົບເມື່ອຕົວແທນຖາມຄຳຖາມ",
   "settings.general.sounds.questions.title": "ຄຳຖາມ",
   "settings.general.sounds.questions.description": "ຫຼິ້ນສຽງເມື່ອຕົວແທນຖາມຄຳຖາມ",
-  "settings.general.sounds.interface.title": "ອິນເຕີເຟດ",
-  "settings.general.sounds.interface.description": "ຫຼິ້ນສຽງເບົາໆເມື່ອໂລໂກ້ປາກົດ ແລະເມື່ອທ່ານຫຼິ້ນກັບມັນ",
   "settings.shortcuts.unbind": "ຍົກເລີກການຜູກປຸ່ມ",
   "settings.providers.account.manage": "ຈັດການບັນຊີ {{provider}}",
   "settings.providers.account.group": "ບັນຊີ",

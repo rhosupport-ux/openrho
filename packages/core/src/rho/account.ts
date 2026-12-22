@@ -38,6 +38,19 @@ export async function inferenceCredit(cloud: string, session: string, send: Fetc
   return amount
 }
 
+/** What is left of the account's AI plan this month, or null without a plan (GET /v1/plans/status). */
+export type PlanCredits = { left: number; walletAfterPlan: boolean }
+
+export async function planCredits(cloud: string, session: string, send: Fetch = fetch): Promise<PlanCredits | null> {
+  const result = await request(cloud, session, "/v1/plans/status", send)
+  if (!result || typeof result !== "object" || !("credits" in result)) throw new Error("Invalid plan response")
+  const { credits, walletAfterPlan } = result as { credits: unknown; walletAfterPlan?: unknown }
+  if (credits === null) return null
+  const left = typeof credits === "object" ? (credits as { left?: unknown }).left : undefined
+  if (typeof left !== "number" || !Number.isFinite(left) || left < 0) throw new Error("Invalid plan response")
+  return { left, walletAfterPlan: walletAfterPlan === true }
+}
+
 export type CatalogEntry = { name?: string; price?: { input: number; output: number } }
 
 /** Each model's display name and retail price per 1M tokens in the account's API catalog (GET /v1/inference/models). */

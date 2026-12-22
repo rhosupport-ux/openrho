@@ -271,8 +271,6 @@ export const dict = {
   "error.page.action.checkUpdates": "Semak kemas kini",
   "error.page.action.updateTo": "Kemas kini ke {{version}}",
   "error.page.circular": "[Bersepusing]",
-  "error.page.report.prefix": "Sila laporkan ralat ini kepada pasukan OpenRho",
-  "error.page.report.discord": "di Discord",
   "error.page.version": "Versi: {{version}}",
   "error.dev.rootNotFound":
     "Elemen root tidak ditemui. Adakah anda terlupa menambahnya ke index.html anda? Atau mungkin atribut id telah tersalah eja?",
@@ -1311,9 +1309,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "Tunjukkan pemberitahuan sistem apabila ejen bertanya soalan",
   "settings.general.sounds.questions.title": "Soalan",
   "settings.general.sounds.questions.description": "Mainkan bunyi apabila ejen bertanya soalan",
-  "settings.general.sounds.interface.title": "Antara muka",
-  "settings.general.sounds.interface.description":
-    "Mainkan bunyi halus apabila tanda kata muncul dan apabila anda bermain dengannya",
   "settings.shortcuts.unbind": "Nyahikat",
   "settings.providers.account.manage": "Urus akaun {{provider}}",
   "settings.providers.account.group": "Akaun",

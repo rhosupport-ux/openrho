@@ -267,8 +267,6 @@ export const dict = {
   "error.page.action.checkUpdates": "अपडेटहरूको लागि जाँच गर्नुहोस्",
   "error.page.action.updateTo": "{{version}} मा अद्यावधिक गर्नुहोस्",
   "error.page.circular": "[परिपत्र]",
-  "error.page.report.prefix": "कृपया यो त्रुटि OpenRho टोलीलाई रिपोर्ट गर्नुहोस्",
-  "error.page.report.discord": "Discord मा",
   "error.page.version": "संस्करण: {{version}}",
   "error.dev.rootNotFound":
     "मूल तत्व फेला परेन। के तपाईंले यसलाई आफ्नो index.html मा थप्न बिर्सनुभयो? वा हुनसक्छ आईडी विशेषता गलत हिज्जे भयो?",
@@ -1311,9 +1309,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "एजेन्टले प्रश्न सोध्दा प्रणाली सूचना देखाउनुहोस्",
   "settings.general.sounds.questions.title": "प्रश्नहरू",
   "settings.general.sounds.questions.description": "एजेन्टले प्रश्न सोध्दा ध्वनि बजाउनुहोस्",
-  "settings.general.sounds.interface.title": "इन्टरफेस",
-  "settings.general.sounds.interface.description":
-    "वर्डमार्क देखिँदा र तपाईंले त्यससँग खेल्दा हल्का ध्वनिहरू बजाउनुहोस्",
   "settings.shortcuts.unbind": "हटाउनुहोस्",
   "settings.providers.account.manage": "{{provider}} खाताहरू व्यवस्थापन गर्नुहोस्",
   "settings.providers.account.group": "खाताहरू",

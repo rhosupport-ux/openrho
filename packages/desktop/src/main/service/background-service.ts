@@ -104,11 +104,15 @@ const ensure = Effect.fn("BackgroundService.ensure")(function* (mode: Background
       }),
     )
 
+  // One more try before the person sees anything: a first start can lose to a virus scanner or a busy computer.
   const service = yield* Effect.tryPromise(() =>
     run().catch((error) => {
-      if (!shouldRetryEnsure(setup.version, error instanceof Error ? error.message : String(error))) throw error
+      const message = error instanceof Error ? error.message : String(error)
+      runFork(Effect.logWarning("v2 CLI background service did not start", { message }))
 
-      return run(setup.cli.version)
+      if (!shouldRetryEnsure(message)) throw error
+
+      return run(setup.version ?? setup.cli.version)
     }),
   )
 

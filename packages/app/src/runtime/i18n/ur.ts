@@ -273,8 +273,6 @@ export const dict = {
   "error.page.action.checkUpdates": "اپ ڈیٹس کے لیے چیک کریں۔",
   "error.page.action.updateTo": "\u2068{{version}}\u2069 میں اپ ڈیٹ کریں۔",
   "error.page.circular": "[سرکلر]",
-  "error.page.report.prefix": "براہ کرم OpenRho ٹیم کو اس غلطی کی اطلاع دیں۔",
-  "error.page.report.discord": "Discord پر",
   "error.page.version": "ورژن: \u2068{{version}}\u2069",
   "error.dev.rootNotFound":
     "روٹ عنصر نہیں ملا۔ کیا آپ اسے اپنے index.html میں شامل کرنا بھول گئے؟ یا ہو سکتا ہے کہ آئی ڈی وصف کی ہجے غلط ہو گئی ہو؟",
@@ -1320,8 +1318,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "جب ایجنٹ کوئی سوال پوچھے تو سسٹم کی اطلاع دکھائیں",
   "settings.general.sounds.questions.title": "سوالات",
   "settings.general.sounds.questions.description": "جب ایجنٹ کوئی سوال پوچھے تو آواز چلائیں",
-  "settings.general.sounds.interface.title": "انٹرفیس",
-  "settings.general.sounds.interface.description": "جب ورڈ مارک ظاہر ہو اور جب آپ اس سے کھیلیں تو ہلکی آوازیں چلائیں",
   "settings.shortcuts.unbind": "تفویض ہٹائیں",
   "settings.providers.account.manage": "⁨{{provider}}⁩ اکاؤنٹس کا نظم کریں",
   "settings.providers.account.group": "اکاؤنٹس",

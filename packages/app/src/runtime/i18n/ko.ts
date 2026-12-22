@@ -195,8 +195,6 @@ export const dict = {
   "error.page.action.checking": "확인 중…",
   "error.page.action.checkUpdates": "업데이트 확인",
   "error.page.action.updateTo": "{{version}} 버전으로 업데이트",
-  "error.page.report.prefix": "이 오류를 OpenRho 팀에 제보해 주세요: ",
-  "error.page.report.discord": "Discord",
   "error.page.version": "버전: {{version}}",
   "error.dev.rootNotFound":
     "루트 요소를 찾을 수 없습니다. index.html에 추가하는 것을 잊으셨나요? 또는 id 속성의 철자가 틀렸을 수 있습니다.",
@@ -1302,8 +1300,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "에이전트가 질문할 때 시스템 알림 표시",
   "settings.general.sounds.questions.title": "질문",
   "settings.general.sounds.questions.description": "에이전트가 질문할 때 소리 재생",
-  "settings.general.sounds.interface.title": "인터페이스",
-  "settings.general.sounds.interface.description": "워드마크가 나타날 때와 워드마크를 가지고 놀 때 은은한 소리 재생",
   "settings.shortcuts.unbind": "할당 해제",
   "settings.providers.account.manage": "{{provider}} 계정 관리",
   "settings.providers.account.group": "계정",

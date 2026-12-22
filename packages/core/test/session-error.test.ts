@@ -173,6 +173,29 @@ describe("toSessionError", () => {
     )
   })
 
+  test("a rejected key reads as one, whatever words the provider used", () => {
+    const answer = (host: string, status: number, message: string) =>
+      toSessionError(
+        RequestExecutor.httpFailure({
+          message,
+          url: `https://${host}/v1/chat/completions`,
+          status,
+          responseBody: JSON.stringify({ error: { message } }),
+        }),
+      )
+    const rejected = "rejected the key or sign-in on this computer. Paste a new key, or pick another model."
+
+    // DeepInfra's and Chutes' own words for a key they don't know.
+    expect(answer("api.deepinfra.com", 401, "User is not authorized to access this resource")).toMatchObject({
+      type: "provider.auth",
+      status: 401,
+      message: `api.deepinfra.com ${rejected}`,
+    })
+    expect(answer("llm.chutes.ai", 401, "Invalid token.").message).toBe(`llm.chutes.ai ${rejected}`)
+    // A 403 is about one model or feature: the provider's own words say which.
+    expect(answer("api.example.com", 403, "No access to this model").message).toBe("No access to this model")
+  })
+
   test("tells a budget on the requested model from one pausing all model use", () => {
     const refuse = (body: unknown) =>
       RequestExecutor.httpFailure({

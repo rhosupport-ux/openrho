@@ -262,8 +262,6 @@ export const dict = {
   "error.page.action.checkUpdates": "Caută actualizări",
   "error.page.action.updateTo": "Actualizează la {{version}}",
   "error.page.circular": "[Ciclic]",
-  "error.page.report.prefix": "Te rugăm să raportezi această eroare echipei OpenRho",
-  "error.page.report.discord": "pe Discord",
   "error.page.version": "Versiune: {{version}}",
   "error.dev.rootNotFound":
     "Elementul root nu a fost găsit. L-ai adăugat în index.html? Sau poate atributul id este scris greșit?",
@@ -1335,8 +1333,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "Afișează notificare de sistem când agentul pune o întrebare",
   "settings.general.sounds.questions.title": "Întrebări",
   "settings.general.sounds.questions.description": "Redă sunet când agentul pune o întrebare",
-  "settings.general.sounds.interface.title": "Interfață",
-  "settings.general.sounds.interface.description": "Redă sunete discrete când apare logo-ul și când te joci cu el",
   "settings.shortcuts.unbind": "Elimină scurtătura",
   "settings.providers.account.manage": "Gestionează conturile {{provider}}",
   "settings.providers.account.group": "Conturi",

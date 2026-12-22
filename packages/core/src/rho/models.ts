@@ -7,11 +7,15 @@ const displayable = (value: unknown): value is string =>
 /** Claude on our own Console organization is billed at API rates; the name says so. */
 export const CLAUDE_API_RATES_NOTE = "bills at API rates, uses your allowance faster"
 
+/** The cloud answered that this key may not list models: asking again answers the same. */
+export class ModelsRefused extends Error {}
+
 /** Read the account's live model list; do not assume unavailable routes can be used. */
 export async function listInferenceModels(baseUrl: string, key: string, send: Fetch = fetch): Promise<InferenceModel[]> {
   const response = await send(`${cloudBase(baseUrl)}/models`, {
     headers: { authorization: `Bearer ${key}` }, redirect: "error", signal: AbortSignal.timeout(15_000),
   })
+  if (response.status === 401 || response.status === 403) throw new ModelsRefused(`The model catalog request was refused (HTTP ${response.status})`)
   if (!response.ok) throw new Error(`The model catalog request failed (HTTP ${response.status})`)
   const result: unknown = await response.json()
   const data = result && typeof result === "object" ? (result as { data?: unknown }).data : undefined

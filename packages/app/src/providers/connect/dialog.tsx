@@ -26,7 +26,7 @@ import { Schema } from "effect"
 import type { FormField, IntegrationInfo } from "@opencode/client/promise"
 import { createProviderDialogController } from "./controller"
 import type { ProviderDialogBody } from "./dialog-machine"
-import { connectMethods, selectProviderConnectView, type ProviderConnectMethod } from "./machine"
+import { connectMethods, opensPage, selectProviderConnectView, type ProviderConnectMethod } from "./machine"
 import type { ProviderFormInput, ProviderFormView } from "./form-machine"
 import { StepActions, WaitingButton } from "./step-actions"
 import { DialogChatGPTPlanWelcome } from "./chatgpt-welcome"
@@ -255,7 +255,6 @@ export const DialogConnectProvider: Component<{
 }
 
 const CLAUDE_CODE_SETUP_URL = "https://code.claude.com/docs/en/setup"
-
 
 const STEP_CLASS =
   "flex flex-col items-start gap-5 px-2 text-[13px] font-[440] leading-5 tracking-[-0.04px] text-v2-text-text-muted"
@@ -869,9 +868,7 @@ function ProviderSteps(props: { provider: string; controller: ProviderDialogCont
   function ErrorRow() {
     return (
       <div class={STEP_CLASS}>
-        <ErrorLine>
-          {language.t("provider.connect.status.failed", { error: connect().error ?? "" })}
-        </ErrorLine>
+        <ErrorLine>{language.t("provider.connect.status.failed", { error: connect().error ?? "" })}</ErrorLine>
         <StepActions>
           <Button variant="submit" onClick={() => props.controller.input({ type: "retry" })}>
             {language.t("common.retry")}
@@ -999,12 +996,23 @@ function ProviderSteps(props: { provider: string; controller: ProviderDialogCont
 
   function OAuthAutoView() {
     const pasteOpen = () => connect().paste?.open ?? onRemote
+
+    const page = () => {
+      const authorization = connect().authorization
+
+      return !authorization || opensPage(authorization.url)
+    }
+
     // Stays up while the URL is being sent; once the server takes it, the sign-in is back to waiting.
     const pasteSendable = () => !connect().paste?.locked || connect().paste?.submitting
 
     return (
       <div class={STEP_CLASS}>
-        <p>{language.t("provider.connect.oauth.auto.description", { provider: name() })}</p>
+        <p>
+          {page()
+            ? language.t("provider.connect.oauth.auto.description", { provider: name() })
+            : connect().authorization?.instructions}
+        </p>
         <Show when={code()}>
           {(value) => (
             <label class="flex w-full flex-col gap-2 font-[530] leading-4 text-v2-text-text-base">
@@ -1060,9 +1068,11 @@ function ProviderSteps(props: { provider: string; controller: ProviderDialogCont
           )}
         </Show>
         <StepActions>
-          <Button variant="ghost" onClick={() => props.controller.input({ type: "browser.open" })}>
-            {language.t("provider.connect.oauth.openBrowser")}
-          </Button>
+          <Show when={page()}>
+            <Button variant="ghost" onClick={() => props.controller.input({ type: "browser.open" })}>
+              {language.t("provider.connect.oauth.openBrowser")}
+            </Button>
+          </Show>
           <Show
             when={pasteOpen() && connect().paste?.value.trim() && pasteSendable()}
             fallback={<WaitingButton>{language.t("provider.connect.status.waiting")}</WaitingButton>}

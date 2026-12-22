@@ -45,6 +45,9 @@ type PlatformBase = {
   /** Open an authentication page, reporting whether the browser could be launched. */
   openBrowser?(url: string): Promise<boolean>
 
+  /** Bring this window in front of the browser a sign-in just finished in (desktop only) */
+  comeForward?(): Promise<void>
+
   /** Open a local path in a local app (desktop only) */
   openPath?(path: string, app?: string): Promise<void>
 

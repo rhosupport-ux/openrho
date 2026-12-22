@@ -272,8 +272,6 @@ export const dict = {
   "error.page.action.checkUpdates": "به روز رسانی را بررسی کنید",
   "error.page.action.updateTo": "به روز رسانی به {{version}}",
   "error.page.circular": "[دایره]",
-  "error.page.report.prefix": "لطفاً این خطا را به تیم OpenRho گزارش دهید",
-  "error.page.report.discord": "در Discord",
   "error.page.version": "نسخه: {{version}}",
   "error.dev.rootNotFound":
     "عنصر ریشه یافت نشد. آیا فراموش کرده اید که آن را به index.html خود اضافه کنید؟ یا شاید ویژگی id اشتباه املایی داشته باشد؟",
@@ -1306,8 +1304,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "نمایش اعلان سیستم وقتی عامل سؤالی می‌پرسد",
   "settings.general.sounds.questions.title": "سؤال‌ها",
   "settings.general.sounds.questions.description": "پخش صدا وقتی عامل سؤالی می‌پرسد",
-  "settings.general.sounds.interface.title": "رابط",
-  "settings.general.sounds.interface.description": "پخش صداهای ملایم هنگام نمایش نشان‌واژه و بازی با آن",
   "settings.shortcuts.unbind": "حذف میانبر",
   "settings.providers.account.manage": "مدیریت حساب‌های ⁨{{provider}}⁩",
   "settings.providers.account.group": "حساب‌ها",

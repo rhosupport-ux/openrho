@@ -162,10 +162,29 @@ describe("main plugin storage", () => {
     const store = createStorage(stateOf(writer.db), settings, "example", true).store("value", options)
     store.set(next)
 
-    expect(createStorage(stateOf(reader.db), settings, "example", true).store("value", options).value).toBe(
-      next,
-    )
+    expect(createStorage(stateOf(reader.db), settings, "example", true).store("value", options).value).toBe(next)
     close(writer, reader)
+  })
+
+  // "Install updates on quit" became on by default (2.5.9): an app that has only ever read the old default follows it,
+  // and a switch someone set stays where they put it.
+  test.each([
+    { chosen: undefined, after: true },
+    { chosen: false, after: false },
+  ])("a new default after the choice $chosen reads $after", async (input) => {
+    const root = await directory()
+    const database = openDatabase(path.join(root, "state.sqlite"))
+    const settings = settingsIn(root)
+    const before = createStorage(stateOf(database.db), settings, "example", true).store("quit", {
+      schema: Schema.Boolean,
+      initial: false,
+    })
+    expect(before.value).toBe(false)
+    if (input.chosen !== undefined) before.set(input.chosen)
+
+    const updated = createStorage(stateOf(database.db), settings, "example", true)
+    expect(updated.store("quit", { schema: Schema.Boolean, initial: true }).value).toBe(input.after)
+    close(database)
   })
 
   // The built-ins moved their main state into declared stores: each older home imports into the same row, byte for

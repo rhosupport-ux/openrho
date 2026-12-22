@@ -82,8 +82,10 @@ export function useRhoLook() {
 }
 
 /** The RHOBEAR provider carries its balance in its name ("RHOBEAR · $18.42 left"): split it for the composer and
- *  the footer, which show "RHOBEAR" and "$18.42 credit". */
+ *  the footer, which show "RHOBEAR" and "$18.42 credit". With a plan it is "RHOBEAR · 2,950 plan credits left". */
 export function rhoProviderName(name: string) {
+  const plan = /^(.*?) · ([\d,]+) plan credits left$/.exec(name)
+  if (plan) return { name: plan[1]!, credit: `${plan[2]} plan credits` }
   const match = /^(.*?) · \$(\d+(?:\.\d+)?) left$/.exec(name)
   return match ? { name: match[1]!, credit: `$${match[2]} credit` } : { name, credit: undefined }
 }

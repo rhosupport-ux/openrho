@@ -263,8 +263,6 @@ export const dict = {
   "error.page.action.checkUpdates": "Yangilanishlarni tekshiring",
   "error.page.action.updateTo": "{{version}} ga yangilang",
   "error.page.circular": "[Diraviy]",
-  "error.page.report.prefix": "Iltimos, ushbu xato haqida OpenRho jamoasiga xabar bering",
-  "error.page.report.discord": "Discord-da",
   "error.page.version": "Versiya: {{version}}",
   "error.dev.rootNotFound":
     "Ildiz element topilmadi. Uni index.html-ga qo'shishni unutdingizmi? Yoki id atributi noto'g'ri yozilgandir?",
@@ -1320,9 +1318,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "Agent savol berganda tizim bildirishnomasini ko‘rsatish",
   "settings.general.sounds.questions.title": "Savollar",
   "settings.general.sounds.questions.description": "Agent savol berganda ovoz ijro etish",
-  "settings.general.sounds.interface.title": "Interfeys",
-  "settings.general.sounds.interface.description":
-    "Logotip paydo bo‘lganda va u bilan o‘ynaganingizda yengil ovozlarni ijro etish",
   "settings.shortcuts.unbind": "Bog‘lashni bekor qilish",
   "settings.providers.account.manage": "{{provider}} hisoblarini boshqarish",
   "settings.providers.account.group": "Hisoblar",

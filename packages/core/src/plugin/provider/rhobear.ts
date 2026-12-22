@@ -1,6 +1,6 @@
 import { hostname } from "node:os"
 import { define } from "@opencode/plugin/effect/plugin"
-import { Effect, Schema, Scope } from "effect"
+import { Effect, Queue, Schedule, Schema, Scope } from "effect"
 import { HttpClient } from "effect/http"
 import { Bus } from "../../bus"
 import { Money } from "@opencode/schema/money"
@@ -10,9 +10,10 @@ import { Provider } from "../../provider"
 import type { CredentialVault } from "../../rho/credential-vault"
 import { systemVault } from "../../rho/credential-vault"
 import type { Fetch } from "../../rho/device"
-import { inferenceCatalog, inferenceCredit, type CatalogEntry } from "../../rho/account"
+import { onAccountAsked } from "../../rho/account-asked"
+import { inferenceCatalog, inferenceCredit, planCredits, type CatalogEntry, type PlanCredits } from "../../rho/account"
 import { inferenceKeyCache, inferenceKeyReachesClaude } from "../../rho/inference"
-import { listInferenceModels, type InferenceModel } from "../../rho/models"
+import { listInferenceModels, ModelsRefused, type InferenceModel } from "../../rho/models"
 import { CLAUDE_LINK_INTEGRATION, makeClaudeLinkOAuth, makeRhoBrowserOAuth, makeRhoOAuth, VAULT_MARKER } from "../../rho/oauth"
 import { claudeLinkStatus } from "../../rho/claude-link"
 import { authorizeInferenceRequest } from "../../rho/request"
@@ -29,11 +30,60 @@ const buyPage = "https://api.rhobear.ai/buy/api"
 // A linked Claude organization's models: same OpenRho key and proxy, billed to the customer's Claude organization.
 const claudeProviderID = Provider.ID.make(CLAUDE_LINK_INTEGRATION)
 
-type Dependencies = { home: string; vault: CredentialVault; label: string; send?: Fetch; now?: () => number; sleep?: (ms: number) => Promise<void> }
-type Catalog = { sessionId?: string; baseUrl?: string; models: (InferenceModel & { price?: CatalogEntry["price"] })[]; creditUsd?: number; connection?: Effect.Success<ReturnType<Parameters<typeof activeCredential>[0]["integration"]["connection"]["active"]>> }
+type Dependencies = { home: string; vault: CredentialVault; label: string; send?: Fetch; now?: () => number; sleep?: (ms: number) => Promise<void>
+  /** Test seam: the first wait before a failed model list is read again; default one second. */
+  retryMs?: number }
+type Catalog = { sessionId?: string; baseUrl?: string; models: (InferenceModel & { price?: CatalogEntry["price"] })[]; creditUsd?: number; plan?: PlanCredits | null; connection?: Effect.Success<ReturnType<Parameters<typeof activeCredential>[0]["integration"]["connection"]["active"]>> }
 type ClaudeCatalog = { sessionId?: string; baseUrl?: string; models: { id: string; name: string }[]; connection?: Catalog["connection"] }
 
+/** The sign-in itself is missing or changed, so asking again answers the same; anything else may be a slow moment. */
+class SignedOut extends Error {}
+
 export function makeRhoPlugin(deps: Dependencies) {
+  // Without this one slow credential store or dropped request leaves a signed-in person with no models for ten minutes.
+  // Waits 1, 2, 4, 8 ... and at most 30 seconds, until the list is there or the sign-in is gone.
+  const again = {
+    schedule: Schedule.min([Schedule.exponential(deps.retryMs ?? 1000), Schedule.spaced("30 seconds")]),
+    while: (error: unknown) => !(error instanceof SignedOut || error instanceof ModelsRefused),
+  }
+  const inference = inferenceKeyCache(deps.vault, deps.home)
+  // Shared by every open folder: a new one starts from the last good list instead of an empty one, and the folders
+  // read the account once between them.
+  const shared: { good?: Catalog; reading?: { sessionId: unknown; catalog: Promise<Catalog> } } = {}
+  const readCatalog = (sessionId: unknown) => {
+    if (shared.reading && shared.reading.sessionId === sessionId) return shared.reading.catalog
+    const catalog = catalogOf(sessionId).then((good) => (shared.good = good))
+    const reading = { sessionId, catalog }
+    shared.reading = reading
+    const done = () => { if (shared.reading === reading) shared.reading = undefined }
+    catalog.then(done, done)
+    return catalog
+  }
+  const catalogOf = async (sessionId: unknown): Promise<Catalog> => {
+    const session = await readCloudCredential(deps.vault, deps.home)
+    if (!session || sessionId !== session.sessionId) throw new SignedOut("Account session is unavailable")
+    const key = await inference.read(session, true)
+    if (!key) throw new Error("Account inference key is unavailable")
+    const listed = await listInferenceModels(key.baseUrl, key.token, deps.send)
+    if (!listed.length) throw new Error("The model list came back empty")
+    // The balance and the catalog's names and prices are labels only: a failed read never hides the models, and
+    // leaves what the last good read said.
+    const before = shared.good?.sessionId === session.sessionId ? shared.good : undefined
+    const [creditUsd, plan, catalog] = await Promise.all([
+      inferenceCredit(session.url, session.token, deps.send).catch(() => before?.creditUsd),
+      planCredits(session.url, session.token, deps.send).catch(() => before?.plan ?? null),
+      inferenceCatalog(session.url, session.token, deps.send).catch(() => undefined),
+    ])
+    const known = new Map(before?.models.map((model) => [model.id, model]))
+    const models = catalog
+      ? catalogNames(listed, catalog).map((model) => ({ ...model, price: catalog.get(model.id)?.price }))
+      : catalogNames(listed, known).map((model) => ({ ...model, price: known.get(model.id)?.price }))
+    return { sessionId: session.sessionId, baseUrl: key.baseUrl, models, creditUsd, plan }
+  }
+  const lastGood = (): Catalog => {
+    const session = shared.good && readCloudSession(deps.home)
+    return shared.good && session?.sessionId === shared.good.sessionId ? shared.good : { models: [] }
+  }
   return define<Bus.Service | Scope.Scope | HttpClient.HttpClient>({
     id: "rho.provider.rhobear",
     effect: Effect.fn(function* (ctx) {
@@ -54,41 +104,41 @@ export function makeRhoPlugin(deps: Dependencies) {
         editor.update(CLAUDE_LINK_INTEGRATION, (integration) => { integration.name = "Claude account" })
         editor.method.update(makeClaudeLinkOAuth(deps))
       })
-      const inference = inferenceKeyCache(deps.vault, deps.home)
       const discovered = yield* ProviderRefresh.start<Catalog>({
         integrationID,
-        initial: { models: [] },
+        initial: lastGood(),
         active: ctx.integration.connection.active(integrationID),
         reload: ctx.provider.reload(),
-        load: Effect.fn(function* () {
-          const { connection, credential } = yield* activeCredential(ctx, integrationID)
-          if (credential?.type !== "oauth" || credential.access !== VAULT_MARKER) {
-            inference.clear()
-            return { connection, value: { models: [] }, poll: false }
-          }
-          const value = yield* Effect.tryPromise({
-            try: async () => {
-              const session = await readCloudCredential(deps.vault, deps.home)
-              if (!session || credential.metadata?.sessionId !== session.sessionId) throw new Error("Account session is unavailable")
-              const key = await inference.read(session, true)
-              if (!key) throw new Error("Account inference key is unavailable")
-              const listed = await listInferenceModels(key.baseUrl, key.token, deps.send)
-              // The balance and the catalog's names and prices are labels only: a failed read never hides the models.
-              const [creditUsd, catalog] = await Promise.all([
-                inferenceCredit(session.url, session.token, deps.send).catch(() => undefined),
-                inferenceCatalog(session.url, session.token, deps.send).catch(() => new Map<string, CatalogEntry>()),
-              ])
-              const models = catalogNames(listed, catalog).map((model) => ({ ...model, price: catalog.get(model.id)?.price }))
-              return { sessionId: session.sessionId, baseUrl: key.baseUrl, models, creditUsd, connection }
-            },
-            catch: (cause) => cause,
-          }).pipe(Effect.orElseSucceed(() => {
-            inference.clear()
-            return { models: [] }
-          }))
-          return { connection, value, poll: true }
-        }),
+        load: () =>
+          Effect.gen(function* () {
+            const { connection, credential } = yield* activeCredential(ctx, integrationID)
+            // Connected, but the saved sign-in could not be opened just now: not the same as signed out.
+            if (connection && !credential) return yield* Effect.fail(new Error("The saved sign-in could not be read"))
+            if (credential?.type !== "oauth" || credential.access !== VAULT_MARKER) {
+              inference.clear()
+              return { connection, value: { models: [] }, poll: false }
+            }
+            const catalog = yield* Effect.tryPromise({ try: () => readCatalog(credential.metadata?.sessionId), catch: (cause) => cause })
+            return { connection, value: { ...catalog, connection }, poll: true }
+          }).pipe(
+            // An empty list looks like "no models" on every screen, so each failed read leaves its reason in the log.
+            Effect.tapError((error) =>
+              Effect.logWarning("RHOBEAR models could not be read", { reason: error instanceof Error ? error.message : "unknown" }),
+            ),
+            Effect.retry(again),
+            Effect.catch(() =>
+              Effect.gen(function* () {
+                inference.clear()
+                shared.good = undefined
+                return { connection: yield* ctx.integration.connection.active(integrationID), value: { models: [] }, poll: true }
+              }),
+            ),
+          ),
       })
+      // One reload at a time is enough: a read in progress is joined, not started twice.
+      const asked = yield* Queue.sliding<void>(1)
+      yield* Effect.addFinalizer(((stop) => () => Effect.sync(stop))(onAccountAsked(() => Queue.offerUnsafe(asked, undefined))))
+      yield* Queue.take(asked).pipe(Effect.andThen(discovered.refresh), Effect.forever, Effect.forkScoped)
       // The linked Claude organization's models, read from the cloud on the RHOBEAR session; never a Claude token here.
       const linked = yield* ProviderRefresh.start<ClaudeCatalog>({
         integrationID: CLAUDE_LINK_INTEGRATION,
@@ -101,7 +151,7 @@ export function makeRhoPlugin(deps: Dependencies) {
           const value = yield* Effect.tryPromise({
             try: async () => {
               const session = await readCloudCredential(deps.vault, deps.home)
-              if (!session || credential.metadata?.sessionId !== session.sessionId) throw new Error("Account session is unavailable")
+              if (!session || credential.metadata?.sessionId !== session.sessionId) throw new SignedOut("Account session is unavailable")
               const key = await inference.read(session, true)
               if (!key) throw new Error("Account inference key is unavailable")
               // A key made before keys were marked as OpenRho's is refused for Claude: offer no Claude model on it.
@@ -112,7 +162,7 @@ export function makeRhoPlugin(deps: Dependencies) {
                 : { models: [] }
             },
             catch: (cause) => cause,
-          }).pipe(Effect.orElseSucceed(() => ({ models: [] })))
+          }).pipe(Effect.retry(again), Effect.orElseSucceed(() => ({ models: [] })))
           return { connection, value, poll: true }
         }),
       })
@@ -129,9 +179,9 @@ export function makeRhoPlugin(deps: Dependencies) {
         })
       })
       yield* ctx.provider.transform((editor) => {
-        const { baseUrl, models, creditUsd, connection } = discovered.current
+        const { baseUrl, models, connection } = discovered.current
         if (!baseUrl || !models.length) return
-        const name = creditUsd === undefined ? "RHOBEAR" : `RHOBEAR · $${creditUsd.toFixed(2)} left`
+        const name = accountName(discovered.current)
         editor.add({
           info: { id: providerID, integrationID: Integration.ID.make(integrationID), name, activation: "auto", package: sdkPackage, settings: { baseURL: baseUrl } },
           sourceConnection: connection,
@@ -186,6 +236,17 @@ export function makeRhoPlugin(deps: Dependencies) {
       }), { providerID })
     }),
   })
+}
+
+/**
+ * The provider's name carries what is left, in the order the cloud spends it: the plan's credits, then the prepaid
+ * dollars. Someone with a plan and no prepaid credit is not out of credit.
+ */
+export function accountName(account: { creditUsd?: number; plan?: PlanCredits | null }) {
+  const { creditUsd, plan } = account
+  const paysFromWallet = !plan || (plan.left < 1 && plan.walletAfterPlan && !!creditUsd)
+  if (!paysFromWallet) return `RHOBEAR · ${Math.floor(plan.left).toLocaleString("en-US")} plan credits left`
+  return creditUsd === undefined ? "RHOBEAR" : `RHOBEAR · $${creditUsd.toFixed(2)} left`
 }
 
 const SearchOutput = Schema.Struct({

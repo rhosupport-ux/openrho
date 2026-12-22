@@ -263,8 +263,6 @@ export const dict = {
   "error.page.action.checkUpdates": "Ստուգեք թարմացումների համար",
   "error.page.action.updateTo": "Թարմացնել {{version}}",
   "error.page.circular": "[Circular]",
-  "error.page.report.prefix": "Խնդրում ենք հայտնել այս սխալի մասին OpenRho թիմին",
-  "error.page.report.discord": "Discord",
   "error.page.version": "Տարբերակ՝ {{version}}",
   "error.dev.rootNotFound":
     "Արմատային տարրը չի գտնվել։ Մոռացե՞լ եք այն ավելացնել ձեր index.html-ում: Կամ գուցե id հատկանիշը սխալ է գրվել:",
@@ -1310,9 +1308,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "Ցույց տալ համակարգի ծանուցումը, երբ գործակալը հարց է տալիս",
   "settings.general.sounds.questions.title": "Հարցեր",
   "settings.general.sounds.questions.description": "Նվագարկել ձայնը, երբ գործակալը հարց է տալիս",
-  "settings.general.sounds.interface.title": "Ինտերֆեյս",
-  "settings.general.sounds.interface.description":
-    "Նվագարկել նուրբ ձայներ, երբ լոգոտիպը հայտնվում է և երբ խաղում եք դրա հետ",
   "settings.shortcuts.unbind": "Ապակապել",
   "settings.providers.account.manage": "Կառավարել {{provider}}-ի հաշիվները",
   "settings.providers.account.group": "Հաշիվներ",

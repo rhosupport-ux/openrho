@@ -451,11 +451,9 @@ function started(
   const authorization = event.authorization
 
   // Same as `opencode auth login`: hand the user straight to the browser instead of asking them to click a link.
-  const open: ProviderConnectEffect = {
-    type: "open.browser",
-    attemptID: authorization.attemptID,
-    url: authorization.url,
-  }
+  const open: ProviderConnectEffect[] = opensPage(authorization.url)
+    ? [{ type: "open.browser", attemptID: authorization.attemptID, url: authorization.url }]
+    : []
 
   if (authorization.mode === "code")
     return {
@@ -464,12 +462,22 @@ function started(
         status: "entering",
         signIn: { kind: "code", method, authorization },
       },
-      effects: [open],
+      effects: open,
     }
 
   const next = poll(state, { kind: "browser", method, authorization, browserFailed: false })
 
-  return { state: next.state, effects: [open, ...next.effects] }
+  return { state: next.state, effects: [...open, ...next.effects] }
+}
+
+/**
+ * Whether a sign-in has a page to open. An emailed link or an approval on the phone starts elsewhere and carries only
+ * its server's bare address, where a browser finds nothing for a person.
+ */
+export function opensPage(address: string) {
+  const url = new URL(address)
+
+  return url.pathname !== "/" || url.search !== "" || url.hash !== ""
 }
 
 function polled(

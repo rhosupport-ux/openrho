@@ -500,8 +500,6 @@ export const dict = {
   "error.page.action.checking": "Comprobando…",
   "error.page.action.checkUpdates": "Buscar actualizaciones",
   "error.page.action.updateTo": "Actualizar a {{version}}",
-  "error.page.report.prefix": "Informa de este error al equipo de OpenRho",
-  "error.page.report.discord": "en Discord",
   "error.page.version": "Versión: {{version}}",
 
   "error.dev.rootNotFound":
@@ -1397,9 +1395,6 @@ export const dict = {
     "Mostrar notificación del sistema cuando el agente haga una pregunta",
   "settings.general.sounds.questions.title": "Preguntas",
   "settings.general.sounds.questions.description": "Reproducir sonido cuando el agente haga una pregunta",
-  "settings.general.sounds.interface.title": "Interfaz",
-  "settings.general.sounds.interface.description":
-    "Reproducir sonidos sutiles cuando aparece el logotipo y cuando juegas con él",
   "settings.shortcuts.unbind": "Desasignar",
   "settings.providers.account.manage": "Administrar cuentas de {{provider}}",
   "settings.providers.account.group": "Cuentas",

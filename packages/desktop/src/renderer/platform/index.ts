@@ -35,6 +35,10 @@ export function createDesktopPlatform(api: ElectronAPI, windowState: DesktopWind
     ...createDesktopNotify(api, os),
     onSystemResume: (callback) => api.onSystemResumed(callback),
     requestAttention: () => api.requestAttention(),
+    comeForward: async () => {
+      await api.showWindow()
+      await api.setWindowFocus()
+    },
     fetch: (input, init) => {
       if (input instanceof Request) return fetch(input)
 

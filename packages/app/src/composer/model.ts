@@ -34,6 +34,7 @@ import { isCommentItem, type AttachmentMentionPart } from "./state"
 import type { ComposerAttachment } from "./types"
 import type { PromptHistoryComment } from "./history/entry"
 import { createComposerHistory } from "./history/store"
+import { createResend } from "./resend"
 import { createComposerSubmit } from "./submit"
 import { composerSubmitView } from "./machine"
 import { isComposerPopoverOpen } from "./suggestions/machine"
@@ -75,6 +76,8 @@ function sameAttachmentMentions(a: readonly AttachmentMentionPart[], b: readonly
 
 export type ComposerModel = ComposerEditorModel & {
   readonly model: ComposerControls["model"]
+  /** A message was sent with no model to take it, and there still is none. */
+  readonly needsModel?: () => boolean
 }
 
 const sendFailedTitle = {
@@ -384,6 +387,19 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
 
   const variants = createMemo(() => ["default", ...adapter.controls().model.selection.variant.list()])
 
+  const resend = createResend({
+    // Not behind a dialog: the key or sign-in in it is still being tried.
+    ready: () => {
+      const { selection, loading } = adapter.controls().model
+
+      return !!selection.current() && !loading && !selection.trying?.() && !selection.unproven?.() && !dialog.active
+    },
+    draft: () => JSON.stringify(prompt.current()),
+    send: () => void submission.submit(new Event("submit")),
+  })
+
+  const needsModel = createMemo(() => resend.held() && !adapter.controls().model.selection.current())
+
   const submission = createComposerSubmit({
     adapter,
     mode,
@@ -404,13 +420,17 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
     queueFirst: (inboxID) => options?.queue?.first(inboxID),
     ready: (sessionID) => plugins.ready(server.key, sessionID),
     notify: {
-      missingSelection: () =>
+      missingSelection: () => {
+        const retired = Provider.retired(adapter.controls().model.selection.key()?.providerID ?? "")
+
+        // Without a model a note stays over the composer: a toast is gone before it is read, and it says no way on.
+        if (!retired && !adapter.controls().model.selection.current()) return resend.hold()
         showToast({
           title: language.t("prompt.toast.modelAgentRequired.title"),
-          description:
-            Provider.retired(adapter.controls().model.selection.key()?.providerID ?? "") ??
-            language.t("prompt.toast.modelAgentRequired.description"),
-        }),
+          description: retired ?? language.t("prompt.toast.modelAgentRequired.description"),
+        })
+      },
+      unproven: resend.hold,
       unqueueable: () => showToast({ title: language.t("prompt.toast.unqueueable.title") }),
       failed: (kind, error) =>
         showToast({
@@ -726,6 +746,7 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
   })
 
   Object.defineProperty(controller, "model", { get: () => adapter.controls().model })
+  Object.defineProperty(controller, "needsModel", { value: needsModel })
 
   command.register("composer-editor", () => [
     {

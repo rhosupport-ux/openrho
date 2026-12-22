@@ -1,3 +1,4 @@
+import { connect } from "node:net"
 import { homedir } from "node:os"
 import { join } from "node:path"
 import type { DiscoverOptions, Endpoint, Info } from "./service.js"
@@ -53,7 +54,10 @@ export function same(left: Info, right: Info) {
   return left.id === right.id && left.version === right.version && left.url === right.url && left.pid === right.pid
 }
 
-/** Ask a registered owner for its health and classify the answer. */
+/**
+ * Ask a registered owner for its health and classify the answer. `busy` is an owner that did not answer in time but
+ * whose port still accepts connections: it runs and has too much to do, as in a first start on a slow computer.
+ */
 export async function probeResult(info: Info, timeout = defaultEnsureTiming.requestTimeout) {
   const endpoint = {
     url: info.url,
@@ -66,7 +70,8 @@ export async function probeResult(info: Info, timeout = defaultEnsureTiming.requ
       body: response.status === 404 ? undefined : ((await response.json()) as unknown),
     }))
     .catch(() => undefined)
-  if (result === undefined) return { service: undefined, timedOut: signal.aborted }
+  if (result === undefined)
+    return { service: undefined, timedOut: signal.aborted, busy: signal.aborted && (await accepts(info.url, timeout)) }
   const response = result.response
   // A missing health endpoint identifies protocol incompatibility, not an older
   // version. Only an unmet version requirement lets ensure replace this owner.
@@ -80,11 +85,13 @@ export async function probeResult(info: Info, timeout = defaultEnsureTiming.requ
         compatible: false,
       } satisfies LocalService,
       timedOut: false,
+      busy: false,
     }
   const serverInfo = decodeInfo(result.body)
-  if (serverInfo === undefined) return { service: undefined, timedOut: false }
-  if (serverInfo.pid !== info.pid) return { service: undefined, timedOut: false }
-  if (info.version !== undefined && serverInfo.version !== info.version) return { service: undefined, timedOut: false }
+  if (serverInfo === undefined) return { service: undefined, timedOut: false, busy: false }
+  if (serverInfo.pid !== info.pid) return { service: undefined, timedOut: false, busy: false }
+  if (info.version !== undefined && serverInfo.version !== info.version)
+    return { service: undefined, timedOut: false, busy: false }
   return {
     service: {
       info,
@@ -94,7 +101,24 @@ export async function probeResult(info: Info, timeout = defaultEnsureTiming.requ
       compatible: true,
     } satisfies LocalService,
     timedOut: false,
+    busy: false,
   }
+}
+
+// The system accepts connections for a listening process even while that process cannot run its own code.
+function accepts(url: string, timeout: number) {
+  const { hostname, port } = new URL(url)
+
+  return new Promise<boolean>((resolve) => {
+    const socket = connect({ host: hostname.replace(/^\[|\]$/g, ""), port: Number(port) })
+    const settle = (accepted: boolean) => {
+      socket.destroy()
+      resolve(accepted)
+    }
+    socket.setTimeout(timeout, () => settle(false))
+    socket.once("connect", () => settle(true))
+    socket.once("error", () => settle(false))
+  })
 }
 
 /** Create HTTP authentication headers for a service endpoint. */

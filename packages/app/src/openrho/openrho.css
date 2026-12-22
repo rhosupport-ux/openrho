@@ -161,7 +161,7 @@
 /* The chat strip (builds-2): title, agent on machine, state, account. It moves the window where the OS frame is hidden. */
 [data-component="openrho-chat-top"] {
   height: var(--rb-head-h);
-  padding: 0 var(--rb-space-6);
+  padding: 0 calc(var(--rb-space-6) + var(--openrho-window-controls, 0px)) 0 var(--rb-space-6);
   border: 0;
   gap: var(--rb-space-3);
   flex: none;
@@ -503,6 +503,8 @@
 }
 [data-component="openrho-chat-top"] .openrho-chat-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-component="openrho-chat-top"] :is(small, .rb-chat-state) { flex: none; white-space: nowrap; }
+/* In a narrow window the agent and machine give way first, then the title, and never the tools at the end. */
+[data-component="openrho-chat-top"] small.rb-muted { flex: 0 1000 auto; min-width: 0; overflow: hidden; }
 
 [data-component="openrho-credit"] { padding: var(--rb-space-4) var(--rb-space-5); }
 [data-component="openrho-credit"] .rb-ic { width: var(--rb-space-7); height: var(--rb-space-7); align-self: flex-start; }
@@ -513,6 +515,17 @@
 [data-component="openrho-credit"] { align-self: stretch; width: 100%; box-sizing: border-box; }
 
 /* The foot of the side bar: the account and Settings, on every screen. */
+.openrho-item {
+  justify-content: space-between;
+  margin-top: var(--rb-space-2);
+  flex: none;
+}
+.openrho-item b {
+  color: var(--rb-accent);
+}
+.openrho-item small {
+  font-weight: var(--rb-weight);
+}
 .openrho-account {
   border-top: 1px solid var(--rb-line);
   margin-top: var(--rb-space-2);

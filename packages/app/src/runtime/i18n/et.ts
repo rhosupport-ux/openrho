@@ -262,8 +262,6 @@ export const dict = {
   "error.page.action.checkUpdates": "Kontrollige värskendusi",
   "error.page.action.updateTo": "Värskenda väärtusele {{version}}",
   "error.page.circular": "[Ringkiri]",
-  "error.page.report.prefix": "Teatage sellest veast OpenRho meeskonnale",
-  "error.page.report.discord": "kuupäeval Discord",
   "error.page.version": "Versioon: {{version}}",
   "error.dev.rootNotFound":
     "Juurelementi ei leitud. Kas unustasite selle lisada oma loendisse index.html? Või äkki on id-atribuut valesti kirjutatud?",
@@ -1292,8 +1290,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "Kuva süsteemi teatis, kui agent esitab küsimuse",
   "settings.general.sounds.questions.title": "Küsimused",
   "settings.general.sounds.questions.description": "Esita heli, kui agent esitab küsimuse",
-  "settings.general.sounds.interface.title": "Liides",
-  "settings.general.sounds.interface.description": "Esita vaikseid helisid, kui sõnamärk ilmub ja kui sellega mängid",
   "settings.shortcuts.unbind": "Eemalda seos",
   "settings.providers.account.manage": "Halda pakkuja {{provider}} kontosid",
   "settings.providers.account.group": "Kontod",

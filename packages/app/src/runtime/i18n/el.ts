@@ -264,8 +264,6 @@ export const dict = {
   "error.page.action.checkUpdates": "Έλεγχος για ενημερώσεις",
   "error.page.action.updateTo": "Ενημέρωση σε {{version}}",
   "error.page.circular": "[Circular]",
-  "error.page.report.prefix": "Αναφέρετε αυτό το σφάλμα στην ομάδα OpenRho",
-  "error.page.report.discord": "στο Discord",
   "error.page.version": "Έκδοση: {{version}}",
   "error.dev.rootNotFound":
     "Το στοιχείο ρίζας δεν βρέθηκε. Ξεχάσατε να το προσθέσετε στο index.html; Ή μήπως το χαρακτηριστικό id γράφτηκε λάθος;",
@@ -1336,9 +1334,6 @@ export const dict = {
     "Εμφάνιση ειδοποίησης συστήματος όταν ο πράκτορας κάνει ερώτηση",
   "settings.general.sounds.questions.title": "Ερωτήσεις",
   "settings.general.sounds.questions.description": "Αναπαραγωγή ήχου όταν ο πράκτορας κάνει ερώτηση",
-  "settings.general.sounds.interface.title": "Διεπαφή",
-  "settings.general.sounds.interface.description":
-    "Αναπαραγωγή διακριτικών ήχων όταν εμφανίζεται το λογότυπο και όταν παίζετε με αυτό",
   "settings.shortcuts.unbind": "Κατάργηση αντιστοίχισης",
   "settings.providers.account.manage": "Διαχείριση λογαριασμών {{provider}}",
   "settings.providers.account.group": "Λογαριασμοί",

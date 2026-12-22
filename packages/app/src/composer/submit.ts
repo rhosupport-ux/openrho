@@ -124,6 +124,8 @@ type ComposerSubmitInput = {
   ready?: (sessionID: string) => Promise<void>
   notify: {
     missingSelection: () => void
+    /** A held send went back to the box: the model it would use has not been shown to work. */
+    unproven?: () => void
     unqueueable: () => void
     // oxlint-disable-next-line anti-slop/no-unknown-parameters -- a rejected send is opaque; the notifier formats it
     failed: (kind: "shell" | "command" | "prompt", error: unknown) => void
@@ -373,15 +375,25 @@ export function createComposerSubmit(input: ComposerSubmitInput) {
     if (!current.shown && JSON.stringify(input.adapter.state.current()) !== current.snapshot.serialized)
       return untrack(() => dispatch({ type: "hold.changed", attempt: current.attempt }))
 
-    if (!modelPending(input))
-      untrack(() =>
-        dispatch({
-          type: "hold.loaded",
-          attempt: current.attempt,
-          selection: currentSelection(input),
-          commands: input.commands(),
-        }),
-      )
+    if (modelPending(input)) return
+
+    // The wait is over without a yes: the box is the person's again, and the message is not sent for them.
+    if (input.adapter.controls().model.selection.unproven?.())
+      return untrack(() => {
+        dispatch({ type: "stop" })
+
+        // One shown in the timeline comes back beside whatever was typed since; only the message itself waits on.
+        if (JSON.stringify(input.adapter.state.current()) === current.snapshot.serialized) input.notify.unproven?.()
+      })
+
+    untrack(() =>
+      dispatch({
+        type: "hold.loaded",
+        attempt: current.attempt,
+        selection: currentSelection(input),
+        commands: input.commands(),
+      }),
+    )
   })
 
   onCleanup(() => dispatch({ type: "unmounted" }))

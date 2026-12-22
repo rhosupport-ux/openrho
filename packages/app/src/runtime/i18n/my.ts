@@ -271,8 +271,6 @@ export const dict = {
   "error.page.action.checkUpdates": "အပ်ဒိတ်များအတွက် စစ်ဆေးပါ။",
   "error.page.action.updateTo": "{{version}} သို့ အပ်ဒိတ်လုပ်ပါ။",
   "error.page.circular": "[မြို့ပတ်]",
-  "error.page.report.prefix": "ဤအမှားကို OpenRho အဖွဲ့ထံ တိုင်ကြားပါ",
-  "error.page.report.discord": "Discord တွင်",
   "error.page.version": "ဗားရှင်း- {{version}}",
   "error.dev.rootNotFound":
     "အမြစ်ဒြပ်စင်ကို ရှာမတွေ့ပါ။ ၎င်းကို သင်၏ index.html တွင် ထည့်ရန် မေ့သွားပါသလား။ ဒါမှမဟုတ် id attribute က စာလုံးပေါင်းမှားနေသလား။",
@@ -1323,9 +1321,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "အေးဂျင့်က မေးခွန်းမေးသောအခါ စနစ်အကြောင်းကြားချက်ကို ပြပါ",
   "settings.general.sounds.questions.title": "မေးခွန်းများ",
   "settings.general.sounds.questions.description": "အေးဂျင့်က မေးခွန်းမေးသောအခါ အသံဖွင့်ပါ",
-  "settings.general.sounds.interface.title": "အင်တာဖေ့စ်",
-  "settings.general.sounds.interface.description":
-    "စာလုံးလိုဂို ပေါ်လာသောအခါနှင့် ၎င်းနှင့် ကစားသောအခါ နူးညံ့သော အသံများ ဖွင့်ပါ",
   "settings.shortcuts.unbind": "ဖြုတ်ရန်",
   "settings.providers.account.manage": "{{provider}} အကောင့်များကို စီမံရန်",
   "settings.providers.account.group": "အကောင့်များ",

@@ -17,6 +17,11 @@ const packageDir = path.dirname(fileURLToPath(import.meta.url))
 // fpm only accepts flags before the first src=dest mapping, so keep this first.
 const rpmNoBuildIdLinksFpm = "--rpm-rpmbuild-define=_build_id_links none"
 
+// Electron links the ALSA library, which electron-builder's own list leaves out: without it a bare Linux install cannot
+// start the app. Debian 13 and Ubuntu 24.04 renamed the package. Flags too, so they stay before the first mapping.
+const debSoundFpm = "--depends=libasound2t64 | libasound2"
+const rpmSoundFpm = "--depends=libasound.so.2()(64bit)"
+
 const metainfoFpm = (appId: string) =>
   `${path.join(packageDir, "resources", `${appId}.metainfo.xml`)}=/usr/share/metainfo/${appId}.metainfo.xml`
 
@@ -255,10 +260,10 @@ export function getConfig() {
         productName: "OpenRho Dev",
         protocols: { name: "OpenRho Dev", schemes: ["opencode"] },
         publish,
-        deb: { packageName: executable, fpm: [...previewCompressionFpm("deb"), metainfoFpm(appId)] },
+        deb: { packageName: executable, fpm: [debSoundFpm, ...previewCompressionFpm("deb"), metainfoFpm(appId)] },
         rpm: {
           packageName: executable,
-          fpm: [rpmNoBuildIdLinksFpm, ...previewCompressionFpm("rpm"), metainfoFpm(appId)],
+          fpm: [rpmNoBuildIdLinksFpm, rpmSoundFpm, ...previewCompressionFpm("rpm"), metainfoFpm(appId)],
         },
       }
     }
@@ -270,10 +275,10 @@ export function getConfig() {
         productName: "OpenRho Beta",
         protocols: { name: "OpenRho Beta", schemes: ["opencode"] },
         publish,
-        deb: { packageName: executable, fpm: [...previewCompressionFpm("deb"), metainfoFpm(appId)] },
+        deb: { packageName: executable, fpm: [debSoundFpm, ...previewCompressionFpm("deb"), metainfoFpm(appId)] },
         rpm: {
           packageName: executable,
-          fpm: [rpmNoBuildIdLinksFpm, ...previewCompressionFpm("rpm"), metainfoFpm(appId)],
+          fpm: [rpmNoBuildIdLinksFpm, rpmSoundFpm, ...previewCompressionFpm("rpm"), metainfoFpm(appId)],
         },
       }
     }
@@ -298,8 +303,8 @@ export function getConfig() {
           url: "https://models.rhobear.ai/releases/openrho-desktop",
           useMultipleRangeRequest: false,
         },
-        deb: { packageName: executable, fpm: [metainfoFpm(appId)] },
-        rpm: { packageName: executable, fpm: [rpmNoBuildIdLinksFpm, metainfoFpm(appId)] },
+        deb: { packageName: executable, fpm: [debSoundFpm, metainfoFpm(appId)] },
+        rpm: { packageName: executable, fpm: [rpmNoBuildIdLinksFpm, rpmSoundFpm, metainfoFpm(appId)] },
       }
     }
   }

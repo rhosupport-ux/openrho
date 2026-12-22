@@ -12,3 +12,13 @@ test("the About page is OpenRho's: RHOBEAR's site and copyright, with the credit
   // OpenCode's own credits and marks are gone.
   await expect(about.getByText(/Written by|Illustrated by|First published|© Anomaly/)).toHaveCount(0)
 })
+
+for (const width of [420, 700, 1280])
+  test(`the new chat asks its question at ${width} px, with no other product's name`, async ({ mount, page }) => {
+    await page.setViewportSize({ width, height: 700 })
+    await mount("app-new-session-draft--main-checkout")
+
+    await expect(page.getByRole("heading", { name: "What should we build?" })).toBeVisible()
+    await expect(page.locator('[data-slot="wordmark-box"]')).toHaveCount(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  })

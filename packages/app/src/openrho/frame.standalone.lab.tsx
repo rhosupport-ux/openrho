@@ -1,4 +1,5 @@
 import { createSignal, onCleanup } from "solid-js"
+import type { TitlebarItem } from "@opencode/plugin/gui"
 import { DialogLabRuntime, LAB_SERVER } from "@/lab/dialog-runtime"
 import { ServerConnection } from "@/runtime/server/registry"
 import type { InboxEntry } from "@/shell/titlebar/inbox-model"
@@ -17,7 +18,7 @@ const chat = (key: string, title: string, status: InboxEntry["status"]) =>
   }) as InboxEntry
 
 /** The sidebar and the chat's top bar over one inbox of two chats; the lab's commands show in "ran". */
-function Frame() {
+function Frame(props: { update?: boolean }) {
   const [selected, setSelected] = createSignal("s-login")
   const [ran, setRan] = createSignal("nothing")
   // SAFETY: the lab's command mock dispatches "lab:command" only as a CustomEvent whose detail is the command id.
@@ -38,6 +39,16 @@ function Frame() {
     loading: () => false,
   }
 
+  const [installing, setInstalling] = createSignal(false)
+
+  const update = (): TitlebarItem => ({
+    id: "update",
+    label: "Update",
+    title: installing() ? "Installing…" : "Install and restart",
+    busy: installing(),
+    run: () => setInstalling(true),
+  })
+
   return (
     <OpenRhoFrame.Provider value={() => true}>
       <div style={{ display: "flex", height: "100vh" }}>
@@ -46,6 +57,7 @@ function Frame() {
           macInset={false}
           navigate={(panel) => setRan(`panel ${panel}`)}
           closePanel={() => setRan("panel closed")}
+          items={{ ids: () => (props.update ? ["update"] : []), item: update }}
         />
         <main style={{ flex: "1" }}>
           <OpenRhoChatTop inbox={inbox} macInset={false} />
@@ -60,11 +72,14 @@ export default {
   title: "App/OpenRho/Frame",
   id: "app-openrho-frame",
   parameters: { layout: "fullscreen" },
-  render: () => (
+  render: (args: { update?: boolean }) => (
     <DialogLabRuntime account="signed-in">
-      <Frame />
+      <Frame update={args.update} />
     </DialogLabRuntime>
   ),
 }
 
 export const SidebarAndTopBar = {}
+
+/** The updater has a new version downloaded and ready. */
+export const UpdateReady = { args: { update: true } }

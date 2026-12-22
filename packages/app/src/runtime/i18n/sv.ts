@@ -457,8 +457,6 @@ export const dict = {
   "error.page.action.checkUpdates": "Sök efter uppdateringar",
   "error.page.action.updateTo": "Uppdatera till {{version}}",
   "error.page.circular": "[Circular]",
-  "error.page.report.prefix": "Rapportera det här felet till OpenRho-teamet",
-  "error.page.report.discord": "på Discord",
   "error.page.version": "Version: {{version}}",
   "error.dev.rootNotFound":
     "Rotelementet hittades inte. Har du glömt att lägga till det i din index.html? Eller kanske id-attributet är felstavat?",
@@ -1308,9 +1306,6 @@ export const dict = {
   "settings.general.notifications.questions.description": "Visa systemavisering när agenten ställer en fråga",
   "settings.general.sounds.questions.title": "Frågor",
   "settings.general.sounds.questions.description": "Spela upp ljud när agenten ställer en fråga",
-  "settings.general.sounds.interface.title": "Gränssnitt",
-  "settings.general.sounds.interface.description":
-    "Spela upp diskreta ljud när ordmärket visas och när du leker med det",
   "settings.shortcuts.unbind": "Ta bort tilldelning",
   "settings.providers.account.manage": "Hantera {{provider}}-konton",
   "settings.providers.account.group": "Konton",
