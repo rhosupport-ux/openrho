@@ -1,0 +1,7 @@
+<!doctype html><meta name="viewport" content="width=device-width"><title>Hover only</title>
+<style>body{margin:0}.hero{min-height:100svh;position:relative;overflow:hidden;background:#123;color:#fff;padding:24px}
+.blob{position:absolute;width:260px;height:260px;left:60px;top:240px;border-radius:50%;background:#f80;animation:drift 4s ease-in-out infinite alternate}
+@keyframes drift{to{transform:translateX(40px)}}
+@media (prefers-reduced-motion:reduce){.blob{animation:none}}</style>
+<main class="hero"><div class="blob" id="b"></div><h1>Hover me</h1></main>
+<script>document.addEventListener("mousemove",function(e){document.getElementById("b").style.background="hsl("+e.clientX+",80%,60%)"})</script>
