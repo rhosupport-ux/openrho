@@ -1,50 +1,29 @@
-import { useDialog } from "@opencode/ui/context/dialog"
 import { useTheme } from "@opencode/ui/theme/context"
 import type { ModelSelection } from "@/providers/models/selection"
-import { createSignal, Show } from "solid-js"
+import { Show } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
-import { signInDialog } from "./first-run"
+import { RHOBEAR, useConnect } from "./account"
 import { OpenRhoLockup } from "./brand"
+import { PasteKey } from "./paste-key"
 import "./openrho.css"
 
-/** The RHOBEAR integration: its sign-in methods (Apple, Google, GitHub, an emailed link, phone approval) live in core. */
-const RHOBEAR = "rhobear"
-
 /**
- * A fresh install's new chat screen: sign in to RHOBEAR, then the account's own catalog gives the default model.
- * The methods are the RHOBEAR integration's, shown by OpenCode's connect dialog opened at RHOBEAR.
+ * A fresh install's new chat screen: how do you want to run it? Paste any provider's key, sign in with RHOBEAR, or
+ * connect another way. None of the three needs the others, and nothing here needs a subscription.
  */
-export function OpenRhoSignIn(props: { directory: string | undefined; selection?: ModelSelection; onDone: () => void }) {
+export function OpenRhoSignIn(props: {
+  directory: string | undefined
+  selection?: ModelSelection
+  /** While a pasted key is being tried: the caller keeps this screen up until it has answered. */
+  onBusy?: (busy: boolean) => void
+  onDone: () => void
+}) {
   const language = useLanguage()
-  const dialog = useDialog()
   const theme = useTheme()
-  const [failed, setFailed] = createSignal(false)
+  const connect = useConnect()
 
-  // The controller is a plain store (no context), so it can be made here, as OpenCode's own unpaid and free-limit
-  // panels do after the same lazy import.
-  const open = (provider?: string) => {
-    const view = signInDialog(provider, props.directory)
-    setFailed(false)
-    void import("@/providers/connect/dialog")
-      .then(({ DialogConnectProvider, useProviderConnectController }) => {
-        const controller = useProviderConnectController()
-        controller.select(view.provider)
-        void dialog.show(() => (
-          <DialogConnectProvider
-            directory={props.directory}
-            defaultLocation={view.defaultLocation}
-            controller={controller}
-            standalone={view.standalone}
-            selection={props.selection}
-            onDone={props.onDone}
-          />
-        ))
-      })
-      .catch((error) => {
-        console.error("OpenRho sign-in: the connect dialog did not open", error)
-        setFailed(true)
-      })
-  }
+  const open = (provider?: string) =>
+    connect.open(provider, { directory: props.directory, selection: props.selection, onDone: props.onDone })
 
   return (
     <div data-component="openrho-sign-in" class="rb-app" data-theme={theme.mode() === "dark" ? "night" : "light"}>
@@ -52,17 +31,29 @@ export function OpenRhoSignIn(props: { directory: string | undefined; selection?
         <OpenRhoLockup />
         <h1 class="rb-title">{language.t("openrho.signIn.title")}</h1>
         <p class="rb-note">{language.t("openrho.signIn.body")}</p>
-        <Show when={failed()}>
-          <p class="rb-note" role="alert">{language.t("openrho.signIn.failed")}</p>
+        <PasteKey
+          class="rb-card rb-pad"
+          directory={props.directory}
+          onBusy={props.onBusy}
+          onDone={(result) => {
+            props.selection?.set(result.model, { recent: true })
+            props.onDone()
+          }}
+        />
+        <Show when={connect.failed()}>
+          <p class="rb-note" role="alert">
+            {language.t("openrho.signIn.failed")}
+          </p>
         </Show>
         <div class="openrho-actions">
-          <button type="button" class="rb-btn rb-primary rb-wide" onClick={() => open(RHOBEAR)}>
+          <button type="button" class="rb-btn rb-wide" onClick={() => open(RHOBEAR)}>
             {language.t("openrho.signIn.action")}
           </button>
-          <button type="button" class="rb-btn rb-plain" onClick={() => open()}>
+          <button type="button" class="rb-btn rb-wide" onClick={() => open()}>
             {language.t("openrho.signIn.other")}
           </button>
         </div>
+        <p class="rb-note">{language.t("openrho.signIn.rhobear")}</p>
       </div>
     </div>
   )

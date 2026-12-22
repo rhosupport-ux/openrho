@@ -39,6 +39,7 @@ export const RhobearHandler = HttpApiBuilder.group(Api, "server.rhobear", (handl
       .handle("rhobear.keys.list", () => guarded(() => panels.keys()))
       .handle("rhobear.keys.create", (ctx) => guarded(() => panels.createKey(ctx.payload.label)))
       .handle("rhobear.keys.revoke", (ctx) => guarded(() => panels.revokeKey(ctx.params.keyID, ctx.query.account)))
+      .handle("rhobear.account", () => guarded(() => panels.account()))
       .handle("rhobear.credit", () => guarded(() => panels.credit()))
       .handle("rhobear.mcp", () => guarded(() => panels.mcp()))
       .handle("rhobear.servers", () => guarded(() => panels.servers()))

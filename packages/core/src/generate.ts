@@ -28,6 +28,7 @@ import { ModelResolver } from "./model-resolver.js"
 import { Model } from "./model.js"
 import { Provider } from "@opencode/schema/provider"
 import { ModelRetry } from "./model-retry.js"
+import { ProviderStanding } from "./provider-standing.js"
 
 export interface TextInput {
   readonly prompt: string
@@ -141,6 +142,7 @@ export const layer = Layer.effect(
     const llm = yield* AI.Service
     const resolver = yield* ModelResolver.Service
     const models = yield* Model.Service
+    const standing = yield* ProviderStanding.Service
     const http = yield* AIHttpClient
 
     const runText = Effect.fn("Generate.text")(function* (input: TextInput) {
@@ -161,8 +163,10 @@ export const layer = Layer.effect(
         )
         .pipe(
           ModelRetry.retryOneShot,
+          Effect.tapError((error) => standing.failed(resolved.ref.providerID, error)),
           Effect.mapError((error) => providerError(resolved.ref, error)),
         )
+      yield* standing.answered(resolved.ref.providerID)
       return Message.text(response.message)
     })
 
@@ -392,5 +396,5 @@ function providerError(ref: Model.Ref, error: AIError) {
 export const node = makeLocationNode({
   service: Service,
   layer,
-  deps: [ModelResolver.node, Model.node, aiClient, aiHttpClient],
+  deps: [ModelResolver.node, Model.node, ProviderStanding.node, aiClient, aiHttpClient],
 })

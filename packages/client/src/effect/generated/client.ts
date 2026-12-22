@@ -138,6 +138,7 @@ import type {
   ProviderListOutput,
   ProviderGetInput,
   ProviderGetOutput,
+  ExperimentalProviderRefusedOutput,
   IntegrationListInput,
   IntegrationListOutput,
   IntegrationGetInput,
@@ -393,6 +394,7 @@ import type {
   ExperimentalRhobearKeysCreateOutput,
   ExperimentalRhobearKeysRevokeInput,
   ExperimentalRhobearKeysRevokeOutput,
+  ExperimentalRhobearAccountOutput,
   ExperimentalRhobearCreditOutput,
   ExperimentalRhobearMcpOutput,
   ExperimentalRhobearServersOutput,
@@ -1174,6 +1176,18 @@ const EndpointProviderGet = (raw: RawClient["server.provider"]) => (input: Provi
 const adaptGroupProvider = (raw: RawClient["server.provider"]) => ({
   list: EndpointProviderList(raw),
   get: EndpointProviderGet(raw),
+})
+
+const EndpointExperimentalProviderRefused = (raw: RawClient["server.provider"]) => () =>
+  preserveEffect<ExperimentalProviderRefusedOutput>()(
+    raw["provider.refused"]({}).pipe(
+      Effect.mapError(mapClientError),
+      Effect.map((value) => value.data),
+    ),
+  )
+
+const adaptGroupExperimentalProvider = (raw: RawClient["server.provider"]) => ({
+  refused: EndpointExperimentalProviderRefused(raw),
 })
 
 const EndpointIntegrationList = (raw: RawClient["server.integration"]) => (input?: IntegrationListInput) =>
@@ -2482,6 +2496,9 @@ const EndpointExperimentalRhobearKeysRevoke =
       ),
     )
 
+const EndpointExperimentalRhobearAccount = (raw: RawClient["server.rhobear"]) => () =>
+  preserveEffect<ExperimentalRhobearAccountOutput>()(raw["rhobear.account"]({}).pipe(Effect.mapError(mapClientError)))
+
 const EndpointExperimentalRhobearCredit = (raw: RawClient["server.rhobear"]) => () =>
   preserveEffect<ExperimentalRhobearCreditOutput>()(raw["rhobear.credit"]({}).pipe(Effect.mapError(mapClientError)))
 
@@ -2534,6 +2551,7 @@ const adaptGroupExperimentalRhobear = (raw: RawClient["server.rhobear"]) => ({
     create: EndpointExperimentalRhobearKeysCreate(raw),
     revoke: EndpointExperimentalRhobearKeysRevoke(raw),
   },
+  account: EndpointExperimentalRhobearAccount(raw),
   credit: EndpointExperimentalRhobearCredit(raw),
   mcp: EndpointExperimentalRhobearMcp(raw),
   servers: EndpointExperimentalRhobearServers(raw),
@@ -2642,6 +2660,7 @@ const adaptClient = (raw: RawClient) => {
       session: adaptGroupExperimentalSession(raw["server.session"]),
       generate: adaptGroupExperimentalGenerate(raw["server.generate"]),
       voice: adaptGroupExperimentalVoice(raw["server.voice"]),
+      provider: adaptGroupExperimentalProvider(raw["server.provider"]),
       integration: adaptGroupExperimentalIntegration(raw["server.integration"]),
       mcp: adaptGroupExperimentalMcp(raw["server.mcp"]),
       file: adaptGroupExperimentalFile(raw["server.fs"]),

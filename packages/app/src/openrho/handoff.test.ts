@@ -22,8 +22,9 @@ test("only enabled RHOBEAR models are offered, never the stopped harness", () =>
   expect(handoffModels([
     { providerID: "claude-agent", id: "claude", name: "Claude", enabled: true },
     { providerID: "rhobear", id: "rho", name: "Rho", enabled: true },
+    { providerID: "openai", id: "gpt", name: "GPT", enabled: true },
     { providerID: "rhobear", id: "off", name: "Unavailable", enabled: false },
-  ]).map((model) => model.id)).toEqual(["rho"])
+  ]).map((model) => model.id)).toEqual(["rho", "gpt"])
 })
 
 test("approval requires a real model, folder, and nonempty summary; no duplicate start", () => {

@@ -34,6 +34,11 @@ export function makeRhoPanels(deps: Dependencies) {
     return session
   }
   return {
+    /** Who is signed in here, for the app's account row. No token and no cloud call. */
+    account: async () => {
+      const credential = await readCloudCredential(deps.vault, deps.home)
+      return credential ? { email: credential.email } : null
+    },
     profile: async () => {
       const session = await profileCredential()
       const device = deviceProfile(deps.home)

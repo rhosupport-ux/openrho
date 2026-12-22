@@ -9,6 +9,7 @@ import { call, Panels } from "../src/handlers/rhobear"
 
 // Signed out, with no cloud: the routes never reach the machine's real RHOBEAR sign-in.
 const signedOut = {
+  account: async () => null,
   keys: async () => null,
   createKey: async () => null,
   revokeKey: async () => null,
@@ -54,6 +55,7 @@ const send = (method: string, route: string, body?: unknown, auth = false, panel
   })
 
 const reads = [
+  "/api/experimental/rhobear/account",
   "/api/experimental/rhobear/keys",
   "/api/experimental/rhobear/credit",
   "/api/experimental/rhobear/mcp",

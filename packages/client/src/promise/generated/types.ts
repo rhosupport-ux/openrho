@@ -284,6 +284,8 @@ export type VoiceWebSocketTransport = { type: "websocket"; url: string; token: s
 
 export type IntegrationID = string
 
+export type ProviderRefusalReason = "key" | "credit"
+
 export type IntegrationMethodID = string
 
 export type IntegrationEnvMethod = { type: "env"; names: Array<string> }
@@ -1001,6 +1003,8 @@ export type VoiceModel = {
 }
 
 export type VoiceTransport = VoiceWebRTCTransport | VoiceWebSocketTransport
+
+export type ProviderRefusal = { providerID: ProviderID; reason: ProviderRefusalReason }
 
 export type IntegrationCommandMethod = {
   id: IntegrationMethodID
@@ -2626,6 +2630,8 @@ export type GenerateDecisionAnswer =
 export type VoiceModelsResponse = { data: { models: Array<VoiceModel>; default?: string | undefined } }
 
 export type VoiceSessionResponse = { data: { transport: VoiceTransport } }
+
+export type ProviderRefusedResponse = { data: Array<ProviderRefusal> }
 
 export type CredentialValue = CredentialOAuth | CredentialKey | CredentialExternal
 
@@ -4709,6 +4715,8 @@ export type ProviderGetInput = {
 
 export type ProviderGetOutput = { location: LocationPublicRef; data: ProviderInfo }
 
+export type ExperimentalProviderRefusedOutput = ProviderRefusedResponse["data"]
+
 export type IntegrationListInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 
 export type IntegrationListOutput = { location: LocationPublicRef; data: Array<IntegrationInfo> }
@@ -5745,6 +5753,8 @@ export type ExperimentalRhobearKeysCreateOutput = { id: string; token: string; b
 export type ExperimentalRhobearKeysRevokeInput = { readonly keyID: string; readonly account?: string | undefined }
 
 export type ExperimentalRhobearKeysRevokeOutput = { revoked: boolean; otherAccount?: boolean | undefined } | null
+
+export type ExperimentalRhobearAccountOutput = { email: string } | null
 
 export type ExperimentalRhobearCreditOutput = { balanceUsd: number } | null
 

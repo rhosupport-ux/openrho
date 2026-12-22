@@ -37,6 +37,20 @@ export const ProviderGroup = HttpApiGroup.make("server.provider")
         }),
       ),
   )
+  .add(
+    HttpApiEndpoint.get("provider.refused", "/api/experimental/provider/refused", {
+      success: Schema.Struct({ data: Schema.Array(Provider.Refusal) }).annotate({
+        identifier: "ProviderRefusedResponse",
+      }),
+    }).annotateMerge(
+      OpenApi.annotations({
+        identifier: "experimental.provider.refused",
+        summary: "List refusing providers",
+        description:
+          "Providers whose last answer rejected this computer's key or said its account has no credit. They are never picked by default.",
+      }),
+    ),
+  )
   .annotateMerge(
     OpenApi.annotations({
       title: "provider",

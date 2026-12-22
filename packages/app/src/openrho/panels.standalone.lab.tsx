@@ -1,5 +1,5 @@
 import { createSignal, onCleanup, Show } from "solid-js"
-import { DialogLabRuntime, type LabAccount } from "@/lab/dialog-runtime"
+import { DialogLabRuntime, LAB_RHOBEAR, type LabAccount } from "@/lab/dialog-runtime"
 import { createSessionInbox } from "@/shell/titlebar/inbox-model"
 import { ToastRegion } from "@/shell/notifications/toast"
 import type { Panel } from "./panel-model"
@@ -21,8 +21,10 @@ function Panels(props: PanelArgs) {
   onCleanup(() => document.removeEventListener("lab:command", record))
 
   return (
-    <>
-      <p data-testid="ran">{ran()}</p>
+    <div style={{ display: "flex", height: "100%" }}>
+      <p data-testid="ran" style={{ position: "absolute", bottom: 0, right: 0 }}>
+        {ran()}
+      </p>
       <ToastRegion />
       <Show when={props.sidebar}>
         <OpenRhoFrame.Provider value={() => true}>
@@ -35,26 +37,28 @@ function Panels(props: PanelArgs) {
           />
         </OpenRhoFrame.Provider>
       </Show>
-      <Show
-        when={open()}
-        fallback={
-          <button type="button" onClick={() => setOpen(true)}>
-            Open it again
-          </button>
-        }
-      >
-        <OpenRhoPanel
-          panel={props.panel}
-          inbox={createSessionInbox()}
-          close={() => {
-            setOpen(false)
-            setRan("closed")
-          }}
-          navigate={(panel) => setRan(`panel ${panel}`)}
-          macInset={false}
-        />
-      </Show>
-    </>
+      <div style={{ position: "relative", flex: 1 }}>
+        <Show
+          when={open()}
+          fallback={
+            <button type="button" onClick={() => setOpen(true)}>
+              Open it again
+            </button>
+          }
+        >
+          <OpenRhoPanel
+            panel={props.panel}
+            inbox={createSessionInbox()}
+            close={() => {
+              setOpen(false)
+              setRan("closed")
+            }}
+            navigate={(panel) => setRan(`panel ${panel}`)}
+            macInset={false}
+          />
+        </Show>
+      </div>
+    </div>
   )
 }
 
@@ -64,15 +68,15 @@ export default {
   title: "App/OpenRho/Panels",
   id: "app-openrho-panels",
   parameters: { layout: "fullscreen" },
-  args: { panel: "api", account: "signed-in" },
+  args: { panel: "models", account: "signed-in" },
   argTypes: {
-    panel: { control: "select", options: ["api", "mcps", "servers", "agents", "machines"] },
+    panel: { control: "select", options: ["keys", "models", "connectors", "servers", "agents", "machines"] },
     account: { control: "select", options: ["signed-in", "spent", "new-account", "signed-out"] },
     failsOnce: { control: "boolean" },
     sidebar: { control: "boolean" },
   },
   render: (args: PanelArgs) => (
-    <DialogLabRuntime account={args.account} failsOnce={args.failsOnce}>
+    <DialogLabRuntime account={args.account} failsOnce={args.failsOnce} integrations={[LAB_RHOBEAR]}>
       <div style={{ position: "relative", height: "100vh" }}>
         <Panels {...args} />
       </div>
@@ -83,10 +87,13 @@ export default {
 /** API keys for a signed-in account: this app's key, one that revokes and one whose revoke fails. */
 export const ApiKeys = {}
 
-/** The same, beside the sidebar, whose account counts are read again when a panel closes or a key is revoked. */
-export const ApiKeysWithSidebar = { args: { sidebar: true } }
-
 export const SignedOut = { args: { account: "signed-out" } }
+
+export const SignedOutWithSidebar = { args: { account: "signed-out", sidebar: true } }
+
+export const ServersSignedOut = { args: { panel: "servers", account: "signed-out" } }
+
+export const McpSignedOut = { args: { panel: "connectors", account: "signed-out" } }
 
 /** A new account: no keys yet, and no MCP servers on this computer. */
 export const ApiNewAccount = { args: { account: "new-account" } }
@@ -94,14 +101,17 @@ export const ApiNewAccount = { args: { account: "new-account" } }
 /** Every account read fails once, the way the cloud does when it can't be reached, and works on Try again. */
 export const ApiCloudDown = { args: { failsOnce: true } }
 
-export const McpPlan = { args: { panel: "mcps" } }
+/** The person's own keys and the models on this computer. */
+export const YourKeys = { args: { panel: "keys", account: "signed-out" } }
 
-export const McpNoPlan = { args: { panel: "mcps", account: "new-account" } }
+export const McpPlan = { args: { panel: "connectors" } }
+
+export const McpNoPlan = { args: { panel: "connectors", account: "new-account" } }
 
 /** The MCP plan's calls are used up and it doesn't renew. */
-export const McpSpent = { args: { panel: "mcps", account: "spent" } }
+export const McpSpent = { args: { panel: "connectors", account: "spent" } }
 
-export const McpCloudDown = { args: { panel: "mcps", failsOnce: true } }
+export const McpCloudDown = { args: { panel: "connectors", failsOnce: true } }
 
 export const Servers = { args: { panel: "servers" } }
 

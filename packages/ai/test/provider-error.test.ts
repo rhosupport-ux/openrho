@@ -823,6 +823,15 @@ describe("provider error rawBody classification", () => {
       classifyProviderFailure({ message: "API key not valid. Please pass a valid API key.", status: 400, rawBody })
         ._tag,
     ).toBe("Authentication")
+    // Google's streaming endpoint answers with the same body inside a list.
+    expect(providerErrorMessage(`[${rawBody}]`)).toBe("API key not valid. Please pass a valid API key.")
+    expect(
+      classifyProviderFailure({
+        message: "Provider request failed with HTTP 400",
+        status: 400,
+        rawBody: `[${rawBody}\n]`,
+      })._tag,
+    ).toBe("Authentication")
     // xAI
     expect(
       classifyProviderFailure({

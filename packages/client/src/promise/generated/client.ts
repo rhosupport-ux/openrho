@@ -132,6 +132,7 @@ import type {
   ProviderListOutput,
   ProviderGetInput,
   ProviderGetOutput,
+  ExperimentalProviderRefusedOutput,
   IntegrationListInput,
   IntegrationListOutput,
   IntegrationGetInput,
@@ -397,6 +398,7 @@ import type {
   ExperimentalRhobearKeysCreateOutput,
   ExperimentalRhobearKeysRevokeInput,
   ExperimentalRhobearKeysRevokeOutput,
+  ExperimentalRhobearAccountOutput,
   ExperimentalRhobearCreditOutput,
   ExperimentalRhobearMcpOutput,
   ExperimentalRhobearServersOutput,
@@ -1422,6 +1424,19 @@ export function make(options: ClientOptions) {
             requestOptions,
           ).then((value) => value.data),
       },
+      provider: {
+        refused: (requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalProviderRefusedOutput }>(
+            {
+              method: "GET",
+              path: `/api/experimental/provider/refused`,
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
+      },
       integration: {
         wellknown: {
           add: (input: ExperimentalIntegrationWellknownAddInput, requestOptions?: RequestOptions) =>
@@ -2440,6 +2455,17 @@ export function make(options: ClientOptions) {
               requestOptions,
             ),
         },
+        account: (requestOptions?: RequestOptions) =>
+          request<ExperimentalRhobearAccountOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/rhobear/account`,
+              successStatus: 200,
+              declaredStatuses: [400, 401, 403, 503],
+              empty: false,
+            },
+            requestOptions,
+          ),
         credit: (requestOptions?: RequestOptions) =>
           request<ExperimentalRhobearCreditOutput>(
             {

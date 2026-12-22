@@ -23,6 +23,7 @@ import { ModelResolver } from "@opencode/core/model-resolver"
 import { ModelsDev } from "@opencode/core/models-dev"
 import { ID, Info, Model, Ref, VariantID } from "@opencode/core/model"
 import { Provider } from "@opencode/core/provider"
+import { ProviderStanding } from "@opencode/core/provider-standing"
 import { Variant } from "@opencode/core/variant"
 import { Money } from "@opencode/schema/money"
 import { Npm } from "@opencode/util/npm"
@@ -90,7 +91,17 @@ const resolver = ModelResolver.layer.pipe(
 )
 const aiHttp = (http: Layer.Layer<HttpClient.HttpClient>) =>
   Layer.effect(AIHttpClient, Effect.service(HttpClient.HttpClient)).pipe(Layer.provide(http))
-const generateDeps = Layer.mergeAll(models, aiHttp(FetchHttpClient.layer))
+const said: string[] = []
+const standing = Layer.succeed(
+  ProviderStanding.Service,
+  ProviderStanding.Service.of({
+    list: () => Effect.succeed([]),
+    failed: (providerID, error) =>
+      Effect.sync(() => void said.push(`${providerID} ${ProviderStanding.refusal(error) ?? "other"}`)),
+    answered: (providerID) => Effect.sync(() => void said.push(`${providerID} answered`)),
+  }),
+)
+const generateDeps = Layer.mergeAll(models, standing, aiHttp(FetchHttpClient.layer))
 const it = testEffect(Generate.layer.pipe(Layer.provide(Layer.mergeAll(resolver, client, generateDeps))))
 const resolverIt = testEffect(resolver)
 const retryIt = testEffect(
@@ -275,7 +286,7 @@ testEffect(Layer.empty).effect("attributes each stateless completion without cre
           }),
         ).toBe("OK")
       }
-    }).pipe(Effect.provide(Generate.layer.pipe(Layer.provide(Layer.mergeAll(resolver, native, models, aiHttp(http))))))
+    }).pipe(Effect.provide(Generate.layer.pipe(Layer.provide(Layer.mergeAll(resolver, native, models, standing, aiHttp(http))))))
     expect(sessions).toHaveLength(2)
     expect(sessions[0]).toStartWith("ses_")
     expect(sessions[1]).not.toBe(sessions[0])
@@ -448,7 +459,7 @@ describe("image and decision generation", () => {
   )
   const mediaIt = testEffect(
     Generate.layer.pipe(
-      Layer.provide(Layer.mergeAll(mediaResolver, AI.layer.pipe(Layer.provide(http)), mediaModels, aiHttp(http))),
+      Layer.provide(Layer.mergeAll(mediaResolver, AI.layer.pipe(Layer.provide(http)), mediaModels, standing, aiHttp(http))),
     ),
   )
   const ref = (providerID: string, id: string, variant?: string) =>
@@ -757,3 +768,18 @@ const DECISION_RESPONSE =
   '{"model":"typesafe/jev-1.13-20260917","answers":{"department":{"type":"choice","choice":"billing","probabilities":{"billing":1,"sales":0,"technical":0},"confidence":1},"urgency":{"type":"score","score":1.02,"legend":{"0":"Can wait for normal support","1":"Needs prompt attention","2":"Actively blocking revenue"},"probabilities":{"0":0.01,"1":0.96,"2":0.03},"confidence":0.95},"refund":{"type":"noul","noul":0.99}},"usage":{"input_tokens":422,"output_tokens":69,"cost":0.000017724},"id":"gen-dec-1790088886-JRlffOLUwQdx4Lltu2se","provider":"TypeSafe"}'
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52])
+
+retryIt.effect("a one-shot call tells the provider's standing what it learned about the key", () =>
+  Effect.gen(function* () {
+    const generate = yield* Generate.Service
+    const llm = yield* TestLLM.Test
+    said.length = 0
+    yield* llm.push(
+      TestLLM.failAfter(new AIError({ reason: new AuthenticationError({ message: "bad key" }) })),
+      TestLLM.text("OK", "standing"),
+    )
+    yield* Effect.exit(generate.text({ prompt: "hi", model: reference }))
+    yield* generate.text({ prompt: "hi", model: reference })
+    expect(said).toEqual(["test-provider key", "test-provider answered"])
+  }),
+)

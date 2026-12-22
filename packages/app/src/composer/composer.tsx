@@ -76,7 +76,12 @@ export function Composer(props: {
     return language.t("dialog.model.select.title")
   }
 
+  // While the default's key is being tried no model is named: which one answers is what is being found out.
+  const checking = () => !!props.model.model.selection.trying?.()
+
   const modelLabel = () => {
+    if (checking()) return { model: language.t("openrho.model.checking") }
+
     const preview = props.model.model.preview
     const label = preview ? preview.label : props.model.model.label
 
@@ -143,7 +148,7 @@ export function Composer(props: {
             loading={props.model.model.loading}
             preview={!!props.model.model.preview}
             paid={props.model.model.paid}
-            badge={(props.model.model.preview ?? props.model.model).badge}
+            badge={checking() ? undefined : (props.model.model.preview ?? props.model.model).badge}
             title={language.t("command.model.choose")}
             keybind={command.keybindParts("model.choose")}
             model={props.model.model.selection}

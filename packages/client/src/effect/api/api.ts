@@ -1659,6 +1659,13 @@ export interface ProviderApi<E = never> {
   readonly get: ProviderGetOperation<E>
 }
 
+export type ExperimentalProviderRefusedOutput = ReadonlyArray<Provider.Refusal>
+export type ExperimentalProviderRefusedOperation<E = never> = () => Effect.Effect<ExperimentalProviderRefusedOutput, E>
+
+export interface ExperimentalProviderApi<E = never> {
+  readonly refused: ExperimentalProviderRefusedOperation<E>
+}
+
 export type IntegrationListInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 export type IntegrationListOutput = {
   readonly location: Location.PublicRef
@@ -3346,6 +3353,9 @@ export type ExperimentalRhobearKeysRevokeOperation<E = never> = (
   input: ExperimentalRhobearKeysRevokeInput,
 ) => Effect.Effect<ExperimentalRhobearKeysRevokeOutput, E>
 
+export type ExperimentalRhobearAccountOutput = { readonly email: string } | null
+export type ExperimentalRhobearAccountOperation<E = never> = () => Effect.Effect<ExperimentalRhobearAccountOutput, E>
+
 export type ExperimentalRhobearCreditOutput = { readonly balanceUsd: number } | null
 export type ExperimentalRhobearCreditOperation<E = never> = () => Effect.Effect<ExperimentalRhobearCreditOutput, E>
 
@@ -3564,6 +3574,7 @@ export interface ExperimentalRhobearApi<E = never> {
     readonly create: ExperimentalRhobearKeysCreateOperation<E>
     readonly revoke: ExperimentalRhobearKeysRevokeOperation<E>
   }
+  readonly account: ExperimentalRhobearAccountOperation<E>
   readonly credit: ExperimentalRhobearCreditOperation<E>
   readonly mcp: ExperimentalRhobearMcpOperation<E>
   readonly servers: ExperimentalRhobearServersOperation<E>
@@ -3943,6 +3954,7 @@ export interface AppApi<E = never> {
     readonly session: ExperimentalSessionApi<E>
     readonly generate: ExperimentalGenerateApi<E>
     readonly voice: ExperimentalVoiceApi<E>
+    readonly provider: ExperimentalProviderApi<E>
     readonly integration: ExperimentalIntegrationApi<E>
     readonly mcp: ExperimentalMcpApi<E>
     readonly file: ExperimentalFileApi<E>

@@ -25,6 +25,7 @@
   position: absolute;
   inset: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
   padding: var(--rb-space-6);
   overflow: auto;
@@ -92,8 +93,16 @@
   cursor: pointer;
   text-align: start;
 }
-[data-component="openrho-sidebar"] .rb-btn {
+[data-component="openrho-sidebar"] .rb-btn:not(.rb-primary) {
   background: var(--rb-press);
+}
+[data-component="openrho-sidebar"] .rb-btn.rb-primary {
+  background: var(--rb-fill);
+  color: var(--rb-on-accent);
+  text-align: center;
+}
+[data-component="openrho-sidebar"] .rb-btn.rb-primary:hover {
+  background: var(--rb-fill-hover);
 }
 .openrho-side-top {
   height: var(--rb-space-8);
@@ -502,3 +511,96 @@
 [data-component="openrho-credit"] .rb-chat-actions { display: flex; gap: var(--rb-space-2); }
 [data-component="openrho-credit"] .rb-btn { border: 0; font: inherit; cursor: pointer; }
 [data-component="openrho-credit"] { align-self: stretch; width: 100%; box-sizing: border-box; }
+
+/* The foot of the side bar: the account and Settings, on every screen. */
+.openrho-account {
+  border-top: 1px solid var(--rb-line);
+  margin-top: var(--rb-space-2);
+  padding-top: var(--rb-space-2);
+  display: flex;
+  align-items: center;
+  gap: var(--rb-space-2);
+  flex: none;
+}
+.openrho-account .rb-iconbtn {
+  flex: none;
+}
+.openrho-account-out {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--rb-space-2);
+}
+.openrho-account-who {
+  flex: 1;
+  min-width: 0;
+  padding: var(--rb-space-2) var(--rb-space-3);
+}
+.openrho-account-who .openrho-row-copy {
+  min-width: 0;
+  flex: 1;
+  text-align: start;
+}
+.openrho-account-who b,
+.openrho-account-who small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.openrho-account-who small {
+  font-size: var(--rb-size-s);
+  color: var(--rb-muted);
+}
+
+.openrho-refused {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--rb-space-3);
+  font-size: var(--rb-size-m);
+  text-align: start;
+}
+
+/* Paste a key: the field and its button on one line, then whose key it is, then what came of it. */
+[data-component="openrho-paste-key"] {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--rb-space-3);
+  text-align: start;
+}
+.openrho-key-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--rb-space-2);
+}
+.openrho-key-row .rb-field {
+  flex: 1 1 calc(9 * var(--rb-space-5));
+  min-width: 0;
+  color: var(--rb-ink);
+}
+.openrho-key-provider {
+  display: flex;
+  align-items: center;
+  gap: var(--rb-space-3);
+  font-size: var(--rb-size-m);
+}
+.openrho-key-provider .rb-field {
+  flex: 1;
+  min-width: 0;
+  color: var(--rb-ink);
+}
+.openrho-key-note {
+  margin: 0;
+}
+.openrho-key-note[data-tone="error"] {
+  color: var(--rb-red);
+}
+.openrho-key-note[data-tone="done"] {
+  color: var(--rb-green);
+}
+.openrho-key-dialog {
+  padding: 0 var(--rb-space-2) var(--rb-space-3);
+  background: transparent;
+}

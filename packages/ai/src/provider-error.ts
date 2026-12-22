@@ -201,25 +201,26 @@ const messageAt = <Fields extends Schema.Struct.Fields>(
 
 // Common error body layouts that carry a human-readable message, in priority order.
 // Provider-specific layouts belong in their protocol.
+const ErrorMessage = Schema.Union([
+  messageAt({ error: Schema.Struct({ message: Message }) }, (body) => body.error.message),
+  messageAt({ error: Message }, (body) => body.error),
+  messageAt({ message: Message }, (body) => body.message),
+  // AWS services
+  messageAt({ Message: Message }, (body) => body.Message),
+  // RFC 9457 problem details
+  messageAt({ detail: Message }, (body) => body.detail),
+  messageAt({ errors: Schema.NonEmptyArray(Schema.Struct({ message: Message })) }, (body) => body.errors[0].message),
+])
+
+// Google's streaming endpoints answer an error as a list holding the usual body.
 const decodeMessage = Schema.decodeUnknownOption(
-  Schema.fromJsonString(
-    Schema.Union([
-      messageAt({ error: Schema.Struct({ message: Message }) }, (body) => body.error.message),
-      messageAt({ error: Message }, (body) => body.error),
-      messageAt({ message: Message }, (body) => body.message),
-      // AWS services
-      messageAt({ Message: Message }, (body) => body.Message),
-      // RFC 9457 problem details
-      messageAt({ detail: Message }, (body) => body.detail),
-      messageAt(
-        { errors: Schema.NonEmptyArray(Schema.Struct({ message: Message })) },
-        (body) => body.errors[0].message,
-      ),
-    ]),
-  ),
+  Schema.fromJsonString(Schema.Union([ErrorMessage, Schema.NonEmptyArray(ErrorMessage)])),
 )
 
-export const providerErrorMessage = (body: string) => Option.getOrUndefined(decodeMessage(body))
+export const providerErrorMessage = (body: string) => {
+  const found = Option.getOrUndefined(decodeMessage(body))
+  return typeof found === "string" ? found : found?.[0]
+}
 
 export interface ProviderFailure {
   readonly message: string

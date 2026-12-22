@@ -556,6 +556,8 @@ type DialogLabRuntimeOptions = {
   signIn?: "pending" | "completes"
   /** Each account read (credit, keys, MCP plan, servers) and this computer's MCP list fails the first time it is asked. */
   failsOnce?: boolean
+  /** Providers whose last answer refused this computer's account. */
+  refused?: { providerID: string; reason: "key" | "credit" }[]
 }
 
 /** The RHOBEAR integration as core registers it, with one of its methods; enough to show its page and sign in. */
@@ -564,6 +566,47 @@ export const LAB_RHOBEAR: IntegrationInfo = {
   name: "RHOBEAR",
   methods: [{ type: "oauth", id: "email", label: "Email me a sign-in link" }],
   connections: [],
+}
+
+const LAB_PRICES = {
+  models: [
+    ["glm-5.3-flash", "GLM 5.3 Flash", "Z.ai", 0.18, 0.6, null, "1M tokens"],
+    ["google/gemma-3-4b-it", "Gemma 3 4B", "Google", 0.02, 0.04, null, "1M tokens"],
+    ["rhobear-tts-standard", "Standard voice", "RHOBEAR", null, null, 12, "1M characters"],
+  ].map(([id, name, maker, inputPerM, outputPerM, unitPrice, unit]) => ({
+    id,
+    name,
+    maker,
+    inputPerM,
+    outputPerM,
+    unitPrice,
+    unit,
+  })),
+}
+
+const labServer = (id: string, vcpu: number, memoryGb: number, priceMonthly: number, inStock = true) => ({
+  id,
+  provider: "hetzner",
+  model: id,
+  city: "Helsinki",
+  country: "Finland",
+  countryCode: "FI",
+  locationNote: "",
+  vcpu,
+  memoryGb,
+  storageGb: 80,
+  transfer: { allowanceTb: 20 },
+  arch: "x86",
+  priceMonthly,
+  inStock,
+  orderable: inStock,
+})
+
+const LAB_SERVER_CATALOG = {
+  live: true,
+  sources: { hetzner: "ok", servury: "ok", hostwinds: "ok" },
+  ordering: { hetzner: true, servury: true, hostwinds: true },
+  configs: [labServer("big", 8, 16, 42), labServer("small", 2, 4, 9), labServer("gone", 1, 2, 5, false)],
 }
 
 /** Signed in with a plan, four keys and a server; the same with its MCP plan used up; a new account with no plan, keys,
@@ -601,6 +644,7 @@ export function createLabFetch(
   account: LabAccount = "signed-out",
   signIn: "pending" | "completes" = "pending",
   failsOnce = false,
+  refusing: { providerID: string; reason: "key" | "credit" }[] = [],
 ): typeof fetch {
   // Revoking "k-broken", or making a key named "Broken laptop", fails the way the cloud does when it can't be reached;
   // the cloud answers a revoke of "k-stale", a key with no name, with revoked: false; making one named "Signed-out
@@ -635,14 +679,15 @@ export function createLabFetch(
           { name: "broken-db", status: { status: "disabled" } },
         ]
 
-  const models = account === "signed-out" ? defaultModels : [...defaultModels, ...rhobearModels]
+  let models = account === "signed-out" ? defaultModels : [...defaultModels, ...rhobearModels]
+  let refused: { providerID: string; reason: "key" | "credit" }[] = refusing
 
   let integrations = [
     ...overrides,
     ...fixtureIntegrations.filter((item) => !overrides.some((override) => override.id === item.id)),
   ].map((item) => (fresh ? { ...item, connections: [] } : item))
 
-  const providers = [
+  let providers = [
     ...(fresh ? defaultProviders.filter((provider) => provider.id === "opencode") : defaultProviders),
     ...(account !== "signed-out"
       ? [{ id: "rhobear", name: "RHOBEAR · $12.50 left", package: "rhobear", activation: "enabled" }]
@@ -658,6 +703,17 @@ export function createLabFetch(
 
     if (url.origin === new URL(LAB_UNAUTHORIZED_URL).origin) {
       return errorResponse("UnauthorizedError", "Authentication required", 401)
+    }
+
+    // The two public lists OpenRho reads with nobody signed in; `openrhoCloudDown` fails them.
+    if (url.origin === "https://api.rhobear.ai") {
+      // SAFETY: only the component tests set this window field.
+      if ((window as Window & { openrhoCloudDown?: boolean }).openrhoCloudDown)
+        return errorResponse("ServiceUnavailableError", "The cloud is down", 502)
+
+      if (url.pathname === "/v1/models/prices") return jsonResponse(LAB_PRICES)
+
+      if (url.pathname === "/v1/servers/catalog") return jsonResponse(LAB_SERVER_CATALOG)
     }
 
     const directory = url.searchParams.get("location[directory]") ?? url.searchParams.get("directory") ?? LAB_DIRECTORY
@@ -842,6 +898,8 @@ export function createLabFetch(
         return jsonResponse({ revoked: true })
       }
 
+      if (route === "account") return jsonResponse({ email: "alex@example.test" })
+
       if (route === "credit") return jsonResponse({ balanceUsd: 12.5 })
 
       if (account === "new-account") return jsonResponse(route === "mcp" ? { tools: [] } : { servers: [] })
@@ -918,8 +976,6 @@ export function createLabFetch(
         return jsonResponse({ location, data: found })
       }
 
-      if (rest[1] === "connect" && rest[2] === "key" && method === "POST") return noContentResponse()
-
       if (rest[1] === "connect" && rest[2] === "oauth" && rest.length === 3 && method === "POST") {
         const now = Date.now()
 
@@ -943,6 +999,32 @@ export function createLabFetch(
             time: { created: now, expires: now + 600_000 },
           },
         })
+      }
+
+      // A pasted key: "dead" is one the provider rejects and "empty" one whose account has no credit, both found out
+      // by the first message; any other answers. Each brings the provider's one model.
+      if (rest[1] === "connect" && rest[2] === "key" && method === "POST") {
+        const body = init?.body ?? (input instanceof Request ? await input.clone().text() : "{}")
+        const key = String(JSON.parse(String(body)).key)
+
+        const connection = {
+          type: "credential" as const,
+          id: `cred_${integrationID}_pasted`,
+          method: "key" as const,
+          label: key.endsWith("dead") ? "dead" : key.endsWith("empty") ? "empty" : "works",
+        }
+
+        integrations = integrations.map((item) =>
+          item.id === integrationID ? { ...item, connections: [connection, ...item.connections] } : item,
+        )
+
+        if (!providers.some((item) => item.id === integrationID))
+          providers.push({ id: integrationID, name: integrationID, package: integrationID, activation: "enabled" })
+
+        if (!models.some((item) => item.providerID === integrationID))
+          models = [...models, { ...defaultModels[0], id: `${integrationID}-small`, providerID: integrationID }]
+
+        return noContentResponse()
       }
 
       if (rest[1] === "connect" && rest[2] === "command" && rest.length === 3 && method === "POST") {
@@ -998,7 +1080,37 @@ export function createLabFetch(
       return noContentResponse()
     }
 
-    if (pathname.startsWith("/api/credential/")) return noContentResponse()
+    if (pathname.startsWith("/api/credential/")) {
+      const id = decodeURIComponent(pathname.slice("/api/credential/".length))
+
+      if (method === "DELETE") {
+        integrations = integrations.map((item) => ({
+          ...item,
+          connections: item.connections.filter((row) => row.type !== "credential" || row.id !== id),
+        }))
+        // A pasted key's provider goes with it.
+        const provider = id.match(/^cred_(.+)_pasted$/)?.[1]
+        providers = providers.filter((item) => item.id !== provider)
+        models = models.filter((item) => item.id !== `${provider}-small`)
+      }
+
+      return noContentResponse()
+    }
+
+    if (pathname === "/api/experimental/provider/refused") return jsonResponse({ data: refused })
+
+    if (pathname === "/api/experimental/generate/text") {
+      const body = init?.body ?? (input instanceof Request ? await input.clone().text() : "{}")
+      const providerID = String(JSON.parse(String(body)).model.providerID)
+      const label = integrations.find((item) => item.id === providerID)?.connections[0]
+      const says = label?.type === "credential" ? label.label : ""
+      refused = refused.filter((item) => item.providerID !== providerID)
+
+      if (says !== "dead" && says !== "empty") return jsonResponse({ data: { text: "OK" } })
+      refused = [...refused, { providerID, reason: says === "dead" ? "key" : "credit" }]
+
+      return errorResponse("ProviderRequestError", "The provider refused the request", 502)
+    }
 
     if (pathname === "/api/experimental/usage/limits") {
       return jsonResponse({ location, data: usageLimits })
@@ -1089,7 +1201,8 @@ export function DialogLabRuntime(props: ParentProps<DialogLabRuntimeOptions>) {
 
   const platform: Platform = props.platform ?? {
     platform: "web",
-    openExternal() {},
+    // A test reads the last page the app opened from `openrhoOpened`.
+    openExternal: (url) => void Object.assign(window, { openrhoOpened: url }),
     restart: async () => {},
     notify: async () => {},
     storage: createMemoryStorage(),
@@ -1100,6 +1213,7 @@ export function DialogLabRuntime(props: ParentProps<DialogLabRuntimeOptions>) {
       props.account,
       props.signIn,
       props.failsOnce,
+      props.refused,
     ),
   }
 

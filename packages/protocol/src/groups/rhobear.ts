@@ -100,6 +100,18 @@ export const RhobearGroup = HttpApiGroup.make("server.rhobear")
     ),
   )
   .add(
+    HttpApiEndpoint.get("rhobear.account", "/api/experimental/rhobear/account", {
+      success: Schema.NullOr(Schema.Struct({ email: Schema.String })),
+      error: [ForbiddenError, ServiceUnavailableError],
+    }).annotateMerge(
+      route(
+        "experimental.rhobear.account",
+        "Get account",
+        "Who is signed in to RHOBEAR on this computer. Read from this computer, with no cloud call.",
+      ),
+    ),
+  )
+  .add(
     HttpApiEndpoint.get("rhobear.credit", "/api/experimental/rhobear/credit", {
       success: Schema.NullOr(Schema.Struct({ balanceUsd: Schema.Number })),
       error: [ForbiddenError, ServiceUnavailableError],

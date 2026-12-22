@@ -1,28 +1,29 @@
-import { createEffect, createResource, createSignal, For, on, onCleanup, Show } from "solid-js"
+import { createEffect, createSignal, For, onCleanup, Show } from "solid-js"
+import { Icon } from "@opencode/ui/icon"
 import { useCommand } from "@/shell/commands/command"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { useGlobal } from "@/runtime/server/runtime"
-import { useServerSDK } from "@/runtime/server/client"
 import { ServerProvider } from "@/runtime/server/current"
 import { sessionTitle } from "@/session/title"
+import { useIntegrations } from "@/providers/catalog/integrations"
 import { useProviders } from "@/providers/catalog/providers"
 import { accountMeter, API_URL, inboxState, STATE_KEY } from "./model"
 import { type OpenRhoInbox, useMachineName } from "./frame"
-import type { Panel } from "./panel-model"
-import { keysRevoked } from "./key-changes"
+import { panelPlace, type Panel } from "./panel-model"
 import "./openrho.css"
 import { OpenRhoLockup } from "./brand"
+import { OpenRhoAccountRow, RHOBEAR } from "./account"
 import rho from "../../vendor/rhobear-design/icons/rho.png"
 import machines from "../../vendor/rhobear-design/icons/machines.png"
-import plug from "../../vendor/rhobear-design/icons/plug.png"
 import key from "../../vendor/rhobear-design/icons/key.png"
-import spaces from "../../vendor/rhobear-design/icons/spaces.png"
+import world from "../../vendor/rhobear-design/icons/world.png"
 
 /**
  * The OpenRho sidebar (builds-2 mockup): the OpenRho lockup, New chat, the chats with their state,
- * then Agents, Machines, MCPs, API and Servers. The chats are OpenCode's inbox, which already knows each one's status.
+ * then Agents, Machines, API keys and the Marketplace, and at the foot the account and Settings. The chats are
+ * OpenCode's inbox, which already knows each one's status.
  */
 export function OpenRhoSidebar(props: {
   inbox: OpenRhoInbox
@@ -40,7 +41,11 @@ export function OpenRhoSidebar(props: {
 
   return (
     <aside data-component="openrho-sidebar" class="rb-side">
-      <div class="rb-titlebar openrho-side-top" classList={{ "openrho-mac-inset": props.macInset }} data-tauri-drag-region>
+      <div
+        class="rb-titlebar openrho-side-top"
+        classList={{ "openrho-mac-inset": props.macInset }}
+        data-tauri-drag-region
+      >
         <OpenRhoLockup />
         <button
           type="button"
@@ -128,11 +133,29 @@ export function OpenRhoSidebar(props: {
           </ServerProvider>
         )}
       </Show>
+      <div class="openrho-account">
+        <Show when={servers.list.find((conn) => servers.current(conn))} keyed fallback={<span class="rb-grow" />}>
+          {(conn) => (
+            <ServerProvider conn={conn} signedOut={<span class="rb-grow" />}>
+              <OpenRhoAccountRow />
+            </ServerProvider>
+          )}
+        </Show>
+        <button
+          type="button"
+          class="rb-iconbtn rb-clear"
+          aria-label={language.t("sidebar.settings")}
+          title={language.t("sidebar.settings")}
+          onClick={() => command.trigger("settings.open")}
+        >
+          <Icon name="settings-gear" />
+        </button>
+      </div>
     </aside>
   )
 }
 
-type Counts = { credit?: string; keys?: number; mcp?: { used: number; calls: number } | null; servers?: number }
+type Counts = { credit?: string; providers?: number }
 
 function OpenRhoPlaces(props: { panel?: Panel; navigate: (panel: Panel) => void; counts: Counts }) {
   const language = useLanguage()
@@ -147,22 +170,19 @@ function OpenRhoPlaces(props: { panel?: Panel; navigate: (panel: Panel) => void;
       >[0],
       {
         count,
-        credit: props.counts.credit ?? "",
       },
     )
 
   const ready = () =>
     servers.list.filter((conn) => global.servers.health[ServerConnection.key(conn)]?.type === "healthy").length
 
-  const number = (value: number) => value.toLocaleString(language.intl())
+  const providers = () => {
+    const { providers } = props.counts
 
-  const api = () => {
-    const { credit, keys } = props.counts
-
-    if (!credit) return ""
-
-    return keys === undefined ? language.t("openrho.nav.api.count", { credit }) : plural("openrho.nav.api.keys", keys)
+    return providers ? plural("openrho.nav.keys.count", providers) : ""
   }
+
+  const current = (panel: Panel) => !!props.panel && panelPlace(props.panel) === panelPlace(panel)
 
   const places = () =>
     [
@@ -178,31 +198,12 @@ function OpenRhoPlaces(props: { panel?: Panel; navigate: (panel: Panel) => void;
         title: language.t("openrho.nav.machines"),
         count: language.t("openrho.nav.machines.count", { count: ready() }),
       },
+      { panel: "keys", icon: key, title: language.t("openrho.nav.keys"), count: providers() },
       {
-        panel: "mcps",
-        icon: plug,
-        title: language.t("openrho.nav.mcps"),
-        count:
-          props.counts.mcp === undefined
-            ? ""
-            : props.counts.mcp
-              ? language.t("openrho.nav.mcps.count", {
-                  used: number(props.counts.mcp.used),
-                  calls: number(props.counts.mcp.calls),
-                })
-              : language.t("openrho.nav.mcps.none"),
-      },
-      { panel: "api", icon: key, title: language.t("openrho.nav.api"), count: api() },
-      {
-        panel: "servers",
-        icon: spaces,
-        title: language.t("openrho.nav.servers"),
-        count:
-          props.counts.servers === undefined
-            ? ""
-            : props.counts.servers
-              ? plural("openrho.nav.servers.count", props.counts.servers)
-              : language.t("openrho.nav.servers.none"),
+        panel: "models",
+        icon: world,
+        title: language.t("openrho.nav.marketplace"),
+        count: props.counts.credit ? language.t("openrho.nav.api.count", { credit: props.counts.credit }) : "",
       },
     ] as const
 
@@ -213,8 +214,8 @@ function OpenRhoPlaces(props: { panel?: Panel; navigate: (panel: Panel) => void;
           <button
             type="button"
             class="rb-nv"
-            classList={{ "rb-on": props.panel === place.panel }}
-            aria-current={props.panel === place.panel ? "page" : undefined}
+            classList={{ "rb-on": current(place.panel) }}
+            aria-current={current(place.panel) ? "page" : undefined}
             onClick={() => props.navigate(place.panel)}
           >
             <img src={place.icon} alt="" class="rb-ic" />
@@ -231,34 +232,16 @@ function OpenRhoMeter(props: { panel?: Panel; onCounts: (counts: Counts) => void
   const language = useLanguage()
   const platform = usePlatform()
   const providers = useProviders(() => undefined)
-  const rhobear = useServerSDK().api.experimental.rhobear
+  const integrations = useIntegrations(() => undefined)
   const meter = () => accountMeter(providers.all().get("rhobear")?.name)
-  // The account's counts, read again whenever a panel closes, since a panel may have changed them. A failed read leaves
-  // the count out rather than showing a wrong one.
-  const read = <T,>(run: () => Promise<T>) => run().catch(() => undefined)
 
-  const [account, { refetch }] = createResource(async () => {
-    const [keys, mcp, servers] = await Promise.all([read(rhobear.keys.list), read(rhobear.mcp), read(rhobear.servers)])
+  // The providers the person connected themselves; RHOBEAR's own sign-in is the account at the foot.
+  const connected = () =>
+    integrations
+      .list()
+      .filter((row) => row.metadata?.source !== "mcp" && row.id !== RHOBEAR && row.connections.length > 0).length
 
-    return {
-      keys: keys?.keys.length,
-      mcp: mcp ? (mcp.pack ? { used: mcp.pack.used, calls: mcp.pack.calls } : null) : undefined,
-      servers: servers?.servers.length,
-    }
-  })
-
-  createEffect(
-    on(
-      () => props.panel,
-      (panel) => {
-        if (!panel) void refetch()
-      },
-      { defer: true },
-    ),
-  )
-  // A key nobody saw that is revoked later, with every panel closed, leaves the count.
-  createEffect(on(keysRevoked, () => void refetch(), { defer: true }))
-  createEffect(() => props.onCounts({ credit: meter()?.credit, ...account.latest }))
+  createEffect(() => props.onCounts({ credit: meter()?.credit, providers: connected() }))
   onCleanup(() => props.onCounts({}))
 
   return (

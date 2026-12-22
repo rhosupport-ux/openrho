@@ -1,6 +1,6 @@
 import { createSignal, For, Show } from "solid-js"
 import { createStore } from "solid-js/store"
-import { canStartHandoff, HANDOFF_LABEL, type HandoffJob, type HandoffModel, type HandoffResult } from "./handoff"
+import { canStartHandoff, handoffKey, HANDOFF_LABEL, type HandoffJob, type HandoffModel, type HandoffResult } from "./handoff"
 import "./handoff.css"
 
 export function HandoffScreen(props: {
@@ -19,7 +19,11 @@ export function HandoffScreen(props: {
   const [models, setModels] = createSignal(props.models)
   const immutable = () => busy() || locked()
   const [error, setError] = createSignal("")
-  const model = () => models().find((item) => item.id === selected()) ?? models()[0]
+  const model = () => models().find((item) => handoffKey(item) === selected()) ?? models()[0]
+  const selectedKey = () => {
+    const target = model()
+    return target ? handoffKey(target) : ""
+  }
   const start = async () => {
     const target = model()
     if (!target || !canStartHandoff(job, target.id, busy())) return
@@ -68,9 +72,9 @@ export function HandoffScreen(props: {
       <p class="rb-note">Review the summary and add anything missing from Claude Code or Codex. Nothing starts until you approve it.</p>
       <label class="openrho-handoff-item">
         <span class="rb-label">OpenRho model</span>
-        <select class="rb-field" disabled={immutable() || props.loading || !models().length} value={model()?.id ?? ""} onChange={(e) => setSelected(e.currentTarget.value)}>
-          <Show when={!models().length}><option value="">{props.loading ? "Loading models…" : "No RHOBEAR chat model available"}</option></Show>
-          <For each={models()}>{(item) => <option value={item.id}>{item.name}</option>}</For>
+        <select class="rb-field" disabled={immutable() || props.loading || !models().length} value={selectedKey()} onChange={(e) => setSelected(e.currentTarget.value)}>
+          <Show when={!models().length}><option value="">{props.loading ? "Loading models…" : "No chat model yet: paste a key or sign in"}</option></Show>
+          <For each={models()}>{(item) => <option value={handoffKey(item)}>{item.name}</option>}</For>
         </select>
       </label>
       <Show when={immutable()}><p class="rb-note" role="status">Closing this screen does not cancel an approved hand-off. Reopen Finish this in OpenRho to retry an unconfirmed start.</p></Show>

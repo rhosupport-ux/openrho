@@ -30,7 +30,9 @@ import { useProviders } from "@/providers/catalog/providers"
 import { firstRun } from "@/openrho/first-run"
 import { useMachineName, useOpenRhoFrame } from "@/openrho/frame"
 import { useServer } from "@/runtime/server/current"
+import { RefusedNotice } from "@/openrho/refused-notice"
 import { OpenRhoSignIn } from "@/openrho/sign-in"
+import { useLocal } from "@/providers/models/selection"
 import { NEW_SESSION_CONTENT_WIDTH } from "@/new-session/layout"
 import { Persist, persisted } from "@/runtime/persistence/storage"
 import { Persistence } from "@/runtime/persistence/schema"
@@ -73,11 +75,14 @@ export function NewSessionView(props: {
 
   const settings = useSettings()
   const aboutYou = useAboutYou()
+  const local = useLocal()
   const place = useWorkspaceLocation()
   const providers = useProviders(() => place().directory)
   // OpenRho: a fresh install signs in to RHOBEAR here; its catalog then gives the composer its default model. Until
   // the catalogs answer (or if they never do) it is the usual new chat, never a blank screen.
-  const stage = createMemo(() => firstRun(providers.anyConnection()))
+  // A key being tried is already a connection, so the start screen stays until it has answered.
+  const [trying, setTrying] = createSignal(false)
+  const stage = createMemo(() => (trying() ? "sign-in" : firstRun(providers.anyConnection())))
   const language = useLanguage()
   const openrho = useOpenRhoFrame()
   const server = useServer()
@@ -121,6 +126,7 @@ export function NewSessionView(props: {
           <OpenRhoSignIn
             directory={place().directory}
             selection={props.composer.model.selection}
+            onBusy={setTrying}
             onDone={() => { aboutYou.refresh(); props.composer.restoreFocus() }}
           />
         </Show>
@@ -154,6 +160,12 @@ export function NewSessionView(props: {
               </div>
             </Show>
             <div class="mt-8 flex flex-col gap-3">
+              <RefusedNotice
+                directory={place().directory}
+                provider={props.composer.model.selection.current()?.provider}
+                selection={props.composer.model.selection}
+                reason={local.refused.reason}
+              />
               <div data-slot="new-session-composer" class="flex flex-col gap-1">
                 <div class="relative z-10">
                   <Composer model={props.composer} />

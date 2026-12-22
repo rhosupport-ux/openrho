@@ -4,7 +4,7 @@ import type { ModelSelection } from "@/providers/models/selection"
 import { PROMPT_GATE_TIMEOUT_MS, settlePromptGates } from "@/runtime/plugin/prompt-gate"
 import type { SessionMessageHandoff } from "@/session/handoff"
 import { Skill } from "@opencode/schema/skill"
-import { createRoot } from "solid-js"
+import { createRoot, createSignal } from "solid-js"
 import type {
   ActiveComposerAdapter,
   ComposerControls,
@@ -227,6 +227,48 @@ function text(state: ComposerStateTarget) {
 }
 
 describe("Composer submission", () => {
+  test("a message sent while the default's key is still being tried goes to the model that works", async () => {
+    const calls: string[] = []
+    const models: string[] = []
+    const [trying, setTrying] = createSignal(true)
+
+    // SAFETY: submission reads only the selected model's id, name, and provider id.
+    const working = { id: "model-2", name: "Model 2", provider: { id: "works" } } as typeof selectedModel
+
+    const ctl = (): ComposerControls => ({
+      ...controls(),
+      model: {
+        selection: { ...selection, trying, current: () => (trying() ? selectedModel : working) },
+        paid: true,
+        loading: false,
+      },
+    })
+
+    const target = session({
+      calls,
+      switchModel: async (value) => {
+        models.push(value.model?.providerID ?? "")
+      },
+    })
+
+    const state = createMemoryComposerState({ prompt: "Hello" }).capture()
+
+    const { composer, dispose } = createRoot((dispose) => ({
+      composer: submitInput(active(state, target, ctl)),
+      dispose,
+    }))
+    const submitted = composer.submit(new Event("submit"))
+    await new Promise((resolve) => setTimeout(resolve, 5))
+
+    expect(calls).not.toContain("send")
+    setTrying(false)
+    await submitted
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(calls).toContain("send")
+    expect(models).toEqual(["works"])
+    dispose()
+  })
+
   test("retains the submitting session before waiting for server admission", async () => {
     const calls: string[] = []
 

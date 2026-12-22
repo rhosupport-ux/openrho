@@ -1,7 +1,16 @@
 import type { ServerHealth } from "@/runtime/server/health-machine"
 import type { InboxStatus } from "@/shell/titlebar/inbox-model"
 
-export type Panel = "api" | "servers" | "mcps" | "agents" | "machines"
+export type Panel = "agents" | "machines" | "keys" | MarketPanel
+
+/** What RHOBEAR and others offer, under one name in the side bar; open to look at with nobody signed in. */
+export const MARKET_PANELS = ["models", "connectors", "servers"] as const
+
+export type MarketPanel = (typeof MARKET_PANELS)[number]
+
+/** The side bar's place a panel belongs to. */
+export const panelPlace = (panel: Panel) =>
+  panel === "models" || panel === "connectors" || panel === "servers" ? "marketplace" : panel
 
 export type Status = {
   key: `openrho.status.${string}`
@@ -172,5 +181,7 @@ export function remoteStatus(remote: Remote): Status {
 
   if (!remote.machine || remote.online === null) return { key: "openrho.status.checking", tone: "amber" }
 
-  return remote.online ? { key: "openrho.status.reachable", tone: "green" } : { key: "openrho.status.offline", tone: "neutral" }
+  return remote.online
+    ? { key: "openrho.status.reachable", tone: "green" }
+    : { key: "openrho.status.offline", tone: "neutral" }
 }

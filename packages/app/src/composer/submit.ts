@@ -373,7 +373,7 @@ export function createComposerSubmit(input: ComposerSubmitInput) {
     if (!current.shown && JSON.stringify(input.adapter.state.current()) !== current.snapshot.serialized)
       return untrack(() => dispatch({ type: "hold.changed", attempt: current.attempt }))
 
-    if (!input.adapter.controls().model.loading)
+    if (!modelPending(input))
       untrack(() =>
         dispatch({
           type: "hold.loaded",
@@ -471,7 +471,7 @@ function snapshot(input: ComposerSubmitInput, alternate: boolean, first = false)
     delivery: queueFirst ? "queue" : (input.delivery?.(alternate) ?? "steer"),
     first: queueFirst,
     selection: currentSelection(input),
-    loading: input.adapter.controls().model.loading,
+    loading: modelPending(input),
     retry: target.retry.current(),
     id: (() => {
       const id = SessionMessage.ID.create()
@@ -687,12 +687,19 @@ function handoffMessage(
   }
 }
 
+// The model a send would use is not settled: its catalog is loading, or the default nobody chose is still being tried.
+const modelPending = (input: ComposerSubmitInput) => {
+  const model = input.adapter.controls().model
+
+  return model.loading || !!model.selection.trying?.()
+}
+
 function currentSelection(input: ComposerSubmitInput): ComposerSelection | undefined {
   const controls = input.adapter.controls()
   const model = controls.model.selection.current()
   const agent = controls.agents.current
 
-  if (!model || !agent) return
+  if (!model || !agent || modelPending(input)) return
 
   return {
     agent,

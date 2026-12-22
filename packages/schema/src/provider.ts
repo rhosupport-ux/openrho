@@ -146,3 +146,12 @@ export const Info = Schema.Struct({
       empty: (id: ID): Info => ({ id, name: id, activation: "auto", package: "" }),
     })),
   )
+
+/** Why a provider last refused this computer's account: it rejects the key, or the account has no credit. */
+export const RefusalReason = Schema.Literals(["key", "credit"]).annotate({ identifier: "Provider.RefusalReason" })
+export type RefusalReason = typeof RefusalReason.Type
+
+export interface Refusal extends Schema.Schema.Type<typeof Refusal> {}
+export const Refusal = Schema.Struct({ providerID: ID, reason: RefusalReason }).annotate({
+  identifier: "Provider.Refusal",
+})

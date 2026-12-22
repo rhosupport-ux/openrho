@@ -25,15 +25,21 @@ test.describe("the sidebar and the chat's top bar", () => {
 
   test("the sidebar shows the account's credit, and its buttons ask for their commands", async ({ page }) => {
     await expect(page.getByText("$12.50 left")).toBeVisible()
-    // The account's live counts: credit and keys from the account, MCPs and Servers from the cloud.
-    await expect(page.getByRole("button", { name: /API.*\$12\.50 · 4 keys/ })).toBeVisible()
-    await expect(page.getByRole("button", { name: /MCPs.*250 \/ 1,000/ })).toBeVisible()
-    await expect(page.getByRole("button", { name: /Servers.*1 server/ })).toBeVisible()
-    await page.getByRole("button", { name: /API.*\$12\.50/ }).click()
-    await expect(page.getByTestId("ran")).toHaveText("panel api")
+    await expect(page.getByRole("button", { name: /^API keys.*1 provider/ })).toBeVisible()
+    await page.getByRole("button", { name: /^API keys/ }).click()
+    await expect(page.getByTestId("ran")).toHaveText("panel keys")
+    await page.getByRole("button", { name: /^Marketplace.*\$12\.50 credit/ }).click()
+    await expect(page.getByTestId("ran")).toHaveText("panel models")
     await page.getByRole("button", { name: "New chat" }).click()
     await expect(page.getByTestId("ran")).toHaveText("tab.new")
-    await page.getByRole("button", { name: "Account" }).click()
+    await page.getByRole("button", { name: "Account and settings" }).click()
+    await expect(page.getByTestId("ran")).toHaveText("settings.open")
+  })
+
+  test("the side bar's foot says who is signed in, with Settings beside it", async ({ page }) => {
+    const side = page.locator('[data-component="openrho-sidebar"]')
+    await expect(side.getByRole("button", { name: "Signed in as alex@example.test. Open settings" })).toBeVisible()
+    await side.getByRole("button", { name: "Settings", exact: true }).click()
     await expect(page.getByTestId("ran")).toHaveText("settings.open")
   })
 })

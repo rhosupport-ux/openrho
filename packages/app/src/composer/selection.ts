@@ -19,6 +19,7 @@ import { cycleModelSpeed } from "@/providers/models/speed"
 import type { AgentChoices } from "@/providers/models/selection-machine"
 import { useComposerState } from "./persistence"
 import { useConfiguredModel } from "@/providers/models/configured"
+import { preferWorking, useTrial } from "@/providers/models/refused"
 import { useGlobal } from "@/runtime/server/runtime"
 import { composerModelLabelKey, composerModelLabels, composerProviderName } from "./model-label"
 
@@ -167,22 +168,40 @@ export function createComposerModelSelection(input: {
     return !!provider?.models[model.modelID] && connected().has(model.providerID)
   }
 
-  const recent = () => models.recent.list().find(valid)
+  // What runs when nobody chose: the last model used, else the first a connected provider lists, passing over a provider
+  // that rejects its key or has no credit.
+  const unasked = () =>
+    preferWorking(
+      [
+        ...models.recent.list(),
+        ...providers.connected().flatMap((provider) => {
+          const modelID = Object.values(provider.models)[0]?.id
 
-  const fallback = () =>
-    providers.connected().flatMap((provider) => {
-      const modelID = Object.values(provider.models)[0]?.id
+          return modelID ? [{ providerID: provider.id, modelID }] : []
+        }),
+      ].filter(valid),
+      local.refused.reason,
+    )
 
-      return modelID ? [{ providerID: provider.id, modelID }] : []
-    })[0]
-
-  const key = () => {
-    if (!configuredModel.ready()) return
-
-    return [prompt.model.current(), input.agent()?.model, configuredModel(), recent(), fallback()].find(
+  const chosen = () =>
+    [prompt.model.current(), input.agent()?.model, configuredModel()].find(
       (item): item is ModelKey => !!item && valid(item),
     )
-  }
+
+  const key = () => (configuredModel.ready() ? (chosen() ?? unasked()) : undefined)
+
+  // A model nobody chose or ever used is tried once before it is relied on; a message sent meanwhile waits.
+  const trying = useTrial({
+    refused: local.refused,
+    directory: () => sdk().directory,
+    candidate: () => {
+      if (!models.ready() || !configuredModel.ready() || chosen()) return
+      if (!local.refused.ready()) return "unknown"
+      const item = unasked()
+
+      return item && !models.recent.list().some((used) => used.providerID === item.providerID) ? item : undefined
+    },
+  })
 
   const current = () => {
     const item = key()
@@ -219,6 +238,7 @@ export function createComposerModelSelection(input: {
         ),
       ),
     ready: Object.assign(() => models.ready() && configuredModel.ready(), { promise: models.ready.promise }),
+    trying,
     key,
     current,
     standard() {

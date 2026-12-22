@@ -11,6 +11,7 @@ import { Database } from "./database/database.js"
 import { SessionTable } from "./session/sql.js"
 import { freeze } from "immer"
 import { AISDKNative } from "./aisdk-native.js"
+import { ProviderStanding } from "./provider-standing.js"
 
 export const ID = Model.ID
 export type ID = typeof ID.Type
@@ -141,6 +142,7 @@ const layer = Layer.effect(
     const bus = yield* Bus.Service
     const location = yield* Location.Service
     const { db } = yield* Database.Service
+    const standing = yield* ProviderStanding.Service
     const disableFree = ["1", "true"].includes(process.env.OPENCODE_DISABLE_FREE_MODELS?.toLowerCase() ?? "")
     let input: Provider.Snapshot | undefined
     const state: State.Interface<Data, Editor> = State.create<Data, Editor>({
@@ -369,8 +371,16 @@ const layer = Layer.effect(
           .limit(1)
           .get()
           .pipe(Effect.orDie)
+        const last = enabled(
+          recent?.model ? { providerID: recent.model.providerID, modelID: recent.model.id } : undefined,
+        )
+        // Nobody chose this model just now, so a provider that rejects its key or has no credit is passed over while
+        // another one can answer.
+        const refused = new Set((yield* standing.list()).map((item) => item.providerID))
+        if (last && !refused.has(last.providerID)) return last
         return (
-          enabled(recent?.model ? { providerID: recent.model.providerID, modelID: recent.model.id } : undefined) ??
+          value.available.find((model) => supportsText(model) && !refused.has(model.providerID)) ??
+          last ??
           value.available.find(supportsText)
         )
       }),
@@ -394,7 +404,7 @@ const layer = Layer.effect(
 export const node = makeLocationNode({
   service: Service,
   layer,
-  deps: [Provider.node, Bus.node, Location.node, Database.node],
+  deps: [Provider.node, Bus.node, Location.node, Database.node, ProviderStanding.node],
 })
 
 // Signed out, only free OpenCode models are enabled. Clients default to the first available model, so keep

@@ -1,6 +1,9 @@
-import { expect, test } from "bun:test"
+import { expect, setDefaultTimeout, test } from "bun:test"
 import { Glob } from "bun"
 import path from "node:path"
+
+// These read every shipped source file, which takes longer than the default 5 s on a busy machine.
+setDefaultTimeout(30_000)
 
 const root = path.resolve(import.meta.dir, "../../../..")
 

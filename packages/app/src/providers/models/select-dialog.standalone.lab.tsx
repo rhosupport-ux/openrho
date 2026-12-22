@@ -263,6 +263,15 @@ export const Dialog = {
   ),
 }
 
+/** The Console provider's account has run out: its name says so. */
+export const NoCredit = {
+  render: () => (
+    <DialogLabRuntime refused={[{ providerID: "opencode-go", reason: "credit" }]}>
+      <SelectorLab />
+    </DialogLabRuntime>
+  ),
+}
+
 export const Favorites = {
   render: () => (
     <DialogLabRuntime>

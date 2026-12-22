@@ -18,6 +18,7 @@ import { PermissionSaved } from "@opencode/core/permission/saved"
 import { BrowserTunnelGateway } from "@opencode/core/experimental/browser-tunnel"
 import { PtyTicket } from "@opencode/core/pty/ticket"
 import { PersistentPty } from "@opencode/core/persistent-pty"
+import { ProviderStanding } from "@opencode/core/provider-standing"
 import { Project } from "@opencode/core/project"
 import { BlobStore } from "@opencode/core/blob-store"
 import { VideoGeneration } from "@opencode/core/video-generation"
@@ -91,6 +92,7 @@ const applicationServiceNodes = [
   Database.node,
   KV.node,
   Bus.node,
+  ProviderStanding.node,
   // Before the jobs and sessions, so they are released after them: a shutdown's interrupted shell calls and jobs
   // still reach the daemon to stop their commands, and a command being created never falls back to spawning.
   PersistentPty.node,

@@ -1,5 +1,6 @@
 import {
   createEffect,
+  createMemo,
   createResource,
   createSignal,
   For,
@@ -30,10 +31,18 @@ import { useMcpController } from "@/providers/connect/mcp"
 import { sessionTitle } from "@/session/title"
 import type { SessionInbox } from "@/shell/titlebar/inbox-model"
 import type { Provider } from "@/runtime/server/types"
-import { API_URL } from "./model"
+import { API_URL, SERVERS_URL } from "./model"
+import { onAccountChange, RHOBEAR, SignInButton, useConnect } from "./account"
+import { useIntegrations } from "@/providers/catalog/integrations"
+import { useRefused } from "@/providers/models/refused"
+import { LocalModels, PasteKey } from "./paste-key"
+import { modelPage, readPrices, TOP_UPS, type PricedModel } from "./model-prices"
 import { useServerMarketplace } from "@/servers/marketplace/command"
+import { canBuy, catalogOffers, decodeCatalog, gigabytes } from "@/servers/marketplace/catalog"
 import {
   agentStatus,
+  MARKET_PANELS,
+  panelPlace,
   KEY_LIMIT,
   keyDetail,
   machineStatus,
@@ -192,6 +201,16 @@ function Notice(props: { text: string; retry?: () => void }) {
   )
 }
 
+/** Asks for the RHOBEAR sign-in with the button that does it; `text` says what signing in is for here. */
+function SignedOut(props: { text: string }) {
+  return (
+    <div class="rb-card rb-pad openrho-panel-actions" data-component="openrho-signed-out">
+      <span class="rb-grow">{props.text}</span>
+      <SignInButton />
+    </div>
+  )
+}
+
 function Loading() {
   const t = useT()
 
@@ -238,11 +257,11 @@ function LocalAccount(props: ParentProps) {
           when={global.serverCtx(ServerConnection.key(conn))}
           fallback={
             <Show when={global.serverSignedOut(ServerConnection.key(conn))} fallback={<Loading />}>
-              <Notice text={t("openrho.panel.signedOut")} />
+              <Notice text={t("openrho.panel.locked")} />
             </Show>
           }
         >
-          <ServerProvider conn={conn} signedOut={<Notice text={t("openrho.panel.signedOut")} />}>
+          <ServerProvider conn={conn} signedOut={<Notice text={t("openrho.panel.locked")} />}>
             {props.children}
           </ServerProvider>
         </Show>
@@ -261,14 +280,14 @@ function Account<V>(props: {
   error: unknown
   failed: string
   retry: () => void
+  /** What this part of the account shows with nobody signed in. */
+  signedOut: JSX.Element
   children: (value: V) => JSX.Element
 }) {
-  const t = useT()
-
   return (
     <Show when={!props.error} fallback={<Notice text={props.failed} retry={props.retry} />}>
       <Show when={props.read !== undefined} fallback={<Loading />}>
-        <Show when={props.read} fallback={<Notice text={t("openrho.panel.signedOut")} />}>
+        <Show when={props.read} fallback={props.signedOut}>
           {(value) => <>{props.children(value())}</>}
         </Show>
       </Show>
@@ -276,7 +295,60 @@ function Account<V>(props: {
   )
 }
 
-// API (builds-3): credit, then keys, the catalog's models, and usage.
+// API keys: the person's own keys and the models that run here. Nothing on this page needs an account.
+function YourKeys() {
+  const t = useT()
+  const language = useLanguage()
+  const command = useCommand()
+  const connect = useConnect()
+  const integrations = useIntegrations(() => undefined)
+  const refused = useRefused()
+
+  const connected = () =>
+    integrations
+      .list()
+      .filter((row) => row.metadata?.source !== "mcp" && row.id !== RHOBEAR && row.connections.length > 0)
+
+  const how = (row: ReturnType<typeof connected>[number]) =>
+    row.connections
+      .map((item) =>
+        item.type === "env" ? t("openrho.keys.yours.env", { name: item.name }) : t(`openrho.keys.yours.${item.method}`),
+      )
+      .filter((text, at, all) => all.indexOf(text) === at)
+      .join(" · ")
+
+  return (
+    <>
+      <p class="rb-note">{t("openrho.keys.yours.intro")}</p>
+      <PasteKey class="rb-card rb-pad" onBusy={(busy) => (busy ? undefined : void refused.refetch())} />
+      <Group title={t("openrho.keys.yours")}>
+        <For each={connected()} fallback={<p class="rb-pad rb-note">{t("openrho.keys.yours.none")}</p>}>
+          {(row) => (
+            <Row icon={keyIcon} title={row.name} detail={how(row)}>
+              <Show when={refused.reason(row.id)}>
+                {(reason) => <span class="rb-tag">{language.t(`openrho.refused.${reason()}`)}</span>}
+              </Show>
+            </Row>
+          )}
+        </For>
+      </Group>
+      <Show when={connect.failed()}>
+        <Notice text={t("openrho.signIn.failed")} />
+      </Show>
+      <div class="openrho-panel-actions">
+        <button class="rb-btn" type="button" onClick={() => connect.open()}>
+          {t("openrho.signIn.other")}
+        </button>
+        <button class="rb-btn" type="button" onClick={() => command.trigger("settings.open")}>
+          {t("openrho.keys.yours.manage")}
+        </button>
+      </div>
+      <LocalModels />
+    </>
+  )
+}
+
+// Models (builds-3): credit, then keys, the catalog's models, and usage.
 type Model = Provider["models"][string]
 
 type Rhobear = ReturnType<typeof useRhobear>
@@ -355,9 +427,15 @@ function ApiPanel() {
   const t = useT()
   const platform = usePlatform()
   const rhobear = useRhobear()
-  const [tab, setTab] = createSignal<"keys" | "models" | "usage">("keys")
+  const [tab, setTab] = createSignal<"models" | "keys" | "usage">("models")
+  const [browsing, setBrowsing] = createSignal(false)
   const [credit, creditActions] = createResource(() => rhobear.credit())
   const [keys, keyActions] = createResource(() => rhobear.keys.list())
+  // Signing in or out under the open panel shows the new account.
+  onAccountChange(() => {
+    void creditActions.refetch()
+    void keyActions.refetch()
+  })
   // A key nobody saw that is revoked while the panel is open leaves its list.
   createEffect(on(keysRevoked, () => void keyActions.refetch(), { defer: true }))
   // A new key's secret is shown once, so it lives here: looking at another tab keeps it; closing the panel forgets it.
@@ -425,19 +503,19 @@ function ApiPanel() {
     return value ? money(value.balanceUsd) : undefined
   }
 
+  const signedOut = () => !credit.error && credit.latest === null
+
   return (
-    <>
+    <Show when={!signedOut()} fallback={<ApiSignedOut browsing={browsing()} browse={() => setBrowsing(true)} />}>
       <section class="openrho-panel-group">
         <span class="rb-label">{t("openrho.api.credit")}</span>
-        <strong class="rb-big" role="status">
-          {credit.error
-            ? t("openrho.panel.unavailable")
-            : credit.loading
-              ? t("openrho.panel.loading")
-              : (amount() ?? t("openrho.panel.unavailable"))}
-        </strong>
+        <Show when={!credit.error && !(credit.latest && !amount())}>
+          <strong class="rb-big" role="status">
+            {amount() ?? t("openrho.panel.loading")}
+          </strong>
+        </Show>
       </section>
-      <Show when={credit.error}>
+      <Show when={credit.error || (credit.latest && !amount())}>
         <Notice text={t("openrho.api.creditFailed")} retry={() => void creditActions.refetch()} />
       </Show>
       <div class="openrho-panel-actions openrho-two">
@@ -450,8 +528,8 @@ function ApiPanel() {
         </button>
       </div>
       <p class="rb-note">{t("openrho.api.bought")}</p>
-      <nav class="rb-seg openrho-panel-segments" aria-label={t("openrho.panel.api")}>
-        <For each={["keys", "models", "usage"] as const}>
+      <nav class="rb-seg openrho-panel-segments" aria-label={t("openrho.api.tabs")}>
+        <For each={["models", "keys", "usage"] as const}>
           {(item) => (
             <button
               type="button"
@@ -486,12 +564,129 @@ function ApiPanel() {
             error={keys.error}
             failed={t("openrho.keys.failed.list")}
             retry={() => void keyActions.refetch()}
+            signedOut={<SignedOut text={t("openrho.keys.signedOut")} />}
           >
             {(list) => <Usage keys={list.keys} credit={amount()} />}
           </Account>
         </Match>
       </Switch>
+    </Show>
+  )
+}
+
+/** Nobody signed in: the balance is nothing, credit can be bought, and every model and its price can be read. */
+function ApiSignedOut(props: { browsing: boolean; browse: () => void }) {
+  const t = useT()
+  const platform = usePlatform()
+
+  return (
+    <>
+      <section class="openrho-panel-group">
+        <span class="rb-label">{t("openrho.api.credit")}</span>
+        <strong class="rb-big" role="status">
+          {money(0)}
+        </strong>
+      </section>
+      <div class="openrho-panel-actions" role="group" aria-label={t("openrho.api.add")}>
+        <For each={TOP_UPS}>
+          {(amount) => (
+            <button
+              class="rb-btn"
+              type="button"
+              aria-label={t("openrho.api.addAmount", { amount: `$${amount}` })}
+              onClick={() => platform.openExternal(`${API_URL}?amount=${amount}`)}
+            >
+              ${amount}
+              <Outbound />
+            </button>
+          )}
+        </For>
+        <button class="rb-btn" type="button" onClick={() => platform.openExternal(API_URL)}>
+          {t("openrho.api.other")}
+          <Outbound />
+        </button>
+      </div>
+      <p class="rb-note">{t("openrho.api.bought")}</p>
+      <Show
+        when={props.browsing}
+        fallback={
+          <button class="rb-btn rb-primary rb-wide" type="button" onClick={() => props.browse()}>
+            {t("openrho.api.seeModels")}
+          </button>
+        }
+      >
+        <ModelPrices />
+      </Show>
+      <SignedOut text={t("openrho.api.signedOut")} />
     </>
+  )
+}
+
+/** The public price list, for anyone. A row opens the model's page. */
+function ModelPrices() {
+  const t = useT()
+  const platform = usePlatform()
+  const [query, setQuery] = createSignal("")
+  const [models, actions] = createResource(() => readPrices(platform.fetch ?? fetch))
+
+  const filtered = () =>
+    (models() ?? []).filter((model) =>
+      `${model.name} ${model.maker} ${model.id}`.toLowerCase().includes(query().trim().toLowerCase()),
+    )
+
+  const tokens = (model: PricedModel) =>
+    model.inputPerM !== null && model.outputPerM !== null
+      ? `${money(model.inputPerM, 6)} · ${money(model.outputPerM, 6)}`
+      : undefined
+
+  const each = (model: PricedModel) => (model.unitPrice === null ? undefined : money(model.unitPrice, 6))
+
+  return (
+    <Show
+      when={!models.error}
+      fallback={
+        <>
+          <Notice text={t("openrho.models.failed")} retry={() => void actions.refetch()} />
+          <button class="rb-btn" type="button" onClick={() => platform.openExternal(`${API_URL}?type=text`)}>
+            {t("openrho.models.web")}
+            <Outbound />
+          </button>
+        </>
+      }
+    >
+      <Show when={models()} fallback={<Loading />}>
+        <input
+          class="rb-field"
+          type="search"
+          aria-label={t("openrho.models.find")}
+          placeholder={t("openrho.models.find")}
+          value={query()}
+          onInput={(event) => setQuery(event.currentTarget.value)}
+        />
+        <Group title={t("openrho.models.all", { count: filtered().length })}>
+          <For each={filtered()} fallback={<p class="rb-pad rb-note">{t("openrho.models.none")}</p>}>
+            {(model) => (
+              <Row
+                letter={model.name.slice(0, 1)}
+                title={model.name}
+                detail={model.maker}
+                onClick={() => platform.openExternal(modelPage(model.id))}
+                label={t("openrho.panel.details", { name: model.name })}
+              >
+                <div class="openrho-price">
+                  <b>{tokens(model) ?? each(model) ?? t("openrho.models.unpriced")}</b>
+                  <Show when={tokens(model) ?? each(model)}>
+                    <small>
+                      {tokens(model) ? t("openrho.models.price") : t("openrho.models.each", { unit: model.unit ?? "" })}
+                    </small>
+                  </Show>
+                </div>
+              </Row>
+            )}
+          </For>
+        </Group>
+      </Show>
+    </Show>
   )
 }
 
@@ -603,7 +798,13 @@ function Keys(props: {
           </section>
         )}
       </Show>
-      <Account read={props.keys} error={props.error} failed={t("openrho.keys.failed.list")} retry={props.refetch}>
+      <Account
+        read={props.keys}
+        error={props.error}
+        failed={t("openrho.keys.failed.list")}
+        retry={props.refetch}
+        signedOut={<SignedOut text={t("openrho.keys.signedOut")} />}
+      >
         {(list) => (
           <>
             <Group>
@@ -740,10 +941,15 @@ function Usage(props: { keys: KeyList["keys"]; credit?: string }) {
   return (
     <>
       <div class="rb-card rb-pad">
-        <div class="rb-kv">
-          <span>{t("openrho.usage.left")}</span>
-          <b>{props.credit ?? t("openrho.panel.unavailable")}</b>
-        </div>
+        {/* A credit that could not be read says so above, with Try again; here it is left out. */}
+        <Show when={props.credit}>
+          {(credit) => (
+            <div class="rb-kv">
+              <span>{t("openrho.usage.left")}</span>
+              <b>{credit()}</b>
+            </div>
+          )}
+        </Show>
         <div class="rb-kv">
           <span>{t("openrho.usage.keys")}</span>
           <b>{t("openrho.usage.keyCount", { count: props.keys.length, limit: KEY_LIMIT })}</b>
@@ -788,11 +994,11 @@ function Models() {
     )
 
   const detail = () => models().find((m) => m.id === selected())
-  const price = (amount: number) => money(amount, 6) ?? t("openrho.panel.unavailable")
+  const price = (amount: number) => money(amount, 6) ?? t("openrho.models.unpriced")
   // The app fills a price the catalog left out with zeros, so a model at zero both ways shows no price rather than
   // looking free.
   const priced = (m: Model) => m.cost.input > 0 || m.cost.output > 0
-  const shown = (m: Model, amount: number) => (priced(m) ? price(amount) : t("openrho.panel.unavailable"))
+  const shown = (m: Model, amount: number) => (priced(m) ? price(amount) : t("openrho.models.unpriced"))
 
   return (
     <Show when={sdk.connection.status() === "connected"} fallback={<Notice text={t("openrho.models.offline")} />}>
@@ -836,9 +1042,13 @@ function Models() {
                     >
                       <div class="openrho-price">
                         <b>
-                          {shown(m, m.cost.input)} · {shown(m, m.cost.output)}
+                          {priced(m)
+                            ? `${price(m.cost.input)} · ${price(m.cost.output)}`
+                            : t("openrho.models.unpriced")}
                         </b>
-                        <small>{t("openrho.models.price")}</small>
+                        <Show when={priced(m)}>
+                          <small>{t("openrho.models.price")}</small>
+                        </Show>
                       </div>
                     </Row>
                   )}
@@ -927,11 +1137,18 @@ function Mcps() {
   const platform = usePlatform()
   const rhobear = useRhobear()
   const [usage, actions] = createResource(() => rhobear.mcp())
+  onAccountChange(() => void actions.refetch())
   const date = (at?: string) => shortDate(at, language.intl())
 
   return (
     <>
-      <Account read={usage()} error={usage.error} failed={t("openrho.mcp.failed")} retry={() => void actions.refetch()}>
+      <Account
+        read={usage()}
+        error={usage.error}
+        failed={t("openrho.mcp.failed")}
+        retry={() => void actions.refetch()}
+        signedOut={<SignedOut text={t("openrho.mcp.signedOut")} />}
+      >
         {(mcp) => (
           <>
             <Show when={!mcp.pack || mcp.pack.left <= 0}>
@@ -1117,6 +1334,7 @@ function Servers() {
   const openMarketplace = useServerMarketplace()
   const rhobear = useRhobear()
   const [servers, actions] = createResource(() => rhobear.servers())
+  onAccountChange(() => void actions.refetch())
   const date = (at?: string) => shortDate(at, language.intl())
   const title = (tier: string) => tier.slice(0, 1).toUpperCase() + tier.slice(1)
 
@@ -1126,6 +1344,12 @@ function Servers() {
       error={servers.error}
       failed={t("openrho.servers.failed")}
       retry={() => void actions.refetch()}
+      signedOut={
+        <>
+          <ServerOffers />
+          <SignedOut text={t("openrho.servers.signedOut")} />
+        </>
+      }
     >
       {(list) => (
         <Show
@@ -1163,6 +1387,72 @@ function Servers() {
         </Show>
       )}
     </Account>
+  )
+}
+
+const OFFERS = 6
+
+/** The cheapest servers that can be ordered now, each with its price and Buy; no account needed to look or to buy. */
+function ServerOffers() {
+  const t = useT()
+  const language = useLanguage()
+  const platform = usePlatform()
+  const openMarketplace = useServerMarketplace()
+
+  const [offers, actions] = createResource(async () => {
+    const response = await (platform.fetch ?? fetch)(new URL("/v1/servers/catalog", SERVERS_URL), {
+      credentials: "omit",
+      signal: AbortSignal.timeout(15_000),
+    })
+
+    const catalog = response.ok ? Option.getOrUndefined(decodeCatalog(await response.json())) : undefined
+
+    if (!catalog) throw new Error("The server catalog could not be read")
+
+    return catalogOffers(catalog)
+      .filter(canBuy)
+      .toSorted((a, b) => a.priceMonthly - b.priceMonthly)
+      .slice(0, OFFERS)
+  })
+
+  return (
+    <Show
+      when={!offers.error}
+      fallback={<Notice text={t("openrho.market.failed")} retry={() => void actions.refetch()} />}
+    >
+      <Show when={offers()} fallback={<Loading />}>
+        {(rows) => (
+          <Group title={t("openrho.servers.offers")}>
+            <For each={rows()} fallback={<p class="rb-pad rb-note">{t("openrho.market.empty")}</p>}>
+              {(row) => (
+                <Row
+                  icon={serverIcon}
+                  title={`${row.vcpu.toLocaleString(language.intl())} vCPU · ${gigabytes(row.memoryGb)}`}
+                  detail={`${row.city}, ${row.countryCode}`}
+                >
+                  <div class="openrho-price">
+                    <b>{money(row.priceMonthly)}</b>
+                    <small>{t("openrho.market.month")}</small>
+                  </div>
+                  <button
+                    class="rb-btn rb-small"
+                    type="button"
+                    aria-label={t("openrho.servers.buyOne", { price: money(row.priceMonthly) ?? "" })}
+                    onClick={() => platform.openExternal(`${SERVERS_URL}?server=${encodeURIComponent(row.id)}`)}
+                  >
+                    {t("openrho.market.buy")}
+                    <Outbound />
+                  </button>
+                </Row>
+              )}
+            </For>
+          </Group>
+        )}
+      </Show>
+      <button class="rb-btn" type="button" onClick={openMarketplace}>
+        {t("openrho.servers.all")}
+      </button>
+    </Show>
   )
 }
 
@@ -1210,6 +1500,11 @@ function ThisComputer() {
 
   return (
     <Show when={!remote.error} fallback={<Notice text={t("openrho.remote.failed")} retry={() => void actions.refetch()} />}>
+      <Show when={remote() === null}>
+        <Group title={t("openrho.remote.title")}>
+          <SignedOut text={t("openrho.remote.signedOut")} />
+        </Group>
+      </Show>
       <Show when={remote()}>
         {(read) => (
           <Group title={t("openrho.remote.title")}>
@@ -1450,10 +1745,8 @@ export function OpenRhoPanel(props: {
 }) {
   const t = useT()
   let heading: HTMLHeadingElement | undefined
-  createEffect(() => {
-    props.panel
-    heading?.focus()
-  })
+  const place = createMemo(() => panelPlace(props.panel))
+  createEffect(on(place, () => heading?.focus()))
 
   return (
     <section data-component="openrho-panel" aria-labelledby="openrho-panel-title">
@@ -1483,19 +1776,40 @@ export function OpenRhoPanel(props: {
           </svg>
         </button>
         <h1 id="openrho-panel-title" class="openrho-panel-title" ref={heading} tabindex={-1}>
-          {t(`openrho.panel.${props.panel}`)}
+          {t(`openrho.panel.${place()}`)}
         </h1>
       </header>
       <div class="openrho-panel-body">
+        <Show when={place() === "marketplace"}>
+          <nav class="rb-seg openrho-panel-segments" aria-label={t("openrho.panel.marketplace")}>
+            <For each={MARKET_PANELS}>
+              {(item) => (
+                <button
+                  type="button"
+                  aria-pressed={props.panel === item}
+                  classList={{ "rb-on": props.panel === item }}
+                  onClick={() => props.navigate(item)}
+                >
+                  {t(`openrho.market.tab.${item}`)}
+                </button>
+              )}
+            </For>
+          </nav>
+        </Show>
         <Show when={props.panel} keyed>
           {(panel) => (
             <Switch>
-              <Match when={panel === "api"}>
+              <Match when={panel === "keys"}>
+                <LocalAccount>
+                  <YourKeys />
+                </LocalAccount>
+              </Match>
+              <Match when={panel === "models"}>
                 <LocalAccount>
                   <ApiPanel />
                 </LocalAccount>
               </Match>
-              <Match when={panel === "mcps"}>
+              <Match when={panel === "connectors"}>
                 <LocalAccount>
                   <Mcps />
                 </LocalAccount>

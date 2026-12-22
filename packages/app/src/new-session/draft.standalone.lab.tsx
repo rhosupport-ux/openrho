@@ -1,3 +1,4 @@
+import { AboutYouProvider } from "@/openrho/about-you-context"
 import { createEffect, createSignal, on, Show } from "solid-js"
 import { createStore } from "solid-js/store"
 import { createComposerEditor } from "@/composer/editor/interaction"
@@ -193,7 +194,9 @@ export default {
       integrations={args.signsIn ? [LAB_RHOBEAR] : undefined}
       signIn={args.signsIn ? "completes" : undefined}
     >
-      <DraftLab {...args} />
+      <AboutYouProvider>
+        <DraftLab {...args} />
+      </AboutYouProvider>
     </DialogLabRuntime>
   ),
 }

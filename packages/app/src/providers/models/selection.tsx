@@ -46,6 +46,7 @@ import { normalizeAgentList } from "@/runtime/server/global-sync/utils"
 import { useServerSDK } from "@/runtime/server/client"
 import { ScopedKey, type ServerScope } from "@/runtime/server/scope"
 import { useConfiguredModel } from "./configured"
+import { preferWorking, useRefused } from "./refused"
 import { clearSwitchedModel } from "@/composer/submit"
 
 const ModelKeySchema = Schema.Struct({
@@ -394,24 +395,22 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
       return session ? selectSession(workspace().state(), session) : draft()
     })
 
-    const recentModel = () => {
-      for (const item of models.recent.list()) {
-        if (validModel(item)) return item
-      }
-    }
+    const refused = useRefused()
+    // What runs when nobody chose: the last model used, else the first a connected provider lists.
+    const unasked = () =>
+      preferWorking(
+        [
+          ...models.recent.list(),
+          ...providers.connected().flatMap((provider) => {
+            const first = Object.values(provider.models)[0]
 
-    const defaultModel = () => {
-      for (const provider of providers.connected()) {
-        const first = Object.values(provider.models)[0]
+            return first ? [{ providerID: provider.id, modelID: first.id }] : []
+          }),
+        ].filter(validModel),
+        refused.reason,
+      )
 
-        if (!first) continue
-        const model = { providerID: provider.id, modelID: first.id }
-
-        if (validModel(model)) return model
-      }
-    }
-
-    const fallback = createMemo(() => firstModel(configuredModel, recentModel, defaultModel))
+    const fallback = createMemo(() => firstModel(configuredModel, unasked))
 
     const durable = () => {
       const session = id()
@@ -785,6 +784,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
       slug: createMemo(() => base64Encode(sdk().directory)),
       model,
       agent,
+      refused,
       session: {
         ready,
         reset() {
@@ -838,4 +838,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
 type OptionalSelection = "trackSessionCommit" | "preview" | "standard" | "speed"
 
 export type ModelSelection = Omit<ReturnType<typeof useLocal>["model"], OptionalSelection> &
-  Partial<Pick<ReturnType<typeof useLocal>["model"], OptionalSelection>>
+  Partial<Pick<ReturnType<typeof useLocal>["model"], OptionalSelection>> & {
+    /** The current model is a default nobody chose whose key is still being tried; a send waits for the answer. */
+    trying?: () => boolean
+  }

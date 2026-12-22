@@ -1,9 +1,10 @@
+import type { Page } from "@playwright/test"
 import { expect, test } from "../../lab/playwright/test"
 
 test.describe("the sign-in card", () => {
   test.beforeEach(async ({ mount, page }) => {
     await mount("app-openrho-sign-in--fresh-install")
-    await expect(page.getByRole("heading", { name: "Sign in to start" })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Pick a model to start" })).toBeVisible()
   })
 
   test("Sign in with RHOBEAR opens RHOBEAR's sign-in alone", async ({ page }) => {
@@ -15,8 +16,8 @@ test.describe("the sign-in card", () => {
     await expect(dialog.getByText("Anthropic", { exact: true })).toHaveCount(0)
   })
 
-  test("Use another provider opens the whole provider list", async ({ page }) => {
-    await page.getByRole("button", { name: "Use another provider" }).click()
+  test("Other ways to connect opens the whole provider list", async ({ page }) => {
+    await page.getByRole("button", { name: "Other ways to connect" }).click()
     const dialog = page.getByRole("dialog")
     await expect(dialog.getByText("Anthropic", { exact: true })).toBeVisible()
     await expect(dialog.getByText("RHOBEAR", { exact: true })).toBeVisible()
@@ -63,5 +64,58 @@ test("at phone width a fresh install with nothing connected still asks for the R
   await mount("app-new-session-draft--fresh-install")
   await expect(page.locator('[data-component="openrho-sign-in"]')).toBeVisible()
   await expect(page.getByRole("button", { name: "Sign in with RHOBEAR" })).toBeVisible()
-  await expect(page.getByRole("button", { name: "Use another provider" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Other ways to connect" })).toBeVisible()
+  const card = await page.locator(".openrho-sign-in-card").boundingBox()
+  expect(card && card.x >= 0 && card.x + card.width <= 390).toBe(true)
+})
+
+test.describe("paste a key", () => {
+  const paste = async (page: Page, key: string) => {
+    await page.getByLabel("Paste an API key").fill(key)
+    await page.getByRole("button", { name: "Test and use" }).click()
+  }
+
+  test("a key that works is recognised, tried, and opens the chat with no account", async ({ mount, page }) => {
+    await mount("app-new-session-draft--fresh-install")
+    await page.getByLabel("Paste an API key").fill("sk-ant-lab-works")
+    await expect(page.getByLabel("Provider")).toHaveValue("anthropic")
+    await page.getByRole("button", { name: "Test and use" }).click()
+    await expect(page.locator('[data-component="openrho-sign-in"]')).toHaveCount(0, { timeout: 20_000 })
+    await expect(page.getByRole("textbox", { name: "Prompt" })).toBeVisible()
+  })
+
+  test("a key the provider rejects says so, is not kept, and the start screen stays", async ({ mount, page }) => {
+    await mount("app-new-session-draft--fresh-install")
+    await paste(page, "sk-ant-lab-dead")
+    await expect(page.getByRole("alert")).toContainText("Anthropic rejected this key, so it was not kept.")
+    await expect(page.locator('[data-component="openrho-sign-in"]')).toBeVisible()
+  })
+
+  test("a key whose account has no credit says that, not that the key is wrong", async ({ mount, page }) => {
+    await mount("app-openrho-sign-in--fresh-install")
+    await paste(page, "sk-ant-lab-empty")
+    await expect(page.getByRole("alert")).toContainText("Anthropic accepted the key, but its account has no credit.")
+  })
+
+  test("a key that could be anyone's asks whose it is", async ({ mount, page }) => {
+    await mount("app-openrho-sign-in--fresh-install")
+    await page.getByLabel("Paste an API key").fill("lab-works")
+    await expect(page.getByRole("button", { name: "Test and use" })).toBeDisabled()
+    await page.getByLabel("Provider").selectOption({ label: "Anthropic" })
+    await page.getByRole("button", { name: "Test and use" }).click()
+    await expect(page.getByText("Anthropic answered.")).toBeVisible({ timeout: 20_000 })
+  })
+})
+
+test("over a model whose provider refuses, the new chat says why and offers a key or a sign-in", async ({
+  mount,
+  page,
+}) => {
+  await mount("app-openrho-sign-in--refused")
+  const notice = page.locator('[data-component="openrho-refused"]')
+  await expect(notice).toHaveCount(1)
+  await expect(notice).toContainText("Chutes says this account has no credit")
+  await expect(notice.getByRole("button", { name: "Sign in" })).toBeVisible()
+  await notice.getByRole("button", { name: "Paste a key" }).click()
+  await expect(page.getByRole("dialog", { name: "Paste a key" })).toBeVisible()
 })

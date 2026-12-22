@@ -6,7 +6,9 @@ const decodeJson = Schema.decodeUnknownOption(Json)
 
 /** Error codes a provider error body carries, in their original case. The first is its primary code (`AIError.code`). */
 export function providerCodes(value: unknown) {
-  const decoded = typeof value === "string" ? Option.getOrUndefined(decodeJson(value)) : value
+  const parsed = typeof value === "string" ? Option.getOrUndefined(decodeJson(value)) : value
+  // Google's streaming endpoints answer an error as a list holding the usual body.
+  const decoded = Array.isArray(parsed) ? parsed[0] : parsed
   if (!isRecord(decoded)) return []
   const error = isRecord(decoded.error) ? decoded.error : undefined
   const inner = error && isRecord(error.innererror) ? error.innererror : undefined

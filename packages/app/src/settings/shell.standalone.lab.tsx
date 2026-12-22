@@ -1,3 +1,4 @@
+import { AboutYouProvider } from "@/openrho/about-you-context"
 import type { UsageLimitsInfo } from "@opencode/client/promise"
 import { createMemoryHistory, MemoryRouter, Route } from "@solidjs/router"
 import { DialogLabRuntime, LAB_LOCKED_SERVER, LAB_SERVER } from "@/lab/dialog-runtime"
@@ -32,12 +33,7 @@ const goUsage = (percents: [number, number, number], limited = false): UsageLimi
   }
 }
 
-function SettingsLab(props: {
-  tab: SettingsRootTab
-  subtab?: string
-  locked?: boolean
-  usage?: UsageLimitsInfo
-}) {
+function SettingsLab(props: { tab: SettingsRootTab; subtab?: string; locked?: boolean; usage?: UsageLimitsInfo }) {
   const history = createMemoryHistory()
 
   const query = new URLSearchParams({ tab: props.tab })
@@ -53,28 +49,30 @@ function SettingsLab(props: {
       integrations={props.usage ? [goIntegration] : undefined}
       usageLimits={props.usage}
     >
-      <div class="h-full min-h-[640px] w-full overflow-hidden bg-v2-background-bg-base">
-        <MemoryRouter
-          history={history}
-          root={(rootProps) => (
-            <LayoutProvider open={() => undefined}>
-              <SettingsSurfaceProvider>{rootProps.children}</SettingsSurfaceProvider>
-            </LayoutProvider>
-          )}
-        >
-          <Route
-            path="*all"
-            component={() => {
-              const settings = useSettings()
-              onMount(() => {
-                if (props.tab === "roles") settings.general.setModelRoles(true)
-              })
+      <AboutYouProvider>
+        <div class="h-full min-h-[640px] w-full overflow-hidden bg-v2-background-bg-base">
+          <MemoryRouter
+            history={history}
+            root={(rootProps) => (
+              <LayoutProvider open={() => undefined}>
+                <SettingsSurfaceProvider>{rootProps.children}</SettingsSurfaceProvider>
+              </LayoutProvider>
+            )}
+          >
+            <Route
+              path="*all"
+              component={() => {
+                const settings = useSettings()
+                onMount(() => {
+                  if (props.tab === "roles") settings.general.setModelRoles(true)
+                })
 
-              return <SettingsScreen />
-            }}
-          />
-        </MemoryRouter>
-      </div>
+                return <SettingsScreen />
+              }}
+            />
+          </MemoryRouter>
+        </div>
+      </AboutYouProvider>
     </DialogLabRuntime>
   )
 }

@@ -60,6 +60,7 @@ import { formatKeybindParts, matchKeybind, parseKeybind } from "@/shell/commands
 import { createEventListener } from "@solid-primitives/event-listener"
 import { createResizeObserver } from "@solid-primitives/resize-observer"
 import { matchesModelSearch } from "./search"
+import { useRefused, type Refusal } from "./refused"
 import { SettingsList } from "@/settings/list"
 import { ProviderModelIcon, ProviderModelSections } from "@/providers/models/provider-group"
 import { pickerSections, splitFreeModels, type PickerSection } from "./picker-sections"
@@ -104,6 +105,7 @@ const ModelList: Component<{
   model?: ModelState
 }> = (props) => {
   const language = useLanguage()
+  const refused = useRefused()
   const controller = createModelSelectorController({
     model: props.model,
     provider: () => props.provider,
@@ -279,12 +281,24 @@ const ModelList: Component<{
               expanded={expanded}
               disabled={store.search.length > 0}
               onExpandedChange={(key, value) => setStore("collapsed", key, !value)}
+              action={(group) => <RefusedBadge reason={refused.reason(group.items[0].provider.id)} />}
               rows={(items) => <ModelRows items={items} mobile={props.mobile} />}
             />
           </Show>
         </div>
       </div>
     </div>
+  )
+}
+
+/** What a provider last said about this computer's account, beside its name: "No credit" or "Key rejected". */
+function RefusedBadge(props: { reason: Refusal | undefined }) {
+  const language = useLanguage()
+
+  return (
+    <Show when={props.reason}>
+      {(reason) => <Badge class="shrink-0">{language.t(`openrho.refused.${reason()}`)}</Badge>}
+    </Show>
   )
 }
 
@@ -320,6 +334,11 @@ export function ModelSelectorDrawer(props: {
     void dialog.show(() => <DialogConnectProvider directory={location().directory} selection={props.model} />)
   }
 
+  const paste = async () => {
+    const { DialogPasteKey } = await import("@/openrho/paste-key")
+    void dialog.show(() => <DialogPasteKey directory={location().directory} selection={props.model} />)
+  }
+
   return (
     <ModelDrawer
       trigger={props.trigger}
@@ -327,6 +346,7 @@ export function ModelSelectorDrawer(props: {
       model={props.model}
       provider={props.provider}
       onConnect={connect}
+      onPaste={paste}
       chatgptPlan={chatgptPlan()}
       onClose={() => props.onClose?.()}
     />
@@ -341,6 +361,7 @@ function ModelDrawer(props: {
   onClose: () => void
   onManage: () => void
   onConnect?: () => void
+  onPaste: () => void
 }) {
   const language = useLanguage()
   const [drawer, setDrawer] = createSignal(createModelDrawerState())
@@ -362,6 +383,8 @@ function ModelDrawer(props: {
       if (effect.action === "manage") return props.onManage()
 
       if (effect.action === "connect") return props.onConnect?.()
+
+      if (effect.action === "paste") return props.onPaste()
       queueMicrotask(props.onClose)
     })
   }
@@ -424,6 +447,14 @@ function ModelDrawer(props: {
                   onClick={() => dispatch({ type: "action.selected", action: "manage" })}
                 >
                   {language.t("dialog.model.manage")}
+                </Button>
+                <Button
+                  variant="ghost"
+                  class="w-full !h-10 !justify-start"
+                  icon="key"
+                  onClick={() => dispatch({ type: "action.selected", action: "paste" })}
+                >
+                  {language.t("openrho.key.title")}
                 </Button>
                 <Show when={props.onConnect}>
                   <Button
@@ -564,6 +595,7 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
   const dialog = useDialog()
   const language = useLanguage()
   const location = useWorkspaceLocation()
+  const refused = useRefused()
 
   const controller = createModelSelectorController({
     model: props.model,
@@ -667,6 +699,11 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
     const { DialogConnectProvider } = await import("@/providers/connect/dialog")
     // The model chosen after connecting applies to this composer.
     void dialog.show(() => <DialogConnectProvider directory={location().directory} selection={props.model} />)
+  }
+
+  const paste = async () => {
+    const { DialogPasteKey } = await import("@/openrho/paste-key")
+    void dialog.show(() => <DialogPasteKey directory={location().directory} selection={props.model} />)
   }
 
   const flyoutRect = () => cachedFlyoutRect ?? (flyoutRef?.isConnected ? flyoutRef.getBoundingClientRect() : undefined)
@@ -1175,6 +1212,9 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
                   <span class="min-w-0 truncate">
                     {row.list ? language.t(listTitles[row.list]) : row.item.provider.name}
                   </span>
+                  <Show when={!row.list}>
+                    <RefusedBadge reason={refused.reason(row.item.provider.id)} />
+                  </Show>
                 </span>
               </span>
             )}
@@ -1188,6 +1228,10 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
         <Show when={chatgptPlan()}>
           <ChatgptPlanFooter />
         </Show>
+        <div class="h-px bg-v2-border-border-muted" />
+        <Button variant="ghost" class="w-full !h-10 shrink-0 !justify-start !px-3" icon="key" onClick={paste}>
+          {language.t("openrho.key.title")}
+        </Button>
       </DialogBody>
       {/* Stays in the dialog while the flyout comes and goes: adding or removing a child of the dialog restyles every row. */}
       <div class="contents">

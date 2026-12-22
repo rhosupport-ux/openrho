@@ -4,9 +4,15 @@ export const HANDOFF_LABEL = "Finish this in OpenRho"
 export type HandoffJob = { folder: string; branch: string; commit: string; summary: string }
 export type HandoffModel = { providerID: string; id: string; name: string; enabled: boolean; type?: string }
 
+/** Any chat model can finish the job, whoever it comes from, but not the Claude Code program being handed over from. */
 export function handoffModels<T extends HandoffModel>(models: readonly T[]) {
-  return models.filter((model) => model.enabled && model.providerID === "rhobear" && (!model.type || model.type === "chat"))
+  return models.filter(
+    (model) => model.enabled && model.providerID !== "claude-agent" && (!model.type || model.type === "chat"),
+  )
 }
+
+/** Two providers may offer one model id. */
+export const handoffKey = (model: HandoffModel) => `${model.providerID}/${model.id}`
 
 export function canStartHandoff(job: HandoffJob, model: string | undefined, busy: boolean) {
   return !!(job.folder.trim() && job.summary.trim() && model && !busy)

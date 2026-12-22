@@ -68,6 +68,10 @@ export function useNavigate() {
   }
 }
 
+export function A(props: JSX.AnchorHTMLAttributes<HTMLAnchorElement>) {
+  return <a {...props} />
+}
+
 export function Navigate(props: {
   href:
     | string

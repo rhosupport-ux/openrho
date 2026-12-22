@@ -1,4 +1,5 @@
 import { Provider } from "@opencode/core/provider"
+import { ProviderStanding } from "@opencode/core/provider-standing"
 import { ProviderNotFoundError } from "@opencode/protocol/errors"
 import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
@@ -7,7 +8,9 @@ import { response } from "../location"
 
 export const ProviderHandler = HttpApiBuilder.group(Api, "server.provider", (handlers) =>
   Effect.gen(function* () {
+    const standing = yield* ProviderStanding.Service
     return handlers
+      .handle("provider.refused", () => Effect.map(standing.list(), (data) => ({ data })))
       .handle(
         "provider.list",
         Effect.fnUntraced(function* () {

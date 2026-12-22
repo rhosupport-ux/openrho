@@ -43,3 +43,17 @@ test("unfavoriting from the keyboard follows the model to its group", async ({ m
   ).toBeInViewport()
   expect(await scrollTop(list)).toBeGreaterThan(0)
 })
+
+test("Paste a key is in the picker, and a key that works becomes the chat's model", async ({ mount, page }) => {
+  await mount("app-dialog-model-selector--dialog")
+  await page.getByRole("dialog").getByRole("button", { name: "Paste a key" }).click()
+  const paste = page.getByRole("dialog", { name: "Paste a key" })
+  await paste.getByLabel("Paste an API key").fill("sk-ant-lab-works")
+  await paste.getByRole("button", { name: "Test and use" }).click()
+  await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 20_000 })
+})
+
+test("a provider whose account has no credit says so beside its name", async ({ mount, page }) => {
+  await mount("app-dialog-model-selector--no-credit")
+  await expect(page.getByRole("dialog").getByText("No credit")).toHaveCount(1)
+})
