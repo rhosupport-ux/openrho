@@ -1,11 +1,11 @@
 import { Popover } from "@kobalte/core/popover"
 import { batch, createEffect, createMemo, For, Match, on, onCleanup, onMount, Show, Switch } from "solid-js"
 import { createStore } from "solid-js/store"
-import { Button } from "@opencode/ui/button"
-import { Icon } from "@opencode/ui/icon"
-import { Keybind } from "@opencode/ui/keybind"
-import { MenuScroll } from "@opencode/ui/menu-scroll"
-import { Tooltip } from "@opencode/ui/tooltip"
+import { Button } from "@openrho/ui/button"
+import { Icon } from "@openrho/ui/icon"
+import { Keybind } from "@openrho/ui/keybind"
+import { MenuScroll } from "@openrho/ui/menu-scroll"
+import { Tooltip } from "@openrho/ui/tooltip"
 import { popularProviders } from "@/providers/catalog/providers"
 import { useLanguage } from "@/runtime/i18n/language"
 import { formatKeybind, useCommand } from "@/shell/commands/command"
@@ -429,7 +429,7 @@ function ModelPresetMenu(props: { controller: ReturnType<typeof createModelPrese
   }
 
   // Groups rows under who they are paid to, in the order those first appear. A group that several providers serve,
-  // such as OpenCode Console's, names each row's provider.
+  // such as Upstream Console's, names each row's provider.
   const grouped = (rows: readonly Row[], counts: boolean) =>
     [...new Set(rows.map((row) => accountOf(row.item)))].flatMap((account): Entry[] => {
       const group = rows.filter((row) => accountOf(row.item) === account)

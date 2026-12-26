@@ -1,8 +1,8 @@
 export * as CodeModeTool from "./tool.js"
 
 import { isDeepStrictEqual } from "node:util"
-import { ToolFailure, type ToolDefinition } from "@opencode/ai/effect"
-import { CodeMode, Namespace, Tool } from "@opencode/codemode"
+import { ToolFailure, type ToolDefinition } from "@openrho/ai/effect"
+import { CodeMode, Namespace, Tool } from "@openrho/codemode"
 import type {
   Content,
   Context as ToolContext,
@@ -11,9 +11,9 @@ import type {
   Metadata,
   Namespace as ToolNamespace,
   Result,
-} from "@opencode/schema/tool"
-import { Identifier } from "@opencode/schema/identifier"
-import { TextBoundary } from "@opencode/util/text-boundary"
+} from "@openrho/schema/tool"
+import { Identifier } from "@openrho/schema/identifier"
+import { TextBoundary } from "@openrho/util/text-boundary"
 import {
   CallID,
   durable as durableExecute,
@@ -21,16 +21,17 @@ import {
   durablePhases,
   Error as ToolError,
   isIdempotent,
-} from "@opencode/schema/tool"
+} from "@openrho/schema/tool"
 import { Clock, Context, Deferred, Duration, Effect, Exit, Fiber, Option, Ref, Schema, Scope, Semaphore } from "effect"
 import { App } from "../app.js"
 import type { SessionSchema } from "../session/schema.js"
 import { toSessionError } from "../session/to-session-error.js"
-import { definition, normalizedName } from "../tool/runtime.js"
+import { definition, effectiveName, normalizedName } from "../tool/runtime.js"
 import { Environment } from "../environment/index.js"
 import { FileAccess } from "../file-access.js"
 import { FileMutation } from "../file-mutation.js"
 import { FileWrite } from "../file-write.js"
+import { GuardBig } from "../guard/big.js"
 import { Location } from "../location.js"
 import { Permission } from "../permission.js"
 import { PositiveInt } from "../schema.js"
@@ -136,10 +137,10 @@ class Run extends Context.Service<
     readonly durable?: DurablePhases
     readonly hooks: CodeMode.Hooks
   }
->()("@opencode/CodeModeTool/Run") {}
+>()("@openrho/CodeModeTool/Run") {}
 
 /** The `execute` call a script's tool calls run under. */
-export const Parent = Context.Reference<CallID | undefined>("@opencode/CodeModeTool/Parent", {
+export const Parent = Context.Reference<CallID | undefined>("@openrho/CodeModeTool/Parent", {
   defaultValue: () => undefined,
 })
 
@@ -180,7 +181,7 @@ export const services: Effect.Effect<Context.Context<Services>, never, Services>
   return Option.isSome(environment) ? Context.add(picked, Environment.Service, environment.value) : picked
 })
 
-/** What `opencode://` fetch acts through: this process's OpenCode API and the session's Location. */
+/** What `openrho://` fetch acts through: this process's OpenRho API and the session's Location. */
 export type Api = CodeModeApi.Service | Location.Service
 
 export type Inventory = {
@@ -636,7 +637,7 @@ export const create = (options: {
   readonly permission: Permission.Interface
   /** The session's services, which full Code Mode's `path` and `Bun` globals act through. */
   readonly services?: Context.Context<Services>
-  /** What `opencode://` fetch sends requests through. Without it, `opencode://` fails as unavailable. */
+  /** What `openrho://` fetch sends requests through. Without it, `openrho://` fails as unavailable. */
   readonly api?: Context.Context<Api>
   /** What runs agent() and llm() with `mode.agents`. */
   readonly agents?: CodeModeAgents.Interface
@@ -721,6 +722,23 @@ export const create = (options: {
           ? Ref.update(files, (items) => [...items, { index, files: outputFileParts }])
           : Effect.void
       }
+      const keepMetadata = (key: string, input: unknown, executed: Result) => {
+        const metadata = rowMetadata(executed.metadata)
+        if (metadata === undefined) return Effect.void
+        return record((items) => {
+          const row = keys.get(key)
+          if (row === undefined || row >= items.length) return
+          // What the metadata drives, such as an MCP App view, reads the call's own input rather than the row's capped
+          // copy. Both count toward the rows' budget, since every update resends them; past it, the row keeps no
+          // metadata.
+          const args = displayInput(input)
+          const size = JSON.stringify(metadata).length + JSON.stringify(args ?? {}).length
+          if (shown.chars + size > ROW_BUDGET_CHARS) return
+          shown.chars += size
+          const entry = { ...items[row], metadata }
+          items[row] = args === undefined ? entry : { ...entry, input: args }
+        })
+      }
       const settled = Effect.gen(function* () {
         const executed = yield* run.run().pipe(
           // Only a resume fails: the saved state can't be continued in this runtime, so its inner work is stopped.
@@ -776,21 +794,7 @@ export const create = (options: {
                   }),
                 )
                 yield* collect(index, executed)
-                const metadata = rowMetadata(executed.metadata)
-                if (metadata !== undefined)
-                  yield* record((items) => {
-                    const row = keys.get(key)
-                    if (row === undefined || row >= items.length) return
-                    // What the metadata drives, such as an MCP App view, reads the call's own input rather than the
-                    // row's capped copy. Both count toward the rows' budget, since every update resends them; past
-                    // it, the row keeps no metadata.
-                    const args = displayInput(input)
-                    const size = JSON.stringify(metadata).length + JSON.stringify(args ?? {}).length
-                    if (shown.chars + size > ROW_BUDGET_CHARS) return
-                    shown.chars += size
-                    const entry = { ...items[row], metadata }
-                    items[row] = args === undefined ? entry : { ...entry, input: args }
-                  })
+                yield* keepMetadata(key, input, executed)
                 return resultValue(executed)
               }),
             durable:
@@ -829,6 +833,7 @@ export const create = (options: {
                 // The name the program called, so a namespaced tool that happens to be named edit or write records nothing.
                 yield* CodeModeDiffs.around(diffs, settled.name, settled.input, Effect.succeed(settled.result))
                 yield* collect(settled.index, settled.result)
+                yield* keepMetadata(call.key, undefined, settled.result)
               }),
             ),
           }),
@@ -1002,6 +1007,7 @@ export const create = (options: {
         // Inside a Code Mode job the run is the job, so a handoff's snapshot is found again by its ID. Another
         // blocking job (a subagent, say) still gets a fresh run ID.
         const runID = (yield* CodeModeJobRun.RunID) ?? `cmr_${Identifier.ascending()}`
+        yield* bigJob(code, runID, context)
         if (options.mode.full && options.mode.repl === true && options.repl !== undefined) {
           const blocks = CodeModeInputBlocks.parse(code)
           if (!blocks.ok) return { runID, failed: formatResult({ ok: false, error: blocks.error, toolCalls: [] }, []) }
@@ -1040,6 +1046,32 @@ export const create = (options: {
     wait: waitSaved,
     cancel: cancelRun,
   })
+
+  /**
+   * A script that starts many helpers or asks our connector for many paid pieces is a big job: the guard says what it
+   * will use, what it costs and what is left, and asks first. Read from the script's text, before anything runs.
+   */
+  const bigJob = (code: string, runID: string, context: ToolContext) =>
+    Effect.gen(function* () {
+      const job = GuardBig.reads({ code, paid: paidTools() })
+      if (!GuardBig.when(job)) return
+      yield* options.permission
+        .hold({
+          ...Permission.invocation(context),
+          action: "execute",
+          resources: [],
+          facts: { big: { job, key: runID } },
+        })
+        .pipe(Effect.mapError((error) => new ToolError({ message: error.message })))
+    })
+
+  const paidTools = (): GuardBig.PaidTool[] =>
+    Array.from(options.inventory.tools.values()).flatMap((tool) => {
+      const price = tool.options?.price
+      const makes = GuardBig.makes(tool.options?.namespace, tool.name, price)
+      if (makes === undefined) return []
+      return [{ names: [qualifiedName(tool), effectiveName(tool)], makes, ...(price === undefined ? {} : { price }) }]
+    })
 
   const created = {
     name: "execute",
@@ -1400,7 +1432,7 @@ function flattenTools(node: ToolNode, path: ReadonlyArray<string>, tools: Tools)
   for (const [name, child] of node.children) flattenTools(child, [...path, name], tools)
 }
 
-/** An inventory tool and its registry ID, by registry ID or by the path a program calls it at (`opencode.session.search`). */
+/** An inventory tool and its registry ID, by registry ID or by the path a program calls it at (`openrho.session.search`). */
 export const find = (inventory: Inventory, name: string) => {
   const registration = inventory.tools.get(name)
   if (registration) return { id: name, registration }

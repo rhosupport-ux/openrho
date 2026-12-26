@@ -14,10 +14,9 @@ import {
   type Accessor,
   useContext,
 } from "solid-js"
-import { Portal } from "solid-js/web"
 import { createStore } from "solid-js/store"
-import { ResizeHandle } from "@opencode/ui/resize-handle"
-import type { BackgroundTask, MountedSession, SessionScreen } from "@opencode/plugin/gui"
+import { ResizeHandle } from "@openrho/ui/resize-handle"
+import type { BackgroundTask, MountedSession, SessionScreen } from "@openrho/plugin/gui"
 import { MessageTimeline } from "@/session/timeline/message-timeline"
 import { ComposerDropzone } from "@/composer/dropzone"
 import { useSettings } from "@/settings/model"
@@ -36,9 +35,9 @@ import { createSessionScreenLayout } from "./screen-layout"
 import { PaneTabs, SideRegion } from "@/runtime/plugin/side-region"
 import { createPaneDrag } from "@/runtime/plugin/pane-drag"
 import { useLanguage } from "@/runtime/i18n/language"
-import { IconButton } from "@opencode/ui/icon-button"
-import { Icon } from "@opencode/ui/icon"
-import { Tooltip } from "@opencode/ui/tooltip"
+import { IconButton } from "@openrho/ui/icon-button"
+import { Icon } from "@openrho/ui/icon"
+import { Tooltip } from "@openrho/ui/tooltip"
 import { createSessionTimelineInteraction } from "./timeline/interaction"
 import { createTimelineSearchController } from "./timeline/search-controller"
 import { TimelineSearchBar } from "./timeline/search-bar"
@@ -48,12 +47,26 @@ import { ActiveSessionComposerRegion, createActiveSessionRegion } from "./compos
 import { SessionIdentityHeader, SessionLocation } from "./session-identity-header"
 import { SessionHeaderDrag, windowDragEnabled } from "./header/drag-area"
 import { usePlatform } from "@/runtime/platform/platform"
+import { ChatTools } from "@/openrho/chat-tools"
+import { useData } from "@/runtime/server/current"
+import { WhatItDid } from "@/openrho/guard/did-sheet"
 import { OpenRhoChatTools, useOpenRhoFrame } from "@/openrho/frame"
+import { startedIn } from "@/openrho/go-on-in/model"
+import { useChatAgent } from "@/openrho/chat-agent"
+import { EmptyChat } from "@/openrho/box/empty"
+import { ChatLoading } from "@/openrho/chat-shapes"
+import { ChatSideButtons } from "@/openrho/side/buttons"
+import { sideOf } from "@/openrho/chat-side-model"
 import { useHandoffCommand } from "@/openrho/handoff-command"
+import { useGoOnCommand } from "@/openrho/go-on-in/command"
+import { useShowMade } from "@/openrho/show-made"
 import { useServer } from "@/runtime/server/current"
 import { reviewGlyphFill, SessionReviewToggle } from "./header/session-header-actions"
 import { createTimelineCache } from "./timeline/cache"
 import { createPanelMotion, holdLandingWidth, panelOpacity, setPanelResizing } from "@/shell/panel-motion"
+
+// Under OpenRho's frame these two stand elsewhere.
+const OWN_HEADER_PLUGINS = ["context", "details"]
 
 export function SessionScreenView(props: { session: SessionModel }) {
   // Link handling for the rest of the screen; each cached timeline provides its own for its session.
@@ -82,13 +95,16 @@ function SessionScreenContent(props: {
   bindPrompt: (prompt: ScreenPrompt) => void
 }) {
   const session = props.session
+  const data = useData()
   useHandoffCommand(session)
+  useGoOnCommand(session)
+  useShowMade(session, props.view)
   const language = useLanguage()
   const attachment = usePluginAttachment()
   const settings = useSettings()
   const server = useServer()
   const isDesktop = session.isDesktop
-  const bottomMobileTabs = () => settings.general.mobileTitlebarPosition() === "bottom"
+  const bottomMobileTabs = () => !openrho() && settings.general.mobileTitlebarPosition() === "bottom"
   const sidebar = createPanelSidebar()
 
   const region = createRegion({
@@ -305,6 +321,26 @@ function SessionScreenContent(props: {
         isChild: () => !!source.data.parentID(),
       })
 
+      const reviewToggle = () => (
+        <div
+          data-slot="session-review-toggle"
+          classList={{ invisible: toggleInPanel() }}
+          onPointerDown={(event) => {
+            event.stopPropagation()
+            hideTimelineScrollbar()
+          }}
+          onClick={hideTimelineScrollbar}
+        >
+          <SessionReviewToggle
+            onToggle={region.toggle}
+            glyph={(fill) => {
+              sideGlyph = fill
+              paintSideGlyph(sideMotion.closed())
+            }}
+          />
+        </div>
+      )
+
       return (
         <PluginLinks session={own()} active={active()}>
           <MessageTimeline
@@ -326,25 +362,7 @@ function SessionScreenContent(props: {
             onHistoryScroll={timeline.view.onHistoryScroll}
             centered={screen.centered()}
             reserveReviewToggle={!sideVisible()}
-            reviewToggle={
-              <div
-                data-slot="session-review-toggle"
-                classList={{ invisible: toggleInPanel() }}
-                onPointerDown={(event) => {
-                  event.stopPropagation()
-                  hideTimelineScrollbar()
-                }}
-                onClick={hideTimelineScrollbar}
-              >
-                <SessionReviewToggle
-                  onToggle={region.toggle}
-                  glyph={(fill) => {
-                    sideGlyph = fill
-                    paintSideGlyph(sideMotion.closed())
-                  }}
-                />
-              </div>
-            }
+            reviewToggle={reviewToggle()}
             onContentResize={timeline.view.contentResized}
             bottomInset={timeline.inset()}
             setVisibleRef={timeline.view.setVisibleRef}
@@ -359,13 +377,15 @@ function SessionScreenContent(props: {
               </Show>
             }
           />
-          {/* OpenRho's frame hides the header, so what it showed of the chat (its context usage and Session details)
-              moves to the frame's chat top bar. */}
+          {/* OpenRho's frame hides the header, so what it showed of the chat (its context usage, Session details and the
+              side panel's button) moves to the frame's chat top bar. */}
           <Show when={active() && openrho() ? chatTools() : undefined} keyed>
             {(mount) => (
-              <Portal mount={mount}>
+              <ChatTools mount={mount}>
                 <PluginSlot
                   at="session.header"
+                  // How full the chat is stands in the message box, and its details in the side panel.
+                  without={OWN_HEADER_PLUGINS}
                   input={{
                     get session() {
                       return own()
@@ -377,7 +397,22 @@ function SessionScreenContent(props: {
                     compact: false,
                   }}
                 />
-              </Portal>
+                <Show when={isDesktop() && session.identity.params.id}>
+                  {(id) => (
+                    <ChatSideButtons
+                      sessionID={id()}
+                      region={region}
+                      opened={() => session.layout.view().side.opened()}
+                      chat={sideOf(session.data.info()?.agent) === "chat"}
+                      onUsage={() => {
+                        attachment.openTab("context:main", props.view())
+
+                        if (!session.layout.view().side.opened()) region.toggle()
+                      }}
+                    />
+                  )}
+                </Show>
+              </ChatTools>
             )}
           </Show>
         </PluginLinks>
@@ -386,6 +421,23 @@ function SessionScreenContent(props: {
     () => conversationVisible() && messagesReady(),
     (sessionID) => server.ctx.data.session.message.list(sessionID),
   )
+
+  const chatAgent = useChatAgent()
+
+  const nothingSaid = () => {
+    const id = session.identity.params.id
+
+    return (
+      !!id &&
+      session.history.messages().length === 0 &&
+      server.ctx.data.session.pending.list(id).length === 0 &&
+      !server.ctx.handoff.get(id)
+    )
+  }
+
+  // A narrow window's strips of a project: its changes, its folder. A chat of the Chat side has neither.
+  const projectStrips = () =>
+    !isDesktop() && !!session.identity.params.id && sideOf(session.data.info()?.agent) !== "chat"
 
   const mobileTabs = () => (
     <Show when={session.identity.sessionKey()} keyed>
@@ -412,9 +464,9 @@ function SessionScreenContent(props: {
         identity={session.layout.tabKey}
       />
       <TimelineQuote controller={quote} />
-      <Show when={!isDesktop() && !!session.identity.params.id && !bottomMobileTabs()}>{mobileTabs()}</Show>
+      <Show when={projectStrips() && !bottomMobileTabs()}>{mobileTabs()}</Show>
       {/* Narrow screens hide the timeline header, so the session's location gets its own bar. */}
-      <Show when={!isDesktop() && !!session.identity.params.id && mobileView() === "session"}>
+      <Show when={projectStrips() && mobileView() === "session"}>
         <div
           data-slot="session-location-bar"
           class="flex h-9 shrink-0 items-center border-b border-v2-border-border-base px-2"
@@ -482,8 +534,24 @@ function SessionScreenContent(props: {
             <Show when={messagesReady() && session.identity.params.id}>{timelineView()}</Show>
           </Match>
         </Switch>
+        {/* An opened chat before its first message: grey shapes in the form of a chat. Old messages show at once. */}
+        <Show when={openrho() && conversationVisible() && session.identity.params.id}>
+          <ChatLoading visible={() => !messagesReady()} />
+        </Show>
+        <Show when={openrho() && conversationVisible() && messagesReady() && nothingSaid()}>
+          <div class="rb-app or-new" data-slot="openrho-empty-chat">
+            <EmptyChat
+              ready={
+                startedIn(session.data.info()?.metadata)
+                  ? language.t("openrho.startIn.beside", { name: startedIn(session.data.info()?.metadata)! })
+                  : language.t("openrho.hero.ready", { agent: chatAgent.name(session.data.info()?.agent) })
+              }
+            />
+            <div style={{ height: `${timeline.inset()}px`, flex: "none" }} />
+          </div>
+        </Show>
         {/* OpenRho's frame hides the header that holds the find bar, so the bar floats over the chat's top edge. */}
-        <Show when={openrho() && messagesReady()}>
+        <Show when={openrho() && conversationVisible() && messagesReady()}>
           <div class="absolute top-2 end-4 z-40">
             <TimelineSearchBar controller={timelineSearch} />
           </div>
@@ -506,7 +574,17 @@ function SessionScreenContent(props: {
           )}
         </Show>
       </div>
-      <Show when={!isDesktop() && !!session.identity.params.id && bottomMobileTabs()}>{mobileTabs()}</Show>
+      <Show when={session.identity.params.id}>
+        <WhatItDid
+          messages={() => session.history.messages()}
+          older={{
+            more: () => data.session.message.more(session.identity.params.id ?? ""),
+            load: (signal) => data.session.message.loadMore(session.identity.params.id ?? "", { signal }),
+          }}
+          reveal={timeline.actions.revealMessage}
+        />
+      </Show>
+      <Show when={projectStrips() && bottomMobileTabs()}>{mobileTabs()}</Show>
     </>
   )
 
@@ -578,15 +656,18 @@ function SessionScreenContent(props: {
                       size={screen.size}
                       contentWidth={screen.side.contentWidth}
                       drag={drag}
+                      // Under OpenRho's frame the one button for it stays in the chat's top bar.
                       toggle={
-                        <div
-                          data-slot="session-review-panel-toggle"
-                          classList={{ invisible: !toggleInPanel() }}
-                          onPointerDown={hideTimelineScrollbar}
-                          onClick={hideTimelineScrollbar}
-                        >
-                          <SessionReviewToggle onToggle={region.toggle} />
-                        </div>
+                        openrho() ? undefined : (
+                          <div
+                            data-slot="session-review-panel-toggle"
+                            classList={{ invisible: !toggleInPanel() }}
+                            onPointerDown={hideTimelineScrollbar}
+                            onClick={hideTimelineScrollbar}
+                          >
+                            <SessionReviewToggle onToggle={region.toggle} />
+                          </div>
+                        )
                       }
                     />
                   </div>

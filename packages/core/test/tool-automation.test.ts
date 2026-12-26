@@ -1,19 +1,19 @@
 import { describe, expect, spyOn } from "bun:test"
 import { DateTime, Effect, Layer, Stream } from "effect"
-import { Agent } from "@opencode/core/agent"
-import { Automation } from "@opencode/core/automation"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { Config } from "@opencode/core/config"
-import { Environment } from "@opencode/core/environment/index"
-import { PermissionPolicy } from "@opencode/core/permission/policy"
-import { Project } from "@opencode/core/project"
-import { AbsolutePath } from "@opencode/core/schema"
-import { Session } from "@opencode/core/session"
-import { Tool } from "@opencode/core/tool"
-import { AutomationTools } from "@opencode/core/tool/plugin/automation"
-import { Workspace } from "@opencode/core/workspace"
-import { Document, Info } from "@opencode/schema/config"
-import type { CommandDefinition } from "@opencode/plugin/effect/command"
+import { Agent } from "@openrho/core/agent"
+import { Automation } from "@openrho/core/automation"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { Config } from "@openrho/core/config"
+import { Environment } from "@openrho/core/environment/index"
+import { PermissionPolicy } from "@openrho/core/permission/policy"
+import { Project } from "@openrho/core/project"
+import { AbsolutePath } from "@openrho/core/schema"
+import { Session } from "@openrho/core/session"
+import { Tool } from "@openrho/core/tool"
+import { AutomationTools } from "@openrho/core/tool/plugin/automation"
+import { Workspace } from "@openrho/core/workspace"
+import { Document, Info } from "@openrho/schema/config"
+import type { CommandDefinition } from "@openrho/plugin/effect/command"
 import { testEffect } from "./lib/effect"
 import { permissionLayer } from "./lib/permission"
 import { codeModeListings, executeTool, registerToolPlugin, toolIdentity, toolNodeReplacements } from "./lib/tool"
@@ -31,6 +31,7 @@ const names = [
   "automation_pause",
   "automation_resume",
   "automation_delete",
+  "automation_keep_running",
 ].map((name) => name.replace("automation_", "automation."))
 
 const it = testEffect(AppNodeBuilder.build(Tool.node, toolNodeReplacements()))
@@ -88,9 +89,15 @@ const memory = () => {
         ),
       ),
     pause: (id) => update(id, "paused"),
+    stop: (id) => update(id, "paused"),
     resume: (id) => update(id, "active"),
     runNow: find,
+    runHistory: () => Effect.succeed({ runs: [], unknown: 0, earlier: 0 }),
     remove: (id) => find(id).pipe(Effect.map(() => void rows.delete(id))),
+    hold: () => Effect.die("unused automation.hold"),
+    place: () => Effect.die("unused automation.place"),
+    release: () => Effect.die("unused automation.release"),
+    carried: () => Effect.die("unused automation.carried"),
     enabled: () => Effect.sync(() => config.enabled),
     tick: Effect.void,
     waiting: Effect.succeed(false),
@@ -204,6 +211,16 @@ describe("AutomationTools", () => {
           source: { type: "tool", messageID: toolIdentity.messageID, id: expect.any(String) },
         },
       )
+    }),
+  )
+
+  it.effect("asked to keep a chat running, shows the person a card and moves nothing", () =>
+    Effect.gen(function* () {
+      const { registry } = yield* setup()
+      const result = yield* call(registry, "automation_keep_running", {})
+      expect(result.content?.[0]).toMatchObject({ text: expect.stringContaining('"moved":false') })
+      expect(JSON.stringify(result.metadata)).toContain(`"keepRunning":{"sessionID":"${sessionID}"}`)
+      expect(yield* direct(registry, "automation_keep_running", {})).toContain("Nothing has moved")
     }),
   )
 

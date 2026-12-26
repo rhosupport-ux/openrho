@@ -1,10 +1,10 @@
 export * as PushList from "./list.js"
 
 import { Clock, Context, Effect, Layer, Option, Schema, Semaphore, Stream } from "effect"
-import { Push } from "@opencode/schema/push"
-import type { Session } from "@opencode/schema/session"
-import { SessionEvent } from "@opencode/schema/session-event"
-import { makeGlobalNode } from "@opencode/util/effect/app-node"
+import { Push } from "@openrho/schema/push"
+import type { Session } from "@openrho/schema/session"
+import { SessionEvent } from "@openrho/schema/session-event"
+import { makeGlobalNode } from "@openrho/util/effect/app-node"
 import { Bus } from "../bus.js"
 import { KV } from "../kv.js"
 import { PushCrypto } from "./crypto.js"
@@ -68,13 +68,21 @@ export interface Targets {
   readonly sessions: Record<string, Push.Bell>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/PushList") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/PushList") {}
 
 const deviceKey = (id: Push.DeviceID) => `push:device:${id}`
 const devicePrefix = "push:device:"
 const settingsKey = "push:settings"
 const sessionKey = (sessionID: string) => `push:session:${sessionID}`
 const sessionPrefix = "push:session:"
+
+// Written by the server's list of paired phones (server/src/paired-devices.ts), read here before a message is sent.
+/** Whose messages these are: the access the phone signed on with. */
+export const ownerKey = (id: string) => `pairing:push:${id}`
+/** There for a phone that came in through the account: it never has terminals. */
+export const doorKey = (id: string) => `pairing:pushdoor:${id}`
+/** `true` while an owner's Terminals switch is off. */
+export const terminalsOffKey = (owner: string) => `pairing:terminals-off:${owner}`
 
 const decodeStored = Schema.decodeUnknownOption(Stored)
 const decodeSettings = Schema.decodeUnknownOption(Push.Settings)

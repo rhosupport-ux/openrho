@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test"
-import { Harness } from "@opencode/core/session/harness/harness"
-import { CodexHarness } from "@opencode/core/session/harness/codex"
+import { Harness } from "@openrho/core/session/harness/harness"
+import { CodexHarness } from "@openrho/core/session/harness/codex"
 
 const SESSION_ID = "d9999999-8888-7777-6666-555555555555"
 

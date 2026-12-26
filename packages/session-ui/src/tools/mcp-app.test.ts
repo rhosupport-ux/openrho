@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import type { McpResourceContent } from "@opencode/client/promise"
+import type { McpResourceContent } from "@openrho/client/promise"
 import { Option } from "effect"
 import {
   createMcpAppBridge,
@@ -66,7 +66,6 @@ describe("MCP App documents", () => {
     expect(document?.html).toContain(
       "connect-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'self'",
     )
-    expect(document?.border).toBe(true)
   })
 
   test("allow only well-formed origins the server declares", () => {
@@ -79,7 +78,6 @@ describe("MCP App documents", () => {
               resourceDomains: ["https://*.cdn.example.com"],
             },
             permissions: { clipboardWrite: {}, camera: true },
-            prefersBorder: false,
           },
         },
       }),
@@ -91,7 +89,36 @@ describe("MCP App documents", () => {
       "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data: https://*.cdn.example.com;",
     )
     expect(document?.html).not.toContain("evil.com")
-    expect(document?.border).toBe(false)
+  })
+
+  test("leave out the person's own computer, their home network and unencrypted addresses", () => {
+    const near = [
+      "http://127.0.0.1:*",
+      "https://localhost:8080",
+      "https://app.localhost",
+      "wss://127.1",
+      "https://0.0.0.0",
+      "https://10.0.0.5",
+      "https://172.20.1.1",
+      "https://192.168.1.1",
+      "https://169.254.169.254",
+      "https://100.100.1.1",
+      "https://2130706433",
+      "https://0x7f000001",
+      "https://printer.local",
+      "https://box.tail1234.ts.net",
+      "https://*.168.1.1",
+      "https://*.1.1",
+      "https://*.1.254",
+      "https://router",
+      "http://api.example.com",
+    ]
+
+    const far = ["https://api.example.com", "wss://live.example.com:8443", "https://8.8.8.8"]
+
+    expect(
+      mcpAppDocument(view({ _meta: { ui: { csp: { connectDomains: [...near, ...far] } } } }), URI)?.csp.connectDomains,
+    ).toEqual(far)
   })
 
   test("decode a base64 view and refuse one that is not HTML", () => {
@@ -107,7 +134,7 @@ describe("MCP App documents", () => {
     expect(mcpAppDocument(view({ mimeType: "image/png" }), URI)).toBeUndefined()
   })
 
-  test("put OpenCode's doctype and CSP ahead of everything the server sent", () => {
+  test("put OpenRho's doctype and CSP ahead of everything the server sent", () => {
     const head = '<!doctype html><meta http-equiv="Content-Security-Policy" content="x">'
 
     for (const html of [
@@ -134,7 +161,12 @@ describe("MCP App bridge", () => {
         return Promise.resolve({ isError: false, content: [{ type: "text", text: "done" }] })
       },
       read: () => Promise.resolve(view()),
-      openLink: (url) => links.push(url),
+      openLink: (url) => {
+        if (url.includes("unasked")) return false
+        links.push(url)
+
+        return true
+      },
       resize: (height) => heights.push(height),
       context: () => ({ theme: "dark", locale: "en", timeZone: "UTC" }),
       version: "1.2.3",
@@ -178,7 +210,7 @@ describe("MCP App bridge", () => {
       id: 1,
       result: {
         protocolVersion: "2026-01-26",
-        hostInfo: { name: "opencode", version: "1.2.3" },
+        hostInfo: { name: "OpenRho", version: "1.2.3" },
         hostCapabilities: {
           serverTools: {},
           serverResources: {},
@@ -219,7 +251,7 @@ describe("MCP App bridge", () => {
     expect(posted.at(-1)).not.toHaveProperty("result.contents.0.type")
   })
 
-  test("open web links, resize the frame and turn down what OpenCode does not support", async () => {
+  test("open web links, resize the frame and turn down what OpenRho does not support", async () => {
     const { receive, posted, links, heights } = setup()
 
     await receive({ jsonrpc: "2.0", id: 4, method: "ui/open-link", params: { url: "https://example.com/a" } })

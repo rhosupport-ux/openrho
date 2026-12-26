@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test"
-import { App } from "@opencode/core/app"
-import { ServerHandoff } from "@opencode/core/codemode/handoff-signal"
-import { CodeModeSnapshots } from "@opencode/core/codemode/snapshots"
-import { CodeModeTool } from "@opencode/core/codemode/tool"
-import { Job } from "@opencode/core/job"
-import { Agent } from "@opencode/schema/agent"
-import { Session } from "@opencode/schema/session"
-import { SessionMessage } from "@opencode/schema/session-message"
-import { CallID, durable as durableExecute, durablePhases, idempotent, type Info } from "@opencode/schema/tool"
+import { App } from "@openrho/core/app"
+import { ServerHandoff } from "@openrho/core/codemode/handoff-signal"
+import { CodeModeSnapshots } from "@openrho/core/codemode/snapshots"
+import { CodeModeTool } from "@openrho/core/codemode/tool"
+import { Job } from "@openrho/core/job"
+import { Agent } from "@openrho/schema/agent"
+import { Session } from "@openrho/schema/session"
+import { SessionMessage } from "@openrho/schema/session-message"
+import { CallID, durable as durableExecute, durablePhases, idempotent, type Info } from "@openrho/schema/tool"
 import { Duration, Effect, Exit, Fiber, Option, Schema } from "effect"
 import { permissionService } from "../lib/permission"
 import { noToolCalls } from "../lib/tool"
@@ -529,6 +529,18 @@ describe("execute as a durable tool", () => {
     expect(result.metadata.toolCalls[0]?.metadata).not.toHaveProperty("files")
     // The model reads the output's rows, which leave the metadata out.
     expect(result.output.toolCalls[0]).not.toHaveProperty("metadata")
+  })
+
+  test("a durable call's row keeps how its command ended", async () => {
+    const store = CodeModeSnapshots.memory()
+    const durable: CodeModeTool.Durable = {
+      start: () => Effect.succeed({}),
+      wait: () => Effect.succeed({ output: "no such table", metadata: { truncated: false, exit: 3 } }),
+      cancel: () => Effect.void,
+    }
+    const { created } = executeTool(registration("sh", durableTool), { durable })
+    const result = await run(created.execute({ code: "return await tools.sh({ value: 1 })" }, context), store)
+    expect(result.metadata.toolCalls).toMatchObject([{ status: "completed", metadata: { exit: 3 } }])
   })
 
   test("a script that ends before its wait, or doesn't compile, still settles on wait", async () => {

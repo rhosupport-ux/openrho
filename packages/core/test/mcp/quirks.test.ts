@@ -2,18 +2,19 @@ import { describe, expect, test } from "bun:test"
 import fs from "node:fs/promises"
 import path from "node:path"
 import FastCheck from "fast-check"
-import { ConfigMCP } from "@opencode/schema/config/mcp"
-import { EnvironmentHost } from "@opencode/core/environment/host"
-import { Environment } from "@opencode/core/environment/index"
-import { McpClient } from "@opencode/core/mcp/client"
-import { McpTarget } from "@opencode/core/mcp/target"
+import { ConfigMCP } from "@openrho/schema/config/mcp"
+import { EnvironmentHost } from "@openrho/core/environment/host"
+import { Environment } from "@openrho/core/environment/index"
+import { McpClient } from "@openrho/core/mcp/client"
+import { McpTarget } from "@openrho/core/mcp/target"
+import { Session } from "@openrho/core/session"
 import { Effect, Fiber, Layer, Schema, type Scope } from "effect"
 import { TestClock } from "effect/testing"
 import { tmpdirScoped } from "../fixture/tmpdir"
 import { testEffect } from "../lib/effect"
 import { serve, type Era, type Fixture } from "./fixture/http"
 import { README, type Spec } from "./fixture/server"
-import { isRecord } from "@opencode/util/record"
+import { isRecord } from "@openrho/util/record"
 import { first, remote, stdio, world, type Place } from "./harness"
 
 const it = testEffect(Layer.empty)
@@ -171,7 +172,7 @@ const quirks: ReadonlyArray<{
         : undefined,
     check: (place) =>
       Effect.gen(function* () {
-        expect((yield* place.mcp.tools()).map(({ server: _, ...tool }) => tool)).toEqual([
+        expect((yield* place.mcp.tools()).map(({ server: _, url: __, ...tool }) => tool)).toEqual([
           { name: "bad-fields", inputSchema: { type: "object" } },
           { name: "bad-required", inputSchema: { type: "object" } },
           {
@@ -250,6 +251,34 @@ const quirks: ReadonlyArray<{
         yield* server.complete(String(form.metadata?.elicitationID))
         expect((yield* Fiber.join(call)).structured).toEqual({ action: "accept" })
         expect(yield* place.forms.state(form.id)).toEqual({ status: "answered", answer: { elicitation: true } })
+      }),
+  },
+  {
+    // A legacy server does not say which call asks: with two chats waiting on it, neither is named for the other.
+    name: "a legacy form asked while two chats use the server belongs to neither",
+    server: { era: "legacy" },
+    config: {},
+    intercept: untouched,
+    check: (place) =>
+      Effect.gen(function* () {
+        const one = yield* place.mcp
+          .callTool({ server: "fixture", name: "ask", sessionID: Session.ID.make("ses_one") })
+          .pipe(Effect.forkScoped)
+        const earlier = yield* first("the first form", place.forms.list())
+        expect(earlier.sessionID).toBe("ses_one")
+        const two = yield* place.mcp
+          .callTool({ server: "fixture", name: "ask", sessionID: Session.ID.make("ses_two") })
+          .pipe(Effect.forkScoped)
+        const second = yield* first(
+          "the second form",
+          place.forms.list().pipe(Effect.map((list) => list.filter((form) => form.id !== earlier.id))),
+        )
+        expect(second.sessionID).toBe("global")
+        expect(second.title).toBe("fixture is requesting input")
+        yield* place.forms.cancel(earlier.id)
+        yield* place.forms.cancel(second.id)
+        yield* Fiber.join(one)
+        yield* Fiber.join(two)
       }),
   },
   // A tool reply streamed over SSE, whose stream closes before the reply. An event id lets a legacy client resume the
@@ -474,8 +503,8 @@ describe("MCP config boundary", () => {
         command: FastCheck.constantFrom(
           [],
           [""],
-          ["opencode-missing-mcp-server"],
-          ["opencode-missing-mcp-server", "--x"],
+          ["openrho-missing-mcp-server"],
+          ["openrho-missing-mcp-server", "--x"],
         ),
         cwd: FastCheck.constantFrom("", "~", "../..", "missing"),
         environment: FastCheck.constantFrom({}, { "": "" }),

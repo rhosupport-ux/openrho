@@ -1,12 +1,13 @@
-import type { LayoutRoute, Locale } from "@opencode/app/desktop"
+import type { LayoutRoute, Locale } from "@openrho/app/desktop"
 import type { ServerReadyData } from "../../shared/ipc-contract"
 import { localServerStartupError } from "./initialization"
 
 /**
- * How long the window waits for the local server before it shows the error page. Main bounds its own start (two
- * 120 s attempts at most), so this only catches a renderer that never hears back, such as a lost IPC port.
+ * How long the window waits for the local server before it shows the error page. Main waits as long as the server's
+ * process lives (a slow computer's first start can take minutes) and says when it fails, so this only catches a
+ * renderer that never hears back, such as a lost IPC port.
  */
-export const SIDECAR_TIMEOUT_MS = 300_000
+export const SIDECAR_TIMEOUT_MS = 1_800_000
 
 /** How long the window waits, once the server is known, for the rest of startup before it shows the app anyway. */
 export const HYDRATION_TIMEOUT_MS = 30_000
@@ -18,7 +19,7 @@ export type StartupTimer = "sidecar" | "hydration" | "fade"
 
 export type LocaleGate = { readonly settled: false } | { readonly settled: true; readonly value: Locale | undefined }
 
-/** Only the first-launch onboarding preview (`OPENCODE_TEST_ONBOARDING` on `/`) waits for the wordmark to draw. */
+/** Only the first-launch onboarding preview (`OPENRHO_TEST_ONBOARDING` on `/`) waits for the wordmark to draw. */
 export type DrawingPhase = "not-needed" | "pending" | "running" | "done"
 
 /**
@@ -436,6 +437,11 @@ export function selectFirstLaunchSplash(state: StartupState) {
   if (state.status !== "booting" && state.status !== "hydrating" && state.status !== "fading") return false
 
   return state.firstLaunch === true && state.initialUrl === "/"
+}
+
+/** The server is still starting on a computer that never ran OpenRho before. */
+export function selectFirstStart(state: StartupState) {
+  return state.status === "booting" && state.firstLaunch === true
 }
 
 export function selectSplashDeep(state: StartupState) {

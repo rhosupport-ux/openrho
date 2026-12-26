@@ -255,3 +255,19 @@ describe("transitionWorkerLayout", () => {
     expect(workerLayoutComplete(createWorkerLayoutState(true))).toBe(false)
   })
 })
+
+test("pages laid out again for another width replace the ones shown, and the rest lays out anew", () => {
+  const page = (width: number) => ({ width, height: 1056, background: undefined })
+  const shown = createWordLayoutState({ pages: [page(816)], loading: false })
+  const short = transitionWordLayout(shown, { type: "refitted", pages: [page(450), page(450)], loading: false })
+
+  expect(short.state).toEqual({ status: "complete", pages: [page(450), page(450)] })
+  expect(short.effects).toEqual([{ type: "report-details", pageCount: 2 }])
+
+  const long = transitionWordLayout(shown, { type: "refitted", pages: [page(450)], loading: true })
+
+  expect(long).toEqual({ state: { status: "prefix", pages: [page(450)] }, effects: [] })
+  expect(transitionWordLayout(long.state, { type: "paint.queued" }).effects).toEqual([
+    { type: "start-step", attempt: 1, defer: true },
+  ])
+})

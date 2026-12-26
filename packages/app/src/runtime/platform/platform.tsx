@@ -1,9 +1,13 @@
-import { createSimpleContext } from "@opencode/ui/context"
+import { createSimpleContext } from "@openrho/ui/context"
 import type { AsyncStorage, SyncStorage } from "@solid-primitives/storage"
 import type { Accessor } from "solid-js"
 import type { DesktopMenuAction, DesktopZoomLevel } from "@/shell/commands/desktop-menu"
 import type { DraftStore } from "@/runtime/persistence/drafts"
-import type { Bridge } from "@opencode/plugin/gui/host"
+import type { NoticePresenter, Slicer } from "@openrho/plugin/gui"
+import type { Bridge } from "@openrho/plugin/gui/host"
+import type { DictationPlatform } from "./dictation"
+import type { EarPlatform } from "./ear"
+import type { VoicePlatform } from "./voice"
 
 type PickerPaths = string | string[] | null
 
@@ -25,6 +29,22 @@ type PlatformName = "web" | "desktop"
 
 type DesktopOS = "macos" | "windows" | "linux"
 
+/** The command in the terminal, as the desktop main process found it (desktop/src/main/service/command-link.ts). */
+export type CommandLinkStatus = {
+  readonly command: string
+  /** "works" when it answers in the terminal; "own" when an install of the person's own answers instead. */
+  readonly state: "works" | "own" | "not-yet" | "other" | "removed"
+  /** Where our working link is, or where the person's own install answers. */
+  readonly path?: string
+  /** The file in the way, for "other". */
+  readonly blocked?: string
+  readonly onPath: boolean
+  /** The line the person adds to their shell setup, when the folder is not on their PATH. */
+  readonly line?: string
+  /** What makes it work: Add It does "add"; the person adds "path" themselves. */
+  readonly fix: "add" | "path" | "none"
+}
+
 export type FatalRendererErrorLog = {
   error: string
   url: string
@@ -35,7 +55,24 @@ export type FatalRendererErrorLog = {
 
 type PlatformBase = {
   requestMicrophone?(): Promise<boolean>
+  /** One image of this OpenRho window's own contents, never the display or another app. */
+  captureWindow?(): Promise<{ data: Uint8Array; mime: "image/png" }>
+
+  /** Windows of this computer a talk may be shown, one at a time, picked by the person. */
+  sharedWindows?: {
+    /** Not `allowed`: the computer keeps other programs' windows from us until its owner says otherwise. */
+    list(): Promise<{ allowed: boolean; windows: readonly { id: string; name: string; thumbnail: Uint8Array }[] }>
+    capture(id: string): Promise<{ data: Uint8Array; mime: "image/jpeg"; name: string } | null>
+    /** Opens the computer's page where that is allowed. */
+    settings(): Promise<void>
+  }
   setVoiceCallActive?(active: boolean): Promise<void>
+  /** Reading replies aloud (desktop only) */
+  voice?: VoicePlatform
+  /** Speaking instead of typing (desktop only; phones have it in their own app) */
+  dictation?: DictationPlatform
+  /** "Hey Rho" on this computer: absent where the app cannot listen. */
+  ear?: EarPlatform
   /** App version */
   version?: string
 
@@ -44,6 +81,9 @@ type PlatformBase = {
 
   /** Open an authentication page, reporting whether the browser could be launched. */
   openBrowser?(url: string): Promise<boolean>
+
+  /** Bring this window in front of the browser a sign-in just finished in (desktop only) */
+  comeForward?(): Promise<void>
 
   /** Open a local path in a local app (desktop only) */
   openPath?(path: string, app?: string): Promise<void>
@@ -56,17 +96,22 @@ type PlatformBase = {
 
   /**
    * Send a system notification. `options.tag` names it so a later one with the same tag replaces it and
-   * `dismissNotification` can take it back; `options.detail` is a second line saying what it is about.
+   * `dismissNotification` can take it back; `options.detail` is a second line saying what it is about;
+   * `options.asks` says that work waits for an answer.
+   * `options.inFront` shows it on the desktop also while the app is in front, as when the person asks to see one.
    */
   notify(
     title: string,
     description?: string,
     onClick?: () => void,
-    options?: { tag?: string; detail?: string },
+    options?: { tag?: string; detail?: string; asks?: boolean; inFront?: boolean },
   ): Promise<void>
 
   /** Take back the system notification sent with this tag, when it is still shown (desktop only) */
   dismissNotification?(tag: string): void
+
+  /** Let a plugin show the notifications in the system's place, until the returned function runs (desktop only) */
+  presentNotifications?(presenter: NoticePresenter): () => void
 
   /** Draw the user to a window in the background, as a flashing taskbar button on Windows (desktop only) */
   requestAttention?(): Promise<void>
@@ -90,7 +135,7 @@ type PlatformBase = {
   startFileDrag?(path: string): Promise<boolean>
 
   /**
-   * Observe `opencode://` links opened with the app (desktop only). Links that arrived before the first listener
+   * Observe `openrho://` links opened with the app (desktop only). Links that arrived before the first listener
    * are delivered to it at once.
    */
   onDeepLinks?(listener: (urls: string[]) => void): () => void
@@ -102,7 +147,7 @@ type PlatformBase = {
   onSystemResume?(callback: () => void): () => void
 
   /** Open a native save file dialog and write content to the selected path (desktop only) */
-  saveFile?(opts: SaveFilePickerOptions, content: string): Promise<boolean>
+  saveFile?(opts: SaveFilePickerOptions, content: string | Uint8Array): Promise<boolean>
 
   /** Storage mechanism, defaults to localStorage */
   storage?: (name?: string) => SyncStorage | AsyncStorage
@@ -134,6 +179,26 @@ type PlatformBase = {
   /** Allow native pinch/Ctrl-scroll zoom gestures (desktop only) */
   setPinchZoomEnabled?(enabled: boolean): Promise<void> | void
 
+  /** What another agent on this computer runs to reach OpenRho; nothing where the app has no fixed place (desktop only) */
+  shareCommand?(): Promise<string | undefined>
+
+  /** The command in the terminal (desktop only). Nothing where the app has no shared engine folder. */
+  commandLinkStatus?(): Promise<CommandLinkStatus | null>
+
+  /** Put the command in the terminal, or renew it (desktop only). */
+  addCommandLink?(): Promise<CommandLinkStatus | null>
+
+  /** Take the command out of the terminal, and keep it away (desktop only). */
+  removeCommandLink?(): Promise<CommandLinkStatus | null>
+
+  /** A thumb or words about one of our models, sent with this computer's RHOBEAR sign-in (desktop only) */
+  modelFeedback?(feedback: {
+    model: string
+    thumb?: "up" | "down" | null
+    kind?: "feedback"
+    text?: string
+  }): Promise<"sent" | "signed-out" | "failed">
+
   /** Get whether the native spellchecker underlines misspelled words (desktop only) */
   getSpellcheckEnabled?(): Promise<boolean>
 
@@ -152,11 +217,35 @@ type PlatformBase = {
   /** Keep the background service running after the app quits, or stop it on quit (desktop only) */
   setKeepServiceRunning?(enabled: boolean): Promise<void>
 
+  /** Get whether the app keeps the computer awake while a chat or an automation is working (desktop only) */
+  getKeepComputerAwake?(): Promise<boolean>
+
+  /** Keep the computer awake while a chat or an automation is working, or let it sleep (desktop only) */
+  setKeepComputerAwake?(enabled: boolean): Promise<void>
+
+  /** Tell the desktop app whether a chat or an automation is working in this window, so it can hold the computer awake */
+  setWorking?(working: boolean): void
+
+  /**
+   * Whether OpenRho stays when its windows close, so that the phone reaches this computer, and whether it starts with
+   * the computer (desktop only). `ready` is absent until the person was asked, `startsWithComputer` where this
+   * computer has no such thing.
+   */
+  getPhoneReady?(): Promise<{ readonly ready?: boolean; readonly startsWithComputer?: boolean }>
+
+  setPhoneReady?(value: { ready: boolean; startsWithComputer: boolean }): Promise<void>
+
   /** Run a desktop-only menu action from the app chrome */
   runDesktopMenuAction?(action: DesktopMenuAction): Promise<void> | void
 
   /** Check if an editor app exists (desktop only) */
   checkAppExists?(appName: string): Promise<boolean>
+
+  /** The slicers on this computer, with the printers set up in them (desktop only) */
+  slicers?(): Promise<readonly Slicer[]>
+
+  /** Keep a copy of a model in the person's prints folder and open it in one of these slicers (desktop only) */
+  slice?(file: { readonly name: string; readonly bytes: Uint8Array }, slicer: string): Promise<void>
 
   /** Read image from clipboard (desktop only) */
   readClipboardImage?(): Promise<File | null>

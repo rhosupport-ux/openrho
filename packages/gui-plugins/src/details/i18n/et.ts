@@ -54,9 +54,6 @@ export default {
   "mcp.error.status": "Ühendus ebaõnnestus",
   "mcp.error.actionLabel": "Serveri {{name}} üksikasjad",
   "mcp.signIn.open": "Logi sisse: {{name}}",
-  "mcp.signIn.description":
-    "Avaneb brauser, et saaksid teenusesse {{name}} sisse logida. Kui see ei pääse OpenRho'i käitavasse masinasse, kleebi allpool URL, kuhu sind suunati.",
-  "mcp.signIn.waiting": "Autoriseerimise ootamine…",
   "mcp.signIn.failed": "Autoriseerimine ebaõnnestus: {{error}}",
   "mcp.signIn.expired": "Autoriseerimine aegus",
   "mcp.signIn.openBrowser": "Ava brauser",

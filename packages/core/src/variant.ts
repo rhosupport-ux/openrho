@@ -1,6 +1,6 @@
 export * as Variant from "./variant.js"
 
-import { ConfigProvider } from "@opencode/schema/config/provider"
+import { ConfigProvider } from "@openrho/schema/config/provider"
 import { AISDKNative } from "./aisdk-native.js"
 import { Model } from "./model.js"
 import { Provider } from "./provider.js"
@@ -40,6 +40,19 @@ export function resolve(model: Model.Info, supports: readonly Support[] = [{ typ
   return variants.filter((variant, index) => variants.findIndex((other) => other.id === variant.id) === index)
 }
 
+type Levels = Pick<Model.Info, "variants" | "defaultVariant">
+
+/** A model's levels go from the least thinking to the most. Undefined when none is lower, or the level is unknown. */
+export function lower(model: Levels, current = model.defaultVariant) {
+  return model.variants[model.variants.findIndex((item) => item.id === current) - 1]?.id
+}
+
+/** The level that thinks least, unless it is the one in use. */
+export function lowest(model: Levels, current = model.defaultVariant) {
+  const least = model.variants[0]?.id
+  return least === current ? undefined : least
+}
+
 const EFFORTS = ["low", "medium", "high"]
 const ENCRYPTED_REASONING = ["reasoning.encrypted_content"]
 const ADAPTIVE_THINKING = { type: "adaptive", display: "summarized" }
@@ -67,13 +80,17 @@ const enableThinking = (enabled: boolean): Overlay => ({ settings: { enableThink
 const chatTemplate = (kwargs: Record<string, unknown>): Overlay => ({ body: { chat_template_kwargs: kwargs } })
 const templateToggle = (key: string): Variants => toggle(chatTemplate({ [key]: false }), chatTemplate({ [key]: true }))
 
+// A thinking budget lies under the output limit. Where the catalog does not know that limit, under the one the Anthropic
+// protocol then sends by itself.
+const outputLimit = (model: Model.Info) => model.limit.output || ANTHROPIC_OUTPUT_TOKEN_MAX
+
 function budgets(
   model: Model.Info,
   support: Extract<Support, { type: "budget_tokens" }>,
   spell: (tokens: number) => Overlay,
-  ceiling = model.limit.output,
+  ceiling = outputLimit(model),
 ): Variants {
-  const maximum = Math.min(support.max ?? ceiling - 1, model.limit.output - 1, ceiling - 1)
+  const maximum = Math.min(support.max ?? ceiling - 1, outputLimit(model) - 1, ceiling - 1)
   if (maximum <= 0) return []
   const high = Math.min(Math.max(support.min ?? 0, Math.floor((maximum + 1) / 2)), maximum)
   return [variant("high", spell(high)), variant("max", spell(maximum))]
@@ -98,7 +115,7 @@ function claudeInfo(model: Model.Info) {
 }
 
 function manualThinking(model: Model.Info): Overlay | undefined {
-  const tokens = Math.min(16_000, model.limit.output - 1)
+  const tokens = Math.min(16_000, outputLimit(model) - 1)
   if (tokens < 1024) return
   return thinkingBudget(tokens)
 }
@@ -445,7 +462,7 @@ const bedrockConverse: Protocol = (model, support) => {
         support,
         // Claude's budget is a typed setting so the protocol can fit it under the output limit.
         claude ? thinkingBudget : (tokens) => fields({ reasoningConfig: { type: "enabled", budgetTokens: tokens } }),
-        claude ? ANTHROPIC_OUTPUT_TOKEN_MAX : model.limit.output,
+        claude ? ANTHROPIC_OUTPUT_TOKEN_MAX : outputLimit(model),
       )
   }
 }
@@ -485,7 +502,7 @@ const vercelChat: Protocol = (model, support) => {
         model,
         support,
         thinkingBudget,
-        modelID(model).startsWith("alibaba/") ? ALIBABA_THINKING_BUDGET_MAX : model.limit.output,
+        modelID(model).startsWith("alibaba/") ? ALIBABA_THINKING_BUDGET_MAX : outputLimit(model),
       )
   }
 }
@@ -585,108 +602,125 @@ const PROTOCOLS = new Map(
       [
         openaiResponses,
         [
-          "@opencode/ai/providers/openai",
-          "@opencode/ai/providers/openai/responses",
-          "@opencode/ai/providers/azure",
-          "@opencode/ai/providers/azure/responses",
-          "@opencode/ai/providers/amazon-bedrock/mantle",
-          "@opencode/ai/providers/amazon-bedrock/mantle/responses",
-          "@opencode/ai/providers/alibaba/responses",
-          "@opencode/ai/providers/meta",
-          "@opencode/ai/providers/meta/responses",
-          "@opencode/ai/providers/minimax/responses",
-          "@opencode/ai/providers/moonshot/responses",
-          "@opencode/ai/providers/zai-coding-plan/responses",
+          "@openrho/ai/providers/openai",
+          "@openrho/ai/providers/openai/responses",
+          "@openrho/ai/providers/azure",
+          "@openrho/ai/providers/azure/responses",
+          "@openrho/ai/providers/amazon-bedrock/mantle",
+          "@openrho/ai/providers/amazon-bedrock/mantle/responses",
+          "@openrho/ai/providers/alibaba/responses",
+          "@openrho/ai/providers/meta",
+          "@openrho/ai/providers/meta/responses",
+          "@openrho/ai/providers/minimax/responses",
+          "@openrho/ai/providers/moonshot/responses",
+          "@openrho/ai/providers/zai-coding-plan/responses",
         ],
       ],
       [
         openResponses,
         [
-          "@opencode/ai/providers/openai-compatible/responses",
-          "@opencode/ai/providers/openai-compatible-responses",
-          "@opencode/ai/providers/google-vertex/responses",
-          "@opencode/ai/providers/xai",
-          "@opencode/ai/providers/digitalocean/responses",
-          "@opencode/ai/providers/openrouter/responses",
-          "@opencode/ai/providers/venice/responses",
+          "@openrho/ai/providers/openai-compatible/responses",
+          "@openrho/ai/providers/openai-compatible-responses",
+          "@openrho/ai/providers/google-vertex/responses",
+          "@openrho/ai/providers/xai",
+          "@openrho/ai/providers/digitalocean/responses",
+          "@openrho/ai/providers/openrouter/responses",
+          "@openrho/ai/providers/venice/responses",
         ],
       ],
       [
         openaiChat,
         [
-          "@opencode/ai/providers/openai/chat",
-          "@opencode/ai/providers/azure/chat",
-          "@opencode/ai/providers/amazon-bedrock/mantle/chat",
-          "@opencode/ai/providers/cerebras",
-          "@opencode/ai/providers/cohere/chat",
-          "@opencode/ai/providers/digitalocean",
-          "@opencode/ai/providers/fireworks",
-          "@opencode/ai/providers/groq",
-          "@opencode/ai/providers/meta/chat",
-          "@opencode/ai/providers/minimax/chat",
-          "@opencode/ai/providers/mistral",
-          "@opencode/ai/providers/google-vertex/mistral",
-          "@opencode/ai/providers/togetherai",
+          "@openrho/ai/providers/openai/chat",
+          "@openrho/ai/providers/azure/chat",
+          "@openrho/ai/providers/amazon-bedrock/mantle/chat",
+          "@openrho/ai/providers/cerebras",
+          "@openrho/ai/providers/cohere/chat",
+          "@openrho/ai/providers/digitalocean",
+          "@openrho/ai/providers/fireworks",
+          "@openrho/ai/providers/groq",
+          "@openrho/ai/providers/meta/chat",
+          "@openrho/ai/providers/minimax/chat",
+          "@openrho/ai/providers/mistral",
+          "@openrho/ai/providers/google-vertex/mistral",
+          "@openrho/ai/providers/togetherai",
         ],
       ],
       [
         anthropicMessages,
         [
-          "@opencode/ai/providers/anthropic",
-          "@opencode/ai/providers/anthropic-compatible",
-          "@opencode/ai/providers/amazon-bedrock/mantle/messages",
-          "@opencode/ai/providers/azure/messages",
-          "@opencode/ai/providers/google-vertex/messages",
-          "@opencode/ai/providers/google-vertex-messages",
-          "@opencode/ai/providers/meta/messages",
+          "@openrho/ai/providers/anthropic",
+          "@openrho/ai/providers/anthropic-compatible",
+          "@openrho/ai/providers/amazon-bedrock/mantle/messages",
+          "@openrho/ai/providers/azure/messages",
+          "@openrho/ai/providers/google-vertex/messages",
+          "@openrho/ai/providers/google-vertex-messages",
+          "@openrho/ai/providers/meta/messages",
         ],
       ],
       [
         gemini,
         [
-          "@opencode/ai/providers/google",
-          "@opencode/ai/providers/google-vertex",
-          "@opencode/ai/providers/google-vertex/gemini",
-          "@opencode/ai/providers/google/images",
-          "@opencode/ai/providers/google-vertex/images",
+          "@openrho/ai/providers/google",
+          "@openrho/ai/providers/google-vertex",
+          "@openrho/ai/providers/google-vertex/gemini",
+          "@openrho/ai/providers/google/images",
+          "@openrho/ai/providers/google-vertex/images",
         ],
       ],
       [
         zaiChat,
         [
-          "@opencode/ai/providers/zai",
-          "@opencode/ai/providers/zai/chat",
-          "@opencode/ai/providers/zai-coding-plan",
-          "@opencode/ai/providers/zai-coding-plan/chat",
+          "@openrho/ai/providers/zai",
+          "@openrho/ai/providers/zai/chat",
+          "@openrho/ai/providers/zai-coding-plan",
+          "@openrho/ai/providers/zai-coding-plan/chat",
         ],
       ],
       [
         googleInteractions,
-        ["@opencode/ai/providers/google/interactions", "@opencode/ai/providers/google-vertex/interactions"],
+        ["@openrho/ai/providers/google/interactions", "@openrho/ai/providers/google-vertex/interactions"],
       ],
-      [veniceChat, ["@opencode/ai/providers/venice", Provider.aisdk("venice-ai-sdk-provider")]],
-      [vercelGateway, ["@opencode/ai/providers/vercel-ai-gateway", Provider.aisdk("@ai-sdk/gateway")]],
-      [alibabaChat, ["@opencode/ai/providers/alibaba", "@opencode/ai/providers/alibaba/chat"]],
-      [moonshotChat, ["@opencode/ai/providers/moonshot", "@opencode/ai/providers/moonshot/chat"]],
-      [minimaxMessages, ["@opencode/ai/providers/minimax", "@opencode/ai/providers/minimax/messages"]],
-      [openaiCompatible, ["@opencode/ai/providers/openai-compatible"]],
-      [vertexChat, ["@opencode/ai/providers/google-vertex/chat"]],
-      [basetenChat, ["@opencode/ai/providers/baseten"]],
-      [workersAIChat, ["@opencode/ai/providers/cloudflare-workers-ai"]],
-      [deepinfraChat, ["@opencode/ai/providers/deepinfra"]],
-      [deepseekChat, ["@opencode/ai/providers/deepseek"]],
-      [alibabaMessages, ["@opencode/ai/providers/alibaba/messages"]],
-      [moonshotMessages, ["@opencode/ai/providers/moonshot/messages"]],
-      [zaiMessages, ["@opencode/ai/providers/zai-coding-plan/messages"]],
-      [bedrockConverse, ["@opencode/ai/providers/amazon-bedrock"]],
-      [cohere, ["@opencode/ai/providers/cohere"]],
-      [openrouter, ["@opencode/ai/providers/openrouter"]],
-      [cloudflareAIGateway, ["@opencode/ai/providers/cloudflare-ai-gateway"]],
-      [vercelChat, ["@opencode/ai/providers/vercel-ai-gateway/chat"]],
-      [vercelMessages, ["@opencode/ai/providers/vercel-ai-gateway/messages"]],
-      [vercelResponses, ["@opencode/ai/providers/vercel-ai-gateway/responses"]],
+      [veniceChat, ["@openrho/ai/providers/venice", Provider.aisdk("venice-ai-sdk-provider")]],
+      [vercelGateway, ["@openrho/ai/providers/vercel-ai-gateway", Provider.aisdk("@ai-sdk/gateway")]],
+      [alibabaChat, ["@openrho/ai/providers/alibaba", "@openrho/ai/providers/alibaba/chat"]],
+      [moonshotChat, ["@openrho/ai/providers/moonshot", "@openrho/ai/providers/moonshot/chat"]],
+      [minimaxMessages, ["@openrho/ai/providers/minimax", "@openrho/ai/providers/minimax/messages"]],
+      [openaiCompatible, ["@openrho/ai/providers/openai-compatible"]],
+      [vertexChat, ["@openrho/ai/providers/google-vertex/chat"]],
+      [basetenChat, ["@openrho/ai/providers/baseten"]],
+      [workersAIChat, ["@openrho/ai/providers/cloudflare-workers-ai"]],
+      [deepinfraChat, ["@openrho/ai/providers/deepinfra"]],
+      [deepseekChat, ["@openrho/ai/providers/deepseek"]],
+      [alibabaMessages, ["@openrho/ai/providers/alibaba/messages"]],
+      [moonshotMessages, ["@openrho/ai/providers/moonshot/messages"]],
+      [zaiMessages, ["@openrho/ai/providers/zai-coding-plan/messages"]],
+      [bedrockConverse, ["@openrho/ai/providers/amazon-bedrock"]],
+      [cohere, ["@openrho/ai/providers/cohere"]],
+      [openrouter, ["@openrho/ai/providers/openrouter"]],
+      [cloudflareAIGateway, ["@openrho/ai/providers/cloudflare-ai-gateway"]],
+      [vercelChat, ["@openrho/ai/providers/vercel-ai-gateway/chat"]],
+      [vercelMessages, ["@openrho/ai/providers/vercel-ai-gateway/messages"]],
+      [vercelResponses, ["@openrho/ai/providers/vercel-ai-gateway/responses"]],
       [sapAICore, AISDKNative.SAP_AI_CORE_PACKAGES.map(Provider.aisdk)],
       [gitlab, [Provider.aisdk("gitlab-ai-provider")]],
     ] satisfies ReadonlyArray<readonly [Protocol, readonly string[]]>
   ).flatMap(([protocol, names]) => names.map((name): [string, Protocol] => [name, protocol])),
 )
+
+/**
+ * What the maker sends of a model's thinking, where the request itself says so: these makers only offer a summary, and
+ * the settings ask for it. Undefined for every other model.
+ */
+export function thoughtsOf(model: Pick<Model.Info, "settings" | "variants">) {
+  const summary = [model.settings, ...model.variants.map((variant) => variant.settings)].some((settings) => {
+    const thinking = settings?.thinking as { display?: unknown } | undefined
+    const config = settings?.thinkingConfig as { includeThoughts?: unknown } | undefined
+    return (
+      settings?.reasoningSummary !== undefined ||
+      thinking?.display === "summarized" ||
+      config?.includeThoughts === true
+    )
+  })
+  return summary ? ("summary" as const) : undefined
+}

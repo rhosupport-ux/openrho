@@ -67,6 +67,14 @@ export function getConfiguredAgentVariant(input: { agent: Agent | undefined; mod
   return input.agent.variant
 }
 
+/**
+ * A model that can think does think (house rule): at the level its maker recommends, which the engine already sends, and
+ * at "high" where the maker names none.
+ */
+export function unsaidLevel(model: { defaultVariant?: string; variants?: object } | undefined) {
+  return model && !model.defaultVariant && "high" in (model.variants ?? {}) ? "high" : undefined
+}
+
 export function resolveModelVariant(input: VariantInput) {
   if (input.selected.type === "default") return undefined
   const value = input.selected.type === "named" ? input.selected.value : (input.preferred ?? input.configured)

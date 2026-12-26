@@ -1,14 +1,14 @@
-import type { SessionInfo } from "@opencode/client/promise"
+import type { SessionInfo } from "@openrho/client/promise"
 import { createEffect, createMemo, onCleanup } from "solid-js"
 import { createStore } from "solid-js/store"
-import { displayName } from "@opencode/ui/project-avatar"
+import { displayName } from "@openrho/ui/project-avatar"
 import { createDraftComposerState } from "@/composer/state"
 import { isAttachment } from "@/composer/prompt-parts"
 import { useGlobal, type ServerCtx } from "@/runtime/server/runtime"
 import { ServerConnection, serverName, useServers } from "@/runtime/server/registry"
 import { sessionLabel } from "@/session/title"
 import { needsUser } from "@/session/requests/auto-approve-machine"
-import { sessionFormRequest, sessionPermissionRequest } from "@/session/requests/session-request-tree"
+import { sessionFormRequest, sessionPermissionRequest, waitsForPerson } from "@/session/requests/session-request-tree"
 import { projectSettingsKey, useSettings } from "@/settings/model"
 import { sessionBusy } from "@/shell/layout/project-avatar-state"
 import { useLayout } from "@/shell/state/layout"
@@ -233,7 +233,7 @@ function navSession(
     needsUser(ctx.autoApprove.state(item.id), state.autoApprove),
   )
 
-  const form = permission ? undefined : sessionFormRequest([], ctx.data.session.form.list, session.id)
+  const form = permission ? undefined : sessionFormRequest([], ctx.data.session.form.list, session.id, waitsForPerson)
 
   const request = permission ?? form
 

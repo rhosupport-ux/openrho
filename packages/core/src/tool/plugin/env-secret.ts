@@ -1,11 +1,10 @@
 export * as EnvSecretTool from "./env-secret.js"
 
-import { ToolFailure } from "@opencode/ai/effect"
-import type { Context } from "@opencode/plugin/effect/plugin"
-import { Tool } from "@opencode/schema/tool"
+import { ToolFailure } from "@openrho/ai/effect"
+import type { Context } from "@openrho/plugin/effect/plugin"
 import { Effect, Schema } from "effect"
+import { EnvSecretScrub } from "../../env-secret/scrub.js"
 import { EnvSecret } from "../../env-secret.js"
-import type { EnvSecretRedact } from "../../env-secret/redact.js"
 import { Flag } from "../../flag.js"
 import { Form } from "../../form.js"
 import { Location } from "../../location.js"
@@ -37,7 +36,7 @@ export const Output = Schema.Struct({
 export type Output = typeof Output.Type
 
 export const Plugin = {
-  id: "opencode.tool.env-secret",
+  id: "openrho.tool.env-secret",
   effect: Effect.fn("EnvSecretTool.Plugin")(function* (ctx: Context) {
     const secrets = yield* EnvSecret.Service
     const forms = yield* Form.Service
@@ -48,7 +47,7 @@ export const Plugin = {
     yield* ctx.shell.hook("create.before", (invocation) =>
       Effect.gen(function* () {
         if (!(yield* flags.enabled("env_secrets"))) return
-        const resolved = yield* secrets.resolve(location.project.id)
+        const resolved = yield* secrets.resolve(location.project.id, invocation.command)
         for (const [key, value] of Object.entries(resolved)) {
           invocation.env[key] = value
         }
@@ -59,35 +58,7 @@ export const Plugin = {
       Effect.gen(function* () {
         if (!(yield* flags.enabled("env_secrets"))) return
         const redactor = yield* secrets.redactor(location.project.id)
-        if (!redactor.active) return
-
-        if (event.status === "error") {
-          const message = redactor.text(event.error.message)
-          const metadata = event.error.metadata === undefined ? undefined : redactor.value(event.error.metadata)
-          if (message !== event.error.message || metadata !== event.error.metadata) {
-            // The cause is dropped on purpose: a defect's message or stack can hold the raw value.
-            event.error = new Tool.Error({
-              message,
-              ...(metadata === undefined ? {} : { metadata }),
-            })
-          }
-          return
-        }
-
-        const content = scrubContent(event.result.content, redactor)
-        const output = event.result.output === undefined ? undefined : redactor.value(event.result.output)
-        const metadata = event.result.metadata === undefined ? undefined : redactor.value(event.result.metadata)
-        if (
-          content !== event.result.content ||
-          output !== event.result.output ||
-          metadata !== event.result.metadata
-        ) {
-          event.result = {
-            ...(output === undefined ? {} : { output }),
-            content,
-            ...(metadata === undefined ? {} : { metadata }),
-          }
-        }
+        EnvSecretScrub.scrub(event, redactor)
       }),
     )
 
@@ -112,16 +83,24 @@ export const Plugin = {
                 Effect.mapError((error) => new ToolFailure({ message: `Permission denied: ${name}`, error })),
                 Effect.andThen(
                   Effect.gen(function* () {
-                    const existing = findEffective(
-                      yield* secrets.list({ projectID: location.project.id }),
-                      input.name,
-                    )
+                    const existing = findEffective(yield* secrets.list({ projectID: location.project.id }), input.name)
                     if (existing) {
                       const output: Output = { name: existing.name, status: "already_set", scope: existing.scope }
                       return {
                         output,
                         content: `${existing.name} is already set (${existing.scope} scope) and available in shell commands.`,
                         metadata: { name: existing.name, scope: existing.scope, status: "already_set" },
+                      }
+                    }
+
+                    // The person gave it in the chat already: asking again would only annoy.
+                    const given = findPasted(yield* secrets.list({ projectID: location.project.id }), input.name)
+                    if (given) {
+                      const output: Output = { name: given.name, status: "already_set", scope: given.scope }
+                      return {
+                        output,
+                        content: `The user pasted it in a chat; it is kept as ${given.name}. ${EnvSecret.PASTED_USE}`,
+                        metadata: { name: given.name, scope: given.scope, status: "already_set" },
                       }
                     }
 
@@ -173,7 +152,8 @@ export const Plugin = {
                     if (state.status === "cancelled") {
                       return yield* new ToolFailure({
                         message:
-                          state.message ?? `The secret request for ${input.name} was cancelled before a value was provided.`,
+                          state.message ??
+                          `The secret request for ${input.name} was cancelled before a value was provided.`,
                         metadata: { name: input.name, cancelled: true },
                       })
                     }
@@ -186,10 +166,7 @@ export const Plugin = {
                     }
 
                     // Re-read the store to verify the secret was actually persisted via the write-only API.
-                    const saved = findEffective(
-                      yield* secrets.list({ projectID: location.project.id }),
-                      input.name,
-                    )
+                    const saved = findEffective(yield* secrets.list({ projectID: location.project.id }), input.name)
                     if (!saved) {
                       return yield* new ToolFailure({
                         message: `${input.name} is still not set. The user has to add it in OpenRho Secrets (the desktop app's Settings › Secrets, or /secret ${input.name} in its composer) before shell commands can use it.`,
@@ -218,25 +195,31 @@ function fallbackMessage(name: EnvSecret.Name, reason: string | undefined) {
   ].join("\n\n")
 }
 
+/** The newest one the person pasted for this name: a changed key gets a number, and the old one stays beside it. */
+function findPasted(items: ReadonlyArray<EnvSecret.Summary>, target: EnvSecret.Name) {
+  const name = EnvSecret.pasted(target)
+  const number = (item: EnvSecret.Summary) =>
+    item.name === name
+      ? 1
+      : item.name.startsWith(`${name}_`)
+        ? Number(/^\d+$/.exec(item.name.slice(name.length + 1))?.[0] ?? 0)
+        : 0
+  const found = items.filter((item) => number(item) > 0)
+  const own = found.filter((item) => item.scope === "project")
+
+  return (own.length ? own : found).reduce<EnvSecret.Summary | undefined>(
+    (best, item) =>
+      !best ||
+      item.timeCreated > best.timeCreated ||
+      (item.timeCreated === best.timeCreated && number(item) > number(best))
+        ? item
+        : best,
+    undefined,
+  )
+}
+
 function findEffective(items: ReadonlyArray<EnvSecret.Summary>, target: EnvSecret.Name) {
   const project = items.find((item) => item.name === target && item.scope === "project")
   if (project) return project
   return items.find((item) => item.name === target && item.scope === "global")
-}
-
-function scrubContent(
-  content: Tool.Result["content"],
-  redactor: EnvSecretRedact.Redactor,
-): Tool.Result["content"] {
-  if (typeof content === "string") return redactor.text(content)
-  if (content === undefined) return undefined
-  let changed = false
-  const next = content.map((item) => {
-    if (item.type !== "text") return item
-    const text = redactor.text(item.text)
-    if (text === item.text) return item
-    changed = true
-    return { ...item, text }
-  })
-  return changed ? next : content
 }

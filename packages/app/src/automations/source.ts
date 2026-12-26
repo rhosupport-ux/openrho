@@ -1,19 +1,24 @@
-import type { AutomationInfo } from "@opencode/client/promise"
-import { createSimpleContext } from "@opencode/ui/context"
+import { useContext } from "solid-js"
+import type { AutomationInfo } from "@openrho/client/promise"
+import { createSimpleContext } from "@openrho/ui/context"
 import { useQueries } from "@tanstack/solid-query"
-import { createEffect, createMemo } from "solid-js"
+import { createEffect, createMemo, createSignal } from "solid-js"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
+import { COMPUTERS } from "@/runtime/server/reach"
 import { useGlobal } from "@/runtime/server/runtime"
 import { useLayout } from "@/shell/state/layout"
 import { useTabs } from "@/shell/tabs/tabs"
 
-export const { use: useAutomationSource, provider: AutomationSourceProvider } = createSimpleContext({
+const AutomationSource = createSimpleContext({
   name: "AutomationSource",
   init: () => {
     const global = useGlobal()
     const servers = useServers()
     const layout = useLayout()
     const tabs = useTabs()
+    // The Automations place lies over whatever route is open.
+    const [shown, setShown] = createSignal(false)
+    const open = () => shown() || layout.route().type === "automations"
 
     const connections = createMemo(() =>
       servers.visible.flatMap((conn) => {
@@ -24,7 +29,6 @@ export const { use: useAutomationSource, provider: AutomationSourceProvider } = 
         const selected = layout.home.selection()
         const last = tabs.lastTarget()
         const route = layout.route()
-        const open = route.type === "automations"
 
         const draft =
           route.type === "draft"
@@ -46,7 +50,7 @@ export const { use: useAutomationSource, provider: AutomationSourceProvider } = 
               last?.server === server ? last.directory : undefined,
               // Each folder asked about is a location the server sets up. Outside the view, ask only
               // about the ones already open; the view itself also checks every tab and used project.
-              ...(open
+              ...(open()
                 ? [
                     ...tabs.store.flatMap((tab) =>
                       tab.server !== server
@@ -91,9 +95,10 @@ export const { use: useAutomationSource, provider: AutomationSourceProvider } = 
     // signal: an empty server keeps polling only while an open folder offers /automation.
     const queries = useQueries(() => ({
       queries: connections().map((item) => {
-        const open = layout.route().type === "automations"
+        const watching = open()
         const offered = enabled().some((target) => target.server === item.server)
-        const interval = open ? 5_000 : 30_000
+        // Asking a computer behind the account's door is a request to the cloud.
+        const interval = watching ? 5_000 : item.server.startsWith(COMPUTERS) ? 60_000 : 30_000
 
         return {
           queryKey: [item.ctx.sdk.scope, "automations"] as const,
@@ -103,7 +108,7 @@ export const { use: useAutomationSource, provider: AutomationSourceProvider } = 
           retry: false,
           // Poll faster while a run is in progress, so its output appears soon after it finishes.
           refetchInterval: (query: { state: { data?: AutomationInfo[] } }) =>
-            open && query.state.data?.some((row) => row.running)
+            watching && query.state.data?.some((row) => row.running)
               ? 1_000
               : query.state.data?.length || offered
                 ? interval
@@ -125,6 +130,7 @@ export const { use: useAutomationSource, provider: AutomationSourceProvider } = 
     return {
       enabled,
       entries,
+      setShown,
       loading: () => queries.some((query) => query.isPending),
       failed: () =>
         queries.some(
@@ -133,5 +139,11 @@ export const { use: useAutomationSource, provider: AutomationSourceProvider } = 
     }
   },
 })
+
+export const useAutomationSource = AutomationSource.use
+
+export const AutomationSourceProvider = AutomationSource.provider
+
+export const useOptionalAutomationSource = () => useContext(AutomationSource.context)
 
 export type AutomationEntry = ReturnType<ReturnType<typeof useAutomationSource>["entries"]>[number]

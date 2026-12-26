@@ -11,7 +11,7 @@ const id = "12345678-1234-1234-1234-123456789abc"
 const relay = "https://relay.example.com"
 
 const start = Effect.fnUntraced(function* () {
-  const directory = (yield* tmpdirScoped("opencode-push-routes-")).path
+  const directory = (yield* tmpdirScoped("openrho-push-routes-")).path
   const started = yield* ServerProcess.start<never, never>({
     password: "secret",
     app: { version: "test-version" },
@@ -38,7 +38,11 @@ const start = Effect.fnUntraced(function* () {
 })
 
 // A later app may send keys this server doesn't know, such as the format versions it reads.
-const register = (publicKey: string, callbackURL = `${relay}/v2/notify/sealed`) =>
+const register = (
+  publicKey: string,
+  callbackURL = `${relay}/v2/notify/sealed`,
+  settings?: { default: string; off: string[] },
+) =>
   JSON.stringify({
     callbackURL,
     expiresAt: Date.now() + 86_400_000,
@@ -46,6 +50,7 @@ const register = (publicKey: string, callbackURL = `${relay}/v2/notify/sealed`) 
     platform: "android",
     name: "Pixel",
     formats: [1],
+    ...(settings && { settings }),
   })
 
 const phoneKey = () => {
@@ -59,13 +64,14 @@ it.live("registers, lists and removes a phone", () =>
     const request = yield* start()
     const registered = yield* request(`/api/experimental/push/device/${id}`, {
       method: "PUT",
-      body: register(phoneKey()),
+      body: register(phoneKey(), undefined, { default: "all", off: ["failed"] }),
     })
     expect(registered.status).toBe(200)
     expect(Buffer.from(registered.body.data.publicKey, "base64")).toHaveLength(65)
 
     const listed = yield* request("/api/experimental/push")
     expect(listed.body.data.devices.map((device: { id: string }) => device.id)).toEqual([id])
+    expect(listed.body.data.devices[0].settings).toEqual({ default: "all", off: ["failed"] })
     expect(JSON.stringify(listed.body)).not.toContain("/v2/notify")
     expect(JSON.stringify(listed.body)).not.toContain(registered.body.data.publicKey)
 
@@ -155,6 +161,16 @@ it.live("updates phones and sets session bells", () =>
     expect((yield* request(`/api/experimental/push/session/${parent.body.data.id}`, { method: "DELETE" })).status).toBe(
       204,
     )
+
+    const kinds = yield* request(device, {
+      method: "PATCH",
+      body: JSON.stringify({ settings: { default: "attention", off: ["needs-you", "other-agents"] } }),
+    })
+    expect(kinds.body.data.settings).toEqual({ default: "attention", off: ["needs-you", "other-agents"] })
+    expect((yield* request("/api/experimental/push")).body.data.devices[0].settings).toEqual({
+      default: "attention",
+      off: ["needs-you", "other-agents"],
+    })
 
     expect((yield* request(`${device}/session/ses_push`, { method: "DELETE" })).status).toBe(204)
     expect((yield* request("/api/experimental/push/session/ses_push", { method: "DELETE" })).status).toBe(204)

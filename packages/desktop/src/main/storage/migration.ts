@@ -35,7 +35,7 @@ export function migrateDatabase(db: DatabaseSync) {
   return pending.map((migration) => migration.id)
 }
 
-/** The CLI's opencode.db, reached through a symlink or a copy. Both apps define `blob` and `migration`, so they can't share one file. */
+/** The CLI's openrho.db, reached through a symlink or a copy. Both apps define `blob` and `migration`, so they can't share one file. */
 export function isCliDatabase(db: DatabaseSync) {
   return (
     db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('session', 'session_v2')").get() !==

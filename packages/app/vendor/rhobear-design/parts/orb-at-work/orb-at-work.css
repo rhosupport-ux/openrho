@@ -1,0 +1,9 @@
+/* The small orb beside what the agent does. Ink is the text colour; the balls take --rb-orb-ball. */
+.rb-orb-work { display: inline-flex; align-items: center; gap: var(--rb-space-2); vertical-align: middle; }
+.rb-orb-work canvas { flex: none; display: block; color: var(--rb-orb-ink, currentColor); outline: 0 none var(--rb-orb-ball, var(--rb-work, var(--rb-accent))); }
+/* An ordinary screen: a row often begins between two pixels, and blending them would blur the dots. */
+.rb-orb-work canvas[data-plain] { image-rendering: pixelated; }
+.rb-orb-work[data-state="done"] canvas { outline-color: var(--rb-orb-good, var(--rb-green)); }
+.rb-orb-work[data-state="failed"] canvas { outline-color: var(--rb-orb-bad, var(--rb-red)); }
+.rb-orb-word[data-quiet] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .rb-orb-word[data-quiet] { position: static; width: auto; height: auto; clip-path: none; } }

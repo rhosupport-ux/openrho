@@ -1,4 +1,4 @@
-import { compose, type Entry } from "@opencode/plugin/gui/host"
+import { compose, type Entry } from "@openrho/plugin/gui/host"
 import context from "./context"
 import contextRenderer from "./context/renderer"
 import btw from "./btw"
@@ -23,8 +23,14 @@ import ssh from "./ssh"
 import sshRenderer from "./ssh/renderer"
 import wsl from "./wsl"
 import wslRenderer from "./wsl/renderer"
+import computers from "./computers"
+import computersRenderer from "./computers/renderer"
 import microsoftOffice from "./microsoft-office"
 import microsoftOfficeRenderer from "./microsoft-office/renderer"
+import whiteboard from "./whiteboard"
+import whiteboardRenderer from "./whiteboard/renderer"
+import modelEditor from "./shape-it"
+import modelEditorRenderer from "./shape-it/renderer"
 import sources from "./sources"
 import sourcesRenderer from "./sources/renderer"
 import goal from "./goal"
@@ -51,7 +57,10 @@ export const builtins = compose({
   updater: { ...updater, windowEntry: eager(updaterRenderer) },
   ssh: { ...ssh, windowEntry: eager(sshRenderer) },
   wsl: { ...wsl, windowEntry: eager(wslRenderer) },
+  computers: { ...computers, windowEntry: eager(computersRenderer) },
   "microsoft-office": { ...microsoftOffice, windowEntry: eager(microsoftOfficeRenderer) },
+  whiteboard: { ...whiteboard, windowEntry: eager(whiteboardRenderer) },
+  "shape-it": { ...modelEditor, windowEntry: eager(modelEditorRenderer) },
   sources: { ...sources, windowEntry: eager(sourcesRenderer) },
   goal: { ...goal, windowEntry: eager(goalRenderer) },
   "mcp-app": { ...mcpApp, windowEntry: eager(mcpAppRenderer) },

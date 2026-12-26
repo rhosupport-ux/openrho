@@ -1,0 +1,4 @@
+.used-skills { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 6px; font-size: 13px; color: var(--rb-muted, inherit); }
+.used-skills > b, .used-skills > button { padding: 4px 11px; border: 0; border-radius: 999px; background: var(--rb-press, rgb(127 127 127 / 0.14)); color: inherit; font: inherit; font-weight: 500; }
+.used-skills > button { cursor: pointer; }
+.used-skills > button:hover { background: var(--rb-accent-soft); }

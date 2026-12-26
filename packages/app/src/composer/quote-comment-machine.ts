@@ -1,5 +1,5 @@
 import { createSignal, getOwner, onCleanup, untrack } from "solid-js"
-import type { ComposerQuoteAnchor } from "@opencode/plugin/gui"
+import type { ComposerQuoteAnchor } from "@openrho/plugin/gui"
 import type { QuoteSource } from "./quote-source"
 
 /**
@@ -42,8 +42,12 @@ export type QuoteCommentEvent =
   | { readonly type: "opened"; readonly key: string; readonly anchor?: ComposerQuoteAnchor }
   | { readonly type: "closed" }
   | { readonly type: "draft.changed"; readonly draft: string }
+  /** The card took something out of the words: they are the editor's, also while the card holds their send. */
+  | { readonly type: "draft.replaced"; readonly draft: string }
   | { readonly type: "send.requested"; readonly draft: string }
   | { readonly type: "send.settled"; readonly attempt: number; readonly sent: boolean }
+  /** The card closed before the send: the editor goes back to open with its words, which is no failure. */
+  | { readonly type: "send.cancelled"; readonly attempt: number }
   /** The context items still in the draft; an editor whose quote is gone closes. */
   | { readonly type: "retained"; readonly keys: readonly string[] }
   | { readonly type: "disposed" }
@@ -83,7 +87,22 @@ export function transitionQuoteComment(state: QuoteCommentState, event: QuoteCom
     return { state: { status: "closed", issued: state.issued }, effects: NO_EFFECTS }
   }
 
+  if (event.type === "draft.replaced") {
+    if (state.status === "sending") return { state: { ...state, draft: event.draft }, effects: NO_EFFECTS }
+
+    return transitionQuoteComment(state, { type: "draft.changed", draft: event.draft })
+  }
+
   if (state.status === "sending") {
+    if (event.type === "send.cancelled") {
+      if (event.attempt !== state.attempt) return stay(state)
+
+      return {
+        state: { status: "open", issued: state.issued, key: state.key, draft: state.draft, anchor: state.anchor },
+        effects: NO_EFFECTS,
+      }
+    }
+
     if (event.type !== "send.settled" || event.attempt !== state.attempt) return stay(state)
 
     if (event.sent) return { state: { status: "closed", issued: state.issued }, effects: NO_EFFECTS }
@@ -132,6 +151,9 @@ export function transitionQuoteComment(state: QuoteCommentState, event: QuoteCom
   return stay(state)
 }
 
+/** What a comment's send settled as: sent, not sent, or closed by the card before it went. */
+export type CommentSendResult = boolean | "cancelled"
+
 /** The quote whose editor is open, or `undefined`. */
 export function selectQuoteCommentKey(state: QuoteCommentState) {
   return state.status === "closed" || state.status === "disposed" ? undefined : state.key
@@ -167,7 +189,7 @@ export type QuoteCommentController = ReturnType<typeof createQuoteCommentControl
 export function createQuoteCommentController() {
   const [state, setState] = createSignal(INITIAL_QUOTE_COMMENT_STATE)
   // Handed from `send` to the `send.run` effect it causes in the same dispatch.
-  let submit: ((key: string, comment: string) => Promise<boolean>) | undefined
+  let submit: ((key: string, comment: string) => Promise<CommentSendResult>) | undefined
 
   const dispatch = (event: QuoteCommentEvent) => {
     const previous = untrack(state)
@@ -183,7 +205,12 @@ export function createQuoteCommentController() {
 
     if (!send) return dispatch({ type: "send.settled", attempt: effect.attempt, sent: false })
     void Promise.try(() => send(effect.key, effect.draft)).then(
-      (sent) => dispatch({ type: "send.settled", attempt: effect.attempt, sent }),
+      (result) =>
+        dispatch(
+          result === "cancelled"
+            ? { type: "send.cancelled", attempt: effect.attempt }
+            : { type: "send.settled", attempt: effect.attempt, sent: result },
+        ),
       () => dispatch({ type: "send.settled", attempt: effect.attempt, sent: false }),
     )
   }
@@ -198,7 +225,8 @@ export function createQuoteCommentController() {
       dispatch(key ? { type: "opened", key, anchor } : { type: "closed" }),
     retain: (keys: readonly string[]) => dispatch({ type: "retained", keys }),
     setDraft: (draft: string) => dispatch({ type: "draft.changed", draft }),
-    send: (draft: string, send: (key: string, comment: string) => Promise<boolean>) => {
+    replaceDraft: (draft: string) => dispatch({ type: "draft.replaced", draft }),
+    send: (draft: string, send: (key: string, comment: string) => Promise<CommentSendResult>) => {
       submit = send
       dispatch({ type: "send.requested", draft })
       submit = undefined

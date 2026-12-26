@@ -1,11 +1,11 @@
 export * as WebSearch from "./websearch.js"
 
-import { WebSearch } from "@opencode/schema/websearch"
-import type { Session } from "@opencode/schema/session"
-import { SessionEvent } from "@opencode/schema/session-event"
+import { WebSearch } from "@openrho/schema/websearch"
+import type { Session } from "@openrho/schema/session"
+import { SessionEvent } from "@openrho/schema/session-event"
 import { Clock, Context, Effect, Layer, Option, Schema, Stream } from "effect"
 import { HttpClientError } from "effect/http"
-import { makeLocationNode } from "@opencode/util/effect/app-node"
+import { makeLocationNode } from "@openrho/util/effect/app-node"
 import { Bus } from "./bus.js"
 import { KV } from "./kv.js"
 import { WebSearchMcp } from "./plugin/websearch/mcp.js"
@@ -17,7 +17,7 @@ export type ID = WebSearch.ID
 export const Provider = WebSearch.Provider
 export type Provider = WebSearch.Provider
 
-export { Event } from "@opencode/schema/websearch"
+export { Event } from "@openrho/schema/websearch"
 
 export const Input = WebSearch.Input
 export type Input = WebSearch.Input
@@ -34,6 +34,8 @@ export const Selection = Schema.Union([ID, Schema.Literal("random"), Schema.Lite
 export type Selection = typeof Selection.Type
 
 export interface ProviderImplementation extends Provider {
+  readonly named?: boolean
+  readonly first?: () => boolean
   readonly execute: (input: ProviderInput) => Effect.Effect<readonly Result[], unknown>
 }
 
@@ -69,7 +71,7 @@ export interface Interface extends State.Transformable<Editor> {
   ) => Effect.Effect<Response, Error>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/WebSearch") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/WebSearch") {}
 
 type Data = {
   readonly providers: Map<ID, ProviderImplementation>
@@ -104,10 +106,10 @@ const layer = Layer.effect(
       Effect.forkScoped({ startImmediately: true }),
     )
     const providers = (data: Data) =>
-      Array.from(data.providers.values(), (provider) => ({
-        id: provider.id,
-        name: provider.name,
-      })).toSorted((a, b) => a.name.localeCompare(b.name))
+      Array.from(data.providers.values())
+        // Ours leads the list while it can answer; the rest follow by name.
+        .toSorted((a, b) => Number(!a.first?.()) - Number(!b.first?.()) || a.name.localeCompare(b.name))
+        .map((provider) => ({ id: provider.id, name: provider.name }))
 
     const state = State.create<Data, Editor>({
       initial: () => ({ providers: new Map() }),
@@ -137,13 +139,25 @@ const layer = Layer.effect(
       )
         return data.selection
       const stored = yield* kv.get(ProviderKey)
+      // "Disable web search" on the old card was kept here. Settings holds Off now and nothing there could undo this
+      // one, so it counts as no choice.
+      if (stored === false) {
+        yield* kv.remove(ProviderKey)
+        return undefined
+      }
       const decoded = Schema.decodeUnknownOption(Selection)(stored)
       if (stored !== undefined && Option.isNone(decoded)) yield* kv.remove(ProviderKey)
       return Option.getOrUndefined(decoded)
     })
 
+    // "Any provider" is only ever among those nobody has to name, and that can answer now.
+    const pool = () =>
+      new Map(
+        Array.from(state.get().providers).filter(([, provider]) => !provider.named && provider.first?.() !== false),
+      )
+
     const randomProvider = (now: number, affinity: { provider?: ID }, attempted?: Set<ID>) => {
-      const providers = state.get().providers
+      const providers = pool()
       cooldowns.forEach((cooldown, id) => {
         if (cooldown.until <= now || !providers.has(id)) cooldowns.delete(id)
       })
@@ -162,12 +176,12 @@ const layer = Layer.effect(
       if (choice === "random") {
         // Inspection must not select a provider or reopen consent when every provider is cooling down.
         const active = preferred.get(undefined)?.provider
-        return (
-          (active === undefined ? undefined : state.get().providers.get(active)) ??
-          state.get().providers.values().next().value
-        )
+        return (active === undefined ? undefined : pool().get(active)) ?? pool().values().next().value
       }
-      return choice ? state.get().providers.get(choice) : undefined
+      // A choice that is gone, or ours chosen by somebody who has since signed out, leaves it to whoever is first.
+      const chosen = choice ? state.get().providers.get(choice) : undefined
+      if (chosen && chosen.first?.() !== false) return chosen
+      return Array.from(state.get().providers.values()).find((provider) => provider.first?.())
     })
 
     return Service.of({

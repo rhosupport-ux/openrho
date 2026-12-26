@@ -54,9 +54,6 @@ export default {
   "mcp.error.status": "Pripojenie zlyhalo",
   "mcp.error.actionLabel": "Podrobnosti pre {{name}}",
   "mcp.signIn.open": "Prihlásiť sa do {{name}}",
-  "mcp.signIn.description":
-    "Otvorí sa prehliadač, aby ste sa mohli prihlásiť do {{name}}. Ak sa nedostane k počítaču, na ktorom beží OpenRho, vložte nižšie URL, na ktorú bol presmerovaný.",
-  "mcp.signIn.waiting": "Čaká sa na autorizáciu…",
   "mcp.signIn.failed": "Autorizácia zlyhala: {{error}}",
   "mcp.signIn.expired": "Platnosť autorizácie vypršala",
   "mcp.signIn.openBrowser": "Otvoriť prehliadač",

@@ -1,7 +1,8 @@
 import { For, Show } from "solid-js"
-import { Icon } from "@opencode/ui/icon"
-import type { IconName } from "@opencode/ui/icons/catalog"
+import { Icon } from "@openrho/ui/icon"
+import type { IconName } from "@openrho/ui/icons/catalog"
 import { useLanguage } from "@/runtime/i18n/language"
+import { modelPrice } from "./price"
 import type { ModelSelection } from "./selection"
 import { ProviderModelIcon } from "./provider-group"
 
@@ -60,12 +61,14 @@ export function ModelDetails(props: {
                   <bdi>{props.provider}</bdi>
                 </dd>
               </div>
+              <Show when={props.model.limit.context > 0}>
               <div class="flex h-6 min-w-0 items-center gap-2 px-2">
                 <dt class="min-w-0 flex-1 truncate font-[530] text-v2-text-text-faint">
                   {language.t("model.tooltip.context.label")}
                 </dt>
                 <dd class="shrink-0">{props.model.limit.context.toLocaleString(language.intl())}</dd>
               </div>
+              </Show>
             </dl>
             <div class="mx-2 border-t-[0.5px] border-v2-border-border-base" />
             <dl>
@@ -126,6 +129,7 @@ export function ModelDetails(props: {
         classList={{ "border-t border-v2-border-border-muted": !props.standalone }}
       >
         <bdi class="block">
+          <Show when={props.model.limit.context > 0} fallback={props.provider}>
           {language.t("model.details.summary", {
             provider: props.provider,
             context: new Intl.NumberFormat(language.intl(), {
@@ -134,8 +138,10 @@ export function ModelDetails(props: {
               roundingMode: "trunc",
             }).format(props.model.limit.context),
           })}
+          </Show>
         </bdi>
         <Show when={summary()}>{(value) => <div>{value()}</div>}</Show>
+        <Show when={modelPrice(props.model.cost)}>{(price) => <div>{language.t("model.price.full", price())}</div>}</Show>
       </div>
     </Show>
   )

@@ -26,6 +26,12 @@ test.each([
     starts: [{ check: home, use: home }],
   },
   {
+    name: "a file to save that has only a name keeps it, at home",
+    requested: "vase.3mf",
+    save: true,
+    starts: [{ check: home, use: path.join(home, "vase.3mf") }],
+  },
+  {
     name: "an explicit folder is tried first, then home",
     requested: project,
     save: false,

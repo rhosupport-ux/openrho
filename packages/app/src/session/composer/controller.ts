@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createSignal, on, onMount, untrack, type Accessor } from "solid-js"
-import { useDialog } from "@opencode/ui/context/dialog"
+import { useDialog } from "@openrho/ui/context/dialog"
 import type { ComposerControls } from "@/composer/adapter"
 import { setCursorPosition } from "@/composer/editor/dom"
 import { promptLength } from "@/composer/prompt-parts"
@@ -8,6 +8,7 @@ import { useSettings } from "@/settings/model"
 import { createActiveComposerAdapter } from "./adapter"
 import { useComposerFocus } from "./focus"
 import { needsRealComposerFocus } from "./focus-machine"
+import { createGather } from "./gather"
 import { createSessionQueue } from "./queue"
 import { createSessionComposerRegionController } from "./session-composer-region-controller"
 
@@ -24,7 +25,13 @@ export function createSessionComposerController(input: {
   const region = createSessionComposerRegionController(input.dock)
   const [editor, setEditor] = createSignal<HTMLDivElement>()
 
-  const background = () => input.dock.state.background.steer(input.sessionID)
+  const gather = createGather()
+
+  const background = () => {
+    const work = input.dock.state.background.steer(input.sessionID)
+
+    return work && { move: () => gather.send(work.move) }
+  }
 
   const adapter = createActiveComposerAdapter({
     sessionID: input.sessionID,
@@ -38,6 +45,15 @@ export function createSessionComposerController(input: {
       region.setPromptRef(element)
     },
   })
+
+  const draft = createMemo(() =>
+    adapter.state
+      .current()
+      .map((part) => ("content" in part ? part.content : ""))
+      .join(""),
+  )
+
+  createEffect(on(draft, gather.typed, { defer: true }))
 
   const queue = createSessionQueue({
     sessionID: input.sessionID,

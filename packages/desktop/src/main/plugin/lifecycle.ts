@@ -1,5 +1,5 @@
-import { Scope } from "@opencode/plugin/gui/host"
-import type { Cleanup } from "@opencode/plugin/gui/main"
+import { Scope } from "@openrho/plugin/gui/host"
+import type { Cleanup } from "@openrho/plugin/gui/main"
 import { isQuitting, keptScope, type Handoff, type State } from "../lifecycle/machine"
 import {
   createLifecycleState,
@@ -77,7 +77,8 @@ export function createLifecycle(input: {
   // Events a command raises wait until every command of the event before them ran.
   const queue: LifecycleEvent<Running, Revision>[] = []
 
-  const canRun = (id: string) => input.enabled(id) && !isQuitting(input.state())
+  // Quitting first: by then the settings are closed, and asking them would throw once for every plugin.
+  const canRun = (id: string) => !isQuitting(input.state()) && input.enabled(id)
 
   const dispatch = (event: LifecycleEvent<Running, Revision>) => {
     queue.push(event)

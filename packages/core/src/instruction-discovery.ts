@@ -1,7 +1,7 @@
 export * as InstructionDiscovery from "./instruction-discovery.js"
 
-import { Context, Effect, Layer, Schema, Types } from "effect"
-import { makeLocationNode } from "@opencode/util/effect/app-node"
+import { Clock, Context, Effect, Layer, Schema, Types } from "effect"
+import { makeLocationNode } from "@openrho/util/effect/app-node"
 import { createPatch } from "diff"
 import { Bus } from "./bus.js"
 import { Instructions } from "./instructions/index.js"
@@ -15,6 +15,12 @@ export class File extends Schema.Class<File>("InstructionDiscovery.File")({
 
 const Files = Schema.Array(File)
 const key = Instructions.Key.make("core/instructions")
+
+// A file that is only held for a moment (a virus scanner, a sync program) can be read again soon after.
+const TRIES = ["100 millis", "300 millis", "900 millis"] as const
+
+// Files that stay unreadable are not waited for at every step.
+const WAIT_AGAIN_MS = 30_000
 
 export const Event = {
   Updated: Bus.ephemeral({ type: "instruction-discovery.updated", schema: {} }),
@@ -43,7 +49,12 @@ export interface Interface extends State.Transformable<Editor> {
   // Read CLAUDE.md where no AGENTS.md exists, and ~/.claude/CLAUDE.md when the global AGENTS.md is missing.
   readonly claude: boolean
   readonly list: () => Effect.Effect<File[] | Instructions.Unavailable>
+  /** Instructions that cannot be read are read again a few times first; after that the chat goes on without them. */
   readonly load: () => Effect.Effect<Instructions.List>
+  /** Says how unavailable instructions are read again. */
+  readonly recover: (read: Effect.Effect<void>) => Effect.Effect<void>
+  /** Reads unavailable instructions again now; whether they can be read. */
+  readonly retry: () => Effect.Effect<boolean>
 }
 
 export const Options = Schema.Struct({
@@ -53,7 +64,7 @@ export const Options = Schema.Struct({
 })
 export type Options = typeof Options.Type
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/InstructionDiscovery") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/InstructionDiscovery") {}
 
 export const layer = (options?: Options) =>
   Layer.effect(
@@ -83,6 +94,7 @@ export const layer = (options?: Options) =>
       const source = (value: ReadonlyArray<File> | Instructions.Unavailable | Instructions.Removed) =>
         Instructions.make<ReadonlyArray<File>>({
           key,
+          optional: true,
           codec: Schema.toCodecJson(Files),
           read: Effect.succeed(value),
           render: {
@@ -98,6 +110,28 @@ export const layer = (options?: Options) =>
         return Array.from(current.files.values())
       })
 
+      const recovery: { read?: Effect.Effect<void>; waited?: number } = {}
+
+      const retry = Effect.fn("InstructionDiscovery.retry")(function* () {
+        if (!state.get().available && recovery.read) yield* recovery.read
+        return state.get().available
+      })
+
+      const settle = Effect.fn("InstructionDiscovery.settle")(function* () {
+        if (state.get().available || !recovery.read || (yield* retry())) return
+        const now = yield* Clock.currentTimeMillis
+        if (recovery.waited !== undefined && now - recovery.waited < WAIT_AGAIN_MS) return
+        recovery.waited = now
+        for (const wait of TRIES) {
+          yield* Effect.sleep(wait)
+          if (yield* retry()) {
+            recovery.waited = undefined
+            return
+          }
+        }
+        yield* Effect.logWarning("instructions stay unreadable; chats go on without them")
+      })
+
       return Service.of({
         project: options?.project !== false,
         global: options?.global !== false,
@@ -105,7 +139,10 @@ export const layer = (options?: Options) =>
         transform: state.transform,
         reload: state.reload,
         list,
+        retry,
+        recover: (read) => Effect.sync(() => void (recovery.read = read)),
         load: Effect.fn("InstructionDiscovery.load")(function* () {
+          yield* settle()
           const files = yield* list()
           if (!Array.isArray(files)) return source(files)
           return source(files.length === 0 ? Instructions.removed : files)

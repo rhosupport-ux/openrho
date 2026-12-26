@@ -1,14 +1,20 @@
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js"
+import { ringCame, ringGone } from "@/voice/ring"
 import { Schema } from "effect"
-import { isSessionNotFoundError, type SessionInfo } from "@opencode/client/promise"
+import { isSessionNotFoundError, type SessionInfo } from "@openrho/client/promise"
 import type { ServerSDK } from "@/runtime/server/client"
-import type { Data } from "@opencode/client/solid"
+import type { Data } from "@openrho/client/solid"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useLanguage } from "@/runtime/i18n/language"
 import { projectSettingsKey, useSettings } from "@/settings/model"
 import { Persist, persisted, removePersisted } from "@/runtime/persistence/storage"
+import type { NoticeRules } from "@openrho/schema/notice-rules"
+import { SessionState } from "@openrho/schema/session-state"
 import { Persistence } from "@/runtime/persistence/schema"
 import { playSoundById } from "@/shell/notifications/sound"
+import { isSideChat } from "@/openrho/chat-family"
+import { noticeText, noticeWords } from "@/shell/notifications/words"
+import { callHeld, callSound } from "@/shell/notifications/rules"
 import type { createNotificationCoordinator } from "@/shell/notifications/coordinator"
 import { ServerConnection } from "@/runtime/server/registry"
 import { sessionIDHasOpenTab, useTabs } from "@/shell/tabs/tabs"
@@ -34,6 +40,7 @@ const requestTitles = {
   question: "notification.question.title",
   "mcp-elicitation": "notification.elicitation.title",
   "websearch.provider": "notification.permission.title",
+  "rhobear-signin": "notification.question.title",
 } as const
 
 export function openNotificationSession(tabs: NotificationTabs, server: ServerConnection.Key, sessionID: string) {
@@ -94,6 +101,8 @@ export function createServerNotificationState(input: {
   data: Data
   key: ServerConnection.Key
   coordinator: ReturnType<typeof createNotificationCoordinator>
+  /** How agents may reach the person, as this computer keeps it; undefined while nothing is known. */
+  noticeRules?: () => NoticeRules.Rules | undefined
   muted: (sessionID: string) => boolean
   /** The server is hidden, so it plays no sounds and shows no notifications. */
   hidden?: () => boolean
@@ -273,8 +282,9 @@ export function createServerNotificationState(input: {
     if (online) reports.forEach((_, root) => dispatchView(root, { type: "connected" }))
   })
 
-  const unread = (session?: Pick<SessionInfo, "id" | "time">) =>
-    (!!session && manuallyUnread().has(session.id)) || selectSessionUnread(legacyState(), session)
+  const unread = (session?: Pick<SessionInfo, "id" | "time" | "metadata">) =>
+    (!!session && manuallyUnread().has(session.id)) ||
+    (!isSideChat(session?.metadata) && selectSessionUnread(legacyState(), session))
 
   const updateManual = (sessionID: string, unread: boolean) => {
     const apply = () => {
@@ -353,7 +363,7 @@ export function createServerNotificationState(input: {
 
       if (!session) return
 
-      if (session.parentID) return
+      if (session.parentID || isSideChat(session.metadata)) return
 
       const hasOpenTab = sessionIDHasOpenTab(tabs.store, input.key, sessionID)
 
@@ -362,14 +372,23 @@ export function createServerNotificationState(input: {
       }
 
       if (hasOpenTab && settings.notifications.agent()) {
-        void input.coordinator.system(`${input.key}\0${eventID}`, () =>
-          platform.notify(
-            language.t("notification.session.responseReady.title"),
-            session.title ?? sessionID,
-            () => openNotificationSession(tabs, input.key, sessionID),
-            { tag: sessionTag(sessionID) },
-          ),
-        )
+        void input.coordinator.system(`${input.key}\0${eventID}`, () => {
+          const notice = noticeText(
+            noticeWords(
+              {
+                kind: "agent",
+                title: language.t("notification.session.responseReady.title"),
+                chat: session.title ?? sessionID,
+              },
+              settings.notifications.say.agent(),
+            ),
+            language.t,
+          )
+
+          return platform.notify(notice.title, notice.body, () => openNotificationSession(tabs, input.key, sessionID), {
+            tag: sessionTag(sessionID),
+          })
+        })
       }
     })
   }
@@ -380,7 +399,7 @@ export function createServerNotificationState(input: {
     void lookup(sessionID).then((session) => {
       if (disposed.value || serverHidden() || input.muted(sessionID)) return
 
-      if (session?.parentID) return
+      if (session?.parentID || isSideChat(session?.metadata)) return
 
       const hasOpenTab = sessionIDHasOpenTab(tabs.store, input.key, sessionID)
 
@@ -391,14 +410,23 @@ export function createServerNotificationState(input: {
       const description = session?.title ?? language.t("notification.session.error.fallbackDescription")
 
       if (hasOpenTab && settings.notifications.errors()) {
-        void input.coordinator.system(`${input.key}\0${eventID}`, () =>
-          platform.notify(
-            language.t("notification.session.error.title"),
-            description,
-            () => openNotificationSession(tabs, input.key, sessionID),
-            { tag: sessionTag(sessionID) },
-          ),
-        )
+        void input.coordinator.system(`${input.key}\0${eventID}`, () => {
+          const notice = noticeText(
+            noticeWords(
+              {
+                kind: "errors",
+                title: language.t("notification.session.error.title"),
+                chat: description,
+              },
+              settings.notifications.say.errors(),
+            ),
+            language.t,
+          )
+
+          return platform.notify(notice.title, notice.body, () => openNotificationSession(tabs, input.key, sessionID), {
+            tag: sessionTag(sessionID),
+          })
+        })
       }
     })
   }
@@ -453,12 +481,24 @@ export function createServerNotificationState(input: {
       ])
       void platform.requestAttention?.().catch(() => undefined)
 
-      return platform.notify(
-        language.t(requestTitles[kind]),
-        session.title ?? sessionID,
-        () => openNotificationSession(tabs, input.key, target),
-        { tag: requestTag(requestID), detail: requestDetail(input.data, kind, sessionID, requestID) },
+      const notice = noticeText(
+        noticeWords(
+          {
+            kind: category,
+            title: language.t(requestTitles[kind]),
+            chat: session.title ?? sessionID,
+            detail: requestDetail(input.data, kind, sessionID, requestID),
+          },
+          settings.notifications.say[category](),
+        ),
+        language.t,
       )
+
+      return platform.notify(notice.title, notice.body, () => openNotificationSession(tabs, input.key, target), {
+        tag: requestTag(requestID),
+        detail: notice.detail,
+        asks: true,
+      })
     })
   }
 
@@ -475,10 +515,35 @@ export function createServerNotificationState(input: {
       return
     }
 
+    if (event.type === "form.replied" || event.type === "form.cancelled") ringGone(event.data.id)
+
     if (event.type === "form.created") {
       const kind = event.data.form.metadata?.kind
+      const target = { sessionID: event.data.form.sessionID, formID: event.data.form.id }
 
-      if (kind === "question" || kind === "mcp-elicitation" || kind === "websearch.provider") {
+      // A ring rings wherever the person is: no open tab needed, and the system says it when the window is away. This
+      // computer's own engine asks the rules before it rings; one on another server knows nothing of them. Held here,
+      // it runs out over there and leaves its card in that chat.
+      if (
+        !callHeld(input.noticeRules?.()) &&
+        ringCame(input.key, event.data.form, (answer) =>
+          input.sdk.api.session.form.reply({ ...target, answer: { answer } }),
+        ) &&
+        !serverHidden()
+      ) {
+        void playSoundById(callSound(input.noticeRules?.(), settings.sounds))
+        void platform.requestAttention?.().catch(() => undefined)
+
+        if (document.visibilityState === "hidden")
+          void platform.notify(language.t("openrho.ring"), String(event.data.form.metadata?.why ?? ""))
+      }
+
+      if (
+        kind === "question" ||
+        kind === "mcp-elicitation" ||
+        kind === "websearch.provider" ||
+        kind === "rhobear-signin"
+      ) {
         void handleRequest(kind, event.data.form.sessionID, event.data.form.id)
       }
 
@@ -486,6 +551,8 @@ export function createServerNotificationState(input: {
     }
 
     if (event.type === "session.execution.failed") {
+      // Told by the chat and by one card for all of them: a start that finds ten must not ring ten times.
+      if (event.data.error.type === SessionState.CUT_OFF) return
       handleSessionError(event.data.sessionID, event.id)
 
       return

@@ -1,9 +1,10 @@
 export * as SessionInterruptTool from "./session-interrupt.js"
 
-import { ToolFailure } from "@opencode/ai/effect"
-import type { Context } from "@opencode/plugin/effect/plugin"
+import { ToolFailure } from "@openrho/ai/effect"
+import type { Context } from "@openrho/plugin/effect/plugin"
 import { Effect, Schema } from "effect"
 import { Job } from "../../job.js"
+import { Permission } from "../../permission.js"
 import { Session } from "../../session.js"
 import { toolFailure } from "../runtime.js"
 
@@ -12,10 +13,11 @@ export const Input = Schema.Struct({
 })
 
 export const Plugin = {
-  id: "opencode.tool.session-interrupt",
+  id: "openrho.tool.session-interrupt",
   effect: Effect.fn("SessionInterruptTool.Plugin")(function* (ctx: Context) {
     const sessions = yield* Session.Service
     const jobs = yield* Job.Service
+    const permission = yield* Permission.Service
 
     // Cancelled jobs send no completion notice, so nothing wakes these sessions again. They're cancelled before the
     // interrupt, so none finishes in between, and after it, for any the last step started.
@@ -35,7 +37,7 @@ export const Plugin = {
           description: "Interrupt a session, and stop its background commands and subagents too.",
           input: Input,
           output: Schema.String,
-          options: { namespace: "opencode.session", codemode: true },
+          options: { namespace: "openrho.session", codemode: true },
           execute: (input, context) =>
             Effect.gen(function* () {
               yield* sessions.get(input.sessionID)
@@ -46,6 +48,18 @@ export const Plugin = {
                   return yield* new ToolFailure({ message: "A session can't interrupt itself or a session above it" })
                 id = (yield* sessions.get(id)).parentID
               }
+              // Its own helpers are its own work. Stopping anybody else's takes the person's yes.
+              const target = yield* sessions.get(input.sessionID)
+              let above = target.parentID
+              while (above && above !== context.sessionID) above = (yield* sessions.get(above)).parentID
+              if (!above)
+                yield* permission.assert({
+                  action: "chat",
+                  resources: [input.sessionID],
+                  save: [input.sessionID],
+                  metadata: { input: { stop: target.title ?? input.sessionID } },
+                  ...Permission.invocation(context),
+                })
               yield* stop(input.sessionID)
               return { output: `Interrupted session ${input.sessionID}.` }
             }).pipe(Effect.mapError(toolFailure(`Unable to interrupt session ${input.sessionID}`))),

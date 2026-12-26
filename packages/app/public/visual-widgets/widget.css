@@ -12,6 +12,7 @@
 }
 .vw-card :is(strong, dt, legend) { font-weight: var(--rb-weight-strong); }
 .vw-card :is(a, summary) { color: var(--rb-accent); }
+.vw-card a { text-decoration: underline; text-underline-offset: 2px; }
 .vw-card :is(a, summary, input, div[tabindex]):focus-visible {
   outline: var(--rb-space-1) solid var(--rb-accent);
   outline-offset: var(--rb-space-1);
@@ -61,10 +62,10 @@
   border-radius: var(--rb-radius-pill);
   font-size: var(--rb-size-xs);
 }
-[data-shade="0"] { --vw-quantitative: var(--rb-accent); color: var(--rb-ground); }
-[data-shade="1"] { --vw-quantitative: color-mix(in srgb, var(--rb-accent) 70%, var(--rb-field)); }
-[data-shade="2"] { --vw-quantitative: color-mix(in srgb, var(--rb-accent) 48%, var(--rb-field)); }
-[data-shade="3"] { --vw-quantitative: color-mix(in srgb, var(--rb-accent) 29%, var(--rb-field)); }
+[data-shade="0"] { --vw-quantitative: var(--rb-work, var(--rb-accent)); color: var(--rb-ground); }
+[data-shade="1"] { --vw-quantitative: color-mix(in srgb, var(--rb-work, var(--rb-accent)) 70%, var(--rb-field)); }
+[data-shade="2"] { --vw-quantitative: color-mix(in srgb, var(--rb-work, var(--rb-accent)) 48%, var(--rb-field)); }
+[data-shade="3"] { --vw-quantitative: color-mix(in srgb, var(--rb-work, var(--rb-accent)) 29%, var(--rb-field)); }
 [data-shade="4"] { --vw-quantitative: var(--rb-press); }
 [data-shade="5"] { --vw-quantitative: color-mix(in srgb, var(--rb-muted) 24%, var(--rb-field)); }
 [data-shade="6"] { --vw-quantitative: color-mix(in srgb, var(--rb-muted) 42%, var(--rb-field)); }
@@ -86,9 +87,9 @@
 }
 .vw-graph .vw-tile { position: relative; }
 .vw-edges { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; pointer-events: none; }
-.vw-edges line { stroke: var(--rb-accent); stroke-width: 2; }
-.vw-edges marker { fill: var(--rb-accent); }
-.vw-arrow { color: var(--rb-accent); text-align: center; }
+.vw-edges line { stroke: var(--rb-work, var(--rb-accent)); stroke-width: 2; }
+.vw-edges marker { fill: var(--rb-work, var(--rb-accent)); }
+.vw-arrow { color: var(--rb-work, var(--rb-accent)); text-align: center; }
 .vw-card [data-emphasis="true"] { background: var(--rb-accent-soft); }
 .vw-scroll { overflow-x: auto; min-inline-size: 0; }
 .vw-scroll .rb-table { min-inline-size: max-content; }

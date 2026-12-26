@@ -1,5 +1,5 @@
-import { createSimpleContext } from "@opencode/ui/context"
-import { base64Encode } from "@opencode/util/encode"
+import { createSimpleContext } from "@openrho/ui/context"
+import { base64Encode } from "@openrho/util/encode"
 import { useParams } from "@solidjs/router"
 import { batch, createEffect, createMemo, createRoot, createSignal, onCleanup, untrack } from "solid-js"
 import { Predicate, Schema, SchemaGetter } from "effect"
@@ -36,6 +36,7 @@ import {
   INHERIT_VARIANT,
   normalizeVariant,
   resolveModelVariant,
+  unsaidLevel,
   variantSelectionFrom,
   type VariantSelection,
 } from "./variant"
@@ -44,9 +45,14 @@ import { pathKey } from "@/workspaces/path-key"
 import { useData } from "@/runtime/server/current"
 import { normalizeAgentList } from "@/runtime/server/global-sync/utils"
 import { useServerSDK } from "@/runtime/server/client"
+import { takeAgent } from "@/openrho/next-agent"
+import { useChatSide } from "@/openrho/chat-side"
+import { CHAT_AGENT, chatModels, ownAgents, sideOf, talksTo } from "@/openrho/chat-side-model"
+import { neverFree } from "@/openrho/free-chat-model"
+import { freeNow } from "@/openrho/free-chat-now"
 import { ScopedKey, type ServerScope } from "@/runtime/server/scope"
 import { useConfiguredModel } from "./configured"
-import { preferWorking, useRefused } from "./refused"
+import { allRefused, chosenModel, preferWorking, useRefused } from "./refused"
 import { clearSwitchedModel } from "@/composer/submit"
 
 const ModelKeySchema = Schema.Struct({
@@ -326,11 +332,32 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
 
     const id = createMemo(() => params.id || undefined)
 
+    const chatSide = useChatSide()
+
+    // A chat of the Chat side talks to the chat agent only, and no other agent stands in it. A draft has no agent yet,
+    // so it is the side the window is on.
+    const chat = () => {
+      const session = id()
+      const agent = session ? data.session.get(session)?.agent : undefined
+
+      return agent ? sideOf(agent) === "chat" : chatSide.side() === "chat"
+    }
+
     const list = createMemo(() =>
-      normalizeAgentList(data.location.agent.list({ directory: sdk().directory }) ?? []).filter(
-        (item) => item.mode !== "subagent" && !item.hidden,
-      ),
+      normalizeAgentList(data.location.agent.list({ directory: sdk().directory }) ?? [])
+        .filter((item) => item.mode !== "subagent" && !item.hidden)
+        .filter((item) => (chat() ? item.name === CHAT_AGENT : item.name !== CHAT_AGENT)),
     )
+
+    // The agent of the person's own a chat of Chat is with; none is Rho.
+    const own = createMemo(() => {
+      if (!chat()) return
+      const session = id()
+      const who = session ? talksTo(data.session.get(session)?.metadata) : chatSide.agent()
+      const all = who ? ownAgents(data.location.agent.list({ directory: sdk().directory }) ?? []) : []
+
+      return normalizeAgentList(all).find((item) => item.name === who)
+    })
 
     createEffect(() => {
       if (serverSDK.connection.status() !== "connected") return
@@ -367,7 +394,9 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
     })
 
     // A draft's selection is this provider's own, so two drafts on one workspace choose independently.
-    const [draft, setDraft] = createSignal<Selection>()
+    // One opened from an agent's page starts with that agent.
+    const asked = untrack(id) ? undefined : takeAgent()
+    const [draft, setDraft] = createSignal<Selection | undefined>(asked ? { agent: asked, choices: {} } : undefined)
 
     const validModel = (model: Pick<ModelKey, "providerID" | "modelID">) => {
       const provider = providers.all().get(model.providerID)
@@ -381,7 +410,8 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
 
         if (!model) continue
 
-        if (validModel(model)) return model
+        // Nobody picked these by hand in this chat, so one whose provider refuses is passed over.
+        if (validModel(model) && chosenModel([model], refused.reason)) return model
       }
     }
 
@@ -389,13 +419,35 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
       return resolveAgent(list(), name)
     }
 
+    // Chat works as Rho's own agent whoever it is with, on the model set for the one it is with.
+    const chatting = createMemo(() => {
+      const rho = pickAgent(CHAT_AGENT)
+      const model = own()?.model
+
+      return rho && model ? { ...rho, model, variant: own()?.variant } : rho
+    })
+
     const scope = createMemo<Selection | undefined>(() => {
       const session = id()
 
       return session ? selectSession(workspace().state(), session) : draft()
     })
 
-    const refused = useRefused()
+    const reports = useRefused()
+
+    // Chat runs on its free amount, so an account without credit is no reason to pass over the model Chat starts with.
+    const refused = {
+      ...reports,
+      reason: (providerID: string) => {
+        const reason = reports.reason(providerID)
+
+        if (reason !== "credit" || !chat()) return reason
+        const starts = pickAgent(CHAT_AGENT)?.model
+
+        return starts?.providerID === providerID && !neverFree(freeNow(), starts.modelID) ? undefined : reason
+      },
+    }
+
     // What runs when nobody chose: the last model used, else the first a connected provider lists.
     const unasked = () =>
       preferWorking(
@@ -432,11 +484,16 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
 
     const agent = {
       list,
-      visible: agentsVisible,
+      // Chat has one agent and no other, so there is nothing to choose and nothing to show.
+      visible: () => !chat() && agentsVisible(),
+      own,
       current() {
+        if (chat()) return chatting()
+
         return pickAgent(scope()?.agent ?? durable()?.agent ?? (agentsVisible() ? list()[0]?.name : "build"))
       },
       set(name: string | undefined) {
+        if (chat()) return
         const item = pickAgent(name)
 
         if (!item) return
@@ -453,6 +510,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
         })
       },
       move(direction: 1 | -1) {
+        if (chat()) return
         const items = list()
 
         if (items.length === 0) return
@@ -476,7 +534,12 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
       // Catalog availability must not replace a user's choice with a default on the next submission.
       return (
         selectChosenModel(scope(), durable(), agent.current()?.name) ??
-        firstModel(() => agent.current()?.model, fallback)
+        // What was last picked in Chat comes before the one Chat starts with.
+        firstModel(
+          ...(chat() ? chatModels(own(), chatSide.model).map((model) => () => model) : []),
+          () => agent.current()?.model,
+          fallback,
+        )
       )
     })
 
@@ -616,6 +679,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
       key,
       preview,
       current,
+      refused: () => (key() ? [] : allRefused(providers.connected(), refused.reason)),
       /** The current model at its standard speed: the entry that stands for it in a list of models. */
       standard() {
         const item = currentKey()
@@ -720,13 +784,15 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
             return
           }
 
+          if (chat()) chatSide.pick({ providerID: item.providerID, modelID: item.modelID }, own()?.name)
           choose(item, same ? durableVariantSelection(model.variant.current()) : INHERIT_VARIANT)
 
           // A session selection owns its variant even when preferences change in another session.
           if (id() && !same) choose(item, durableVariantSelection(model.variant.current()))
           models.setVisibility(item, true)
 
-          if (!options?.recent) return
+          // Chat keeps its own last model. Among the models last used it would start Code, and bill for it there.
+          if (!options?.recent || chat()) return
           models.recent.push(item)
         })
       },
@@ -742,12 +808,14 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
           const model = item ? models.find(item) : current()
           const same = !item || (current()?.provider.id === item.providerID && current()?.id === item.modelID)
 
-          return resolveModelVariant({
+          const chosen = resolveModelVariant({
             variants: Object.keys(model?.variants ?? {}),
             selected: same ? selectVariant(scope(), durable(), agent.current()?.name, validModel) : INHERIT_VARIANT,
             configured: configured(model),
             preferred: model ? models.variant.get({ providerID: model.provider.id, modelID: model.id }) : undefined,
           })
+
+          return chosen ?? unsaidLevel(model)
         },
         list() {
           const item = current()
@@ -769,13 +837,15 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
           const items = this.list()
 
           if (items.length === 0) return
-          this.set(
-            cycleModelVariant({
-              variants: items,
-              selected: durableVariantSelection(this.current()),
-              configured: undefined,
-            }),
-          )
+
+          const next = cycleModelVariant({
+            variants: items,
+            selected: durableVariantSelection(this.current()),
+            configured: undefined,
+          })
+
+          // Without a maker's level "none chosen" is high again, and the round would never come to the first one.
+          this.set(next ?? (unsaidLevel(current()) ? items[0] : undefined))
         },
       },
     }
@@ -835,10 +905,12 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
   },
 })
 
-type OptionalSelection = "trackSessionCommit" | "preview" | "standard" | "speed"
+type OptionalSelection = "trackSessionCommit" | "preview" | "standard" | "speed" | "refused"
 
 export type ModelSelection = Omit<ReturnType<typeof useLocal>["model"], OptionalSelection> &
   Partial<Pick<ReturnType<typeof useLocal>["model"], OptionalSelection>> & {
     /** The current model is a default nobody chose whose key is still being tried; a send waits for the answer. */
     trying?: () => boolean
+    /** That try has not said yes, however long it takes: nothing is sent to it unless the person presses Send. */
+    unproven?: () => boolean
   }

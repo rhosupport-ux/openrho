@@ -6,7 +6,7 @@ import {
   themeModes,
   type ResolvedTheme,
   type SurfaceName,
-} from "@opencode/theme/tui"
+} from "@openrho/theme/tui"
 import {
   allThemes,
   DEFAULT_THEME,
@@ -308,8 +308,8 @@ const themeContext = createSimpleContext({
     })
 
     const available = themeSources
-    // "opencode2" was the new theme's name before it became "opencode".
-    const alias = (name: string) => (name === "opencode2" && !available().opencode2 ? "opencode" : name)
+    // "openrho2" was the new theme's name before it became "openrho".
+    const alias = (name: string) => (name === "openrho2" && !available().openrho2 ? "openrho" : name)
     const has = (name: string) => Boolean(name) && available()[alias(name)] !== undefined
 
     const initStarted = performance.now()

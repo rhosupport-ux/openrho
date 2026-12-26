@@ -86,7 +86,7 @@ test("running memory diagnostics pin the bar without a close button, and its Kno
 test("a feature page's Enabled switch turns that feature on after another feature's page", async ({ page }) => {
   const result = await page.evaluate(
     async (modules) => {
-      localStorage.setItem("opencode.motion.panel", JSON.stringify({ x: 0, y: 0, width: 680 }))
+      localStorage.setItem("openrho.motion.panel", JSON.stringify({ x: 0, y: 0, width: 680 }))
       const { motionTuning } = await import(modules.tuning)
 
       const experiment = (id: string, subsection: string) =>
@@ -109,7 +109,7 @@ test("a feature page's Enabled switch turns that feature on after another featur
         document.querySelector<HTMLButtonElement>(`[data-motion-feature="Switches · ${name}"]`)
 
       const enabled = (name: string) =>
-        document.querySelector<HTMLElement>(`[data-knobs-mount="opencode-motion-Switches · ${name}"] [role="switch"]`)
+        document.querySelector<HTMLElement>(`[data-knobs-mount="openrho-motion-Switches · ${name}"] [role="switch"]`)
 
       await until(() => row("First") !== null)
       row("First")?.click()
@@ -132,7 +132,7 @@ test("a feature page's Enabled switch turns that feature on after another featur
 test("a feature page's preset chips go through the feature model, modes included", async ({ page }) => {
   const result = page.evaluate(
     async (modules) => {
-      localStorage.setItem("opencode.motion.panel", JSON.stringify({ x: 0, y: 0, width: 680 }))
+      localStorage.setItem("openrho.motion.panel", JSON.stringify({ x: 0, y: 0, width: 680 }))
       const { motionTuning } = await import(modules.tuning)
       const meta = { group: "Chips", subsection: "Feature" }
 
@@ -173,7 +173,7 @@ test("a feature page's preset chips go through the feature model, modes included
 
       host.release()
 
-      const mount = '[data-knobs-mount="opencode-motion-Chips · Feature"]'
+      const mount = '[data-knobs-mount="openrho-motion-Chips · Feature"]'
 
       const chip = (name: string) =>
         [...document.querySelectorAll<HTMLElement>(`${mount} .knobs-preset-chip`)].find(
@@ -222,7 +222,7 @@ test("a feature page's preset chips go through the feature model, modes included
     { ...modules, tuning: sourceURL(new URL("../../ui/src/motion-tuning.ts", import.meta.url)) },
   )
 
-  const panel = page.locator('[data-knobs-mount="opencode-motion-Chips · Feature"]')
+  const panel = page.locator('[data-knobs-mount="openrho-motion-Chips · Feature"]')
   const shift = panel.getByRole("slider", { name: "Shift" })
 
   await shift.and(page.locator(":focus")).waitFor()

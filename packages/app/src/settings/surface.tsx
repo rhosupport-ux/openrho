@@ -1,6 +1,6 @@
 import { useLocation, useNavigate } from "@solidjs/router"
 import { batch, createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js"
-import { createSimpleContext } from "@opencode/ui/context"
+import { createSimpleContext } from "@openrho/ui/context"
 import { useLayout, type LayoutRoute } from "@/shell/state/layout"
 import { tabHref, tabMatchesRoute, useTabs } from "@/shell/tabs/tabs"
 import { useProjectNavigation } from "@/shell/project-navigation"
@@ -108,8 +108,15 @@ export const { use: useSettingsSurface, provider: SettingsSurfaceProvider } = cr
     let stopReveal: (() => void) | undefined
     let revealTimer: ReturnType<typeof setTimeout> | undefined
 
+    // Counts the requests for Settings while it already shows. The address may then stay the same, so what lies over the
+    // window (OpenRho's panels) can't tell from the route that it should make way. A first request does change the
+    // route, and a panel that left before that would show the chat for as long as Settings loads.
+    const [requests, setRequests] = createSignal(0)
+
     const show = (view: SettingsView) => {
       const route = layout.route()
+
+      if (route.type === "settings") setRequests((count) => count + 1)
 
       if (route.type !== "settings" && document.activeElement instanceof HTMLElement) focus = document.activeElement
       navigate(settingsViewUrl(view), {
@@ -217,6 +224,8 @@ export const { use: useSettingsSurface, provider: SettingsSurfaceProvider } = cr
 
     return {
       active: open,
+      /** Changes each time Settings is asked for while it already shows. */
+      requests,
       route: source,
       view,
       /** The server per-server pages show; undefined only while no server is listed. */
@@ -302,10 +311,7 @@ export const { use: useSettingsSurface, provider: SettingsSurfaceProvider } = cr
               ? { ...current, tab }
               : current
 
-        show({ ...next, target: undefined, subtab: undefined })
-      },
-      subtab(subtab: SettingsView["subtab"]) {
-        show({ ...view(), subtab, target: undefined })
+        show({ ...next, target: undefined })
       },
       back,
       close,
@@ -316,9 +322,7 @@ export const { use: useSettingsSurface, provider: SettingsSurfaceProvider } = cr
 
         // Preserve the server shown on per-server pages when moving Settings into its own window.
         const resolved =
-          current.type === "root" && !current.server && server()
-            ? { ...current, server: server()!.key }
-            : current
+          current.type === "root" && !current.server && server() ? { ...current, server: server()!.key } : current
 
         flushPersisted()
         const opened = await platform.openSettingsWindow(settingsViewUrl(resolved))

@@ -23,24 +23,24 @@ todo = "warn"
 undocumented_unsafe_blocks = "deny"
 
 [workspace.dependencies]
-opencode-acp = { path = "crates/acp" }
-opencode-api = { path = "crates/api" }
-opencode-api-types = { path = "crates/api-types" }
-opencode-drive = { path = "crates/drive" }
-opencode-latex = { path = "crates/latex" }
-opencode-local = { path = "crates/local" }
-opencode-mermaid = { path = "crates/mermaid" }
-opencode-mini = { path = "crates/mini" }
-opencode-parity = { path = "crates/parity" }
-# Without their default features: `ts` (TypeScript TUI plugins on the JS host) is chosen by opencode-cli, so a build
+openrho-acp = { path = "crates/acp" }
+openrho-api = { path = "crates/api" }
+openrho-api-types = { path = "crates/api-types" }
+openrho-drive = { path = "crates/drive" }
+openrho-latex = { path = "crates/latex" }
+openrho-local = { path = "crates/local" }
+openrho-mermaid = { path = "crates/mermaid" }
+openrho-mini = { path = "crates/mini" }
+openrho-parity = { path = "crates/parity" }
+# Without their default features: `ts` (TypeScript TUI plugins on the JS host) is chosen by openrho-cli, so a build
 # without it has no JS host anywhere (ts-feature).
-opencode-plugin = { path = "crates/plugin", default-features = false }
-opencode-plugin-abi = { path = "crates/plugin-abi", features = ["host"] }
-opencode-service = { path = "crates/service" }
-opencode-store = { path = "crates/store" }
-opencode-tui = { path = "crates/tui", default-features = false }
-opencode-ui = { path = "crates/ui" }
-opencode-util = { path = "crates/util" }
+openrho-plugin = { path = "crates/plugin", default-features = false }
+openrho-plugin-abi = { path = "crates/plugin-abi", features = ["host"] }
+openrho-service = { path = "crates/service" }
+openrho-store = { path = "crates/store" }
+openrho-tui = { path = "crates/tui", default-features = false }
+openrho-ui = { path = "crates/ui" }
+openrho-util = { path = "crates/util" }
 
 # OpenTUI's Rust crates (`packages/rust` of anomalyco/opentui), pinned exactly to a release on crates.io. The crate
 # has no native library: script/opentui-native.ts installs the release's, checked against its table; see README.md.
@@ -58,15 +58,15 @@ indexmap = { version = "2", features = ["serde"] }
 libc = "0.2"
 log = { version = "0.4", features = ["std"] }
 memchr = "2"
-# Script plugins, behind opencode-plugin's default feature `script`: psychoscript's VM and compiler.
-# Pinned to the `opencode-carrier-0.2` integration branch until the psychoscript changes land upstream.
+# Script plugins, behind openrho-plugin's default feature `script`: psychoscript's VM and compiler.
+# Pinned to the `openrho-carrier-0.2` integration branch until the psychoscript changes land upstream.
 psychoscript = { git = "https://github.com/anomalyco/psychoscript", rev = "aeba13aa135062cd007ef122d1cb0f20b9860bb6" }
 notify = "8"
 percent-encoding = "2"
 rand = "0.10"
 regex = "1"
 ring = "0.17"
-# TLS is rustls on ring with the platform's roots, configured once in `opencode_api::transport`, for HTTP/1.1 only, as
+# TLS is rustls on ring with the platform's roots, configured once in `openrho_api::transport`, for HTTP/1.1 only, as
 # Bun's fetch speaks.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json", "stream"] }
 rustix = { version = "1", features = ["fs", "process"] }
@@ -82,10 +82,10 @@ tokio-util = "0.7"
 unicode-segmentation = "1"
 unicode-width = "0.2"
 url = "2"
-# Win32 calls, for opencode-util's `win` module only (DW1); each use adds its features there.
+# Win32 calls, for openrho-util's `win` module only (DW1); each use adds its features there.
 windows-sys = "0.61"
 
-# Tree-sitter grammars for opencode-ui's `grammars` feature (crates/ui/src/grammars), pinned to
+# Tree-sitter grammars for openrho-ui's `grammars` feature (crates/ui/src/grammars), pinned to
 # the WASM releases packages/tui/src/parsers-config.ts loads where crates.io has them. The five opentui bundles take
 # its versions.
 tree-sitter-javascript = "0.25"

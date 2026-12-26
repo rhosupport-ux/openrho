@@ -1,5 +1,5 @@
 //! Compares config edits and shared file contents with the TypeScript client in temporary directories. Set
-//! `OPENCODE_RS_REQUIRE_TS` to fail rather than skip when dependencies are missing.
+//! `OPENRHO_RS_REQUIRE_TS` to fail rather than skip when dependencies are missing.
 
 use std::fs;
 use std::io::Write;
@@ -8,14 +8,14 @@ use std::process::{Child, Command};
 use std::thread;
 use std::time::Duration;
 
-use opencode_local::cli_config::{CliConfig, Decode, Info, Resolved};
-use opencode_local::jsonc::{self, Segment};
-use opencode_local::lock;
-use opencode_local::migrate::{self, V1};
-use opencode_local::model_pref::{Model, ModelPreferences};
-use opencode_local::paths::Paths;
-use opencode_local::storage::Storage;
-use opencode_local::{jsonl, lock::Options};
+use openrho_local::cli_config::{CliConfig, Decode, Info, Resolved};
+use openrho_local::jsonc::{self, Segment};
+use openrho_local::lock;
+use openrho_local::migrate::{self, V1};
+use openrho_local::model_pref::{Model, ModelPreferences};
+use openrho_local::paths::Paths;
+use openrho_local::storage::Storage;
+use openrho_local::{jsonl, lock::Options};
 use serde_json::{Map, Value, json};
 use support::available;
 
@@ -23,7 +23,7 @@ use crate::support;
 
 fn command(args: &[&str], home: Option<&Path>) -> Command {
     let mut command = support::bun("F.5-config.ts", args);
-    command.env_remove("OPENCODE_CLI_CONFIG_CONTENT").env_remove("OPENCODE_CONFIG_DIR");
+    command.env_remove("OPENRHO_CLI_CONFIG_CONTENT").env_remove("OPENRHO_CONFIG_DIR");
     if let Some(home) = home {
         for (name, value) in env(home) {
             command.env(name, value);
@@ -382,7 +382,7 @@ fn jsonl_parsers_match_typescript() {
 }
 
 /// The TUI resolves every feature flag as TypeScript's `flagState` does, its value and what decided it, for every
-/// combination of channel, `OPENCODE_FLAGS` entry and `experimental` setting.
+/// combination of channel, `OPENRHO_FLAGS` entry and `experimental` setting.
 #[test]
 fn flag_resolution_matches_typescript() {
     if !available() {
@@ -390,7 +390,7 @@ fn flag_resolution_matches_typescript() {
     }
     let settings = [None, Some(true), Some(false)];
     let mut cases = Vec::new();
-    for key in opencode_local::generated::flags::FLAGS {
+    for key in openrho_local::generated::flags::FLAGS {
         let lists = [
             None,
             Some("all".to_owned()),
@@ -423,7 +423,7 @@ fn flag_resolution_matches_typescript() {
     for (case, expected) in cases.iter().zip(&expected) {
         let experimental: indexmap::IndexMap<String, bool> =
             serde_json::from_value(case["experimental"].clone()).unwrap();
-        let (enabled, source) = opencode_local::flag::state(
+        let (enabled, source) = openrho_local::flag::state(
             case["key"].as_str().unwrap(),
             Some(&experimental),
             case["channel"].as_str().unwrap(),
@@ -583,7 +583,7 @@ fn cli_config_files_match_typescript() {
         },
         Scenario {
             name: "comments",
-            files: vec![("config/opencode/cli.json", commented)],
+            files: vec![("config/openrho/cli.json", commented)],
             overlay: None,
             ops: json!([
                 {"get": true},
@@ -595,31 +595,31 @@ fn cli_config_files_match_typescript() {
         },
         Scenario {
             name: "legacy names",
-            files: vec![("config/opencode/cli.json", legacy)],
+            files: vec![("config/openrho/cli.json", legacy)],
             overlay: None,
             ops: json!([{"get": true}, {"update": [[["mouse"], true]]}]),
         },
         Scenario {
             name: "v1 migration",
-            files: vec![("config/opencode/tui.json", tui), ("state/opencode/kv.json", kv)],
+            files: vec![("config/openrho/tui.json", tui), ("state/openrho/kv.json", kv)],
             overlay: None,
             ops: json!([{"get": true}, {"update": [[["theme", "name"], "nord"]]}]),
         },
         Scenario {
             name: "broken",
-            files: vec![("config/opencode/cli.json", "{ \"theme\": ")],
+            files: vec![("config/openrho/cli.json", "{ \"theme\": ")],
             overlay: None,
             ops: json!([{"get": true}, {"update": [[["mouse"], false]]}]),
         },
         Scenario {
             name: "schema failure",
-            files: vec![("config/opencode/cli.json", "{\n  \"mouse\": 1\n}\n")],
+            files: vec![("config/openrho/cli.json", "{\n  \"mouse\": 1\n}\n")],
             overlay: None,
             ops: json!([{"get": true}, {"update": [[["theme", "name"], "x"]]}]),
         },
         Scenario {
             name: "overlay",
-            files: vec![("config/opencode/cli.json", "{\n  \"theme\": { \"name\": \"file\" }\n}\n")],
+            files: vec![("config/openrho/cli.json", "{\n  \"theme\": { \"name\": \"file\" }\n}\n")],
             overlay: Some("{\"theme\":{\"name\":\"over\"},\"session\":{\"tps\":false}}"),
             ops: json!([
                 {"get": true},
@@ -629,9 +629,9 @@ fn cli_config_files_match_typescript() {
         },
     ];
     for scenario in scenarios {
-        let ts_home = opencode_util::temp::tempdir().unwrap();
-        let rs_home = opencode_util::temp::tempdir().unwrap();
-        let mixed_home = opencode_util::temp::tempdir().unwrap();
+        let ts_home = openrho_util::temp::tempdir().unwrap();
+        let rs_home = openrho_util::temp::tempdir().unwrap();
+        let mixed_home = openrho_util::temp::tempdir().unwrap();
         for home in [&ts_home, &rs_home, &mixed_home] {
             seed(home.path(), &scenario.files);
         }
@@ -662,7 +662,7 @@ fn cli_config_files_match_typescript() {
 fn ts_op(home: &Path, overlay: Option<&str>, op: &Value) -> Value {
     let mut command = command(&["config"], Some(home));
     if let Some(overlay) = overlay {
-        command.env("OPENCODE_CLI_CONFIG_CONTENT", overlay);
+        command.env("OPENRHO_CLI_CONFIG_CONTENT", overlay);
     }
     let mut child = command.spawn().unwrap();
     child.stdin.take().unwrap().write_all(json!([op]).to_string().as_bytes()).unwrap();
@@ -685,8 +685,8 @@ fn model_and_storage_files_match_typescript() {
         {},
     ]);
     let seed = "{\"x\":1,\"recent\":[{\"providerID\":\"z\",\"modelID\":\"y\",\"extra\":1},5],\"variant\":{\"\":\"a\"}}";
-    let ts = opencode_util::temp::tempdir().unwrap();
-    let mixed = opencode_util::temp::tempdir().unwrap();
+    let ts = openrho_util::temp::tempdir().unwrap();
+    let mixed = openrho_util::temp::tempdir().unwrap();
     for dir in [&ts, &mixed] {
         fs::write(dir.path().join("model.json"), seed).unwrap();
     }
@@ -729,8 +729,8 @@ fn model_and_storage_files_match_typescript() {
         json!({"sort": 1.5}),
     ];
     let storage_op = |set: &Value| json!({"key": "session-list", "initial": initial, "set": set});
-    let ts_state = opencode_util::temp::tempdir().unwrap();
-    let mixed_state = opencode_util::temp::tempdir().unwrap();
+    let ts_state = openrho_util::temp::tempdir().unwrap();
+    let mixed_state = openrho_util::temp::tempdir().unwrap();
     let all: Vec<Value> = sets.iter().map(storage_op).collect();
     oracle(&["storage", ts_state.path().to_str().unwrap(), "dev"], None, &Value::Array(all));
     let storage = Storage::new(mixed_state.path(), "dev").unwrap();
@@ -763,7 +763,7 @@ fn typescript_waits_for_the_rust_locks() {
     if !available() {
         return;
     }
-    let home = opencode_util::temp::tempdir().unwrap();
+    let home = openrho_util::temp::tempdir().unwrap();
     let paths = paths(home.path());
     let config = CliConfig::with_content(&paths, None);
     let storage = Storage::new(&paths.state, "dev").unwrap();
@@ -805,7 +805,7 @@ fn typescript_waits_for_the_rust_locks() {
 /// appears later.
 #[test]
 fn watch_reloads_a_config_file_created_in_a_missing_directory() {
-    let home = opencode_util::temp::tempdir().unwrap();
+    let home = openrho_util::temp::tempdir().unwrap();
     let paths = paths(home.path());
     assert!(!paths.config.exists());
     let (sender, changed) = std::sync::mpsc::channel();
@@ -824,7 +824,7 @@ fn watch_reloads_a_config_file_created_in_a_missing_directory() {
 #[cfg(unix)]
 #[test]
 fn watch_reloads_when_a_symlinked_config_target_changes() {
-    let home = opencode_util::temp::tempdir().unwrap();
+    let home = openrho_util::temp::tempdir().unwrap();
     let paths = paths(home.path());
     let dotfiles = home.path().join("dotfiles");
     fs::create_dir_all(&paths.config).unwrap();

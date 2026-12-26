@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, test } from "bun:test"
 
 const src = await Bun.file(new URL("../public/oc-theme-preload.js", import.meta.url)).text()
+
 // The default theme is OpenRho; the preload paints its ground before the bundle loads, so read it from the theme.
 const openrho = await Bun.file(new URL("../../ui/src/theme/themes/openrho.json", import.meta.url)).json()
+
 const light = openrho.light.overrides["background-base"]
+
 const dark = openrho.dark.overrides["background-base"]
 
 const run = () => Function(src)()
@@ -19,6 +22,7 @@ beforeEach(() => {
   document.head.innerHTML = ""
   document.documentElement.removeAttribute("data-theme")
   document.documentElement.removeAttribute("data-color-scheme")
+  document.documentElement.removeAttribute("data-palette")
   document.documentElement.style.removeProperty("background-color")
   localStorage.clear()
   setSystemDark(false)
@@ -35,7 +39,7 @@ describe("theme preload", () => {
     ({ stored, systemDark, scheme, background }) => {
       setSystemDark(systemDark)
 
-      if (stored) localStorage.setItem("opencode-color-scheme", stored)
+      if (stored) localStorage.setItem("openrho-color-scheme", stored)
       run()
 
       expect(document.documentElement.dataset.theme).toBe("openrho")
@@ -44,13 +48,22 @@ describe("theme preload", () => {
     },
   )
 
-  test.each([
-    { scheme: undefined, key: "opencode-theme-css-light", css: "--background-base:#fff;", expected: "light" },
-    { scheme: "dark", key: "opencode-theme-css-dark", css: "--background-base:#010203;", expected: "dark" },
-  ])("restores the cached $expected css of a custom theme", ({ scheme, key, css, expected }) => {
-    localStorage.setItem("opencode-theme-id", "nightowl")
+  test("a person who picked Violet sees Violet from the first paint; everyone else Black", () => {
+    run()
+    expect(document.documentElement.dataset.palette).toBeUndefined()
 
-    if (scheme) localStorage.setItem("opencode-color-scheme", scheme)
+    localStorage.setItem("openrho-palette", "violet")
+    run()
+    expect(document.documentElement.dataset.palette).toBe("violet")
+  })
+
+  test.each([
+    { scheme: undefined, key: "openrho-theme-css-light", css: "--background-base:#fff;", expected: "light" },
+    { scheme: "dark", key: "openrho-theme-css-dark", css: "--background-base:#010203;", expected: "dark" },
+  ])("restores the cached $expected css of a custom theme", ({ scheme, key, css, expected }) => {
+    localStorage.setItem("openrho-theme-id", "nightowl")
+
+    if (scheme) localStorage.setItem("openrho-color-scheme", scheme)
     localStorage.setItem(key, css)
     run()
 
@@ -63,25 +76,25 @@ describe("theme preload", () => {
     { scheme: "light", cached: "#f6f8fa" },
     { scheme: "dark", cached: "#04060b" },
   ])("paints a custom theme's cached $scheme background", ({ scheme, cached }) => {
-    localStorage.setItem("opencode-theme-id", "github")
-    localStorage.setItem("opencode-color-scheme", scheme)
-    localStorage.setItem(`opencode-theme-bg-${scheme}`, cached)
+    localStorage.setItem("openrho-theme-id", "github")
+    localStorage.setItem("openrho-color-scheme", scheme)
+    localStorage.setItem(`openrho-theme-bg-${scheme}`, cached)
     run()
 
     expect(document.documentElement.style.backgroundColor).toBe(cached)
   })
 
   test("falls back to the default background when a custom theme has none cached", () => {
-    localStorage.setItem("opencode-theme-id", "github")
-    localStorage.setItem("opencode-color-scheme", "dark")
+    localStorage.setItem("openrho-theme-id", "github")
+    localStorage.setItem("openrho-color-scheme", "dark")
     run()
 
     expect(document.documentElement.style.backgroundColor).toBe(dark)
   })
 
   test("ignores a cached background on the default theme", () => {
-    localStorage.setItem("opencode-color-scheme", "dark")
-    localStorage.setItem("opencode-theme-bg-dark", "#04060b")
+    localStorage.setItem("openrho-color-scheme", "dark")
+    localStorage.setItem("openrho-theme-bg-dark", "#04060b")
     run()
 
     expect(document.documentElement.style.backgroundColor).toBe(dark)

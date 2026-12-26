@@ -1,23 +1,23 @@
 import { chmod } from "node:fs/promises"
-import { Agent } from "@opencode/core/agent"
-import { Bus } from "@opencode/core/bus"
+import { Agent } from "@openrho/core/agent"
+import { Bus } from "@openrho/core/bus"
 import { describe, expect } from "bun:test"
 import { Clock, Effect, Schedule, Schema } from "effect"
 import { TestClock } from "effect/testing"
-import { Config } from "@opencode/core/config"
-import { ConfigProviderPlugin } from "@opencode/core/config/plugin/provider"
-import { Credential } from "@opencode/core/credential"
-import { Model } from "@opencode/core/model"
-import { Plugin } from "@opencode/core/plugin"
-import { PluginHost } from "@opencode/core/plugin/host"
-import { PluginHooks } from "@opencode/core/plugin/hooks"
-import { make } from "@opencode/core/plugin/provider/azure"
-import { Provider } from "@opencode/core/provider"
-import { Integration } from "@opencode/core/integration"
-import { Location } from "@opencode/core/location"
-import { Session } from "@opencode/core/session"
-import { Document, Info } from "@opencode/schema/config"
-import { AppProcess } from "@opencode/util/process"
+import { Config } from "@openrho/core/config"
+import { ConfigProviderPlugin } from "@openrho/core/config/plugin/provider"
+import { Credential } from "@openrho/core/credential"
+import { Model } from "@openrho/core/model"
+import { Plugin } from "@openrho/core/plugin"
+import { PluginHost } from "@openrho/core/plugin/host"
+import { PluginHooks } from "@openrho/core/plugin/hooks"
+import { make } from "@openrho/core/plugin/provider/azure"
+import { Provider } from "@openrho/core/provider"
+import { Integration } from "@openrho/core/integration"
+import { Location } from "@openrho/core/location"
+import { Session } from "@openrho/core/session"
+import { Document, Info } from "@openrho/schema/config"
+import { AppProcess } from "@openrho/util/process"
 import { testEffect } from "../lib/effect"
 import { PluginTestLayer } from "./fixture"
 
@@ -186,7 +186,7 @@ const seedProvider = (settings?: Provider.Settings) =>
     const catalog = yield* Provider.Service
     yield* catalog.transform((editor) => {
       editor.update(Provider.ID.azure, (provider) => {
-        provider.package = "@opencode/ai/providers/azure/responses"
+        provider.package = "@openrho/ai/providers/azure/responses"
         if (settings) provider.settings = settings
       })
     })
@@ -207,7 +207,7 @@ const seedCatalog = Effect.gen(function* () {
     })
     editor.models.update(Provider.ID.azure, Model.ID.make("deepseek-v4-flash"), (model) => {
       model.name = "DeepSeek-V4-Flash"
-      model.package = "@opencode/ai/providers/openai-compatible"
+      model.package = "@openrho/ai/providers/openai-compatible"
       model.settings = { baseURL: "https://${AZURE_RESOURCE_NAME}.services.ai.azure.com/models" }
     })
   })
@@ -358,7 +358,7 @@ describe("AzurePlugin discovery", () => {
           model.limit.context,
         ]),
       ).toEqual([
-        ["deepseek-v4-flash", "deepseek-v4-flash", "DeepSeek-V4-Flash", 200_000],
+        ["deepseek-v4-flash", "deepseek-v4-flash", "DeepSeek-V4-Flash", 0],
         ["gpt-5", "gpt-5", "GPT-5 Mini (gpt-5)", 400_000],
         ["gpt-5-mini", "gpt-5-mini", "GPT-5 Mini", 400_000],
         ["gpt-5-nano", "GPT-5-Nano", "GPT-5 Nano", 300_000],
@@ -729,7 +729,7 @@ describe("AzurePlugin resource name", () => {
       const models = yield* Model.Service
       yield* providers.transform((editor) => {
         editor.update(Provider.ID.azure, (provider) => {
-          provider.package = "@opencode/ai/providers/openai-compatible"
+          provider.package = "@openrho/ai/providers/openai-compatible"
           provider.activation = "enabled"
           provider.settings = {
             baseURL: "https://${AZURE_COGNITIVE_SERVICES_RESOURCE_NAME}.cognitiveservices.azure.com/openai",
@@ -737,7 +737,7 @@ describe("AzurePlugin resource name", () => {
         })
         editor.models.update(Provider.ID.azure, Model.ID.make("gpt-5-mini"), () => {})
         editor.models.update(Provider.ID.azure, Model.ID.make("anthropic"), (model) => {
-          model.package = "@opencode/ai/providers/anthropic"
+          model.package = "@openrho/ai/providers/anthropic"
           model.settings = {
             resourceName: "model-resource",
             baseURL: "https://${AZURE_RESOURCE_NAME}.services.ai.azure.com/anthropic/v1",
@@ -770,7 +770,7 @@ describe("AzurePlugin transport", () => {
       const variants: Record<string, (model: Model.MutableInfo) => void> = {
         responses: () => {},
         chat: (model) => {
-          model.package = "@opencode/ai/providers/azure/chat"
+          model.package = "@openrho/ai/providers/azure/chat"
         },
         preview: (model) => {
           model.settings = { apiVersion: "2025-04-01-preview" }
@@ -782,12 +782,12 @@ describe("AzurePlugin transport", () => {
           model.settings = { baseURL: "https://gateway.example/azure" }
         },
         "non-azure": (model) => {
-          model.package = "@opencode/ai/providers/anthropic"
+          model.package = "@openrho/ai/providers/anthropic"
         },
       }
       yield* providers.transform((editor) => {
         editor.update(Provider.ID.azure, (provider) => {
-          provider.package = "@opencode/ai/providers/azure/responses"
+          provider.package = "@openrho/ai/providers/azure/responses"
           provider.activation = "enabled"
         })
         Object.entries(variants).forEach(([id, update]) =>

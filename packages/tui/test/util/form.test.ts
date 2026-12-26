@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import type { FormField, FormValue } from "@opencode/client"
+import type { FormField, FormValue } from "@openrho/client"
 import {
   formCustom,
   formDisplayValue,
@@ -37,11 +37,12 @@ test("initializes configured and custom defaults", () => {
       { key: "mode", type: "string", options: [{ value: "fast", label: "Fast" }], default: "fast" },
       { ...option, key: "note", default: "detailed" },
       { ...option, key: "configured", default: "one" },
+      { ...selection, default: ["one"] },
       { key: "count", type: "number", default: 0 },
       { key: "authorize", type: "external", url: "https://example.com" },
     ]),
   ).toEqual({
-    answers: { mode: "fast", note: "detailed", configured: "one", count: 0 },
+    answers: { count: 0 },
     custom: { note: "detailed" },
   })
 })
@@ -85,8 +86,8 @@ test("shares field classification, rows, selection, and display", () => {
   expect([formLabel(text), formLabel(external)]).toEqual(["Name", "https://example.com"])
   expect([formTextual(text), formTextual(option), formCustom(option)]).toEqual([true, false, true])
   expect(formRows({ key: "value", type: "boolean" })).toEqual([
-    { value: true, label: "Yes" },
     { value: false, label: "No" },
+    { value: true, label: "Yes" },
   ])
   expect(formRows({ ...option, options: [{ value: "one", label: "One", description: "First" }] })).toEqual([
     { value: "one", label: "One", description: "First" },

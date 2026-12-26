@@ -1,8 +1,8 @@
-import type { PluginInfo, SessionMessageInfo } from "@opencode/client/promise"
-import { DialogProvider, useDialog } from "@opencode/ui/context/dialog"
-import { Icon } from "@opencode/ui/icon"
-import { Menu } from "@opencode/ui/menu"
-import { Toast } from "@opencode/ui/toast"
+import type { SessionMessageInfo } from "@openrho/client/promise"
+import { DialogProvider, useDialog } from "@openrho/ui/context/dialog"
+import { Icon } from "@openrho/ui/icon"
+import { Menu } from "@openrho/ui/menu"
+import { Toast } from "@openrho/ui/toast"
 import {
   Panel,
   type Appearance,
@@ -20,8 +20,8 @@ import {
   type Storage,
   type StoreOptions,
   type Workspaces,
-} from "@opencode/plugin/gui"
-import type { BuiltinLayout, BuiltinLocale } from "@opencode/plugin/gui/builtin"
+} from "@openrho/plugin/gui"
+import type { BuiltinLayout, BuiltinLocale } from "@openrho/plugin/gui/builtin"
 import {
   createComponent,
   createMemo,
@@ -42,17 +42,16 @@ import { Persist, persisted } from "@/runtime/persistence/storage"
 import { ServerScope } from "@/runtime/server/scope"
 import { PluginHostProvider, usePluginHost, type HostApiFactories, type PluginInput } from "../src/runtime/plugin/host"
 import { createHostApis } from "../src/runtime/plugin/host-apis"
-import type { Bridge, Entry } from "@opencode/plugin/gui/host"
+import type { Bridge, Entry } from "@openrho/plugin/gui/host"
 import { createRegion, RegionContent } from "../src/runtime/plugin/panels"
 import { createSessionScreenLayout } from "../src/session/screen-layout"
 import type { SessionModel } from "../src/session/model"
 import { createClosedTabs } from "../src/runtime/plugin/closed-tabs"
 import { PluginLinks, PluginSlot, PluginThemes } from "../src/runtime/plugin/render"
-import { Markdown } from "@opencode/session-ui/markdown"
-import { ThemeProvider, useTheme, type ColorScheme } from "@opencode/ui/theme/context"
+import { Markdown } from "@openrho/session-ui/markdown"
+import { ThemeProvider, useTheme, type ColorScheme } from "@openrho/ui/theme/context"
 import { persistedHandle } from "../src/runtime/plugin/stores"
 import { LanguageProvider } from "../src/runtime/i18n/language"
-import { ExtensionPlugins } from "../src/runtime/plugin/extension-plugins"
 import { SessionPluginPills } from "../src/session/composer/plugin-pills"
 import { ui } from "../src/runtime/plugin/ui"
 
@@ -69,7 +68,7 @@ export {
   Slot,
   Store,
   Theme,
-} from "@opencode/plugin/gui"
+} from "@openrho/plugin/gui"
 
 export { Schema }
 
@@ -105,7 +104,7 @@ const layout: BuiltinLayout = {
   command() {},
 }
 
-const about: App = { name: "opencode", version: "", channel: "dev", platform: "desktop", packaged: false }
+const about: App = { name: "openrho", version: "", channel: "dev", platform: "desktop", packaged: false }
 
 const locale: BuiltinLocale = { locale: () => "en", direction: () => "ltr", setDirection() {} }
 
@@ -138,7 +137,8 @@ function fakeApis(storage: (plugin: string) => Storage): HostApiFactories {
     embeds: () => ({ View: () => null, capture: async () => undefined }),
     toast: () => ({ show: () => ({ dismiss() {} }) }),
     tabs: () => ({ list: () => [], open() {}, focus() {}, move() {}, close() {} }),
-    attention: () => ({ notify: async () => ({ notification: false, sound: false }) }),
+    voice: () => undefined,
+    attention: () => ({ notify: async () => ({ notification: false, sound: false }), present: () => () => {} }),
     commands: () => ({ run: () => false }),
     ui: () => ui,
   }
@@ -238,8 +238,6 @@ export function mountPlugins(input: {
   disabled?: readonly string[]
   bridge?: Bridge
   stored?: Readonly<Record<string, Json>>
-  /** Shows the production Extensions › Plugins rows of the desktop app's own server, which lists these plugins. */
-  plugins?: readonly PluginInfo[]
   /** The client of an Ipc while main provides it, as a desktop window's bridge reports it. Omitted: the web. */
   ipc?: (token: Ipc) => IpcClient<IpcSpec> | undefined
   /** Whether main failed to answer the window's subscribe to an Ipc. */
@@ -296,13 +294,6 @@ export function mountPlugins(input: {
 
     return (
       <Show when={host.ready()}>
-        <Show when={input.plugins}>
-          {(plugins) => (
-            <div data-testid="extension-plugins">
-              <ExtensionPlugins plugins={plugins()} own />
-            </div>
-          )}
-        </Show>
         <PluginSlot at="window.bottom" input={{}} />
       </Show>
     )

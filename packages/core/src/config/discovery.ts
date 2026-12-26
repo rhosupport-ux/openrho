@@ -1,21 +1,29 @@
 export * as ConfigDiscovery from "./discovery.js"
 
+import { existsSync } from "node:fs"
+import { earlierPlace } from "@openrho/util/legacy-name"
 import path from "path"
 import { Effect } from "effect"
-import { FSUtil } from "@opencode/util/fs-util"
-import { Global } from "@opencode/util/global"
+import { FSUtil } from "@openrho/util/fs-util"
+import { oldConfigNames, oldProjectFolder } from "@openrho/util/legacy-name"
+import { Global } from "@openrho/util/global"
 import { Location } from "../location.js"
 import { Project } from "../project.js"
 import { AbsolutePath } from "../schema.js"
 import type { Options } from "../config.js"
 import { ConfigHost } from "#config-host"
 
-export const names = ["opencode.json", "opencode.jsonc"]
+/** Settings files by name, the later one winning: ours over the older names, which stay read. */
+export const names = [...oldConfigNames, "openrho.json", "openrho.jsonc"]
+/** What a new settings file is called. */
+export const newName = "openrho.jsonc"
+/** A project's own folder by name, the later one winning. */
+export const folders = [oldProjectFolder, ".openrho"]
 
 /** Eligible sources in priority order, including paths that may appear later. */
 export interface Sources {
   readonly system?: { readonly path: AbsolutePath; readonly present: boolean }
-  /** macOS MDM managed preferences plist (`ai.opencode.managed`), when one is deployed. */
+  /** macOS MDM managed preferences plist (`ai.openrho.managed`), when one is deployed. */
   readonly preferences?: AbsolutePath
   readonly global?: AbsolutePath
   readonly explicit?: AbsolutePath
@@ -25,28 +33,49 @@ export interface Sources {
   readonly agents: readonly AbsolutePath[]
 }
 
-/** Platform system configuration directory (`/Library/Application Support/opencode`, `/etc/opencode`, `C:\ProgramData\opencode`). */
+function ourSystemDirectory(
+  platform: NodeJS.Platform = process.platform,
+  windowsDirectory = ConfigHost.windowsDirectory,
+) {
+  if (platform === "darwin") return AbsolutePath.make("/Library/Application Support/openrho")
+  // ProgramData on the drive Windows runs from, never `%ProgramData%`: whoever launches OpenRho sets its environment,
+  // and managed policy must not follow it.
+  if (platform === "win32")
+    return AbsolutePath.make(path.win32.join(path.win32.parse(windowsDirectory()).root, "ProgramData", "openrho"))
+  return AbsolutePath.make("/etc/openrho")
+}
+
+function ourPreferencePaths(user: string) {
+  const machine = AbsolutePath.make("/Library/Managed Preferences/ai.openrho.managed.plist")
+  // Anything but one path segment could point the per-user plist outside Managed Preferences.
+  if (!user || user === "." || user === ".." || /[/\0]/.test(user)) return [machine]
+  return [
+    AbsolutePath.make(path.posix.join("/Library/Managed Preferences", user, "ai.openrho.managed.plist")),
+    machine,
+  ]
+}
+
+/** Platform system configuration directory (`/Library/Application Support/openrho`, `/etc/openrho`, `C:\ProgramData\openrho`). */
 export function systemDirectory(
   platform: NodeJS.Platform = process.platform,
   windowsDirectory = ConfigHost.windowsDirectory,
 ) {
-  if (platform === "darwin") return AbsolutePath.make("/Library/Application Support/opencode")
-  // ProgramData on the drive Windows runs from, never `%ProgramData%`: whoever launches OpenCode sets its environment,
-  // and managed policy must not follow it.
-  if (platform === "win32")
-    return AbsolutePath.make(path.win32.join(path.win32.parse(windowsDirectory()).root, "ProgramData", "opencode"))
-  return AbsolutePath.make("/etc/opencode")
+  const ours = ourSystemDirectory(platform, windowsDirectory)
+  const earlier = AbsolutePath.make(earlierPlace(ours))
+
+  // An organization's settings stay in force where its IT department put them.
+  return !existsSync(ours) && existsSync(earlier) ? earlier : ours
 }
 
 /** macOS MDM managed preferences plists, most specific first; the first one present wins. */
 export function preferencePaths(user: string) {
-  const machine = AbsolutePath.make("/Library/Managed Preferences/ai.opencode.managed.plist")
-  // Anything but one path segment could point the per-user plist outside Managed Preferences.
-  if (!user || user === "." || user === ".." || /[/\0]/.test(user)) return [machine]
-  return [AbsolutePath.make(path.posix.join("/Library/Managed Preferences", user, "ai.opencode.managed.plist")), machine]
+  const ours = ourPreferencePaths(user)
+
+  // The first one present wins, so every place of ours comes before the earlier ones.
+  return [...new Set([...ours, ...ours.map((file) => AbsolutePath.make(earlierPlace(file)))])]
 }
 
-// Keys macOS and MDM profiles inject into managed preferences that are not OpenCode config.
+// Keys macOS and MDM profiles inject into managed preferences that are not OpenRho config.
 const preferenceMetadata = new Set([
   "PayloadDisplayName",
   "PayloadIdentifier",
@@ -63,7 +92,7 @@ export function stripPreferenceMetadata(json: string) {
   return JSON.stringify(Object.fromEntries(Object.entries(parsed).filter(([key]) => !preferenceMetadata.has(key))))
 }
 
-/** The project's personal config dir under the global config dir, layered above the repo's own `.opencode` dirs. */
+/** The project's personal config dir under the global config dir, layered above the repo's own dir. */
 export const overlay = Effect.fn("ConfigDiscovery.overlay")(function* (options?: Options) {
   const fs = yield* FSUtil.Service
   const global = yield* Global.Service
@@ -100,7 +129,7 @@ export const discover = Effect.fn("ConfigDiscovery.discover")(function* (options
       : globalRoots.slice(0, configDirectories.length).includes(current)
         ? [location.directory]
         : yield* fs.up({ targets: ["."], start: location.directory }).pipe(Effect.orDie)
-  const candidates = [".claude", ".agents", ".opencode", ...names.toReversed()]
+  const candidates = [".claude", ".agents", ...folders.toReversed(), ...names.toReversed()]
   const discovered = yield* Effect.forEach(
     directories,
     (directory) =>
@@ -158,9 +187,9 @@ export const discover = Effect.fn("ConfigDiscovery.discover")(function* (options
     preferences,
     global: globalEnabled ? globalDirectory : undefined,
     explicit: options?.file ? AbsolutePath.make(path.resolve(options.file)) : undefined,
-    direct: visible.filter((item) => ![".agents", ".claude", ".opencode"].includes(path.basename(item))).toReversed(),
+    direct: visible.filter((item) => ![".agents", ".claude", ...folders].includes(path.basename(item))).toReversed(),
     project: yield* Effect.forEach(
-      visibleEntries.filter((entry) => path.basename(entry.item) === ".opencode").toReversed(),
+      visibleEntries.filter((entry) => folders.includes(path.basename(entry.item))).toReversed(),
       (entry) =>
         entry.missing
           ? Effect.succeed({ path: entry.item, present: false })

@@ -8,8 +8,8 @@ import { Config } from "../config.js"
 import { Database } from "../database/database.js"
 import { DatabaseBatch } from "../database/batch.js"
 import { Bus } from "../bus.js"
-import { makeGlobalNode } from "@opencode/util/effect/app-node"
-import { Model } from "@opencode/schema/model"
+import { makeGlobalNode } from "@openrho/util/effect/app-node"
+import { Model } from "@openrho/schema/model"
 import { SessionCwdStore } from "./cwd-store.js"
 import { SessionEvent } from "./event.js"
 import { SessionMessage } from "./message.js"
@@ -22,11 +22,11 @@ import { SessionStored } from "./stored.js"
 import { InstructionEntry } from "./instruction-entry.js"
 import type { SQLiteUpdateSetSource } from "drizzle-orm/sqlite-core/query-builders/update"
 import { Slug } from "../util/slug.js"
-import { FSUtil } from "@opencode/util/fs-util"
-import { Money } from "@opencode/schema/money"
-import type { TokenUsage } from "@opencode/schema/token-usage"
-import { Worktree } from "@opencode/schema/worktree"
-import { Project } from "@opencode/schema/project"
+import { FSUtil } from "@openrho/util/fs-util"
+import { Money } from "@openrho/schema/money"
+import type { TokenUsage } from "@openrho/schema/token-usage"
+import { Worktree } from "@openrho/schema/worktree"
+import { Project } from "@openrho/schema/project"
 import { AbsolutePath, RelativePath } from "../schema.js"
 import type { SessionSchema } from "./schema.js"
 import { SessionHistory } from "./history.js"
@@ -1050,7 +1050,11 @@ function projectSession(
         })
       })
     case SessionEvent.Permissions.type:
-      return setSession(db, event.data.sessionID, { permission: event.data.permissions, time_updated: event.created })
+      return setSession(db, event.data.sessionID, {
+        permission: event.data.permissions,
+        // The window sets the browser's permission whenever a chat is opened or closed: that is not activity.
+        time_updated: sql`${SessionTable.time_updated}`,
+      })
     case SessionEvent.Viewed.type: {
       const idle = event.data.idle
       return setSession(db, event.data.sessionID, {

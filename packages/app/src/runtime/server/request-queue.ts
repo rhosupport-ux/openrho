@@ -22,11 +22,13 @@ const requestHeadersTimeoutMs = 60_000
 // Creating a worktree runs the project's setup script (dependency installs, fetches) before the
 // server answers, so it needs a budget measured in minutes rather than seconds. Cutting it off
 // kills the script midway and leaves a registered but half-initialised worktree behind.
+// Starting a sign-in waits for the computer's own secret storage and for our mail to go out: a busy
+// computer takes over a minute, and giving up here drops a sign-in whose link still arrives.
 const setupRequestHeadersTimeoutMs = 10 * 60_000
 
 export function createRequestQueue(input: {
   fetch: typeof globalThis.fetch
-  /** The server URL's path, such as `/opencode`, when the server sits under a prefix. */
+  /** The server URL's path, such as `/openrho`, when the server sits under a prefix. */
   prefix?: () => string
   limit?: number
   slowLimit?: number

@@ -3,7 +3,7 @@ import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { renderHelp } from "./fixture/help"
-import { cliName } from "@opencode/util/brand"
+import { cliName } from "@openrho/util/brand"
 
 describe("debug paths command", () => {
   test("is included in troubleshooting help", async () => {
@@ -13,11 +13,11 @@ describe("debug paths command", () => {
     expect(debug.stdout).toContain("paths")
     expect(debug.stdout).toContain("Show global paths (data, config, cache, state)")
     expect(paths.exitCode).toBe(0)
-    expect(paths.stdout).toContain("opencode debug paths [flags]")
+    expect(paths.stdout).toContain("openrho debug paths [flags]")
   })
 
   test("prints resolved global paths without starting a server", async () => {
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-debug-paths-"))
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "openrho-debug-paths-"))
 
     try {
       const result = await cli(["debug", "paths"], {

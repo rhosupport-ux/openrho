@@ -7,8 +7,8 @@
 import { randomUUID } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { Flock } from "@opencode/util/flock";
-import { Global } from "@opencode/util/global";
+import { Flock } from "@openrho/util/flock";
+import { Global } from "@openrho/util/global";
 import type { CredentialVault } from "./credential-vault.js";
 import { cloudBase } from "./device.js";
 

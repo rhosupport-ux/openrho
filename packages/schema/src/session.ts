@@ -10,6 +10,7 @@ import { AbsolutePath, DateTimeUtcFromMillis, optional, RelativePath, statics } 
 import { SessionEvent } from "./session-event.js"
 import { SessionID } from "./session-id.js"
 import { SessionMetadata } from "./session-metadata.js"
+import { SessionState } from "./session-state.js"
 import { Money } from "./money.js"
 import { Permission } from "./permission.js"
 import { TokenUsage } from "./token-usage.js"
@@ -43,6 +44,8 @@ export const Info = Schema.Struct({
   tokens: TokenUsage.Info,
   /** Outcome of the last completed execution, recorded at `time.idle`. Absent until a run reaches a terminal transition. */
   outcome: Schema.Literals(["succeeded", "failed", "interrupted"]).pipe(optional),
+  /** What it is doing or why it is quiet, on the session list only. Missing means not known. */
+  state: SessionState.State.pipe(optional),
   time: Schema.Struct({
     created: DateTimeUtcFromMillis,
     updated: DateTimeUtcFromMillis,
@@ -60,6 +63,8 @@ export const Info = Schema.Struct({
   /** Evaluated after the agent's rules; the last matching rule wins. */
   permissions: Permission.Ruleset.pipe(optional),
   revert: Revert.pipe(optional),
+  /** The name of the computer it works on now. This is the copy that waits: it takes no message until it is back. */
+  away: Schema.String.pipe(optional),
 }).annotate({ identifier: "Session.Info" })
 
 export const ListAnchor = Schema.Struct({

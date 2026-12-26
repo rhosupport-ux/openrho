@@ -14,13 +14,16 @@ import {
   RcMap,
   Scope,
 } from "effect"
-import { Node } from "@opencode/util/effect/app-node"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { withoutParentSpan } from "@opencode/util/observability/tracing"
+import { Node } from "@openrho/util/effect/app-node"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { FSUtil } from "@openrho/util/fs-util"
+import { Global } from "@openrho/util/global"
+import { withoutParentSpan } from "@openrho/util/observability/tracing"
 import { Instance } from "./instance/service.js"
 import { Location } from "./location.js"
 import { LocationLifecycle } from "./location-lifecycle.js"
 import { LocationServiceMap } from "./location-service-map.js"
+import { ownFolder } from "./rho/chat-folder.js"
 import { lazy } from "./util/lazy.js"
 
 export { LocationServiceMap } from "./location-service-map.js"
@@ -181,10 +184,27 @@ export function buildLocationServiceMap(
       )
       const cached = Effect.map(RcMap.keys(inner.rcMap), (keys) => Array.from(keys))
       const at = (ref: Location.Ref): Key => ({ ref: LocationServiceMap.canonical(ref), instance: undefined })
+      // The empty folder of a chat on the Chat side looks like nothing to a person who tidies up. It is made again each
+      // time the chat's Location is used, open or not, so the chat goes on instead of asking for a directory. It comes
+      // before the boot, so a home behind a link gives the project the chat was made with.
+      const chatFolder = Effect.fnUntraced(function* (ref: Location.Ref) {
+        if (ref.workspaceID !== undefined) return
+        const { context } = yield* host
+        const global = Context.getOption(context, Global.Service)
+        const fs = Context.getOption(context, FSUtil.Service)
+        if (Option.isNone(global) || Option.isNone(fs) || !ownFolder(global.value.home, ref.directory)) return
+        yield* fs.value.ensureDir(ref.directory).pipe(Effect.ignore)
+      })
       const get = (key: Key): Layer.Layer<LocationServices, Instance.Error> =>
-        Layer.suspend(() => (reentrant() ? Layer.unwrap(Effect.die(reentrantError())) : inner.get(key)))
+        Layer.suspend(() =>
+          reentrant()
+            ? Layer.unwrap(Effect.die(reentrantError()))
+            : Layer.unwrap(Effect.as(chatFolder(key.ref), inner.get(key))),
+        )
       const contextEffect = (key: Key) =>
-        Effect.suspend(() => (reentrant() ? Effect.die(reentrantError()) : inner.contextEffect(key)))
+        Effect.suspend(() =>
+          reentrant() ? Effect.die(reentrantError()) : Effect.andThen(chatFolder(key.ref), inner.contextEffect(key)),
+        )
       const evict = (key: Key) =>
         Effect.suspend(() => {
           const build = Option.getOrUndefined(MutableHashMap.get(builds, key))

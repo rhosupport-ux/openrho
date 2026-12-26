@@ -1,14 +1,15 @@
 import { TextAttributes } from "@opentui/core"
 import { useTerminalDimensions } from "@opentui/solid"
 import { createMemo, createResource, createSignal, For, Show } from "solid-js"
-import { renderUnicodeCompact } from "@opencode/util/qr"
+import { renderUnicodeCompact } from "@openrho/util/qr"
 import { useClient } from "../context/client"
 import { useTheme } from "../context/theme"
 import { DialogHeader, DialogLayout, useDialog } from "../ui/dialog"
 import { Link } from "../ui/link"
 import { errorMessage } from "../util/error"
 
-export function DialogPair() {
+/** `goal` says where in the app the thing is that the person came for. */
+export function DialogPair(props: { goal?: string } = {}) {
   const client = useClient()
   const dialog = useDialog()
   const dimensions = useTerminalDimensions()
@@ -87,7 +88,12 @@ export function DialogPair() {
   }
 
   return (
-    <DialogLayout header={<DialogHeader title="Pair" />}>
+    <DialogLayout header={<DialogHeader title={props.goal ? "Open it in the app" : "Pair"} />}>
+      <Show when={props.goal}>
+        <text fg={theme.text.base} wrapMode="word">
+          {props.goal}
+        </text>
+      </Show>
       <Show
         when={loadError()}
         fallback={

@@ -1,8 +1,8 @@
 export * as EventFeed from "./event-feed"
 
-import { Bus } from "@opencode/core/bus"
-import { Event } from "@opencode/schema/event"
-import { isOpenCodeEvent, type OpenCodeEvent } from "@opencode/protocol/groups/event"
+import { Bus } from "@openrho/core/bus"
+import { Event } from "@openrho/schema/event"
+import { isOpenRhoEvent, type OpenRhoEvent } from "@openrho/protocol/groups/event"
 import { Cause, Context, Effect, Exit, Layer, Queue, Schema, Scope, Stream } from "effect"
 
 export const SubscriberCapacity = 4_096
@@ -24,6 +24,8 @@ export interface Interface {
   /** Opens a stream of encoded events, with the random ID that addresses it, e.g. to subscribe it to more events. */
   readonly subscribe: (
     types?: ReadonlyArray<string>,
+    /** Asked before each event: false leaves it out for this stream. */
+    allows?: (type: string) => Effect.Effect<boolean>,
   ) => Effect.Effect<{ readonly id: string; readonly events: Stream.Stream<string, Error> }, never, Scope.Scope>
   /** How many streams are open now: the clients attached to this server. */
   readonly size: Effect.Effect<number>
@@ -36,13 +38,13 @@ export interface Interface {
 export interface Extension {
   readonly open: (
     stream: string,
-    send: (event: OpenCodeEvent) => Effect.Effect<void>,
+    send: (event: OpenRhoEvent) => Effect.Effect<void>,
   ) => Effect.Effect<void, never, Scope.Scope>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/server/EventFeed") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/server/EventFeed") {}
 
-export function frame(event: OpenCodeEvent) {
+export function frame(event: OpenRhoEvent) {
   return `data: ${JSON.stringify(event)}\n\n`
 }
 
@@ -50,13 +52,16 @@ export const make = Effect.fn("EventFeed.make")(function* (
   observe: (subscriber: Bus.Subscriber) => Effect.Effect<Bus.Unsubscribe>,
   options?: {
     readonly capacity?: number
-    readonly encode?: (event: OpenCodeEvent) => string
+    readonly encode?: (event: OpenRhoEvent) => string
     readonly extensions?: ReadonlyArray<Extension>
   },
 ) {
   const capacity = options?.capacity ?? SubscriberCapacity
   const render = options?.encode ?? frame
-  const subscribers = new Map<Queue.Queue<string, Error>, ReadonlySet<string> | undefined>()
+  const subscribers = new Map<
+    Queue.Queue<string, Error>,
+    { readonly types?: ReadonlySet<string>; readonly allows?: (type: string) => Effect.Effect<boolean> }
+  >()
 
   const fail = (error: Error) =>
     Effect.sync(() => {
@@ -72,10 +77,11 @@ export const make = Effect.fn("EventFeed.make")(function* (
   }
 
   const publish = Effect.fnUntraced(function* (event: Event.Payload) {
-    if (!isOpenCodeEvent(event)) return
+    if (!isOpenRhoEvent(event)) return
     let encoded: string | undefined
-    for (const [subscriber, types] of subscribers) {
+    for (const [subscriber, { types, allows }] of subscribers) {
       if (types && !types.has(event.type)) continue
+      if (allows && !(yield* allows(event.type))) continue
       encoded ??= yield* Effect.try({
         try: () => render(event),
         catch: (cause) => new EncodingError({ eventID: event.id, eventType: event.type, cause }),
@@ -98,12 +104,12 @@ export const make = Effect.fn("EventFeed.make")(function* (
 
   return Service.of({
     size: Effect.sync(() => subscribers.size),
-    subscribe: (types) =>
+    subscribe: (types, allows) =>
       Effect.gen(function* () {
         const queue = yield* Effect.acquireRelease(
           Queue.dropping<string, Error>(capacity).pipe(
             Effect.tap((queue) =>
-              Effect.sync(() => subscribers.set(queue, types?.length ? new Set(types) : undefined)),
+              Effect.sync(() => subscribers.set(queue, { ...(types?.length && { types: new Set(types) }), allows })),
             ),
           ),
           (queue) =>
@@ -112,7 +118,7 @@ export const make = Effect.fn("EventFeed.make")(function* (
         const id = crypto.randomUUID()
         // An extension never fails the stream: an event it cannot encode is dropped, and a failed `open` only loses
         // that extension's events for this stream.
-        const send = (event: OpenCodeEvent) =>
+        const send = (event: OpenRhoEvent) =>
           Effect.suspend(() => {
             if (!subscribers.has(queue)) return Effect.void
             return Effect.try(() => render(event)).pipe(

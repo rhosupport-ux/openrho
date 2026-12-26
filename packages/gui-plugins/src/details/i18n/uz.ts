@@ -54,9 +54,6 @@ export default {
   "mcp.error.status": "Ulanish amalga oshmadi",
   "mcp.error.actionLabel": "{{name}} tafsilotlari",
   "mcp.signIn.open": "{{name}} ga kirish",
-  "mcp.signIn.description":
-    "{{name}} ga kirishingiz uchun brauzer ochiladi. Agar u OpenRho ishlayotgan kompyuterga ulana olmasa, u yo‘naltirilgan URL manzilini quyiga joylashtiring.",
-  "mcp.signIn.waiting": "Avtorizatsiya kutilmoqda…",
   "mcp.signIn.failed": "Avtorizatsiya amalga oshmadi: {{error}}",
   "mcp.signIn.expired": "Avtorizatsiya muddati tugadi",
   "mcp.signIn.openBrowser": "Brauzerni ochish",

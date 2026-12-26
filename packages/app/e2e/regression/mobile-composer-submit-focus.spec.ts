@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { fixture, installStressSessionTabs } from "../utils/session-fixture"
 import { sessionHref } from "../utils/app"
 import { openWithDirection } from "../utils/direction"
-import { mockOpenCodeServer } from "../utils/mock-server"
+import { mockOpenRhoServer } from "../utils/mock-server"
 
 for (const { width, direction } of [
   { width: 390, direction: "ltr" },
@@ -53,11 +53,10 @@ test.describe("touch submission", () => {
     await editor.fill("Please dismiss the keyboard after sending.")
     await expect(editor).toBeFocused()
 
-    // With the titlebar at the bottom, the touch bar still sits on the bottom edge, where the keyboard opens.
-    const titlebar = (await page.locator('[data-slot="titlebar-v2"]').boundingBox())!
+    // The touch bar sits on the window's bottom edge, where the keyboard opens, inside the frame's own 1px edge.
     const bar = (await page.locator('[data-slot="composer-touch-bar"]').boundingBox())!
 
-    expect(bar.y).toBeGreaterThanOrEqual(titlebar.y + titlebar.height)
+    expect(Math.abs(bar.y + bar.height - 844)).toBeLessThanOrEqual(1)
 
     const admitted = page.waitForResponse(
       (response) =>
@@ -74,7 +73,7 @@ test.describe("touch submission", () => {
 
 async function openSubmitSession(page: Page, width: number, direction: "ltr" | "rtl") {
   await page.setViewportSize({ width, height: 844 })
-  await mockOpenCodeServer(page, {
+  await mockOpenRhoServer(page, {
     directory: fixture.directory,
     project: fixture.project,
     sessions: fixture.sessions,
@@ -82,8 +81,5 @@ async function openSubmitSession(page: Page, width: number, direction: "ltr" | "
     pageMessages: () => ({ items: [] }),
   })
   await installStressSessionTabs(page)
-  await page.addInitScript(() => {
-    localStorage.setItem("settings.v3", JSON.stringify({ general: { mobileTitlebarPosition: "bottom" } }))
-  })
   await openWithDirection(page, sessionHref(fixture.targetID), direction)
 }

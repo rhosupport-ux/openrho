@@ -1,18 +1,30 @@
-import { intro } from "@clack/prompts"
-import { Effect } from "effect"
+import { intro, outro, spinner } from "@clack/prompts"
+import { older } from "@openrho/client/effect/service"
+import { Effect, Option } from "effect"
 import { Commands } from "../commands"
 import { Runtime } from "../../framework/runtime"
 import { Updater } from "../../services/updater"
+import { OPENRHO_VERSION } from "../../version"
 import { handlePromptErrors } from "../../ui/prompt"
 import { stripVTControlCharacters } from "node:util"
 
 export default Runtime.handler(
   Commands.commands.upgrade,
   Effect.fn("cli.upgrade")(
-    function* () {
+    function* (input) {
       intro("Upgrade")
-      // OpenRho is a hard fork: the desktop app is the engine's one updater, so this command installs nothing.
-      return yield* Effect.fail(Updater.desktopUpdate())
+      const updater = yield* Updater.Service
+      const method = Option.getOrElse(input.method, () => "curl" as const)
+      const asked = Option.getOrUndefined(input.target)?.replace(/^v/, "")
+      const version = asked ?? (yield* updater.latest(method))
+      // A version that was asked for is installed even when it is older; "the newest" never goes back.
+      if (version === OPENRHO_VERSION || (!asked && older(version, OPENRHO_VERSION)))
+        return outro(`rho ${OPENRHO_VERSION} is already the newest.`)
+      const progress = spinner()
+      progress.start(`Installing rho ${version}`)
+      yield* updater.upgrade(method, version).pipe(Effect.tapError(() => Effect.sync(() => progress.stop("Stopped"))))
+      progress.stop(`Updated rho ${OPENRHO_VERSION} → ${version}`)
+      outro("What is new: https://rhobear.ai/news.txt")
     },
     (effect) =>
       handlePromptErrors(

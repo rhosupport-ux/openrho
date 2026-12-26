@@ -1,17 +1,17 @@
 import path from "node:path"
 import { Context, Effect, Exit, Layer, Scope } from "effect"
 import { ChildProcessSpawner } from "effect/process"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { Config } from "@opencode/core/config"
-import { Environment } from "@opencode/core/environment/index"
-import { Location } from "@opencode/core/location"
-import { PersistentPty } from "@opencode/core/persistent-pty"
-import { AbsolutePath } from "@opencode/core/schema"
-import { Shell } from "@opencode/core/shell"
-import { Bus } from "@opencode/core/bus"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { LocationLifecycle } from "@opencode/core/location-lifecycle"
-import { Global } from "@opencode/util/global"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { Config } from "@openrho/core/config"
+import { Environment } from "@openrho/core/environment/index"
+import { Location } from "@openrho/core/location"
+import { PersistentPty } from "@openrho/core/persistent-pty"
+import { AbsolutePath } from "@openrho/core/schema"
+import { Shell } from "@openrho/core/shell"
+import { Bus } from "@openrho/core/bus"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { LocationLifecycle } from "@openrho/core/location-lifecycle"
+import { Global } from "@openrho/util/global"
 import { hostEnvironmentLayer } from "./environment"
 import { location } from "./location"
 import { fakeDaemon } from "./persistent-pty-daemon"
@@ -114,7 +114,7 @@ export const daemonShells = Effect.fn(function* () {
 })
 
 // Polls in real time until `check` holds: the fake daemon answers over a socket, which the test clock does not drive.
-export const until = (check: (() => boolean) | Effect.Effect<boolean>) =>
+export const until = <E = never>(check: (() => boolean) | Effect.Effect<boolean, E>) =>
   Effect.gen(function* () {
     for (let attempt = 0; attempt < 2_000; attempt++) {
       if (typeof check === "function" ? check() : yield* check) return

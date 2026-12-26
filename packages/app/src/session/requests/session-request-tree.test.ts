@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test"
-import type { FormInfo, PermissionRequest, SessionInfo } from "@opencode/client/promise"
-import { sessionPermissionRequest, sessionFormRequest, sessionTreeIDs } from "@/session/requests/session-request-tree"
+import type { FormInfo, PermissionRequest, SessionInfo } from "@openrho/client/promise"
+import {
+  sessionPermissionRequest,
+  sessionFormRequest,
+  sessionTreeIDs,
+  waitsForPerson,
+} from "@/session/requests/session-request-tree"
 
 // SAFETY: the request tree reads only a session's id and parentID.
 const session = (input: { id: string; parentID?: string }) =>
@@ -140,5 +145,12 @@ describe("sessionFormRequest", () => {
     ],
   ])("%s", (_name, forms, id) => {
     expect(sessionFormRequest(tree, forms, "root")?.id).toBe(id)
+  })
+
+  test("a card in the chat that waits for the person marks the chat, and never takes the place of a question", () => {
+    const card = { ...question("card", "root"), metadata: { kind: "connect-app", app: "gmail" } }
+
+    expect(sessionFormRequest(tree, { root: [card] }, "root", waitsForPerson)?.id).toBe("card")
+    expect(sessionFormRequest(tree, { root: [card, question("q", "root")] }, "root")?.id).toBe("q")
   })
 })

@@ -1,25 +1,25 @@
 import { expect } from "bun:test"
-import { Agent } from "@opencode/core/agent"
-import { Automation } from "@opencode/core/automation"
-import { AutomationTable } from "@opencode/core/automation/sql"
-import { Bus } from "@opencode/core/bus"
-import { Database } from "@opencode/core/database/database"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { Instance } from "@opencode/core/instance/service"
-import { Permission } from "@opencode/core/permission"
-import { PersistentPty } from "@opencode/core/persistent-pty"
-import { PluginHooks } from "@opencode/core/plugin/hooks"
-import { Session } from "@opencode/core/session"
-import { SessionEvent } from "@opencode/core/session/event"
-import { SessionExecution } from "@opencode/core/session/execution"
-import { SessionMessage } from "@opencode/core/session/message"
-import { SessionInboxTable } from "@opencode/core/session/sql"
-import { AbsolutePath } from "@opencode/schema/schema"
-import { Tool } from "@opencode/schema/tool"
-import { Workspace } from "@opencode/core/workspace"
-import { LayerNode } from "@opencode/util/effect/layer-node"
+import { Agent } from "@openrho/core/agent"
+import { Automation } from "@openrho/core/automation"
+import { AutomationTable } from "@openrho/core/automation/sql"
+import { Bus } from "@openrho/core/bus"
+import { Database } from "@openrho/core/database/database"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { Instance } from "@openrho/core/instance/service"
+import { Permission } from "@openrho/core/permission"
+import { PersistentPty } from "@openrho/core/persistent-pty"
+import { PluginHooks } from "@openrho/core/plugin/hooks"
+import { Session } from "@openrho/core/session"
+import { SessionEvent } from "@openrho/core/session/event"
+import { SessionExecution } from "@openrho/core/session/execution"
+import { SessionMessage } from "@openrho/core/session/message"
+import { SessionInboxTable } from "@openrho/core/session/sql"
+import { AbsolutePath } from "@openrho/schema/schema"
+import { Tool } from "@openrho/schema/tool"
+import { Workspace } from "@openrho/core/workspace"
+import { LayerNode } from "@openrho/util/effect/layer-node"
 import { eq } from "drizzle-orm"
-import { Clock, Effect, Fiber, Layer, Schedule } from "effect"
+import { Clock, DateTime, Effect, Fiber, Layer, Schedule } from "effect"
 import { rm } from "node:fs/promises"
 import path from "node:path"
 import { offlineModels } from "./fixture/models"
@@ -44,7 +44,7 @@ it.live("approves the fixed command once and records a failed exit without wakin
   Effect.gen(function* () {
     const directory = AbsolutePath.make((yield* tmpdirScoped()).path)
     yield* Effect.promise(() =>
-      Bun.write(path.join(directory, "opencode.json"), JSON.stringify({ permission: { shell: "ask" } })),
+      Bun.write(path.join(directory, "openrho.json"), JSON.stringify({ permission: { shell: "ask" } })),
     )
     const sessions = yield* Session.Service
     const session = yield* sessions.create({ location: { directory } })
@@ -137,6 +137,43 @@ it.live("reports a manual shell run as running until its command exits", () =>
   }),
 )
 
+it.live("marks a shell run that came late and keeps the time it was due", () =>
+  Effect.gen(function* () {
+    const directory = AbsolutePath.make((yield* tmpdirScoped()).path)
+    const sessions = yield* Session.Service
+    const session = yield* sessions.create({
+      location: { directory },
+      permissions: [{ action: "shell", resource: "*", effect: "allow" }],
+    })
+    const automations = yield* Automation.Service
+    const created = yield* automations.create({
+      name: "late shell",
+      sessionID: session.id,
+      trigger,
+      action: { type: "shell", command: "echo late-done" },
+    })
+    const database = yield* Database.Service
+    const due = (yield* Clock.currentTimeMillis) - 2 * 60_000
+    yield* database.db
+      .update(AutomationTable)
+      .set({ next_due_at: due })
+      .where(eq(AutomationTable.id, created.id))
+      .run()
+    yield* automations.tick
+    const finished = yield* automations
+      .get(created.id)
+      .pipe(
+        Effect.repeat({ until: (row) => row.lastOutput !== undefined, schedule: Schedule.spaced("20 millis") }),
+        Effect.timeout("10 seconds"),
+      )
+    expect(finished).toMatchObject({
+      lastOutcome: "late",
+      lastDueAt: DateTime.makeUnsafe(due),
+      lastOutput: expect.stringContaining("late-done"),
+    })
+  }),
+)
+
 // The background service ends itself once nothing runs. A last (or only) shell run marks its row done as it launches,
 // so no active row is left while the command and the writer of its result still run: the run itself is counted.
 it.live("counts a one-shot shell run as running after its row is done, until its result is recorded", () =>
@@ -152,11 +189,12 @@ it.live("counts a one-shot shell run as running after its row is done, until its
     const created = yield* automations.create({
       name: "once",
       sessionID: session.id,
-      trigger: { type: "at", at: new Date((yield* Clock.currentTimeMillis) + 200).toISOString() },
+      // Far enough ahead that a busy machine still creates it before its time.
+      trigger: { type: "at", at: new Date((yield* Clock.currentTimeMillis) + 3000).toISOString() },
       action: { type: "shell", command: "sleep 1; echo slow-done" },
     })
 
-    yield* Effect.sleep("300 millis")
+    yield* Effect.sleep("3100 millis")
     yield* automations.tick
     const launched = yield* automations
       .get(created.id)
@@ -177,12 +215,127 @@ it.live("counts a one-shot shell run as running after its row is done, until its
     expect(finished).toMatchObject({ lastOutcome: "fired", lastOutput: expect.stringContaining("slow-done") })
     expect(yield* automations.runs).toEqual({ running: before.running, started: before.started + 1 })
   }),
+  { timeout: 30_000 },
+)
+
+it.live("stops a running command at once, and says who ended it", () =>
+  Effect.gen(function* () {
+    const directory = AbsolutePath.make((yield* tmpdirScoped()).path)
+    const sessions = yield* Session.Service
+    const session = yield* sessions.create({
+      location: { directory },
+      permissions: [{ action: "shell", resource: "*", effect: "allow" }],
+    })
+    const automations = yield* Automation.Service
+    const created = yield* automations.create({
+      name: "slow",
+      sessionID: session.id,
+      trigger,
+      action: { type: "shell", command: "sleep 30; echo late" },
+    })
+
+    expect(yield* automations.runNow(created.id)).toMatchObject({ runCount: 1, running: true })
+    expect((yield* automations.stop(created.id)).status).toBe("paused")
+
+    // Killed with its fiber: the run ends in a moment, not thirty seconds from now.
+    const finished = yield* automations
+      .get(created.id)
+      .pipe(
+        Effect.repeat({ until: (row) => row.running === undefined, schedule: Schedule.spaced("20 millis") }),
+        Effect.timeout("5 seconds"),
+      )
+    expect(finished).toMatchObject({ status: "paused", lastOutcome: "stopped" })
+    expect(yield* automations.runHistory(created.id)).toMatchObject({
+      runs: [{ run: 1, outcome: "stopped", usage: { cost: 0 } }],
+      total: { cost: 0 },
+      unknown: 0,
+    })
+  }),
+  { timeout: 30_000 },
+)
+
+// A one-shot's row is done as soon as its command starts, so the stop has to say who ended the run that is still going.
+it.live("stop on a running one-shot command says who ended it", () =>
+  Effect.gen(function* () {
+    const directory = AbsolutePath.make((yield* tmpdirScoped()).path)
+    const sessions = yield* Session.Service
+    const session = yield* sessions.create({
+      location: { directory },
+      permissions: [{ action: "shell", resource: "*", effect: "allow" }],
+    })
+    const automations = yield* Automation.Service
+    const created = yield* automations.create({
+      name: "once",
+      sessionID: session.id,
+      trigger: { type: "at", at: "in 1 minute" },
+      action: { type: "shell", command: "sleep 30; echo late" },
+    })
+    const database = yield* Database.Service
+    yield* database.db
+      .update(AutomationTable)
+      .set({ next_due_at: yield* Clock.currentTimeMillis })
+      .where(eq(AutomationTable.id, created.id))
+      .run()
+    yield* automations.tick
+    expect(yield* automations.get(created.id)).toMatchObject({ status: "done", running: true })
+
+    expect(yield* automations.stop(created.id)).toMatchObject({
+      status: "done",
+      lastOutcome: "stopped",
+      lastOutput: "You stopped it",
+    })
+    // Killed with its fiber, and the run that was going is recorded as stopped.
+    const finished = yield* automations
+      .get(created.id)
+      .pipe(
+        Effect.repeat({ until: (row) => row.running === undefined, schedule: Schedule.spaced("20 millis") }),
+        Effect.timeout("5 seconds"),
+      )
+    expect(finished).toMatchObject({ status: "done", lastOutcome: "stopped", lastOutput: "You stopped it" })
+    expect(yield* automations.runHistory(created.id)).toMatchObject({
+      runs: [{ run: 1, outcome: "stopped", usage: { cost: 0 } }],
+      total: { cost: 0 },
+      unknown: 0,
+    })
+  }),
+  { timeout: 30_000 },
+)
+
+it.live("stop on an idle command leaves what its last run said", () =>
+  Effect.gen(function* () {
+    const directory = AbsolutePath.make((yield* tmpdirScoped()).path)
+    const sessions = yield* Session.Service
+    const session = yield* sessions.create({
+      location: { directory },
+      permissions: [{ action: "shell", resource: "*", effect: "allow" }],
+    })
+    const automations = yield* Automation.Service
+    const created = yield* automations.create({
+      name: "quick",
+      sessionID: session.id,
+      trigger,
+      action: { type: "shell", command: "echo done-ok" },
+    })
+
+    yield* automations.runNow(created.id)
+    yield* automations.get(created.id).pipe(
+      Effect.repeat({ until: (row) => row.running === undefined, schedule: Schedule.spaced("20 millis") }),
+      Effect.timeout("20 seconds"),
+    )
+
+    expect(yield* automations.stop(created.id)).toMatchObject({
+      status: "paused",
+      lastOutcome: "fired",
+      lastOutput: expect.stringContaining("done-ok"),
+    })
+  }),
+  { timeout: 40_000 },
 )
 
 it.live("pauses a command whose session becomes confined to a workspace environment", () =>
   Effect.gen(function* () {
     const directory = AbsolutePath.make((yield* tmpdirScoped()).path)
-    yield* Effect.promise(() => Bun.write(path.join(directory, "opencode.json"), JSON.stringify({ automations: true })))
+    yield* Effect.promise(() => Bun.write(path.join(directory, "openrho.json"), JSON.stringify({ automations: true })))
     const sessions = yield* Session.Service
     const session = yield* sessions.create({
       location: { directory },
@@ -223,7 +376,7 @@ it.live("uses the saved location after the creating session moves and pauses if 
   Effect.gen(function* () {
     const directory = AbsolutePath.make((yield* tmpdirScoped()).path)
     const destination = AbsolutePath.make((yield* tmpdirScoped()).path)
-    yield* Effect.promise(() => Bun.write(path.join(directory, "opencode.json"), JSON.stringify({ automations: true })))
+    yield* Effect.promise(() => Bun.write(path.join(directory, "openrho.json"), JSON.stringify({ automations: true })))
     const sessions = yield* Session.Service
     const session = yield* sessions.create({
       location: { directory },
@@ -291,7 +444,7 @@ it.live("rejects a shell action that changes to a denied external directory", ()
     const directory = AbsolutePath.make((yield* tmpdirScoped()).path)
     yield* Effect.promise(() =>
       Bun.write(
-        path.join(directory, "opencode.json"),
+        path.join(directory, "openrho.json"),
         JSON.stringify({
           permission: { shell: "allow", external_directory: "deny" },
         }),
@@ -335,7 +488,7 @@ it.live("scheduled code uses session capabilities after one-time approval", () =
     const directory = AbsolutePath.make((yield* tmpdirScoped()).path)
     yield* Effect.promise(() =>
       Bun.write(
-        path.join(directory, "opencode.json"),
+        path.join(directory, "openrho.json"),
         JSON.stringify({
           experimental: { full_codemode: true },
           permission: {

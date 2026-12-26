@@ -1,9 +1,10 @@
-import { app, BrowserWindow, systemPreferences } from "electron"
+import { app, BrowserWindow, desktopCapturer, shell, systemPreferences } from "electron"
 import { Effect } from "effect"
 import { WindowRpcs } from "../../shared/ipc-rpc"
 import { IpcPortHandoff } from "../ipc-transport"
 import { ApplicationLifecycle } from "../lifecycle"
 import { Toasts } from "../notifications"
+import { forgetWindowWorking, setWindowWorking } from "../power/keep-awake"
 import {
   getPinchZoomEnabled,
   setPinchZoomEnabled,
@@ -17,8 +18,12 @@ import {
 } from "../windows"
 import { storedZoomLevel } from "../windows/defaults"
 import { requestAttention } from "../windows/attention"
-import { focusWindow, showWindow } from "../windows/focus"
+import { raiseWindow, showWindow } from "../windows/focus"
 import { sender } from "./context"
+import { captureOpenRhoWindow, captureSharedWindow, shareableWindows } from "../windows/capture"
+
+/** The windows whose close releases their work report, so a closed window cannot keep the computer awake. */
+const watched = new WeakSet<Electron.WebContents>()
 
 export const windowHandlers = WindowRpcs.toLayer(
   Effect.gen(function* () {
@@ -45,10 +50,32 @@ export const windowHandlers = WindowRpcs.toLayer(
         }),
       WindowGetFocused: (_args, context) =>
         Effect.sync(() => BrowserWindow.fromWebContents(sender(handoff, context))?.isFocused() ?? false),
+      WindowCapture: (_args, context) =>
+        Effect.promise(() => captureOpenRhoWindow(sender(handoff, context))).pipe(
+          Effect.map((image) => {
+            if (!image) throw new Error("OpenRho window is not available")
+
+            return image
+          }),
+        ),
+      WindowShareable: () =>
+        Effect.promise(() =>
+          shareableWindows(
+            desktopCapturer,
+            // Only macOS keeps this permission.
+            process.platform === "darwin" ? systemPreferences.getMediaAccessStatus("screen") : "granted",
+            BrowserWindow.getAllWindows().map((window) => window.getMediaSourceId()),
+          ),
+        ),
+      WindowShareSettings: () =>
+        Effect.promise(() =>
+          shell.openExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"),
+        ),
+      WindowShareCapture: ({ id }) => Effect.promise(() => captureSharedWindow(desktopCapturer, id)),
       WindowGetFullscreen: (_args, context) =>
         Effect.sync(() => BrowserWindow.fromWebContents(sender(handoff, context))?.isFullScreen() ?? false),
       WindowSetFocus: (_args, context) =>
-        Effect.sync(() => focusWindow(BrowserWindow.fromWebContents(sender(handoff, context)), app)),
+        Effect.sync(() => raiseWindow(BrowserWindow.fromWebContents(sender(handoff, context)), app)),
       WindowShow: (_args, context) =>
         Effect.sync(() => showWindow(BrowserWindow.fromWebContents(sender(handoff, context)))),
       WindowOpenSettings: ({ url }) =>
@@ -93,6 +120,18 @@ export const windowHandlers = WindowRpcs.toLayer(
           const win = BrowserWindow.fromWebContents(sender(handoff, context))
 
           if (win) setTaskbarProgress(win, mode)
+        }),
+      WindowSetWorking: ({ working }, context) =>
+        Effect.sync(() => {
+          const contents = sender(handoff, context)
+          const id = contents.id
+
+          if (!watched.has(contents)) {
+            watched.add(contents)
+            contents.once("destroyed", () => forgetWindowWorking(id))
+          }
+
+          setWindowWorking(id, working)
         }),
       WindowShowToast: ({ tag, ...input }, context) =>
         Effect.sync(() => Toasts.show(sender(handoff, context), tag, input)),

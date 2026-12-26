@@ -1,9 +1,9 @@
 export * as ConfigInstructionPlugin from "./instruction.js"
 
-import { define } from "@opencode/plugin/effect/plugin"
-import { FSUtil } from "@opencode/util/fs-util"
-import { Global } from "@opencode/util/global"
-import { containsDirectory } from "@opencode/util/path"
+import { define } from "@openrho/plugin/effect/plugin"
+import { FSUtil } from "@openrho/util/fs-util"
+import { Global } from "@openrho/util/global"
+import { containsDirectory } from "@openrho/util/path"
 import path from "path"
 import { Effect, FiberMap, PlatformError, PubSub, Result, Semaphore, Stream } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
@@ -22,7 +22,7 @@ type Loaded =
   | { readonly type: "unavailable" }
 
 export const Plugin = define({
-  id: "opencode.config.instruction",
+  id: "openrho.config.instruction",
   effect: Effect.fn(function* (ctx) {
     const discovery = yield* InstructionDiscovery.Service
     // Activate even when both discovery scopes are disabled: configured `instructions`
@@ -39,9 +39,21 @@ export const Plugin = define({
       const watches = yield* FiberMap.make<string>()
       const lock = Semaphore.makeUnsafe(1)
       const rules = environment.path
-      const start = environment.local ? yield* fs.resolve(location.directory) : location.directory
-      const root = environment.local ? yield* fs.resolve(location.project.directory) : location.project.directory
-      const home = environment.available ? yield* fs.resolve(global.home) : undefined
+      // A path that cannot be resolved this moment is watched and read as it is written, so one such path never ends
+      // this source for as long as the location lives.
+      const resolve = (target: string) =>
+        fs
+          .resolve(target)
+          .pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("instruction path could not be resolved", { path: target, cause }).pipe(
+                Effect.as(target),
+              ),
+            ),
+          )
+      const start = environment.local ? yield* resolve(location.directory) : location.directory
+      const root = environment.local ? yield* resolve(location.project.directory) : location.project.directory
+      const home = environment.available ? yield* resolve(global.home) : undefined
       // Non-local locations (remote workspaces, bare workerd) skip the eager project walk and host
       // watchers here; SessionCwdInstructions loads remote workspace instructions lazily per step.
       const project = environment.local && discovery.project && containsDirectory(root, start)
@@ -51,10 +63,11 @@ export const Plugin = define({
       const globalFiles =
         home !== undefined
           ? [
-              yield* fs.resolve(path.join(global.config, "AGENTS.md")),
-              ...(discovery.claude ? [yield* fs.resolve(path.join(home, ".claude", "CLAUDE.md"))] : []),
+              yield* resolve(path.join(global.config, "AGENTS.md")),
+              ...(discovery.claude ? [yield* resolve(path.join(home, ".claude", "CLAUDE.md"))] : []),
             ]
           : []
+      const good = new Map<string, InstructionDiscovery.File[]>()
       const loaded: { current: Loaded } = { current: { type: "available", files: [] } }
       const configured: { sources: string[]; remote: Map<string, InstructionDiscovery.File> } = {
         sources: [],
@@ -138,7 +151,7 @@ export const Plugin = define({
           }
           if (!environment.available) continue
           for (const item of (yield* match(source)).toSorted()) {
-            const resolved = yield* fs.resolve(item)
+            const resolved = yield* resolve(item)
             if (watched.has(resolved)) continue
             watched.add(resolved)
             const found = yield* readHost(resolved)
@@ -210,10 +223,13 @@ export const Plugin = define({
             project: isolate("project", projectSource()),
             configured: isolate("configured", configuredSource()),
           })
-          loaded.current =
-            Array.isArray(sources.global) && Array.isArray(sources.project) && Array.isArray(sources.configured)
-              ? { type: "available", files: [...sources.global, ...sources.project, ...sources.configured] }
-              : { type: "unavailable" }
+          // A file caught half written, or a disk that hiccups, leaves the last good text standing. Only a source that was
+          // never read makes the whole set unavailable.
+          for (const [name, files] of Object.entries(sources)) if (Array.isArray(files)) good.set(name, files)
+          const kept = Object.keys(sources).map((name) => good.get(name))
+          loaded.current = kept.every((files) => files !== undefined)
+            ? { type: "available", files: kept.flat() }
+            : { type: "unavailable" }
           if (!file) return
           yield* Effect.logDebug("instructions rescanned", {
             file,
@@ -239,6 +255,7 @@ export const Plugin = define({
       )
       yield* reconfigure()
       yield* refresh()
+      yield* discovery.recover(refresh().pipe(Effect.andThen(discovery.reload())))
       yield* discovery.transform((editor) => {
         if (loaded.current.type === "unavailable") {
           editor.unavailable()

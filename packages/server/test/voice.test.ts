@@ -1,9 +1,10 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 import { expect } from "bun:test"
-import { Voice } from "@opencode/core/voice"
-import { makeLocationNode } from "@opencode/util/effect/app-node"
-import { Effect, Layer } from "effect"
+import { Voice } from "@openrho/core/voice"
+import { VoiceMakers } from "@openrho/core/voice-makers"
+import { makeLocationNode } from "@openrho/util/effect/app-node"
+import { Effect, Layer, Stream } from "effect"
 import { tmpdir } from "../../core/test/fixture/tmpdir"
 import { it } from "../../core/test/lib/effect"
 import { ServerFetch } from "../src/fetch"
@@ -74,7 +75,7 @@ const voice = makeLocationNode({
 
 it.live("routes experimental voice models and session endpoints", () =>
   Effect.gen(function* () {
-    const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-voice-endpoint-")))
+    const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("openrho-voice-endpoint-")))
     const global = path.join(tmp.path, "global")
     yield* Effect.promise(() => fs.mkdir(global))
     const handler = yield* ServerFetch.make(
@@ -87,7 +88,7 @@ it.live("routes experimental voice models and session endpoints", () =>
       { overrides: [Voice.node.replace(voice)] },
     )
     const modelsRes = yield* Effect.promise(() =>
-      handler(new Request("http://opencode.local/api/experimental/voice/models")),
+      handler(new Request("http://openrho.local/api/experimental/voice/models")),
     )
     expect(modelsRes.status).toBe(200)
     expect(yield* Effect.promise(() => modelsRes.json())).toEqual({
@@ -133,7 +134,7 @@ it.live("routes experimental voice models and session endpoints", () =>
     const post = (body: unknown) =>
       Effect.promise(() =>
         handler(
-          new Request("http://opencode.local/api/experimental/voice/session", {
+          new Request("http://openrho.local/api/experimental/voice/session", {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify(body),
@@ -166,5 +167,104 @@ it.live("routes experimental voice models and session endpoints", () =>
 
     expect((yield* post({ model: "invalid", transport: { type: "websocket" } })).status).toBe(400)
     expect((yield* post({ model: "unavailable", transport: { type: "websocket" } })).status).toBe(503)
+  }),
+)
+
+const heard: VoiceMakers.TranscriptionInput[] = []
+const makers = makeLocationNode({
+  service: VoiceMakers.Service,
+  layer: Layer.succeed(
+    VoiceMakers.Service,
+    VoiceMakers.Service.of({
+      makers: () => Effect.succeed([{ id: "openrouter", name: "OpenRouter", ready: true, speaks: true, hears: true }]),
+      models: (maker) =>
+        maker === "openrouter"
+          ? Effect.succeed({ readAt: 5, speech: [{ id: "a/b", name: "B", formats: ["mp3"] }], transcription: [] })
+          : Effect.fail(new VoiceMakers.MakerError({ code: "no_key", message: "There is no key." })),
+      voices: (_, model) => Effect.succeed([{ id: "ann", name: model ?? "" }]),
+      speak: (input) =>
+        input.text === "poor"
+          ? Effect.fail(new VoiceMakers.MakerError({ code: "no_credit", message: "Used up." }))
+          : Effect.succeed(
+              Stream.make(
+                { type: "speech.start" as const, format: "pcm", sampleRate: 24000, channels: 1 },
+                { type: "speech.audio.delta" as const, audio: new Uint8Array([1, 2, 3]) },
+                { type: "speech.audio.done" as const },
+              ),
+            ),
+      transcribe: (input) =>
+        Effect.sync(() => {
+          heard.push(input)
+          return { text: "Good morning.", seconds: 2 }
+        }),
+    }),
+  ),
+  deps: [],
+})
+
+it.live("speaks and writes down through the makers a person has keys for", () =>
+  Effect.gen(function* () {
+    const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("openrho-voice-makers-")))
+    const global = path.join(tmp.path, "global")
+    yield* Effect.promise(() => fs.mkdir(global))
+    const handler = yield* ServerFetch.make(
+      {
+        database: { path: ":memory:" },
+        config: { directory: global },
+        fs: { filewatcher: false },
+        models: { fetch: false },
+      },
+      { overrides: [VoiceMakers.node.replace(makers)] },
+    )
+    const ask = (url: string, init?: RequestInit) =>
+      Effect.promise(async () => {
+        const answer = await handler(new Request(`http://openrho.local/api/experimental/voice/${url}`, init))
+        return { status: answer.status, type: answer.headers.get("content-type"), text: await answer.text() }
+      })
+    const json = (body: unknown) => ({
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    })
+
+    expect(JSON.parse((yield* ask("makers")).text).data.makers[0].id).toBe("openrouter")
+    expect(JSON.parse((yield* ask("makers/openrouter/models")).text)).toEqual({
+      data: { readAt: 5, speech: [{ id: "a/b", name: "B" }], transcription: [] },
+    })
+    const none = yield* ask("makers/elevenlabs/models")
+    expect([none.status, JSON.parse(none.text).code]).toEqual([409, "no_key"])
+    expect(JSON.parse((yield* ask("makers/openrouter/voices?model=a%2Fb")).text).data.voices[0].name).toBe("a/b")
+
+    const spoken = yield* ask("speech", json({ maker: "openrouter", model: "a/b", text: "Hello." }))
+    expect(spoken.type).toContain("text/event-stream")
+    expect(
+      spoken.text
+        .split("\n")
+        .filter((line) => line.startsWith("data:"))
+        .map((line) => JSON.parse(line.slice(5))),
+    ).toEqual([
+      { type: "speech.start", format: "pcm", sampleRate: 24000, channels: 1 },
+      { type: "speech.audio.delta", audio: "AQID" },
+      { type: "speech.audio.done" },
+    ])
+    const poor = yield* ask("speech", json({ maker: "openrouter", model: "a/b", text: "poor" }))
+    expect([poor.status, JSON.parse(poor.text)]).toMatchObject([402, { code: "no_credit", message: "Used up." }])
+
+    const written = yield* ask("transcription?maker=openrouter&model=a%2Fhear&language=en", {
+      method: "POST",
+      headers: { "content-type": "audio/mp4" },
+      body: new Uint8Array([9, 8, 7]),
+    })
+    expect(JSON.parse(written.text)).toEqual({ data: { text: "Good morning.", seconds: 2 } })
+    expect(heard[0]).toEqual({
+      maker: "openrouter",
+      model: "a/hear",
+      language: "en",
+      audio: new Uint8Array([9, 8, 7]),
+      mediaType: "audio/mp4",
+    })
+    yield* ask("transcription?maker=openrouter&model=x", { method: "POST", body: new Uint8Array([1]) })
+    expect(heard[1]).toMatchObject({ model: "x", mediaType: undefined, audio: new Uint8Array([1]) })
+    expect((yield* ask("transcription?model=x", { method: "POST", body: new Uint8Array([1]) })).status).toBe(400)
   }),
 )

@@ -1,7 +1,7 @@
 export * as Instructions from "./index.js"
 
 import { createHash } from "crypto"
-import { Instruction } from "@opencode/schema/instruction"
+import { Instruction } from "@openrho/schema/instruction"
 import { Data, Effect, Option, Schema } from "effect"
 import { canonicalJson } from "../util/canonical-json.js"
 
@@ -33,6 +33,7 @@ export type Removed = typeof removed
  */
 export interface Source {
   readonly key: Key
+  readonly optional?: boolean
   readonly read: Effect.Effect<Schema.Json | Unavailable | Removed>
   readonly initial: (value: Schema.Json) => string | undefined
   readonly changed: (previous: Schema.Json, current: Schema.Json) => string | undefined
@@ -44,6 +45,8 @@ export declare namespace Source {
   export interface Definition<A> {
     readonly key: Key
     readonly codec: Schema.Codec<A, Schema.Json>
+    /** A chat starts without it while it cannot be read, and gets it as an update once it can. */
+    readonly optional?: boolean
     readonly read: Effect.Effect<A | Unavailable | Removed>
     readonly render: {
       readonly initial: (current: A) => string
@@ -59,6 +62,7 @@ export type List = ReadonlyArray<Source>
 export type ReadResult = ReadonlyArray<{
   readonly key: Key
   readonly value: Schema.Json | Unavailable | Removed
+  readonly optional?: boolean
 }>
 
 export interface Admission {
@@ -94,6 +98,7 @@ export function make<A>(source: Source.Definition<A>): List {
   return [
     {
       key: source.key,
+      optional: source.optional,
       read: source.read.pipe(
         Effect.map((value) => {
           if (isUnavailable(value)) return unavailable
@@ -136,13 +141,16 @@ export function combine(values: ReadonlyArray<List>): List {
 export function read(value: List): Effect.Effect<ReadResult> {
   return Effect.forEach(
     value,
-    (source) => source.read.pipe(Effect.map((observed) => ({ key: source.key, value: observed }))),
+    (source) =>
+      source.read.pipe(Effect.map((observed) => ({ key: source.key, value: observed, optional: source.optional }))),
     { concurrency: "unbounded" },
   )
 }
 
 export function diff(observed: ReadResult, previous?: Values): Effect.Effect<Admission, InitializationBlocked> {
-  const blocked = previous ? [] : observed.flatMap((entry) => (isUnavailable(entry.value) ? [entry.key] : []))
+  const blocked = previous
+    ? []
+    : observed.flatMap((entry) => (isUnavailable(entry.value) && !entry.optional ? [entry.key] : []))
   if (blocked.length > 0) return Effect.fail(new InitializationBlocked({ keys: blocked }))
   const delta: Record<string, Hash | Instruction.Removed> = {}
   const blobs: Record<string, Schema.Json> = {}

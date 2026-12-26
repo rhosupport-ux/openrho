@@ -8,7 +8,7 @@ export default definePty({
   args: [],
   cols: 120,
   rows: 30,
-  env: { OPENCODE_CLI_CONFIG_CONTENT: config },
+  env: { OPENRHO_CLI_CONFIG_CONTENT: config },
   server: server(),
   steps: [
     { until: { screen: "Demo Model" }, settle: 500, timeout: 30_000 },

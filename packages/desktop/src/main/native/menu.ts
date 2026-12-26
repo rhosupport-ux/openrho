@@ -8,8 +8,9 @@ import {
   type DesktopMenu,
   type DesktopMenuEntry,
   type DesktopMenuRole,
-} from "@opencode/app/desktop-menu"
+} from "@openrho/app/desktop-menu"
 import { MenuCommandTriggered } from "../../shared/ipc-rpc/events"
+import { keepMenuBarAway } from "../windows/defaults"
 import { emitIpcEvent } from "../ipc-events"
 
 import { runDesktopMenuAction } from "./menu-actions"
@@ -93,6 +94,8 @@ function build(deps: Deps, provider: MenubarProvider) {
 
   if (extra.length) built.items.forEach((item) => item.submenu?.on("menu-will-show", refresh))
   Menu.setApplicationMenu(built)
+  // A new menu brings its bar back into windows that are already open.
+  BrowserWindow.getAllWindows().forEach(keepMenuBarAway)
 }
 
 export function sendMenuCommand(win: BrowserWindow, id: string, accelerator: boolean) {

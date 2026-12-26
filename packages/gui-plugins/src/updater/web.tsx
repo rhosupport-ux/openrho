@@ -1,8 +1,8 @@
-import { Icon } from "@opencode/ui/icon"
-import { showToast, toaster } from "@opencode/ui/toast"
+import { Icon } from "@openrho/ui/icon"
+import { NEWS_MS, showToast, toaster } from "@openrho/ui/toast"
 import { createSignal, lazy, onCleanup, Suspense } from "solid-js"
-import { Command, createKeyed, SettingsPage, TitlebarItem, type SetupContext } from "@opencode/plugin/gui"
-import { onIdle } from "@opencode/plugin/gui/builtin"
+import { Command, createKeyed, SettingsPage, TitlebarItem, type SetupContext } from "@openrho/plugin/gui"
+import { onIdle } from "@openrho/plugin/gui/builtin"
 import { startWebUpdater } from "./web-driver"
 import { initialWebUpdate, webUpdateAction, webUpdatePending, type WebUpdateState } from "./web-machine"
 import type definition from "./index"
@@ -26,7 +26,8 @@ export function webUpdates(ctx: SetupContext<typeof definition>) {
       offer.toast = showToast({
         title: ctx.t("web.ready.title"),
         description: ctx.t("web.ready.message"),
-        persistent: true,
+        // The title bar and Settings › Updates keep offering it.
+        duration: NEWS_MS,
         actions: [
           { label: ctx.t("web.reload"), variant: "primary", onClick: () => updater.apply() },
           { label: ctx.t("dialog.later"), variant: "secondary", onClick: "dismiss" },
@@ -79,7 +80,7 @@ export function webUpdates(ctx: SetupContext<typeof definition>) {
 
       ctx.add(SettingsPage, {
         id: "updates",
-        page: "general",
+        page: "about",
         get title() {
           return ctx.t("section.title")
         },

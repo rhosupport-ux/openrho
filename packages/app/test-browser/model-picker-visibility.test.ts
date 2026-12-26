@@ -33,9 +33,9 @@ Bun.plugin({
 
 const { MemoryRouter, Route } = await import("@solidjs/router")
 
-const { DialogProvider, useDialog } = await import("@opencode/ui/context/dialog")
+const { DialogProvider, useDialog } = await import("@openrho/ui/context/dialog")
 
-const { ThemeProvider } = await import("@opencode/ui/theme/context")
+const { ThemeProvider } = await import("@openrho/ui/theme/context")
 
 const { createMemoryStorage, DialogLabRuntime } = await import("@/lab/dialog-runtime")
 
@@ -70,7 +70,7 @@ function makeModel(input: {
     api: {
       id: input.id,
       url: `https://api.${input.providerID}.example/v1`,
-      npm: `@opencode/ai/providers/${input.providerID}`,
+      npm: `@openrho/ai/providers/${input.providerID}`,
     },
     name: input.name,
     family: input.id,
@@ -126,7 +126,11 @@ function mount(view: () => JSX.Element) {
               get children() {
                 return createComponent(UiI18nBridge, {
                   get children() {
-                    return view()
+                    return createComponent(ThemeProvider, {
+                      get children() {
+                        return view()
+                      },
+                    })
                   },
                 })
               },
@@ -256,14 +260,14 @@ describe("DialogSelectModel visibility filtering", () => {
 })
 
 describe("ProviderModelSections direct provider visibility menu", () => {
-  test("lists every provider flat under its name as sent, with Enable all / Disable all, and OpenCode Free last", () => {
+  test("lists every provider flat under its name as sent, with Enable all / Disable all, and OpenRho Free last", () => {
     const sonnet = makeModel({ id: "sonnet", name: "Sonnet", providerID: "anthropic", providerName: "Qux" })
 
     const paid = makeModel({
       id: "opus",
       name: "Opus",
       providerID: "opencode",
-      providerName: "Foo / OpenCode",
+      providerName: "Foo / OpenRho",
       integrationID: "opencode",
       inputCost: 5,
     })
@@ -272,7 +276,7 @@ describe("ProviderModelSections direct provider visibility menu", () => {
       id: "big-pickle",
       name: "Big Pickle",
       providerID: "opencode",
-      providerName: "Foo / OpenCode",
+      providerName: "Foo / OpenRho",
       integrationID: "opencode",
       inputCost: 0,
     })
@@ -287,7 +291,7 @@ describe("ProviderModelSections direct provider visibility menu", () => {
     })
 
     const groups = [
-      { category: "opencode", items: [paid, free] },
+      { category: "openrho", items: [paid, free] },
       { category: "console-google", items: [managedGoogle] },
       { category: "anthropic", items: [sonnet] },
     ]
@@ -317,10 +321,10 @@ describe("ProviderModelSections direct provider visibility menu", () => {
     const sections = [...container.querySelectorAll<HTMLElement>('[data-component="settings-models-provider"]')]
     expect(container.querySelector('[data-component="provider-model-group"]')).toBeNull()
     expect(sections.map((section) => section.querySelector(".settings-models-group-title")?.textContent)).toEqual([
-      "Foo / OpenCode",
+      "Foo / OpenRho",
       "Foo / Bar",
       "Qux",
-      "OpenCode Free",
+      "Free",
     ])
 
     clickMenuAction(sections[2], "Enable all models")
@@ -338,14 +342,14 @@ describe("ProviderModelSections direct provider visibility menu", () => {
     ])
   })
 
-  test("separates paid OpenCode from OpenCode Free", () => {
-    const paid = makeModel({ id: "opus", name: "Opus", providerID: "opencode", providerName: "OpenCode", inputCost: 5 })
+  test("separates paid OpenRho from OpenRho Free", () => {
+    const paid = makeModel({ id: "opus", name: "Opus", providerID: "opencode", providerName: "OpenRho", inputCost: 5 })
 
     const free = makeModel({
       id: "big-pickle",
       name: "Big Pickle",
       providerID: "opencode",
-      providerName: "OpenCode",
+      providerName: "OpenRho",
       inputCost: 0,
     })
 
@@ -353,7 +357,7 @@ describe("ProviderModelSections direct provider visibility menu", () => {
 
     const container = mount(() =>
       createComponent(ProviderModelSections, {
-        groups: [{ category: "opencode", items: [paid, free] }],
+        groups: [{ category: "openrho", items: [paid, free] }],
         expanded: () => true,
         disabled: false,
         onExpandedChange: () => {},

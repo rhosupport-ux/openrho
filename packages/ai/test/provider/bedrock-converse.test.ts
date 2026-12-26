@@ -1750,7 +1750,7 @@ describe("Bedrock Converse route", () => {
     Effect.gen(function* () {
       const unsignedModel = AmazonBedrock.amazonBedrock({
         baseURL: "https://bedrock-runtime.test",
-        profile: "opencode-test-missing-profile",
+        profile: "openrho-test-missing-profile",
       }).model("anthropic.claude-3-5-sonnet-20240620-v1:0")
       const error = yield* ai
         .generate({ ...baseRequest, model: unsignedModel })

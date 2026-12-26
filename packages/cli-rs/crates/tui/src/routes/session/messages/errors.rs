@@ -2,8 +2,8 @@
 
 use std::collections::HashSet;
 
-use opencode_api::generated::{SessionMessageAssistant, SessionMessageAssistantRetry, SessionStructuredError};
-use opencode_util::time::{self, Zone};
+use openrho_api::generated::{SessionMessageAssistant, SessionMessageAssistantRetry, SessionStructuredError};
+use openrho_util::time::{self, Zone};
 
 use super::list::Context;
 use crate::prelude::*;
@@ -441,15 +441,15 @@ mod tests {
         assert!(far.contains(" AM") || far.contains(" PM"), "{far:?}");
     }
 
-    /// The simulation clock reads `OPENCODE_DRIVE_NOW` once per process; set it in a child.
+    /// The simulation clock reads `OPENRHO_DRIVE_NOW` once per process; set it in a child.
     #[test]
     fn screens_read_the_sim_clock() {
         const FIXED: f64 = 1_600_000_000_000.0;
-        if std::env::var_os("OPENCODE_RS_CLOCK_CHILD").is_none() {
+        if std::env::var_os("OPENRHO_RS_CLOCK_CHILD").is_none() {
             let output = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", "routes::session::messages::errors::tests::screens_read_the_sim_clock"])
-                .env("OPENCODE_RS_CLOCK_CHILD", "1")
-                .env("OPENCODE_DRIVE_NOW", (FIXED as i64).to_string())
+                .env("OPENRHO_RS_CLOCK_CHILD", "1")
+                .env("OPENRHO_DRIVE_NOW", (FIXED as i64).to_string())
                 .env("TZ", "UTC")
                 .output()
                 .unwrap();

@@ -1,9 +1,21 @@
 export * as SessionSystemPrompt from "./system-prompt.js"
 
 import PROMPT from "./runner/prompt/system.txt"
+import RHOBEAR from "./runner/prompt/rhobear.txt"
+
+/** What every model gets: who it is, never claiming an unseen test, and our four sections. */
+export { RHOBEAR }
+
+// Our whole prompt opens with who the model is. What follows that in rhobear.txt continues the last list of system.txt.
+const [WHO, ...REST] = RHOBEAR.split("\n\n")
 
 export function make(tools: string[]) {
-  return render(PROMPT, tools)
+  return render(`${WHO}\n\n${PROMPT}${REST.join("\n\n")}`, tools)
+}
+
+/** A model's own prompt in the place of ours. */
+export function replace(prompt: string, tools: string[]) {
+  return `${render(prompt, tools).trimEnd()}\n\n${RHOBEAR}`
 }
 
 export function render(prompt: string, tools: string[]) {
@@ -24,5 +36,5 @@ export function render(prompt: string, tools: string[]) {
       "- Use the edit tool for targeted changes to existing text files. It replaces the exact text in `oldString` with `newString`, and the values must differ. By default, `oldString` must occur exactly once. If it occurs multiple times, include more surrounding context to make it unique or set `replaceAll` to true to replace every occurrence.",
     )
   }
-  return prompt.replace("${OPENCODE_TOOL_GUIDANCE}", instructions.join("\n"))
+  return prompt.replace("${OPENRHO_TOOL_GUIDANCE}", instructions.join("\n"))
 }

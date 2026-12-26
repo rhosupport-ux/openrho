@@ -1,11 +1,12 @@
-import { Credential } from "@opencode/core/credential"
-import { FileSystem } from "@opencode/core/filesystem"
-import { Integration } from "@opencode/core/integration"
-import { Location } from "@opencode/core/location"
-import { LocationServiceMap } from "@opencode/core/location-service-map"
-import { AbsolutePath } from "@opencode/core/schema"
-import { ConflictError } from "@opencode/protocol/errors"
-import { Global } from "@opencode/util/global"
+import { Credential } from "@openrho/core/credential"
+import { CredentialSeal } from "@openrho/core/credential/seal"
+import { FileSystem } from "@openrho/core/filesystem"
+import { Integration } from "@openrho/core/integration"
+import { Location } from "@openrho/core/location"
+import { LocationServiceMap } from "@openrho/core/location-service-map"
+import { AbsolutePath } from "@openrho/core/schema"
+import { ConflictError } from "@openrho/protocol/errors"
+import { Global } from "@openrho/util/global"
 import { Effect } from "effect"
 import { HttpApiBuilder, HttpApiSchema } from "effect/http-api"
 import { Api } from "../api"
@@ -14,6 +15,7 @@ import { requireConnectable } from "./integration"
 export const CredentialHandler = HttpApiBuilder.group(Api, "server.credential", (handlers) =>
   Effect.gen(function* () {
     const global = yield* Global.Service
+    const seal = yield* CredentialSeal.Service
     const locations = yield* LocationServiceMap.Service
     // Credentials are global, so `integration.connect` is read from the global config Location, which carries managed
     // policy, the Console document, and user config.
@@ -26,6 +28,7 @@ export const CredentialHandler = HttpApiBuilder.group(Api, "server.credential", 
           return { data: entries(yield* credential.all()) }
         }),
       )
+      .handle("credential.store", () => seal.status)
       .handle(
         "credential.create",
         Effect.fnUntraced(function* (ctx) {

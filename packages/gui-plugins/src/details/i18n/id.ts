@@ -54,9 +54,6 @@ export default {
   "mcp.error.status": "Koneksi gagal",
   "mcp.error.actionLabel": "Detail untuk {{name}}",
   "mcp.signIn.open": "Masuk ke {{name}}",
-  "mcp.signIn.description":
-    "Peramban Anda akan terbuka agar Anda dapat masuk ke {{name}}. Jika peramban tidak dapat menjangkau mesin yang menjalankan OpenRho, tempel URL tujuan pengalihannya di bawah.",
-  "mcp.signIn.waiting": "Menunggu otorisasi…",
   "mcp.signIn.failed": "Otorisasi gagal: {{error}}",
   "mcp.signIn.expired": "Otorisasi kedaluwarsa",
   "mcp.signIn.openBrowser": "Buka peramban",

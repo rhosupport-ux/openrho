@@ -62,6 +62,37 @@ describe("transitionQuoteComment", () => {
     })
   })
 
+  test("a send the card closed goes back to open with its words, not to failed", () => {
+    const sending = replay([
+      { type: "opened", key },
+      { type: "send.requested", draft: "note" },
+    ])
+
+    const cancelled = transitionQuoteComment(sending.state, { type: "send.cancelled", attempt: 1 })
+
+    expect(cancelled.state).toEqual({ status: "open", issued: 1, key, draft: "note", anchor: undefined })
+    expect(selectQuoteCommentView(cancelled.state, key, "")).toMatchObject({ draft: "note", failed: false })
+    expect(transitionQuoteComment(sending.state, { type: "send.cancelled", attempt: 0 }).state).toBe(sending.state)
+  })
+
+  test("words taken out while the card holds a send are what the editor shows once it is cancelled", () => {
+    const sending = replay([
+      { type: "opened", key },
+      { type: "send.requested", draft: "note 1" },
+    ]).state
+
+    const replaced = transitionQuoteComment(sending, { type: "draft.replaced", draft: "note" }).state
+
+    expect(replaced).toMatchObject({ status: "sending", attempt: 1, draft: "note" })
+    expect(transitionQuoteComment(replaced, { type: "send.cancelled", attempt: 1 }).state).toMatchObject({
+      status: "open",
+      draft: "note",
+    })
+    expect(transitionQuoteComment(replay([]).state, { type: "draft.replaced", draft: "note" }).state.status).toBe(
+      "closed",
+    )
+  })
+
   test("ignores chip toggles, edits, a second send and a stale result while a send is in flight", () => {
     const sending = replay([
       { type: "opened", key },

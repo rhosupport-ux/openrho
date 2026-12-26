@@ -16,12 +16,12 @@ export class Info extends Schema.Class<Info>("ConfigExperimental.Info")({
   }),
   all_flags: Schema.Boolean.pipe(optional).annotate({
     description:
-      "Enable all flags except opt-in-only flags on any build channel, like OPENCODE_FLAGS=all. Per-flag config settings take precedence over all_flags; false leaves the build defaults in effect.",
+      "Enable all flags except opt-in-only flags on any build channel, like OPENRHO_FLAGS=all. Per-flag config settings take precedence over all_flags; false leaves the build defaults in effect.",
   }),
   ...Record.map(ConfigFlag.registry, (description, key) =>
     Schema.Boolean.pipe(optional).annotate({
       description:
-        ConfigFlag.optInOnly.has(key) || ConfigFlag.localOnly.has(key)
+        ConfigFlag.optInOnly.has(key) || ConfigFlag.onEverywhere.has(key) || ConfigFlag.localOnly.has(key)
           ? description
           : `${description} Defaults to on in local and dev builds and off in releases.`,
     }),
@@ -71,7 +71,7 @@ export class Info extends Schema.Class<Info>("ConfigExperimental.Info")({
     .pipe(optional)
     .annotate({
       description:
-        "Iroh relay server URLs (`http://` or `https://`) for machine connections. Omit to use n0's public relays, set to `false` or `[]` to disable relays (direct UDP only), or provide one or more custom relay URLs. Changes take effect on server restart.",
+        "Iroh relay server URLs (`http://` or `https://`) for machine connections. Machines connect through these servers and nobody else's. Without any (the default, `false` or `[]`) they connect straight to this server's own addresses. Changes take effect on server restart.",
     }),
   policies: ConfigPolicy.Info.pipe(Schema.Array, optional).annotate({
     description: "Deprecated: use top-level policies. Ordered policies controlling access to configured resources",

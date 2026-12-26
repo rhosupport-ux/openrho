@@ -1,7 +1,9 @@
 export const HANDOFF_COMMAND = "session.openrho.handoff"
+
 export const HANDOFF_LABEL = "Finish this in OpenRho"
 
 export type HandoffJob = { folder: string; branch: string; commit: string; summary: string }
+
 export type HandoffModel = { providerID: string; id: string; name: string; enabled: boolean; type?: string }
 
 /** Any chat model can finish the job, whoever it comes from, but not the Claude Code program being handed over from. */
@@ -71,15 +73,19 @@ export function createHandoffController<S extends string, P extends string, M ex
   let pending: Pending<S, P, M> | undefined
   let busy = false
   let opened = false
+
   return {
     pending: () => pending,
     open() {
       if (busy || opened) return false
       opened = true
+
       return true
     },
     // Dismissal never cancels an approved request or loses its retry identity.
-    dismiss() { opened = false },
+    dismiss() {
+      opened = false
+    },
     async start<T>(
       job: HandoffJob,
       selected: HandoffModel,
@@ -88,33 +94,42 @@ export function createHandoffController<S extends string, P extends string, M ex
     ): Promise<HandoffResult> {
       if (busy) return { kind: "busy" }
       busy = true
+
       try {
         if (!pending) {
           if (!canStartHandoff(job, selected.id, false)) return { kind: "preflight" }
           let models: readonly M[]
+
           try {
             models = handoffModels(await getApi().list())
           } catch {
             return { kind: "preflight" }
           }
+
           const model = models.find((item) => item.id === selected.id && item.providerID === selected.providerID)
+
           if (!model) return { kind: "preflight", models }
           // Freeze only after preflight, immediately before the first possibly accepted write.
           pending = { ...ids(), job: { ...job }, model: { ...model }, admitted: false }
         }
+
         const attempt = pending
+
         if (!attempt.created) {
           attempt.created = await getApi().create(attempt.sessionID, attempt.job, attempt.model)
         }
+
         if (!attempt.admitted) {
           await getApi().prompt(attempt.created, attempt.promptID, handoffPrompt(attempt.job))
           attempt.admitted = true
         }
+
         const tab = tabs.add(attempt.created)
         tabs.remember(tab, attempt.created)
         tabs.close()
         tabs.select(tab)
         pending = undefined
+
         return { kind: "started" }
       } catch {
         return pending ? { kind: "uncertain" } : { kind: "preflight" }

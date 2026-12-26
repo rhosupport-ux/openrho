@@ -1,4 +1,4 @@
-import { createSimpleContext } from "@opencode/ui/context"
+import { createSimpleContext } from "@openrho/ui/context"
 import { ServerConnection } from "./registry"
 import type { ServerHealth } from "./health-machine"
 import type { ServerCtx } from "./runtime"

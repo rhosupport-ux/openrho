@@ -7,19 +7,21 @@ import {
   InvalidProviderOutputError,
   type LLMRequest,
   type ToolCall,
-} from "@opencode/ai/effect"
-import type { Agent } from "@opencode/schema/agent"
+} from "@openrho/ai/effect"
+import type { Agent } from "@openrho/schema/agent"
 import { Cause, Clock, Data, Deferred, Effect, Exit, Fiber, Option, Stream } from "effect"
-import { SessionError } from "@opencode/schema/session-error"
+import { SessionError } from "@openrho/schema/session-error"
 import { Bus } from "../../bus.js"
 import { Permission } from "../../permission.js"
 import { Snapshot } from "../../snapshot.js"
 import { Tool } from "../../tool.js"
+import { RhoChat } from "../../rho/chat.js"
 import { ToolOutput } from "../../tool-output.js"
 import { QuestionTool } from "../../tool/plugin/question.js"
 import { StepFailedError } from "../error.js"
 import { SessionEvent } from "../event.js"
 import { SessionMessage } from "../message.js"
+import { ModelRetry } from "../../model-retry.js"
 import { SessionModelRequest } from "../model-request.js"
 import { SessionSchema } from "../schema.js"
 import { toSessionError } from "../to-session-error.js"
@@ -27,6 +29,7 @@ import { SessionUsage } from "../usage.js"
 import { SessionRunnerModel } from "./model.js"
 import { createStreamEventPublisher } from "./publish-stream-event.js"
 import { SessionRunnerRetry } from "./retry.js"
+import { SpelledCall } from "./spelled-call.js"
 
 export type Outcome = Data.TaggedEnum<{
   Completed: { readonly needsContinuation: boolean }
@@ -75,8 +78,19 @@ interface Input {
 }
 
 const TOOLS_INTERRUPTED = { type: "aborted", message: "Tool execution interrupted" } as const
+/** What a tool call the person said no to carries as its error. */
+export const TOOL_DECLINED = "The user declined this tool call"
 const STEP_INTERRUPTED = { type: "aborted", message: "Step interrupted" } as const
 const RESULT_MISSING = { type: "tool.result-missing", message: "Provider did not return a tool result" } as const
+const SPELLED_TOOL = {
+  type: "provider.spelled-tool",
+  message: "The model wrote a tool call as text instead of making one.",
+} as const
+
+const EMPTY_ANSWER = {
+  type: "provider.empty",
+  message: "Provider returned an empty answer with no text, reasoning, or tool call.",
+} as const
 
 /** Captures Location-scoped dependencies without introducing another service or execution loop. */
 export const make = Effect.gen(function* () {
@@ -98,7 +112,7 @@ export const make = Effect.gen(function* () {
     yield* Effect.annotateCurrentSpan({
       ...modelAttributes,
       "gen_ai.agent.name": input.agent,
-      ...(input.retryAttempt === undefined ? {} : { "opencode.retry.attempt": input.retryAttempt }),
+      ...(input.retryAttempt === undefined ? {} : { "openrho.retry.attempt": input.retryAttempt }),
     })
     const metadataKey = input.model.model.api.metadataKey ?? input.model.model.provider
     const publisher = createStreamEventPublisher(bus, {
@@ -148,8 +162,11 @@ export const make = Effect.gen(function* () {
     // A local execution starts only after its Tool.Called publication completes.
     // Read to the end, not just the finish event, so the next request can reuse this response.
     // The span covers only the provider stream, so model time separates from tools, which run in this consumer.
+    const spelledCalls = SpelledCall.reader(input.prepared.request)
     const providerStream = llm.stream(input.prepared.request, input.prepared.options).pipe(
       Stream.withSpan("LLM.stream", { attributes: modelAttributes }),
+      Stream.map(spelledCalls.next),
+      Stream.flattenIterable,
       Stream.runForEach((event) =>
         Effect.gen(function* () {
           if (publisher.providerFailed()) return
@@ -164,7 +181,9 @@ export const make = Effect.gen(function* () {
             cancel,
             fiber: yield* Effect.uninterruptibleMask((restore) =>
               restore(executeTool(event, cancel)).pipe(
-                Effect.flatMap(toolOutput.truncate),
+                Effect.flatMap((result) =>
+                  toolOutput.truncate(result, input.agent === RhoChat.agentID ? RhoChat.RESULT_BYTES : undefined),
+                ),
                 Effect.flatMap((outcome) => {
                   if (input.endsTurnTool !== undefined && event.name === input.endsTurnTool) endsTurn = true
                   return publisher.toolExecution(event.id, event.name, outcome)
@@ -177,7 +196,11 @@ export const make = Effect.gen(function* () {
           })
         }),
       ),
-      Effect.ensuring(publisher.flush()),
+      Effect.ensuring(
+        Effect.suspend(() => Effect.forEach(spelledCalls.rest(), publisher.publish, { discard: true })).pipe(
+          Effect.andThen(publisher.flush()),
+        ),
+      ),
     )
 
     // Keep the final tool and Step events uninterruptible, even when the work itself is cancelled.
@@ -301,15 +324,33 @@ export const make = Effect.gen(function* () {
           : undefined
         const llmFailure =
           (streamFailure instanceof AIError ? streamFailure : undefined) ?? unknownFinish ?? contentFilterFailure
+        const emptyAnswer =
+          Exit.isSuccess(stream) &&
+          !recorded.outputStarted &&
+          !recorded.failure &&
+          recorded.finish?.finish === "stop" &&
+          !toolRan(input.prepared.request)
+            ? EMPTY_ANSWER
+            : undefined
+        const spelledTool =
+          Exit.isSuccess(stream) &&
+          recorded.spelledTool &&
+          !recorded.failure &&
+          !recorded.needsContinuation &&
+          recorded.finish?.finish === "stop"
+            ? SPELLED_TOOL
+            : undefined
         const llmError =
           contentFiltered ??
+          emptyAnswer ??
+          spelledTool ??
           (llmFailure && !recorded.providerFailed ? toSessionError(llmFailure) : undefined) ??
           // The publisher dies on an invariant violation in provider data, such as a repeated tool call id.
           // Settle the assistant and its tools with that defect before the cause leaves the step.
           (streamDefect !== undefined && recorded.outputStarted ? toSessionError(streamDefect) : undefined)
         const tokens = recorded.finish?.usage
         yield* Effect.annotateCurrentSpan({
-          ...(firstOutputAt === undefined ? {} : { "opencode.llm.first_output_ms": firstOutputAt - started }),
+          ...(firstOutputAt === undefined ? {} : { "openrho.llm.first_output_ms": firstOutputAt - started }),
           ...(recorded.finish === undefined ? {} : { "gen_ai.response.finish_reasons": [recorded.finish.finish] }),
           ...(tokens?.inputTokens === undefined ? {} : { "gen_ai.usage.input_tokens": tokens.inputTokens }),
           ...(tokens?.outputTokens === undefined ? {} : { "gen_ai.usage.output_tokens": tokens.outputTokens }),
@@ -338,7 +379,7 @@ export const make = Effect.gen(function* () {
                 input.retry(
                   llmFailure,
                   llmError,
-                  llmFailure.isRetryable || (recorded.outputStarted && isInterruptedStream(llmFailure)),
+                  ModelRetry.isRetryable(llmFailure) || (recorded.outputStarted && isInterruptedStream(llmFailure)),
                 ),
               )
             : undefined
@@ -356,7 +397,7 @@ export const make = Effect.gen(function* () {
               ? "Interaction cancelled because the location shut down"
               : decline.reason._tag === "QuestionTool.CancelledError"
                 ? decline.reason.message
-                : "The user declined this tool call",
+                : TOOL_DECLINED,
           })
         const interrupted = tools.declines.length > 0 || streamInterrupted || tools.interrupted
         const toolFailure = interrupted
@@ -390,7 +431,7 @@ export const make = Effect.gen(function* () {
                     .pipe(Effect.orElseSucceed(() => undefined))
               : undefined
           const usage = record.finish ? SessionUsage.record(record.finish.usage, input.model.cost) : undefined
-          if (usage) yield* Effect.annotateCurrentSpan("opencode.usage.cost_usd", usage.cost)
+          if (usage) yield* Effect.annotateCurrentSpan("openrho.usage.cost_usd", usage.cost)
           if (record.failure) yield* publisher.publishStepFailure({ ...usage, snapshot, files })
           if (record.finish && usage && !record.failure)
             yield* bus.publish(SessionEvent.Step.Ended, {
@@ -428,6 +469,10 @@ export const make = Effect.gen(function* () {
 
   return { attempt }
 })
+
+// After its last tool a model may end without a word: the work is done, so that is no error.
+const toolRan = (request: LLMRequest) =>
+  request.messages.findLast((message) => message.role === "tool" || message.role === "user")?.role === "tool"
 
 // Thinking the route streamed with an empty signature goes back the same way unless config requires signatures.
 const sendsEmptySignature = (request: LLMRequest, key: string) =>

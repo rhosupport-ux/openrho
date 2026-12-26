@@ -1,6 +1,6 @@
-import { resolveThemeVariant } from "@opencode/ui/theme/resolve"
-import type { DesktopTheme } from "@opencode/ui/theme/types"
-import { desktopZoomLevels } from "@opencode/app/desktop-menu"
+import { resolveThemeVariant } from "@openrho/ui/theme/resolve"
+import type { DesktopTheme } from "@openrho/ui/theme/types"
+import { desktopZoomLevels } from "@openrho/app/desktop-menu"
 import { nativeTheme, systemPreferences, type BrowserWindowConstructorOptions } from "electron"
 import { Predicate } from "effect"
 import oc2ThemeJson from "../../../../ui/src/theme/themes/oc-2.json"
@@ -63,7 +63,8 @@ function captionSymbolColor(mode: "light" | "dark") {
   return mode === "dark" ? "white" : "black"
 }
 
-// macOS and Windows hide the titlebar; Windows draws its window controls in an overlay sized to the zoom.
+// Every system hides its titlebar, so ours is the only one; Windows and Linux draw their window controls in an overlay
+// sized to the zoom.
 export function platformFrame(mode: "light" | "dark", zoom: number) {
   const frame: BrowserWindowConstructorOptions = {}
 
@@ -72,11 +73,19 @@ export function platformFrame(mode: "light" | "dark", zoom: number) {
     frame.trafficLightPosition = { x: 14, y: 14 }
   }
 
-  if (process.platform === "win32") {
+  if (process.platform === "win32" || process.platform === "linux") {
     frame.frame = false
     frame.titleBarStyle = "hidden"
     frame.titleBarOverlay = titlebarOverlay(mode, zoom)
   }
 
   return frame
+}
+
+/**
+ * The menu's keys work with its bar away. On Linux and Windows a bar that hides itself drops into the window on any
+ * press of Alt, so Alt+Up and Alt+Down (previous and next chat) pushed the whole app down.
+ */
+export function keepMenuBarAway(win: { setMenuBarVisibility: (visible: boolean) => void }) {
+  win.setMenuBarVisibility(false)
 }

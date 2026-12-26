@@ -18,11 +18,11 @@ import {
 
 describe("session tabs", () => {
   test("appends the branch to the project detail", () => {
-    expect(sessionTabDetail("opencode", "feature/sidebar", "main", true)).toBe("opencode ⎇ feature/sidebar")
-    expect(sessionTabDetail("opencode", "feature/sidebar", undefined, true)).toBe("opencode ⎇ feature/sidebar")
-    expect(sessionTabDetail("opencode", "feature/sidebar", "main", false)).toBe("opencode")
-    expect(sessionTabDetail("opencode", "main", "main", true)).toBe("opencode")
-    expect(sessionTabDetail("opencode", undefined, "main", true)).toBe("opencode")
+    expect(sessionTabDetail("openrho", "feature/sidebar", "main", true)).toBe("openrho ⎇ feature/sidebar")
+    expect(sessionTabDetail("openrho", "feature/sidebar", undefined, true)).toBe("openrho ⎇ feature/sidebar")
+    expect(sessionTabDetail("openrho", "feature/sidebar", "main", false)).toBe("openrho")
+    expect(sessionTabDetail("openrho", "main", "main", true)).toBe("openrho")
+    expect(sessionTabDetail("openrho", undefined, "main", true)).toBe("openrho")
   })
 
   test("labels tabs by ordinal", () => {

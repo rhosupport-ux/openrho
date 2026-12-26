@@ -1,4 +1,4 @@
-import { Badge } from "@opencode/ui/badge"
+import { Badge } from "@openrho/ui/badge"
 import {
   children,
   createMemo,
@@ -12,20 +12,21 @@ import {
   type JSX,
 } from "solid-js"
 import { createStore } from "solid-js/store"
-import { createLatest, usePlugin, type IconName } from "@opencode/plugin/gui"
+import { createLatest, usePlugin, type IconName } from "@openrho/plugin/gui"
 import { choiceLabel, choiceValue, Glyph, profileChoices, type Choice } from "./choices"
 import { advancedOpen, unvettedSource, verdict } from "./settings-view"
 import { SiteChooser } from "./site-chooser"
+import { PasswordsSection } from "./passwords/section"
 import type definition from "./index"
 import { createProfileJobs, type JobMessage } from "./jobs"
 import type { ExtensionCompatibility, InstallResult, ProfileExtension, ProfileSource } from "./profile/ipc"
 import { displayHost } from "./host-display"
 import { BrowserSites } from "./site-permissions"
-import { Button } from "@opencode/ui/button"
-import { Spinner } from "@opencode/ui/spinner"
-import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
-import { MenuScroll } from "@opencode/ui/menu-scroll"
-import { showToast } from "@opencode/ui/toast"
+import { Button } from "@openrho/ui/button"
+import { Spinner } from "@openrho/ui/spinner"
+import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@openrho/ui/dialog"
+import { MenuScroll } from "@openrho/ui/menu-scroll"
+import { showToast } from "@openrho/ui/toast"
 import type { Job } from "./jobs-machine"
 
 /**
@@ -152,6 +153,7 @@ export default function BrowserSettings(props: { target?: string }) {
           <ui.SettingsRow id="settings-browser-import" title={<Muted>{ctx.t("settings.import.none")}</Muted>} />
         </Show>
       </ui.SettingsSection>
+      <PasswordsSection />
       <ui.SettingsSection
         title={ctx.t("settings.extensions.title")}
         footer={<Note>{ctx.t("settings.extensions.note")}</Note>}
@@ -1018,7 +1020,7 @@ function CompatibilityDetails(props: { compatibility: ExtensionCompatibility }) 
   )
 }
 
-function Muted(props: { children: JSX.Element }) {
+export function Muted(props: { children: JSX.Element }) {
   return (
     <span class="text-[13px] font-[440] leading-[var(--line-height-base)] text-v2-text-text-muted">
       {props.children}
@@ -1027,7 +1029,7 @@ function Muted(props: { children: JSX.Element }) {
 }
 
 /** A line under a section's list, for what applies to every row in it. */
-function Note(props: { children: JSX.Element }) {
+export function Note(props: { children: JSX.Element }) {
   return <p class="text-[12px] leading-[var(--line-height-compact)] text-v2-text-text-faint">{props.children}</p>
 }
 

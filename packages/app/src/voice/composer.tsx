@@ -1,59 +1,39 @@
-import { motionTuning } from "@opencode/ui/motion-tuning"
-import { Button } from "@opencode/ui/button"
-import { Icon } from "@opencode/ui/icon"
-import { IconButton } from "@opencode/ui/icon-button"
-import { Loader } from "@opencode/ui/loader"
-import { Schema } from "effect"
-import { makeEventListener } from "@solid-primitives/event-listener"
-import { createEffect, createSignal, For, onCleanup, onMount, Show, untrack, type ParentProps } from "solid-js"
-import { createStore } from "solid-js/store"
-import type { SessionInfo } from "@opencode/client/promise"
-import { useServer } from "@/runtime/server/current"
+import { createEffect, onMount, type ParentProps } from "solid-js"
+import { useNavigate } from "@solidjs/router"
+import type { SessionInfo } from "@openrho/client/promise"
+import { Model } from "@openrho/schema/model"
+import type { ComposerModel } from "@/composer/model"
+import { ON_THIS_COMPUTER } from "@/openrho/local-providers"
+import { useModels } from "@/providers/models/models"
+import { useLocal } from "@/providers/models/selection"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
-import { Persist, persisted } from "@/runtime/persistence/storage"
-import { Persistence } from "@/runtime/persistence/schema"
-import en from "@/runtime/i18n/en"
+import { formatServerError } from "@/runtime/server/errors"
+import { useServer } from "@/runtime/server/current"
+import { useSessionLayout } from "@/session/session-layout"
+import { useSettingsDialog } from "@/settings/command"
+import { useSettings } from "@/settings/model"
+import { useCommand } from "@/shell/commands/command"
+import { showToast } from "@/shell/notifications/toast"
+import { sessionHref } from "@/shell/routes/session"
+import { useTabs } from "@/shell/tabs/tabs"
+import { useWorkspaceLocation } from "@/workspaces/location"
 import { useVoice } from "./context"
-import {
-  canGrabVoicePanel,
-  canToggleVoiceCaptions,
-  fillVoicePanelBounds,
-  HYDRATING_VOICE_PANEL_STATE,
-  transitionVoicePanel,
-  voicePanelOffset,
-  voicePanelTransform,
-  type MutablePanelBounds,
-  type VoicePanelEvent,
-} from "./panel-machine"
-import "./voice.css"
+import { houseLine } from "./restart"
+import { canPlace, canTalk, dialled, rang, taken } from "./dial"
+import { giveAllBack, levelStore } from "./kept-levels"
+import { setFirst, setSize, talking } from "./live"
 
-const toggle = motionTuning.toggle("voice.calls", {
-  label: en["experiment.voiceCalls"],
-  group: "Voice",
-  description: "Call button in the composer",
-  target: ".voice-call-action",
-  experiment: true,
-  value: false,
-})
-
-// Where the panel was dragged to, as an offset from its bottom-right home.
-const PanelState = Persistence.struct({
-  x: Schema.Number,
-  y: Schema.Number,
-  expanded: Schema.Boolean,
-})
-
+/** A live talk goes along to the chat on screen. */
 export function VoiceComposer(props: ParentProps<{ session: SessionInfo | undefined }>) {
   const voice = useVoice()
   const server = useServer()
-  const language = useLanguage()
   const platform = usePlatform()
-  const [state, setState] = createStore({ enabled: toggle() })
-  onCleanup(motionTuning.subscribe(() => setState("enabled", toggle())))
 
-  const enabled = () =>
-    platform.platform === "desktop" && import.meta.env.VITE_OPENCODE_CHANNEL !== "prod" && state.enabled
+  // A window that closed in the middle of a talk left a chat thinking less than its person wants.
+  onMount(() => {
+    if (!talking()) void giveAllBack(levelStore(platform), server.ctx, server.key)
+  })
 
   createEffect(() => {
     const session = props.session
@@ -61,240 +41,134 @@ export function VoiceComposer(props: ParentProps<{ session: SessionInfo | undefi
     if (session) voice.syncSession(server.key, session)
   })
 
-  return (
-    <>
-      {props.children}
-      <Show when={enabled() && props.session && voice.view().canStart}>
-        <div class="voice-call-action">
-          <Button
-            size="small"
-            variant="ghost"
-            onClick={() => {
-              const session = props.session
-
-              if (session) voice.start(server.key, server.ctx, session)
-            }}
-          >
-            {language.t("voice.call")}
-          </Button>
-        </div>
-      </Show>
-    </>
-  )
+  return props.children
 }
 
-/** The call's floating panel. It sits beside the composer, never replaces it, and can be dragged anywhere. */
-export function VoiceOverlay() {
-  const voice = useVoice()
+/** The wave of the question box: a live talk with this chat, or with the new one it starts. */
+export function useTalk(model: Pick<ComposerModel, "mode">) {
+  const platform = usePlatform()
 
-  return (
-    <Show when={voice.view().panelOpen}>
-      <VoicePanel />
-    </Show>
-  )
-}
+  // Before anything a chat needs: a box also stands where there is no chat and nobody to talk to.
+  if (!canTalk(platform)) return () => undefined
 
-function VoicePanel() {
   const voice = useVoice()
+  const server = useServer()
+  const settings = useSettings()
   const language = useLanguage()
-  let panel!: HTMLElement
+  const command = useCommand()
+  const layout = useSessionLayout()
+  const workspace = useWorkspaceLocation()
+  const local = useLocal()
+  const models = useModels()
+  const tabs = useTabs()
+  const navigate = useNavigate()
+  const openSettings = useSettingsDialog("voice")
 
-  const [position, setPosition, , ready] = persisted(Persist.global("voice.panel"), PanelState, {
-    x: 0,
-    y: 0,
-    expanded: false,
-  })
+  const here = () => {
+    const id = layout.params.id
 
-  // A signal, not a store: a drag moves the dragging state in place.
-  const [panelState, setPanelState] = createSignal(HYDRATING_VOICE_PANEL_STATE)
-  // Reused by every move and resize, so a drag allocates nothing.
-  const move = { type: "pointer.move" as const, pointerId: 0, clientX: 0, clientY: 0 }
-  const resize = { type: "resize" as const, bounds: { minX: 0, maxX: 0, minY: 0, maxY: 0 } }
+    return id ? server.ctx.data.session.get(id) : undefined
+  }
 
-  // Measured against the offset painted now, so a saved position that has not painted yet cannot skew it.
-  const bounds = (out: MutablePanelBounds) =>
-    fillVoicePanelBounds(
-      out,
-      panel.getBoundingClientRect(),
-      voicePanelOffset(untrack(panelState)),
-      window.innerWidth,
-      window.innerHeight,
-    )
+  /** A new page's talk starts its chat, with the agent and the model that stand in the box. */
+  const fresh = async () => {
+    const chosen = local.model.current()
 
-  const dispatch = (event: VoicePanelEvent) => {
-    const prev = untrack(panelState)
-    const prevX = voicePanelOffset(prev).x
-    const prevY = voicePanelOffset(prev).y
-    const next = transitionVoicePanel(prev, event)
+    if (!chosen) return
+    const variant = local.model.variant.current()
 
-    if (next === prev) {
-      if (next.status === "dragging" && (next.x !== prevX || next.y !== prevY))
-        panel.style.transform = voicePanelTransform(next)
+    const created = server.ctx.data.session.create({
+      agent: local.agent.current()?.name,
+      model: Model.Ref.parse(`${chosen.provider.id}/${chosen.id}${variant ? `#${variant}` : ""}`),
+      location: { directory: workspace().directory },
+    })
 
+    const session = await created.request
+    tabs.remember(tabs.addSessionTab({ server: server.key, sessionId: created.id }))
+    navigate(sessionHref(server.key, created.id))
+
+    return session
+  }
+
+  const explained = (begin: () => void) => {
+    if (voice.view().panelOpen) return void setSize("card")
+
+    if (settings.speech.explained()) return begin()
+    setFirst({ begin, settings: openSettings })
+  }
+
+  const talk = () =>
+    explained(() => {
+      const session = here()
+      const working = !!session && server.ctx.data.session.status(session.id) === "running"
+      // A voice that thinks by itself knows nothing of the work: beside a chat that works, the chat's own model answers.
+      // Nor of what a chat that rang has to say: it is read from the chat, also when its run is already over.
+      const whole = working || (session && rang(session.id)) ? undefined : settings.speech.whole()
+      const line = whole ? { type: "realtime" as const, model: whole.model } : { type: "session" as const }
+
+      if (session) return voice.start(server.key, server.ctx, session, line)
+      void fresh().then(
+        (made) => made && voice.start(server.key, server.ctx, made, line),
+        (error) => showToast({ title: formatServerError(error, language.t) }),
+      )
+    })
+
+  const call = (): void => {
+    const line = houseLine(models.list(), {
+      chosen: settings.call.brain(),
+      local: (id) => ON_THIS_COMPUTER.has(id),
+    })
+
+    if (!line) return void showToast({ title: language.t("openrho.talk.noBrain") })
+
+    // From a page with no chat yet the call starts its chat, as a talk does.
+    explained(() => {
+      const session = here()
+
+      if (session) return voice.start(server.key, server.ctx, session, line)
+      void fresh().then(
+        (made) => made && voice.start(server.key, server.ctx, made, line),
+        (error) => showToast({ title: formatServerError(error, language.t) }),
+      )
+    })
+  }
+
+  // The side bar's phone button, and a ringing card's Answer: that one waits for the caller's own chat.
+  createEffect(() => {
+    const want = dialled()
+    if (!want) return
+    const session = here()?.id
+    if (want.session) {
+      if (want.session === session && taken(session)) talk()
       return
     }
-
-    if (prev.status === "dragging" && panel.hasPointerCapture(prev.pointerId))
-      panel.releasePointerCapture(prev.pointerId)
-
-    if (next.status === "dragging") panel.setPointerCapture(next.pointerId)
-    // Saved when a load, resize or drag settles it, and when the panel closes mid-drag; never before it loaded.
-    const settled = next.status === "idle" ? next : prev.status === "dragging" ? prev : undefined
-
-    if (settled && settled.x !== position.x) setPosition("x", settled.x)
-
-    if (settled && settled.y !== position.y) setPosition("y", settled.y)
-    setPanelState(next)
-  }
-
-  const onResize = () => {
-    bounds(resize.bounds)
-    dispatch(resize)
-  }
-
-  onMount(() => {
-    const observer = new ResizeObserver(onResize)
-    observer.observe(panel)
-    window.addEventListener("resize", onResize)
-    onCleanup(() => {
-      observer.disconnect()
-      window.removeEventListener("resize", onResize)
-    })
-  })
-  makeEventListener(window, "blur", () => dispatch({ type: "blur" }))
-  // Registered after `persisted`, so it runs before its cleanup and an unmount mid-drag still saves the position.
-  onCleanup(() => dispatch({ type: "disposed" }))
-
-  // A saved position from a larger window is pulled back on screen once storage has loaded.
-  createEffect(() => {
-    if (ready())
-      untrack(() =>
-        dispatch({
-          type: "hydrated",
-          x: position.x,
-          y: position.y,
-          bounds: bounds({ minX: 0, maxX: 0, minY: 0, maxY: 0 }),
-        }),
-      )
+    if (canPlace({ models: models.list().length, chat: session, model: local.model.current() }) && taken()) call()
   })
 
-  const speaker = (value: "user" | "assistant") => language.t(value === "user" ? "voice.you" : "voice.assistant")
+  command.register("talk", () => [
+    {
+      // The same talk the wave starts, also while the chat works: for the keyboard and the list.
+      id: "voice.talk",
+      title: language.t("openrho.talk"),
+      description: language.t("openrho.talk.here.text"),
+      category: language.t("command.category.session"),
+      keybind: "mod+alt+v",
+      onSelect: talk,
+    },
+    {
+      id: "voice.call",
+      title: language.t("openrho.talk.call"),
+      description: language.t("openrho.talk.call.text"),
+      category: language.t("command.category.session"),
+      onSelect: call,
+    },
+  ])
 
-  return (
-    <section
-      ref={panel}
-      class="voice-panel"
-      aria-label={language.t("voice.panel")}
-      style={{ transform: voicePanelTransform(panelState()) }}
-      onPointerDown={(event) => {
-        if (
-          !canGrabVoicePanel(panelState()) ||
-          event.button !== 0 ||
-          !(event.target instanceof Element) ||
-          event.target.closest("button") ||
-          onScrollbar(event)
-        )
-          return
-        event.preventDefault()
-        dispatch({
-          type: "pointer.down",
-          pointerId: event.pointerId,
-          clientX: event.clientX,
-          clientY: event.clientY,
-          bounds: bounds({ minX: 0, maxX: 0, minY: 0, maxY: 0 }),
-        })
-      }}
-      onPointerMove={(event) => {
-        move.pointerId = event.pointerId
-        move.clientX = event.clientX
-        move.clientY = event.clientY
-        dispatch(move)
-      }}
-      onPointerUp={(event) => dispatch({ type: "pointer.up", pointerId: event.pointerId })}
-      onPointerCancel={(event) => dispatch({ type: "pointer.up", pointerId: event.pointerId })}
-      onLostPointerCapture={(event) => dispatch({ type: "pointer.up", pointerId: event.pointerId })}
-      // Pointer presses never move focus, so typing in the composer carries on while the call is controlled.
-      onMouseDown={(event) => {
-        if (!onScrollbar(event)) event.preventDefault()
-      }}
-    >
-      <div class="voice-controls">
-        <meter class="voice-level" min={0} max={1} value={voice.view().level} aria-label={language.t("voice.level")} />
-        <span class="voice-title">{voice.view().title}</span>
-        <Show when={voice.view().canRejoin}>
-          <Button size="small" variant="outline" onClick={voice.rejoin}>
-            {language.t("voice.rejoin")}
-          </Button>
-        </Show>
-        <Button
-          size="small"
-          variant="ghost"
-          disabled={!voice.view().canMute}
-          aria-pressed={voice.view().muted}
-          onClick={voice.mute}
-        >
-          {language.t(voice.view().muted ? "voice.unmute" : "voice.mute")}
-        </Button>
-        <Button size="small" variant="ghost" onClick={voice.end}>
-          {language.t("voice.end")}
-        </Button>
-        <IconButton
-          type="button"
-          size="small"
-          variant="ghost-muted"
-          icon={<Icon name={position.expanded ? "chevron-down" : "chevron-up"} />}
-          aria-expanded={position.expanded}
-          aria-label={language.t(position.expanded ? "voice.captions.hide" : "voice.captions.show")}
-          disabled={!canToggleVoiceCaptions(panelState())}
-          onClick={() => setPosition("expanded", !position.expanded)}
-        />
-      </div>
-      <Show when={voice.view().connecting}>
-        <p class="voice-status" role="status">
-          <Loader class="size-3.5 shrink-0" />
-          {language.t("voice.connecting")}
-        </p>
-      </Show>
-      <Show when={voice.view().failure}>
-        {(failure) => (
-          <p class="voice-status" role="alert">
-            {language.t(`voice.failure.${failure()}`)}
-          </p>
-        )}
-      </Show>
-      <Show
-        when={position.expanded}
-        fallback={
-          <Show when={voice.view().latestCaption}>
-            {(latest) => (
-              <p class="voice-caption voice-latest">
-                <span>{speaker(latest().speaker)}</span> {latest().text}
-              </p>
-            )}
-          </Show>
-        }
-      >
-        <div class="voice-captions" data-scrollable>
-          <For each={voice.view().captions}>
-            {(caption) => (
-              <p class="voice-caption">
-                <span>{speaker(caption.speaker)}</span> {caption.text}
-              </p>
-            )}
-          </For>
-        </div>
-      </Show>
-    </section>
-  )
-}
+  return () => {
+    if (model.mode() === "shell") return
 
-// A press on a scroll container's own scrollbar lands outside its client box; it scrolls rather than drags.
-function onScrollbar(event: MouseEvent) {
-  const target = event.target
+    if (!here() && !local.model.current()) return
 
-  return (
-    target instanceof HTMLElement &&
-    target.hasAttribute("data-scrollable") &&
-    (event.offsetX >= target.clientWidth || event.offsetY >= target.clientHeight)
-  )
+    return talk
+  }
 }

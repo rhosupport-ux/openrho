@@ -1,0 +1,20 @@
+/* Other agents on this computer: house tokens only. */
+.or-live-bar { display: flex; flex-direction: column; min-width: 0; flex: none; padding: var(--rb-space-2) 0; border-top: 1px solid var(--rb-line); }
+.or-live-row { display: flex; flex-direction: column; min-width: 0; width: 100%; text-align: start; padding: var(--rb-space-1) var(--rb-space-3); border: 0; border-radius: var(--rb-radius-s); background: none; color: var(--rb-ink); font: inherit; cursor: pointer; }
+.or-live-row:hover { background: var(--rb-press); }
+.or-live-row small { color: var(--rb-muted); }
+.or-live-row .openrho-state-symbol { margin-inline-end: var(--rb-space-1); vertical-align: -3px; }
+.or-live-mark { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; }
+.or-live-mark img { width: 100%; height: 100%; object-fit: contain; }
+.or-live-small { width: 12px; height: 12px; margin-inline-end: var(--rb-space-1); vertical-align: -1px; }
+.or-live-letter { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 28%; background: var(--rb-work-soft); color: var(--rb-work); font-weight: var(--rb-weight-strong); }
+.or-live-small .or-live-letter { font-size: 8px; }
+.or-live-night { display: none; }
+[data-color-scheme="dark"] .or-live-light { display: none; }
+[data-color-scheme="dark"] .or-live-night { display: inline; }
+.or-live-meter { display: inline-flex; align-items: center; gap: var(--rb-space-3); }
+.or-live-meter progress { width: 160px; height: 6px; appearance: none; -webkit-appearance: none; border: 0; border-radius: var(--rb-radius-pill); overflow: hidden; background: var(--rb-press); }
+.or-live-meter progress::-webkit-progress-bar { background: var(--rb-press); }
+.or-live-meter progress::-webkit-progress-value { background: var(--rb-fill); }
+.or-live-ring { display: inline-flex; align-items: center; gap: var(--rb-space-2); }
+.or-live-older summary { padding: var(--rb-space-2) var(--rb-space-3); color: var(--rb-muted); cursor: pointer; }

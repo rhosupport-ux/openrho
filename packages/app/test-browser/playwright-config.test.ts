@@ -67,9 +67,9 @@ test.each(modeCases.map((entry, index) => ({ ...entry, index })))("Playwright us
   )
   expect(config.webServer.reuseExistingServer).toBe(!built)
   expect(config.webServer.env).toEqual({
-    VITE_OPENCODE_TEST_FIXTURES: "1",
-    VITE_OPENCODE_SERVER_HOST: built ? "127.0.0.1" : "127.0.0.2",
-    VITE_OPENCODE_SERVER_PORT: built ? "4321" : "4322",
+    VITE_OPENRHO_TEST_FIXTURES: "1",
+    VITE_OPENRHO_SERVER_HOST: built ? "127.0.0.1" : "127.0.0.2",
+    VITE_OPENRHO_SERVER_PORT: built ? "4321" : "4322",
   })
 })
 

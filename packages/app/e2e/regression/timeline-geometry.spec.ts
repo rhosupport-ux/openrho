@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
-import { timelinePresets } from "@opencode/session-ui/timeline/detail"
+import { timelinePresets } from "@openrho/session-ui/timeline/detail"
 import { createTwoFilesPatch } from "diff"
 import {
   assistantMessage,
@@ -24,7 +24,7 @@ import {
   stopVisualProbe,
   visualPlan,
 } from "../utils/visual-stability"
-import { skipWhatTheFrameReplaces } from "../utils/openrho-frame"
+import { openStep, skipWhatTheFrameReplaces } from "../utils/openrho-frame"
 
 skipWhatTheFrameReplaces()
 
@@ -32,11 +32,11 @@ const expanded = { editToolPartsExpanded: true, shellToolPartsExpanded: true, sh
 
 const contextTools = [
   { id: "ctx_0100_read", tool: "read", input: { path: "src/recent-a.ts", offset: 0, limit: 120 } },
-  { id: "ctx_0101_glob", tool: "glob", input: { path: "C:/OpenCode/TimelineStability", pattern: "**/*.ts" } },
+  { id: "ctx_0101_glob", tool: "glob", input: { path: "C:/OpenRho/TimelineStability", pattern: "**/*.ts" } },
   {
     id: "ctx_0102_grep",
     tool: "grep",
-    input: { path: "C:/OpenCode/TimelineStability", pattern: "Explored", include: "*.ts" },
+    input: { path: "C:/OpenRho/TimelineStability", pattern: "Explored", include: "*.ts" },
   },
   { id: "ctx_0103_list", tool: "list", input: { path: "src" } },
 ]
@@ -223,7 +223,7 @@ test("keeps a file diff anchored while it expands and collapses", async ({ page 
         ),
       ]),
     ],
-    viewport: { width: 1200, height: 600 },
+    viewport: { width: 760, height: 600 },
   })
 
   const scroller = page.locator(".scroll-view__viewport", { has: page.locator("[data-timeline-row]") })
@@ -244,6 +244,7 @@ test("keeps a file diff anchored while it expands and collapses", async ({ page 
         : Number.POSITIVE_INFINITY
     })
 
+  await openStep(page, id)
   await expect(trigger).toHaveAttribute("aria-expanded", "false")
   await expect.poll(measured).toBeLessThanOrEqual(1)
 
@@ -345,6 +346,7 @@ for (const outline of [
 
     // A second turn adds the fixed turn gap, which must not get the paint margin the other rows keep.
     await setupTimeline(page, {
+      viewport: { width: 760, height: 900 },
       messages: [
         userMessage(undefined, {
           summary: {
@@ -386,6 +388,7 @@ for (const outline of [
     const row = page.locator("[data-timeline-key]", { has: part })
 
     if (outline.kind === "patch") {
+      await openStep(page, partID)
       const card = part.locator('[data-component="accordion"][data-scope="apply-patch"]')
       await expect(card.getByRole("button")).toHaveAttribute("aria-expanded", "false")
 
@@ -466,6 +469,7 @@ for (const outline of [
 for (const failed of [false, true]) {
   test(`keeps a submitted prompt in place until Working shows${failed ? " after an error" : ""}`, async ({ page }) => {
     await setupTimeline(page, {
+      viewport: { width: 760, height: 900 },
       sessionMessages: [
         ...validateTimelineMessages([
           ...historyMessages(18),
@@ -484,7 +488,7 @@ for (const failed of [false, true]) {
         },
       ],
     })
-    const working = page.locator('[data-component="session-working"]')
+    const working = page.locator('[data-component="openrho-working"]')
     await expect(working).toHaveCount(0)
     const release = Promise.withResolvers<void>()
     await page.route(`**/api/session/${sessionID}/prompt`, async (route) => {
@@ -521,7 +525,7 @@ for (const failed of [false, true]) {
 
         frames.push({
           prompt: prompt?.getBoundingClientRect().y,
-          working: !!document.querySelector('[data-component="session-working"]'),
+          working: !!document.querySelector('[data-component="openrho-working"]'),
         })
         frame = requestAnimationFrame(sample)
       }
@@ -546,16 +550,14 @@ for (const failed of [false, true]) {
       await editor.press("Enter")
       expect((await requested).postDataJSON()).toMatchObject({ text })
       await expect(page.locator('[data-timeline-row="UserMessage"]').filter({ hasText: text })).toBeInViewport()
-      await expect(working).toHaveRole("status")
-      await expect(working.locator('[data-component="text-shimmer"]')).toHaveAttribute("aria-label", "Working")
-      await expect(working).toBeInViewport()
+      await expect(working.getByRole("status")).toBeInViewport()
       await expect(page.locator('[data-timeline-row="Thinking"]')).toHaveCount(0)
       await expect.poll(bottom).toBe(0)
       const frames = await observation.evaluate((value) => value.stop())
       expect(frames.some((frame) => frame.working && frame.prompt === undefined)).toBe(false)
       const positions = frames.flatMap((frame) => (frame.prompt === undefined ? [] : [frame.prompt]))
       expect(positions.length).toBeGreaterThan(0)
-      expect(new Set(positions).size).toBe(1)
+      expect([...new Set(positions)]).toEqual([positions[0]])
     } finally {
       release.resolve()
       await observation.dispose()
@@ -824,6 +826,8 @@ async function scrollsBehindComposerRegion(
         // It floats in the timeline's reserved tail, a clear gap below the live status lane and the last answer.
         clearance: Math.round(pill.top - lane.bottom),
         reserved: lane.top <= hint.top && last.getBoundingClientRect().bottom <= hint.top,
+        // The words of "Move to background" start where the answer's words start.
+        hint: Math.round(row.querySelector("span")!.getBoundingClientRect().left - last.getBoundingClientRect().left),
         atEnd: viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop <= 1,
       }
     })
@@ -836,6 +840,7 @@ async function scrollsBehindComposerRegion(
     pill: input.pill,
     clearance: 14,
     reserved: true,
+    hint: 0,
     atEnd: true,
   }
 
@@ -1204,4 +1209,49 @@ function forcedInScroll(events: TraceEvent[]) {
   )
 
   return { scrolls: scrolls.length, forced: forced.length }
+}
+
+// What a chat says and the box under it are one column: one left edge, one right edge, at every reading width.
+for (const width of ["focused", "comfortable", "wide"]) {
+  test(`keeps the chat and its message box on the same edges (${width})`, async ({ page }) => {
+    await setupTimeline(page, {
+      messages: [
+        userMessage([userText("Count the lines. ".repeat(20), { id: "prt_0001_edges" })]),
+        assistantMessage([
+          shell("edges_shell", "completed", output("shell"), "bun test"),
+          textPart("prt_0002_edges", "These words are long enough to fill the line. ".repeat(12)),
+        ]),
+      ],
+      settings: { ...expanded, timelineWidth: width },
+      viewport: { width: 1920, height: 1000 },
+    })
+
+    const box = page.locator('[data-component="session-composer-dock"] form')
+
+    const rows = page.locator(
+      '[data-timeline-row] :is([data-component="user-message"], [data-component="text-part"], [data-component="openrho-steps"])',
+    )
+
+    const edges = (locator: Locator) =>
+      locator.evaluateAll((elements) => [
+        ...new Set(
+          elements.map((element) => {
+            const rect = element.getBoundingClientRect()
+
+            return `${Math.round(rect.left)} to ${Math.round(rect.right)}`
+          }),
+        ),
+      ])
+
+    await expect(rows).toHaveCount(3)
+
+    for (const size of [1920, 1440, 1024, 700]) {
+      await page.setViewportSize({ width: size, height: 1000 })
+      await expect(async () =>
+        expect({ size, edges: await edges(rows) }).toEqual({ size, edges: await edges(box) }),
+      ).toPass({
+        timeout: 10_000,
+      })
+    }
+  })
 }

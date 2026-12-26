@@ -1,11 +1,17 @@
 import { describe, expect, test } from "bun:test"
 import fs from "node:fs"
 import path from "node:path"
-import { cliName } from "@opencode/util/brand"
+import { cliName } from "@openrho/util/brand"
 import { DESKTOP_NATIVE_ENGLISH } from "@/runtime/i18n/desktop-native"
 
-// The desktop app is OpenRho to the customer. OpenCode is named only in the credit to the project OpenRho is built on.
-const OPENCODE_SERVICES = new Set(["settings.about.trademark"])
+// The desktop app is OpenRho to the customer. OpenCode is named only in the credit to the project OpenRho is built on,
+// and where it is meant: the other program on this computer whose settings hold the person's keys.
+const OPENRHO_SERVICES = new Set([
+  "settings.about.trademark",
+  "openrho.keys.found.opencode",
+  "openrho.keys.found.opencode.models.one",
+  "openrho.keys.found.opencode.models.other",
+])
 
 const i18n = path.join(import.meta.dir, "../runtime/i18n")
 
@@ -27,7 +33,7 @@ const oldBrand = (dict: Record<string, string>) =>
   Object.entries(dict)
     .filter(
       ([key, value]) =>
-        !OPENCODE_SERVICES.has(key) && /OpenCode|opencode\.ai|\bopencode (pair|service)\b|\bBuilds\b/.test(value),
+        !OPENRHO_SERVICES.has(key) && /OpenCode|opencode\.ai|\bopencode (pair|service)\b|\bBuilds\b/.test(value),
     )
     .map(([key]) => key)
 
@@ -128,14 +134,6 @@ describe("the OpenRho name", () => {
   })
 })
 
-// The narrow layout (no OpenRho frame) is OpenCode's own screens, the new chat's wordmark and its games among them;
-// it is renamed on its own.
-const NARROW_LAYOUT = new Set([
-  "new-session/wordmark.tsx",
-  "new-session/wordmark.lab.tsx",
-  "new-session/brick-breaker.tsx",
-])
-
 /** Every screen file under `dir`, relative to it; tests and lab stories are not screens. */
 const screens = (dir: string) =>
   fs
@@ -143,16 +141,23 @@ const screens = (dir: string) =>
     .filter((file) => /\.tsx?$/.test(file) && !/\.(test|lab|standalone\.lab)\.tsx?$/.test(file))
 
 describe("the OpenRho mark", () => {
+  // The design submodule is pinned to a commit that still holds the old tile; the app's copy is the current one.
+  test("no screen takes the app tile from the design submodule", () => {
+    const found = screens(src).filter((file) =>
+      fs.readFileSync(path.join(src, file), "utf8").includes("vendor/rhobear-design/marks/rhobear-claw-key"),
+    )
+
+    expect(found).toEqual([])
+  })
+
   test("no screen draws OpenCode's logo or wordmark, or loads its icon", () => {
     const files = [
-      ...screens(src)
-        .filter((file) => !NARROW_LAYOUT.has(file))
-        .map((file) => ({ name: file, at: path.join(src, file) })),
+      ...screens(src).map((file) => ({ name: file, at: path.join(src, file) })),
       ...screens(renderer).map((file) => ({ name: `desktop/${file}`, at: path.join(renderer, file) })),
     ]
 
     const found = files.flatMap((file) =>
-      /from "@opencode\/ui\/(logo|wordmark)"|opencode\.ai\/favicon/.test(fs.readFileSync(file.at, "utf8"))
+      /from "@openrho\/ui\/(logo|wordmark)"|opencode\.ai\/favicon/.test(fs.readFileSync(file.at, "utf8"))
         ? [file.name]
         : [],
     )

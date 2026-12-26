@@ -1,23 +1,23 @@
 import { describe, expect } from "bun:test"
-import { LanguageModel } from "@opencode/ai/effect"
-import { ChatCompletions } from "@opencode/ai/apis"
+import { LanguageModel } from "@openrho/ai/effect"
+import { ChatCompletions } from "@openrho/ai/apis"
 import { Effect, Fiber, Layer, Ref, Stream } from "effect"
-import { Integration } from "@opencode/core/integration"
-import { Credential } from "@opencode/core/credential"
-import { Database } from "@opencode/core/database/database"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { Bus } from "@opencode/core/bus"
-import { Location } from "@opencode/core/location"
-import { Model } from "@opencode/core/model"
-import { ModelResolver } from "@opencode/core/model-resolver"
-import { Provider } from "@opencode/core/provider"
-import { ProjectTable } from "@opencode/core/project/sql"
-import { AbsolutePath } from "@opencode/core/schema"
-import { SessionTable } from "@opencode/core/session/sql"
-import { Project } from "@opencode/schema/project"
-import { Session } from "@opencode/schema/session"
-import { Money } from "@opencode/schema/money"
+import { Integration } from "@openrho/core/integration"
+import { Credential } from "@openrho/core/credential"
+import { Database } from "@openrho/core/database/database"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { Bus } from "@openrho/core/bus"
+import { Location } from "@openrho/core/location"
+import { Model } from "@openrho/core/model"
+import { ModelResolver } from "@openrho/core/model-resolver"
+import { Provider } from "@openrho/core/provider"
+import { ProjectTable } from "@openrho/core/project/sql"
+import { AbsolutePath } from "@openrho/core/schema"
+import { SessionTable } from "@openrho/core/session/sql"
+import { Project } from "@openrho/schema/project"
+import { Session } from "@openrho/schema/session"
+import { Money } from "@openrho/schema/money"
 import { withEnv } from "./fixture/env"
 import { location } from "./fixture/location"
 import { testEffect } from "./lib/effect"
@@ -48,7 +48,7 @@ describe("Provider and Model", () => {
         yield* providers.transform((editor) => editor.update(providerID, () => {}))
         yield* models.transform((editor) =>
           editor.update(providerID, modelID, (model) => {
-            model.package = path === "aisdk" ? Provider.aisdk("@ai-sdk/fixture") : "@opencode/ai/providers/openai"
+            model.package = path === "aisdk" ? Provider.aisdk("@ai-sdk/fixture") : "@openrho/ai/providers/openai"
             model.settings = {
               apiKey: path === "empty-key" ? "" : "fixture-key",
               baseURL: "https://fixture.example/v1",
@@ -248,7 +248,7 @@ describe("Provider and Model", () => {
         limit: { context: 4096 },
         capabilities: { input: ["text", "image", "pdf"] },
       })
-      expect(definitions.map((model) => model.limit.context)).toEqual([200_000, 200_000])
+      expect(definitions.map((model) => model.limit.context)).toEqual([0, 0])
     }),
   )
 
@@ -470,12 +470,12 @@ describe("Provider and Model", () => {
       })
 
       expect(required(yield* providers.get(providerID))).toMatchObject({
-        package: "@opencode/ai/providers/amazon-bedrock",
+        package: "@openrho/ai/providers/amazon-bedrock",
         settings: { region: "us-east-1" },
         body: { tag: "provider" },
       })
       const model = required(yield* models.get(providerID, modelID))
-      expect(model.package).toBe("@opencode/ai/providers/amazon-bedrock")
+      expect(model.package).toBe("@openrho/ai/providers/amazon-bedrock")
       expect(model.settings).not.toHaveProperty("reasoningConfig")
       expect(model.body).toMatchObject({
         additionalModelRequestFields: { thinking: { type: "adaptive" }, output_config: { effort: "high" } },
@@ -552,7 +552,7 @@ describe("Provider and Model", () => {
     }),
   )
 
-  it.effect("defaults to big-pickle when only free OpenCode models are available", () =>
+  it.effect("defaults to big-pickle when only free OpenRho models are available", () =>
     Effect.gen(function* () {
       const providers = yield* Provider.Service
       const models = yield* Model.Service

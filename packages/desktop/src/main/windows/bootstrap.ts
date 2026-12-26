@@ -1,5 +1,6 @@
 import { app } from "electron"
 import { Predicate } from "effect"
+import { STEADY_CLOCK } from "@openrho/gui-plugins/steady-clock"
 import { windowBootstrapArgument, type WindowBootstrap, type WindowKind } from "../../shared/window-bootstrap"
 import { FIRST_LAUNCH_ONBOARDING_COMPLETE_KEY } from "../storage/keys"
 import { getStore } from "../storage/store"
@@ -33,5 +34,5 @@ export function windowBootstrap(id: string, options?: WindowBootstrapOptions): W
 }
 
 export function windowArguments(id: string, options?: WindowBootstrapOptions) {
-  return [windowBootstrapArgument(windowBootstrap(id, options))]
+  return [windowBootstrapArgument(windowBootstrap(id, options)), ...STEADY_CLOCK()]
 }

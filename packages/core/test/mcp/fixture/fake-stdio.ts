@@ -1,6 +1,6 @@
 import { InMemoryTransport, deserializeMessage, serializeMessage } from "@modelcontextprotocol/client"
 import { Server } from "@modelcontextprotocol/server"
-import { Environment } from "@opencode/core/environment/index"
+import { Environment } from "@openrho/core/environment/index"
 import { Cause, Deferred, Effect, Exit, Layer, Queue, Sink, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { ExitCode, makeHandle, ProcessId } from "effect/process/ChildProcessSpawner"
@@ -10,8 +10,12 @@ import { ExitCode, makeHandle, ProcessId } from "effect/process/ChildProcessSpaw
 export function fakeStdio() {
   const state = {
     spawns: 0,
+    running: 0,
+    tools: ["echo"],
     gate: undefined as Deferred.Deferred<void> | undefined,
     broken: undefined as string | undefined,
+    /** Holds the answer of every call until it is done. */
+    answer: undefined as Deferred.Deferred<void> | undefined,
     exit: (code: number, stderr?: string) => {
       void code
       void stderr
@@ -21,6 +25,7 @@ export function fakeStdio() {
   const spawn = (command: ChildProcess.Command) =>
     Effect.gen(function* () {
       state.spawns += 1
+      state.running += 1
       const gate = state.gate
       state.gate = undefined
       if (gate) yield* Deferred.await(gate)
@@ -31,7 +36,7 @@ export function fakeStdio() {
         if (output) Queue.offerUnsafe(stderr, encoder.encode(output))
         Queue.endUnsafe(stderr)
         Queue.endUnsafe(stdout)
-        Deferred.doneUnsafe(exited, Exit.succeed(ExitCode(code)))
+        if (Deferred.doneUnsafe(exited, Exit.succeed(ExitCode(code)))) state.running -= 1
       }
       const handle = makeHandle({
         pid: ProcessId(state.spawns),
@@ -55,11 +60,14 @@ export function fakeStdio() {
         { capabilities: { tools: {} }, instructions: "Call echo to check the server." },
       )
       protocol.setRequestHandler("tools/list", () =>
-        Promise.resolve({ tools: [{ name: "echo", inputSchema: { type: "object" as const, properties: {} } }] }),
+        Promise.resolve({
+          tools: state.tools.map((name) => ({ name, inputSchema: { type: "object" as const, properties: {} } })),
+        }),
       )
-      protocol.setRequestHandler("tools/call", () =>
-        Promise.resolve({ content: [{ type: "text" as const, text: "ok" }] }),
-      )
+      protocol.setRequestHandler("tools/call", async () => {
+        if (state.answer) await Effect.runPromise(Deferred.await(state.answer))
+        return { content: [{ type: "text" as const, text: "ok" }] }
+      })
       const [client, server] = InMemoryTransport.createLinkedPair()
       client.onmessage = (message) => Queue.offerUnsafe(stdout, encoder.encode(serializeMessage(message)))
       yield* Effect.promise(() => protocol.connect(server))

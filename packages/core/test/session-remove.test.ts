@@ -1,21 +1,22 @@
 import { describe, expect } from "bun:test"
 import { Context, Effect, Layer, Scope } from "effect"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { Database } from "@opencode/core/database/database"
-import { Bus } from "@opencode/core/bus"
-import { Form } from "@opencode/core/form"
-import { Instance } from "@opencode/core/instance/service"
-import { Location } from "@opencode/core/location"
-import { Project } from "@opencode/core/project"
-import { AbsolutePath } from "@opencode/core/schema"
-import { Session } from "@opencode/core/session"
-import { SessionExecution } from "@opencode/core/session/execution"
-import { SessionModelTransport } from "@opencode/core/session/model-transport"
-import { SessionProjector } from "@opencode/core/session/projector"
-import { SessionStore } from "@opencode/core/session/store"
-import { SessionEnvironment } from "@opencode/core/session/environment"
-import { LocationServiceMap } from "@opencode/core/location-services"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { Database } from "@openrho/core/database/database"
+import { Bus } from "@openrho/core/bus"
+import { Form } from "@openrho/core/form"
+import { Job } from "@openrho/core/job"
+import { Instance } from "@openrho/core/instance/service"
+import { Location } from "@openrho/core/location"
+import { Project } from "@openrho/core/project"
+import { AbsolutePath } from "@openrho/core/schema"
+import { Session } from "@openrho/core/session"
+import { SessionExecution } from "@openrho/core/session/execution"
+import { SessionModelTransport } from "@openrho/core/session/model-transport"
+import { SessionProjector } from "@openrho/core/session/projector"
+import { SessionStore } from "@openrho/core/session/store"
+import { SessionEnvironment } from "@openrho/core/session/environment"
+import { LocationServiceMap } from "@openrho/core/location-services"
 import { testEffect } from "./lib/effect"
 import { globalProjectNode } from "./lib/project"
 import { offlineModels } from "./fixture/models"
@@ -36,7 +37,7 @@ const transport = Layer.effect(
     })
   }),
 )
-const it = testEffect(
+const sessions = (execution = SessionExecution.noopLayer) =>
   AppNodeBuilder.build(
     LayerNode.group([
       Database.node,
@@ -45,17 +46,65 @@ const it = testEffect(
       SessionStore.node,
       SessionEnvironment.node,
       Session.node,
+      Job.node,
       Instance.node,
       LocationServiceMap.node,
     ]),
     [
       Project.node.replace(globalProjectNode),
-      SessionExecution.node.replace(SessionExecution.noopLayer),
+      SessionExecution.node.replace(execution),
       SessionModelTransport.node.replace(transport),
       offlineModels,
     ],
+  )
+
+const it = testEffect(sessions())
+
+// 2.5.10, 23 Dec 2026: a chat stuck in a run that never ended could not be deleted.
+const stuck = testEffect(
+  sessions(
+    Layer.effect(
+      SessionExecution.Service,
+      Effect.gen(function* () {
+        const execution = yield* SessionExecution.Service
+        return SessionExecution.Service.of({ ...execution, awaitIdle: () => Effect.never })
+      }),
+    ).pipe(Layer.provide(SessionExecution.noopLayer)),
   ),
 )
+
+describe("Session.remove with a run that never ends", () => {
+  stuck.live(
+    "removes the session all the same, and ends its commands",
+    () =>
+      Effect.gen(function* () {
+        const temporary = yield* tmpdirScoped()
+        const session = yield* Session.Service
+        const chat = yield* session.create({
+          location: Location.Ref.make({ directory: AbsolutePath.make(temporary.path) }),
+        })
+
+        const jobs = yield* Job.Service
+        const stopped: string[] = []
+        yield* jobs.start({
+          id: "sh_left",
+          type: "shell",
+          background: true,
+          recovery: { kind: "shell", sessionID: chat.id, shellID: "sh_left", command: "sleep 1000" },
+          run: Effect.never,
+          cancel: Effect.sync(() => stopped.push("sh_left")),
+        })
+
+        yield* session.remove(chat.id)
+
+        expect((yield* session.list()).data).toEqual([])
+        // Nothing would show or stop its commands any more.
+        expect(stopped).toEqual(["sh_left"])
+        expect(yield* jobs.runningBackground).toEqual([])
+      }),
+    15_000,
+  )
+})
 
 describe("Session.remove", () => {
   it.effect("removes a session and its children", () =>

@@ -1,0 +1,92 @@
+[data-component="openrho-timer-card"] {
+  align-self: stretch;
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--rb-card-pad);
+  border: 1px solid var(--rb-line);
+  color: var(--rb-ink);
+}
+
+[data-component="openrho-timer-card"] .openrho-timer-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--rb-space-3);
+}
+
+[data-component="openrho-timer-card"] .openrho-timer-heading h3 {
+  margin: var(--rb-space-1) 0 0;
+  font-size: var(--rb-size-m);
+}
+
+[data-component="openrho-timer-card"] .openrho-timer-check {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  fill: none;
+  stroke: var(--rb-accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+[data-component="openrho-timer-card"] .openrho-timer-check path {
+  stroke-dasharray: 22;
+  stroke-dashoffset: 22;
+  animation: openrho-timer-check 500ms ease-out forwards;
+}
+
+[data-component="openrho-timer-card"] .openrho-timer-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--rb-space-3);
+  margin: var(--rb-space-4) 0;
+}
+
+[data-component="openrho-timer-card"] .openrho-timer-facts div {
+  min-width: 0;
+}
+
+[data-component="openrho-timer-card"] .openrho-timer-facts dt {
+  color: var(--rb-muted);
+  font-size: var(--rb-size-s);
+}
+
+[data-component="openrho-timer-card"] .openrho-timer-facts dd {
+  margin: var(--rb-space-1) 0 0;
+  overflow-wrap: anywhere;
+}
+
+[data-component="openrho-timer-card"] .rb-chat-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--rb-space-2);
+}
+
+[data-component="openrho-timer-card"] .rb-btn {
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+[data-component="openrho-timer-card"] .rb-btn:disabled {
+  cursor: default;
+}
+
+@keyframes openrho-timer-check {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (max-width: 600px) {
+  [data-component="openrho-timer-card"] .openrho-timer-facts {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-component="openrho-timer-card"] .openrho-timer-check path {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}

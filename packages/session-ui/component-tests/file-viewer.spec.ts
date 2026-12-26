@@ -37,38 +37,38 @@ test("windows a medium text file and keeps selection and comment marks", async (
   await expect(root.locator('[data-line="400"]')).toBeInViewport()
 })
 
-test(
-  "selects text when dragging over the code and lines when dragging over the line numbers",
-  async ({ mount, page }) => {
-    await mount("components-markdown--compact-result")
-    await page.evaluate(async (fixture) => (await import(fixture)).mountTextViewer(40), fixture)
-    const root = page.getByTestId("file-viewer-fixture")
-    await expect(root.locator('[data-line="40"]')).toHaveCount(1)
-    const ends = () => page.evaluate(async (fixture) => (await import(fixture)).controls.ends(), fixture)
+test("selects text when dragging over the code and lines when dragging over the line numbers", async ({
+  mount,
+  page,
+}) => {
+  await mount("components-markdown--compact-result")
+  await page.evaluate(async (fixture) => (await import(fixture)).mountTextViewer(40), fixture)
+  const root = page.getByTestId("file-viewer-fixture")
+  await expect(root.locator('[data-line="40"]')).toHaveCount(1)
+  const ends = () => page.evaluate(async (fixture) => (await import(fixture)).controls.ends(), fixture)
 
-    const from = await root.locator('[data-line="3"]').boundingBox()
-    const to = await root.locator('[data-line="6"]').boundingBox()
+  const from = await root.locator('[data-line="3"]').boundingBox()
+  const to = await root.locator('[data-line="6"]').boundingBox()
 
-    if (!from || !to) throw new Error("lines 3 and 6 have no layout")
-    await page.mouse.move(from.x + 8, from.y + from.height / 2)
-    await page.mouse.down()
-    await page.mouse.move(to.x + 40, to.y + to.height / 2, { steps: 6 })
-    await page.mouse.up()
-    await expect(page.getByRole("toolbar", { name: "Selection actions" })).toBeVisible()
+  if (!from || !to) throw new Error("lines 3 and 6 have no layout")
+  await page.mouse.move(from.x + 8, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(to.x + 40, to.y + to.height / 2, { steps: 6 })
+  await page.mouse.up()
+  await expect(page.getByRole("toolbar", { name: "Selection actions" })).toBeVisible()
 
-    const first = await root.locator('[data-column-number="8"]').boundingBox()
-    const last = await root.locator('[data-column-number="10"]').boundingBox()
+  const first = await root.locator('[data-column-number="8"]').boundingBox()
+  const last = await root.locator('[data-column-number="10"]').boundingBox()
 
-    if (!first || !last) throw new Error("line numbers 8 and 10 have no layout")
-    await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2)
-    await page.mouse.down()
-    await page.mouse.move(last.x + last.width / 2, last.y + last.height / 2, { steps: 4 })
-    await page.mouse.up()
-    await expect(root.locator("[data-line][data-selected-line]")).toHaveCount(3)
-    // The text drag ended no line selection.
-    await expect.poll(ends).toEqual([{ start: 8, end: 10 }])
-  },
-)
+  if (!first || !last) throw new Error("line numbers 8 and 10 have no layout")
+  await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(last.x + last.width / 2, last.y + last.height / 2, { steps: 4 })
+  await page.mouse.up()
+  await expect(root.locator("[data-line][data-selected-line]")).toHaveCount(3)
+  // The text drag ended no line selection.
+  await expect.poll(ends).toEqual([{ start: 8, end: 10 }])
+})
 
 test("comments on the lines a selection covers, not the next one it ends at", async ({ mount, page }) => {
   await mount("components-markdown--compact-result")
@@ -131,4 +131,63 @@ test("scrolls a virtualized diff to an off-screen selection", async ({ mount, pa
     fixture,
   )
   await expect(root.locator('[data-line="400"][data-selected-line]').first()).toBeInViewport()
+})
+
+for (const [kind, mount_] of [
+  ["text", "mountTextViewer"],
+  ["change", "mountDiffViewer"],
+] as const)
+  test(`finds words in a long ${kind} whose rows are not drawn`, async ({ mount, page }) => {
+    await mount("components-markdown--compact-result")
+    await page.evaluate(async ([fixture, name]) => (await import(fixture!))[name!](5000), [fixture, mount_])
+    const root = page.getByTestId("file-viewer-fixture")
+    await expect(root.locator('[data-line="1"]').first()).toBeVisible()
+    await expect(root.locator('[data-line="4322"]')).toHaveCount(0)
+
+    await root.locator('[data-line="1"]').first().click()
+    await page.keyboard.press("ControlOrMeta+f")
+    const field = page.getByPlaceholder("Find")
+    await field.fill("value4321")
+    await expect(page.getByText("1/1", { exact: true })).toBeVisible()
+    await expect(root.locator('[data-line="4322"]').first()).toBeInViewport()
+
+    const marked = () => page.evaluate(() => [...(CSS.highlights.get("openrho-find-current") ?? [])].map(String))
+
+    await expect.poll(marked).toEqual(["value4321"])
+
+    // Scrolled away and back, the mark is on the row again.
+    await root.evaluate((element) => (element.scrollTop = 0))
+    await expect(root.locator('[data-line="4322"]')).toHaveCount(0)
+    await field.press("Enter")
+    await expect(root.locator('[data-line="4322"]').first()).toBeInViewport()
+    await expect.poll(marked).toEqual(["value4321"])
+  })
+
+test("marks rows drawn after a long change was built again under an open find bar", async ({ mount, page }) => {
+  await mount("components-markdown--compact-result")
+  await page.evaluate(async (fixture) => (await import(fixture)).mountDiffViewer(5000), fixture)
+  const root = page.getByTestId("file-viewer-fixture")
+  await expect(root.locator('[data-line="1"]').first()).toBeVisible()
+  await root.locator('[data-line="1"]').first().click()
+  await page.keyboard.press("ControlOrMeta+f")
+  const field = page.getByPlaceholder("Find")
+  await field.fill("value4321")
+  await expect(root.locator('[data-line="4322"]').first()).toBeInViewport()
+
+  await page.evaluate(async (fixture) => {
+    const { controls } = await import(fixture)
+    controls.keepHost()
+    controls.editDiff()
+  }, fixture)
+  await expect
+    .poll(() => page.evaluate(async (fixture) => (await import(fixture)).controls.sameHost(), fixture))
+    .toBe(false)
+  await root.evaluate((element) => (element.scrollTop = 0))
+  await expect(root.locator('[data-line="4322"]')).toHaveCount(0)
+
+  await field.press("Enter")
+  await expect(root.locator('[data-line="4322"]').first()).toBeInViewport()
+  await expect
+    .poll(() => page.evaluate(() => [...(CSS.highlights.get("openrho-find-current") ?? [])].map(String)))
+    .toEqual(["value4321"])
 })

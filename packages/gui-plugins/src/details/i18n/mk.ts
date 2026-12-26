@@ -55,9 +55,6 @@ export default {
   "mcp.error.status": "Поврзувањето не успеа",
   "mcp.error.actionLabel": "Детали за {{name}}",
   "mcp.signIn.open": "Најави се на {{name}}",
-  "mcp.signIn.description":
-    "Ќе се отвори прелистувачот за да се најавите на {{name}}. Ако не може да ја достигне машината на која работи OpenRho, залепете ја подолу адресата на која беше пренасочен.",
-  "mcp.signIn.waiting": "Се чека овластување…",
   "mcp.signIn.failed": "Овластувањето не успеа: {{error}}",
   "mcp.signIn.expired": "Овластувањето истече",
   "mcp.signIn.openBrowser": "Отвори прелистувач",

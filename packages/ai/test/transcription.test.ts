@@ -61,7 +61,7 @@ describe("Transcription", () => {
           Transcription.generate({ model: openaiTranscription("gpt-4o-mini-transcribe"), audio, diarize: true }),
           Transcription.generate({ model: openaiTranscription("gpt-4o-mini-transcribe"), audio, timestamps: "word" }),
           Transcription.generate({ model: openaiTranscription("gpt-4o-transcribe-diarize"), audio, prompt: "Names" }),
-          Transcription.generate({ model: deepgram, audio, prompt: "OpenCode" }),
+          Transcription.generate({ model: deepgram, audio, prompt: "OpenRho" }),
           Transcription.generate({ model: google, audio, speakers: 2 }),
           Transcription.start({ model: deepgram, audio }),
           Transcription.generate({ model: deepgram, audio, http: { body: { callback: "https://hook.test" } } }),
@@ -320,7 +320,7 @@ describe("Transcription", () => {
         model: deepgram,
         audio: Media.url("https://a.test/call.mp3", { mediaType: "audio/mpeg" }),
         language: "en",
-        native: { keyterm: ["OpenCode", "Effect"] },
+        native: { keyterm: ["OpenRho", "Effect"] },
       }).pipe(
         Effect.provide(
           layer((input) =>
@@ -343,7 +343,7 @@ describe("Transcription", () => {
         ["model", "nova-3"],
         ["smart_format", "true"],
         ["language", "en"],
-        ["keyterm", "OpenCode"],
+        ["keyterm", "OpenRho"],
         ["keyterm", "Effect"],
       ])
       expect(calls[0].headers.get("content-type")).toBe("application/json")
@@ -509,7 +509,7 @@ describe("Transcription", () => {
     Effect.gen(function* () {
       const errors = yield* Effect.all(
         [
-          Transcription.generate({ model: elevenlabs, audio, prompt: "OpenCode" }),
+          Transcription.generate({ model: elevenlabs, audio, prompt: "OpenRho" }),
           Transcription.generate({ model: elevenlabs, audio, native: { webhook: true } }),
           Transcription.generate({ model: elevenlabs, audio, http: { body: { use_multi_channel: true } } }),
           Transcription.generate({
@@ -552,7 +552,7 @@ describe("Transcription", () => {
         audio: Media.url("https://a.test/call.mp3"),
         language: "en",
         speakers: 2,
-        native: { keyterms: ["OpenCode", "Scribe"], tag_audio_events: true, diarize: false },
+        native: { keyterms: ["OpenRho", "Scribe"], tag_audio_events: true, diarize: false },
       }).pipe(
         Effect.provide(
           layer((input) =>
@@ -594,7 +594,7 @@ describe("Transcription", () => {
         ["language_code", "en"],
         ["diarize", "true"],
         ["num_speakers", "2"],
-        ["keyterms", "OpenCode"],
+        ["keyterms", "OpenRho"],
         ["keyterms", "Scribe"],
         ["tag_audio_events", "true"],
       ])

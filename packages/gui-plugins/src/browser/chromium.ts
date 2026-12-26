@@ -1,4 +1,5 @@
 import { homedir } from "node:os"
+import { STEADY_CLOCK } from "../steady-clock"
 import { scheduler } from "node:timers/promises"
 import { navigationTurn, replacementNavigation } from "./navigation-turn"
 import { accessibilitySnapshot } from "./snapshot"
@@ -6,11 +7,11 @@ import { documentRefs } from "./refs"
 import { describeField, Field, readableField } from "./field-value"
 import { agentRendering, needsWakeFrame } from "./agent-rendering"
 import { extensionResource } from "./profile/extension-api/resource"
-import { Browser } from "@opencode/plugin-browser/rpc"
+import { Browser } from "@openrho/plugin-browser/rpc"
 import electron, { type BrowserWindow, type WebContents } from "electron"
 import type { Protocol } from "devtools-protocol"
 import { Schema } from "effect"
-import type { Embeds } from "@opencode/plugin/gui/main"
+import type { Embeds } from "@openrho/plugin/gui/main"
 import { captureCoordinator, captureScale, cropPixels, FULL_PAGE_DEADLINE_MS, jpegFits, pngFits, undrawable, undrawableMessage } from "./capture"
 import { createCdp, abortError, waitFor } from "./cdp"
 import { navigationDeadline, navigationProgressDeadline, type NavigationOutcome } from "./navigation-deadline"
@@ -94,6 +95,11 @@ import { clickDisposition, closesUnshown, windowOpening, type Press, type Unshow
 import { artifactLinks } from "./artifact-links"
 import { createPagePrompts, RESTORE_PROMPT, takeDialogs } from "./page-prompts"
 import type { SitePermissions } from "./site-permissions"
+import type { PasswordStore } from "./passwords/store"
+import { createTabPasswords } from "./passwords/tab"
+import { createSignInPages } from "./passwords/pages"
+import { showsPassword } from "./passwords/shows"
+import type { UsedPasswords } from "./passwords/used"
 import type { SystemMedia } from "./system-media"
 import { previewScheme } from "./scheme"
 import type { WorkspaceSource } from "./workspace-file"
@@ -239,6 +245,18 @@ function runStopError(reason: RunStopReason) {
 
 export type BrowserPage = ReturnType<typeof createBrowserPage>
 
+const RESENDS =
+  "This page answered a sign-in, so reloading it would send the sign-in again. It was not reloaded: its address was opened instead. Take a fresh snapshot and go on from there."
+
+const HELD_DIALOG =
+  'This page has a password in it and a JavaScript dialog open, so the dialog\'s text is not shown to you. Answer it with browser.dialog({tabID,action:"dismiss"}) or ask the person to, then take a fresh snapshot.'
+
+const SHOWS =
+  "This page shows a saved password, so no picture was taken of it. Use browser.snapshot({tabID}), which leaves the password out, or ask the person to hide it."
+
+const DRAWS =
+  "This page draws on a canvas, and a picture of it could carry a saved password that no text check can read, so none was taken. Use browser.snapshot({tabID}), which leaves the password out, or ask the person to hide what it draws."
+
 export function createBrowserPage(
   win: BrowserWindow,
   options: {
@@ -300,6 +318,15 @@ export function createBrowserPage(
     restrictPasskeys?: () => void
     /** The tab's pop-up group refuses passkeys already, so this tab does from its first document. */
     passkeysRestricted?: () => boolean
+    /** Saved passwords, for a page of the profile; a remote server's pages get none. */
+    passwords?: PasswordStore
+    /** The passwords used so far, in whatever tab: no agent reads one here. */
+    used?: UsedPasswords
+    /**
+     * Whether the agent can reach this page through its pop-up group, and what it must wait for before it does: the
+     * other pages of the group giving back what was filled in them.
+     */
+    reach?: { readonly reached: () => boolean; readonly take: () => Promise<void> }
     /** The server runs on this machine, so its loopback addresses are this machine's and the system browser reaches them. */
     local: boolean
     signal: AbortSignal
@@ -350,6 +377,7 @@ export function createBrowserPage(
   const view = new electron.WebContentsView({
     ...options.popupOptions,
     webPreferences: {
+      additionalArguments: STEADY_CLOCK(),
       partition: options.partition,
       nodeIntegration: false,
       // Deliver the profile's CSS receiver to child frames. It runs in the isolated sandbox, not the web world.
@@ -563,8 +591,10 @@ export function createBrowserPage(
   const files = createBrowserFiles(sourceURLs)
   constructing.defer(() => void files.dispose().catch(() => undefined))
 
+  const used = options.used ?? options.passwords?.used
+
   const diagnostics = createDiagnostics(cdp, displayURL, (id, sessionID) =>
-    Array.from(contexts.values()).some((context) => context.id === id && context.sessionID === sessionID))
+    Array.from(contexts.values()).some((context) => context.id === id && context.sessionID === sessionID), used)
 
   const profiling = createProfiling(contents, cdp, files, sourceURLs, options.shared)
   const refs = documentRefs()
@@ -646,12 +676,16 @@ export function createBrowserPage(
     if (reason === "remove") extensionContexts.delete(frameId)
   })
 
-  const state = (display = false) =>
-    documentTab(documentState, {
+  const state = (display = false) => {
+    const tab = documentTab(documentState, {
       id: options.id,
       canGoBack: contents.navigationHistory.canGoBack(),
       canGoForward: contents.navigationHistory.canGoForward(),
     }, display)
+
+    // The agent's list of tabs and the saved tabs come from here.
+    return used ? { ...tab, url: used.address(tab.url), title: used.text(tab.title) } : tab
+  }
 
   // The desktop log's account of this page ending or stalling: its origin, never its address or title.
   const journal = createPageLog({
@@ -853,6 +887,46 @@ export function createBrowserPage(
   if (!native || agentDriven(options.activity) || options.passkeysRestricted?.())
     void restrictPasskeys().catch(() => undefined)
 
+  // Fills and keeps the person's sign-ins, in a tab no agent can read.
+  const passwords =
+    options.passwords &&
+    createTabPasswords({
+      cdp,
+      store: options.passwords,
+      ask: prompts.askPassword,
+      reachable: () => agentDriven(activity) || !!options.reach?.reached(),
+      mark: diagnostics.withhold,
+      forget: diagnostics.clear,
+      failed: (cause) => options.log?.("warn", "a saved password was not filled or kept", { cause: String(cause) }),
+    })
+
+  if (passwords) constructing.defer(() => passwords.dispose())
+
+  const signInPages = createSignInPages({
+    cdp,
+    contents,
+    withheld: diagnostics.withheld,
+    persons: () => !agentDriven(activity) && !options.reach?.reached(),
+    used,
+    open: async (url) => {
+      await prompts.unasked(async () => void (await load(url, false, options.signal, false, options.navigationDeadlineMs)))
+      await waitFor(() => closed() || !contents.isLoading(), options.signal, 2_000).catch(() => undefined)
+    },
+  })
+
+  constructing.defer(() => signInPages.dispose())
+
+  // Fields first: the page that opens instead must not be asked about a form it no longer has.
+  const withdraw = async () => {
+    const stood = passwords?.stands() === true
+    await passwords?.withdraw()
+    await signInPages.leave(stood)
+  }
+
+  // Before the agent's first command here: no passkeys, and nothing a saved password left in this page or in one it
+  // can script. `activity` says so already, so no filling starts meanwhile.
+  const takeOver = () => Promise.all([restrictPasskeys(), withdraw(), options.reach?.take()]).then(() => undefined)
+
   constructing.defer(() => prompts.dispose())
   constructing.defer(() => dialogs.dispose())
 
@@ -1045,6 +1119,7 @@ export function createBrowserPage(
       outlivesOpener: true,
       overrideBrowserWindowOptions: {
         webPreferences: {
+          additionalArguments: STEADY_CLOCK(),
           nodeIntegration: false,
           nodeIntegrationInSubFrames: options.local === true,
           contextIsolation: true,
@@ -1195,7 +1270,9 @@ export function createBrowserPage(
       }
     })
   })
-  cdp.on("Page.javascriptDialogOpening", (event) =>
+  cdp.on("Page.javascriptDialogOpening", (event) => {
+    // The debugger hears of it although it is answered already: it stops nobody's command.
+    if (event.type === "beforeunload" && prompts.leaving()) return
     dispatchDialog({
       type: "dialog.opened",
       url: displayURL(event.url),
@@ -1203,8 +1280,8 @@ export function createBrowserPage(
       message: event.message.slice(0, Browser.MAX_TEXT),
       defaultPrompt: event.defaultPrompt ?? "",
       at: Date.now(),
-    }),
-  )
+    })
+  })
   cdp.on("Page.javascriptDialogClosed", () => {
     dialogs.closed()
     dispatchDialog({ type: "dialog.closed", at: Date.now() })
@@ -1409,6 +1486,7 @@ export function createBrowserPage(
     choosers.attach(),
     media.attach(),
     passkeys.attach(),
+    passwords?.attach(),
     cdp.send("Page.enable"),
     cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: RESTORE_PROMPT, runImmediately: true }),
     cdp.send("DOM.enable"),
@@ -1437,6 +1515,13 @@ export function createBrowserPage(
     reviewLink: (url: string) => notices.show(navigationNotice(url, policy, "conversation")),
     /** Refuses passkeys in the browser process from now on, for a tab the agent drives or a tab that can script one. */
     restrictPasskeys,
+    /** Gives back what a saved password filled here, before the agent reaches this page. */
+    withdrawPasswords: withdraw,
+    /** Whether a password or a passkey was used in this tab; `withholdBodies` marks one that shares a group with it. */
+    signedIn: diagnostics.withheld,
+    withholdBodies: diagnostics.withhold,
+    /** Asks the person about a saved password in this tab. */
+    askPassword: prompts.askPassword,
     ready,
     /** Keeps the page's process memory from `app.getAppMetrics()`, which lists a process only while it runs. */
     sampleMemory: (metrics: readonly Electron.ProcessMetric[]) => {
@@ -1519,11 +1604,14 @@ export function createBrowserPage(
         if (!shouldPaint() || agentRefusal({ type: "snapshot" }, mainDocument())) return
         await withFrames(false, pageLifetime.signal, async stop => {
           const frame = (await cdp.send("Page.getFrameTree")).frameTree.frame.id
-          const world = await cdp.send("Page.createIsolatedWorld", { frameId: frame, worldName: "opencode-browser-paint" })
+          const world = await cdp.send("Page.createIsolatedWorld", { frameId: frame, worldName: "openrho-browser-paint" })
           abortError(stop)
           await cdp.send("Runtime.evaluate", { contextId: world.executionContextId, expression: "new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done())))", awaitPromise: true })
         })
       } : undefined)) : undefined
+
+      // Said before the agent takes the tab over, which opens that page by its address.
+      const resends = origin === "agent" && command.action.type === "reload" && signInPages.resends()
 
       const saved = navigation.interrupt(command.action.type, documentState.status === "restoring" ? documentState.url : undefined, origin)
       await Promise.all([ready, hold?.painted])
@@ -1546,10 +1634,11 @@ export function createBrowserPage(
       signal.addEventListener("abort", cancel, { once: true })
 
       // A `wait` is the agent's command but only observes: the page gets no input from it, for up to 30 s. It is not
-      // counted as the agent acting, so the person's own press, download or app link during it stays theirs.
+      // counted as the agent acting, so the person's own press, download or app link during it stays theirs, and what a
+      // saved password filled in the page stays too.
       const acting = origin === "agent" && command.action.type !== "wait"
 
-      if (origin === "agent") recordPageInput(activity, origin)
+      if (acting) recordPageInput(activity, origin)
 
       if (acting) activity.agentRuns++
 
@@ -1565,11 +1654,16 @@ export function createBrowserPage(
         // Updating the file chooser intercept is a renderer call, which an open dialog blocks until it is answered.
         if (command.action.type === "dialog") void intercepting.catch(() => undefined)
 
-        return await Promise.race([
-          // The agent drives the tab from here on: refuse passkeys in the browser process before its action runs. The
-          // refusal is the browser process's own command, which an open dialog does not block.
-          afterRefusal(origin === "agent" ? restrictPasskeys : undefined, command.action.type === "dialog" ? Promise.resolve() : intercepting, () => {
+        // The agent drives the tab from here on: refuse passkeys in the browser process before its action runs. The
+        // refusal is the browser process's own command, which an open dialog does not block. A wait only observes, so it
+        // takes nothing over: the person's fill, their passkeys and the page stay as they were while the agent waits.
+        const restrict = !acting ? undefined : command.action.type === "dialog" ? restrictPasskeys : takeOver
+
+        const answer = await Promise.race([
+          afterRefusal(origin !== "agent" ? undefined : restrict, command.action.type === "dialog" ? Promise.resolve() : intercepting, () => {
             abortError(run.controller.signal)
+
+            if (resends) throw new Error(RESENDS)
             const act = () => perform(command, run.controller.signal, origin, saved)
 
             // A resize or screenshot between measuring a ref and clicking it would hit a different point.
@@ -1578,6 +1672,11 @@ export function createBrowserPage(
           run.interrupted.promise,
           ...(signIn ? [signIn.promise] : []),
         ])
+
+        return origin === "agent" ? withoutPasswords(answer) : answer
+      } catch (error) {
+        if (origin === "agent" && used && error instanceof Error) error.message = used.text(error.message)
+        throw error
       } finally {
         signIn?.stop()
         signal.removeEventListener("abort", cancel)
@@ -1601,6 +1700,8 @@ export function createBrowserPage(
       choosers.dispose()
       media.dispose()
       passkeys.dispose()
+      passwords?.dispose()
+      signInPages.dispose()
       options.artifacts?.dispose()
       options.workspace?.dispose()
       dispatchDialog({ type: "disposed" })
@@ -1618,6 +1719,16 @@ export function createBrowserPage(
 
       await files.dispose()
     },
+  }
+
+  /** What the agent gets: a site can write a password into its page, its addresses, its messages and its answers. */
+  function withoutPasswords(answer: Browser.Result): Browser.Result {
+    if (!used) return answer
+
+    return {
+      value: used.value(answer.value),
+      files: answer.files.map((file) => ({ ...file, name: used.text(file.name), data: used.file(file.data, file.mime) })),
+    }
   }
 
   async function perform(command: Browser.Command, signal: AbortSignal, origin: "agent" | "user", saved?: string) {
@@ -1987,6 +2098,15 @@ export function createBrowserPage(
         })
 
         if (blocked) throw new Error(undrawableMessage(blocked))
+
+        if (origin === "agent" && used) {
+          const shown = await showsPassword(cdp, sessions.values(), used.visible())
+
+          if (shown === "drawn") throw new Error(DRAWS)
+
+          if (shown) throw new Error(SHOWS)
+        }
+
         const capture = await captureFrame(action, signal)
 
         const id = await files.save(`screenshot.${capture.format}`, `image/${capture.format}`, capture.data, [
@@ -2014,6 +2134,10 @@ export function createBrowserPage(
             })
           dispatchDialog({ type: "dialog.handled", revision: open.revision, at: Date.now() })
         }
+
+        // A dialog stops the page, so what was filled or typed there is not given back yet, and the page may write it
+        // into the dialog.
+        if (origin === "agent" && selectDialog(dialogGate) && passwords?.stands()) throw new Error(HELD_DIALOG)
 
         return result({ tab: state(), dialog: selectDialog(dialogGate) })
       }

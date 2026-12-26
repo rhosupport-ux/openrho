@@ -15,7 +15,7 @@ pub struct Spec {
     pub commands: &'static [Spec],
     /// `Command.unlisted`: still parses, but stays out of its parent's help, completions, typo suggestions and wizard.
     pub hidden: bool,
-    /// opencode-native's own subcommand, which the TypeScript CLI does not have: the tests that hold the table,
+    /// openrho-native's own subcommand, which the TypeScript CLI does not have: the tests that hold the table,
     /// help, wizard and completions to TypeScript's leave it out (as `Flag::own` does; `F16-script-plugins`).
     pub own: bool,
 }
@@ -39,7 +39,7 @@ pub struct Flag {
     /// `Flag.withOptionalValue`: the flag takes a value only after `=`, and is this value without one.
     pub optional_value: Option<&'static str>,
     pub check: Check,
-    /// opencode-native's own, which the TypeScript CLI does not have: the tests that hold the table, the help and the
+    /// openrho-native's own, which the TypeScript CLI does not have: the tests that hold the table, the help and the
     /// completions to TypeScript's leave it out (`D01-no-plugins`).
     pub own: bool,
 }
@@ -311,7 +311,7 @@ const MCP_NAME: &str = "Name of the MCP server";
 const MACHINE_NAME: &str = "Name of the machine";
 const KEY: &str = "Service setting or env";
 
-pub static ROOT: Spec = Spec::new("opencode", "OpenRho command line interface")
+pub static ROOT: Spec = Spec::new("openrho", "OpenRho command line interface")
     .globals(&[PRINT_LOGS])
     .params(&[
         Param::Flag(STANDALONE),
@@ -412,7 +412,7 @@ pub static ROOT: Spec = Spec::new("opencode", "OpenRho command line interface")
                 .own()
                 .params(&[Param::Arg(optional(
                     "dir",
-                    "Plugin directory to write opencode-plugin.d.ts and psychoscript.d.ts into; omit to print to stdout",
+                    "Plugin directory to write openrho-plugin.d.ts and psychoscript.d.ts into; omit to print to stdout",
                 ))]),
         ]),
         Spec::new("models", "List all available models").globals(SERVER_FLAGS),
@@ -532,11 +532,11 @@ pub static ROOT: Spec = Spec::new("opencode", "OpenRho command line interface")
             Param::Flag(string("url", "Use an external HTTP(S) server URL in pairing links").check(Check::ServerUrl)),
             Param::Flag(boolean(
                 "remote",
-                "Pair through the OpenTunnel remote address, enabling remote access if needed (exposes the server to the internet)",
+                "Let the phone of your RHOBEAR account in, without a code. It goes through RHOBEAR's own server; sign in first",
             )),
             Param::Flag(boolean(
                 "yes",
-                "Accept exposing the server to the internet when --remote enables remote access for the first time (required without an interactive terminal)",
+                "Say yes to --remote without being asked (required without an interactive terminal)",
             ).alias(&["y"])),
         ]),
         Spec::new("serve", "Start the v2 API and web server").params(&[

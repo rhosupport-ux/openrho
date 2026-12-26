@@ -221,6 +221,7 @@ export const dict = {
   "ui.tool.shell.timeout": "Beidzās komandas izpildes laiks",
   "ui.tool.shell.cancelled": "Komanda atcelta",
   "ui.message.thought": "Doma",
+  "ui.message.thoughtFor": "Doma · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "Pārslēgts uz {{model}}",
   "ui.common.file.zero": "failu",
   "ui.common.question.zero": "jautājumu",

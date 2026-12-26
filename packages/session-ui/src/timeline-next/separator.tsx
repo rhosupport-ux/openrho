@@ -1,5 +1,5 @@
-import { hasProviderIcon, ProviderIcon } from "@opencode/ui/provider-icon"
-import { Tooltip } from "@opencode/ui/tooltip"
+import { hasProviderIcon, ProviderIcon } from "@openrho/ui/provider-icon"
+import { Tooltip } from "@openrho/ui/tooltip"
 import { Show } from "solid-js"
 
 /**
@@ -42,7 +42,7 @@ export function Separator(props: {
           )}
         </Show>
         <Show when={props.providerID && hasProviderIcon(props.providerID) ? props.providerID : undefined}>
-          {(providerID) => <ProviderIcon id={providerID()} class="text-v2-icon-icon-faint" aria-hidden="true" />}
+          {(providerID) => <ProviderIcon id={providerID()} class="text-v2-icon-icon-base" aria-hidden="true" />}
         </Show>
         <span class="flex min-w-0 items-center gap-1.5">
           <Show when={props.tooltip} fallback={label()}>

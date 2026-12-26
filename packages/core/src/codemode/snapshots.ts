@@ -56,7 +56,7 @@ export interface Interface {
 }
 
 /** Where suspended Code Mode runs are kept until a wait resumes them. */
-export class Service extends Context.Service<Service, Interface>()("@opencode/CodeModeSnapshots") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/CodeModeSnapshots") {}
 
 /** A store that lives as long as this process, for tests. */
 export const memory = (): Interface => {

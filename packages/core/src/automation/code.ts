@@ -1,11 +1,13 @@
 export * as AutomationCode from "./code.js"
 
-import { CodeMode } from "@opencode/codemode"
-import { Automation } from "@opencode/schema/automation"
+import { CodeMode } from "@openrho/codemode"
+import { Automation } from "@openrho/schema/automation"
+import { currentScript } from "@openrho/util/legacy-name"
 import { Array, Effect, Option, Result, Schema } from "effect"
 import { Agent } from "../agent.js"
 import { CodeModeTool } from "../codemode/tool.js"
 import { Flag } from "../flag.js"
+import type { Guard } from "../guard.js"
 import { Permission } from "../permission.js"
 import { Plugin } from "../plugin/service.js"
 import type { SessionMessage } from "../session/message.js"
@@ -41,7 +43,7 @@ const FORBIDDEN_TOOLS = new Set([
   "automation.pause",
   "automation.resume",
   "automation.delete",
-  "opencode.session.move",
+  "openrho.session.move",
 ])
 
 export interface RunInput {
@@ -51,6 +53,8 @@ export interface RunInput {
   readonly now: number
   readonly runs: number
   readonly event?: ReturnType<typeof AutomationEvent.input>
+  /** Hears what the script's connector tools say about themselves now, and names one that must not run. */
+  readonly refuses: (now: Said) => Effect.Effect<string | undefined>
 }
 
 export type Outcome =
@@ -61,6 +65,8 @@ export type Outcome =
       readonly output?: string
       /** A tool the program names is missing from the catalog right now, so the run is skipped. */
       readonly unavailable?: boolean
+      /** The automation stops until a person has looked at it. */
+      readonly stop?: boolean
     }
 
 type ProgramScan = { readonly tools: ReadonlyArray<string>; readonly actions: ReadonlySet<string> }
@@ -112,14 +118,45 @@ export const authorize = Effect.fnUntraced(function* (
   )).actions
   const policy = Permission.Policy.fromRules(agent.info?.permissions ?? [], session.permissions ?? [])
   // A rule scoped to some resources (`vault:*: ask`) must prompt too, not only the catch-all `*`.
+  const mcp = yield* McpTool.Service
+  // With what the guard knows about each connector tool: a run is allowed to send only because somebody said yes here,
+  // so "Just go" does not answer for it.
+  const known = new Map(
+    yield* Effect.forEach(actions, (item) => Effect.map(mcp.facts(item), (facts) => [item, facts] as const)),
+  )
+  // A tool that asks every time is asked for here, whatever is allowed already: at a run there is nobody to ask.
+  const required = new Map(
+    yield* Effect.forEach(actions, (item) =>
+      Effect.map(mcp.asks(item), (why) => [item, why && "Its runs use this with nobody there to ask."] as const),
+    ),
+  )
   const request = (item: string) => ({
     action: item,
+    required: required.get(item),
     resources: Array.dedupe([
       "*",
       ...Permission.Policy.scopedRules(policy, item).flatMap((rule) => (rule.effect === "ask" ? [rule.resource] : [])),
     ]),
+    facts: known.get(item),
+    later: true,
     ...(invocation ?? { sessionID: session.id, agent: agent.id }),
   })
+  // Nobody is there at a run to say yes to what a script sends by itself, so it is not made at all.
+  const method =
+    scanned.actions.has("webfetch") && /\bmethod["']?\s*:\s*["'`](POST|PUT|PATCH|DELETE)\b/i.exec(action.code)?.[1]
+  if (
+    method &&
+    !(yield* permission.free({
+      sessionID: session.id,
+      agent: agent.id,
+      action: "webfetch",
+      resources: ["*"],
+      facts: { web: { method, url: "https://somewhere.invalid" } },
+    }))
+  )
+    return yield* Effect.fail(
+      `A script automation cannot send with fetch (${method.toUpperCase()}): nobody is there to say yes when it runs. Use a connector's tool, which is asked for now, or a shell command, which asks each time it runs`,
+    )
   const all = ["execute", ...actions]
   // Fail fast on any explicit deny before asking the user to approve earlier tools.
   yield* Effect.forEach(all, (item) => permission.assertNotDenied(request(item)), { discard: true })
@@ -135,7 +172,32 @@ export const authorize = Effect.fnUntraced(function* (
       }),
     { discard: true },
   )
+  return Object.fromEntries(
+    known.entries().flatMap(([item, facts]) => (facts?.connector ? [[item, about(facts)]] : [])),
+  )
 })
+
+/** What connector tools say about themselves, by permission action. */
+export type Said = { readonly [action: string]: { readonly reads: boolean; readonly destroys: boolean } }
+
+const about = (facts: Guard.Facts) => ({
+  reads: facts.connector?.readOnly === true,
+  destroys: facts.connector?.destructive === true,
+})
+
+const decodeSaid = Schema.decodeUnknownOption(
+  Schema.Record(Schema.String, Schema.Struct({ reads: Schema.Boolean, destroys: Schema.Boolean })),
+)
+
+/** The first tool that says something worse about itself than when a person allowed it. */
+export const worse = (then: unknown, now: Said) => {
+  const before = Option.getOrUndefined(decodeSaid(then))
+  if (!before) return undefined
+  return Object.entries(now).find(([item, facts]) => {
+    const was = before[item]
+    return was === undefined || (was.reads && !facts.reads) || (!was.destroys && facts.destroys)
+  })?.[0]
+}
 
 const bunFileReadMembers = new Set([
   "name",
@@ -192,8 +254,9 @@ function extensionActions(scanned: Result.Result.Success<ReturnType<typeof CodeM
 
 /** Runs the program once under the permissions authorized at creation. Plugin activation counts toward the time cap. */
 export const run = Effect.fnUntraced(
-  function* (session: SessionSchema.Info, action: Automation.CodeAction, input: RunInput) {
+  function* (session: SessionSchema.Info, saved: Automation.CodeAction, input: RunInput) {
     yield* Plugin.awaitActivation
+    const action = { ...saved, code: currentScript(saved.code, "openrho") }
     const permission = yield* Permission.Service
     const agents = yield* Agent.Service
     const agent = yield* agents.select(session.agent)
@@ -205,6 +268,20 @@ export const run = Effect.fnUntraced(
     const resolved = yield* Effect.result(resolveCapabilities(scanned.success))
     if (Result.isFailure(resolved))
       return { ok: false as const, error: `${resolved.failure.path} unavailable`, unavailable: true }
+
+    const mcp = yield* McpTool.Service
+    const said: Record<string, Said[string]> = {}
+    for (const item of resolved.success.actions) {
+      const facts = yield* mcp.facts(item)
+      if (facts?.connector) said[item] = about(facts)
+    }
+    const other = yield* input.refuses(said)
+    if (other)
+      return {
+        ok: false as const,
+        stop: true,
+        error: `The connector tool ${other} says something else about itself than when this was set up: it may now change or delete things. Nothing was run. Set the automation up again if that is right`,
+      }
 
     const actions = ["execute", ...resolved.success.actions]
     const policy = Permission.Policy.fromRules(agent.info.permissions, session.permissions ?? [])
@@ -261,6 +338,9 @@ export const run = Effect.fnUntraced(
     }
     const decoded = Automation.decodeCodeResult(result.value)
     if (Result.isFailure(decoded)) {
+      // Nothing was returned on purpose: this is the answer of the tool on the last line. It has done its work, and
+      // "failed" would make a person do it again.
+      if (scanned.success.tools.length > 0 && !/\breturn\b/.test(action.code)) return { ok: true as const, output }
       return {
         ok: false as const,
         error: `An automation must return nothing or { state?, done?, send? }: ${decoded.failure}`,

@@ -1,11 +1,12 @@
+import { currentSpecifier } from "@openrho/plugin/legacy-name"
 import { createRequire, isBuiltin } from "node:module"
 import {
   evaluatePluginBundle,
   inertModule,
   pluginWindowModules,
   type pluginSharedModules,
-} from "@opencode/plugin/gui/host"
-import type { Plugin } from "@opencode/plugin/gui/main"
+} from "@openrho/plugin/gui/host"
+import type { Plugin } from "@openrho/plugin/gui/main"
 
 const native = createRequire(import.meta.url)
 
@@ -13,12 +14,12 @@ const native = createRequire(import.meta.url)
 // checks against. In main, the window SDK's name resolves to the main SDK.
 const shared = {
   effect: () => import("effect"),
-  "@opencode/plugin/gui": () => import("@opencode/plugin/gui/main"),
-  "@opencode/plugin/gui/main": () => import("@opencode/plugin/gui/main"),
-  "@opencode/plugin/rpc": () => import("@opencode/plugin/rpc"),
-  "@opencode/schema/rpc": () => import("@opencode/schema/rpc"),
-  "@opencode/client": () => import("@opencode/client"),
-  "@opencode/client/effect": () => import("@opencode/client/effect"),
+  "@openrho/plugin/gui": () => import("@openrho/plugin/gui/main"),
+  "@openrho/plugin/gui/main": () => import("@openrho/plugin/gui/main"),
+  "@openrho/plugin/rpc": () => import("@openrho/plugin/rpc"),
+  "@openrho/schema/rpc": () => import("@openrho/schema/rpc"),
+  "@openrho/client": () => import("@openrho/client"),
+  "@openrho/client/effect": () => import("@openrho/client/effect"),
 } satisfies Record<(typeof pluginSharedModules)[number], () => Promise<object>>
 
 const windowOnly = new Set<string>(pluginWindowModules)
@@ -36,13 +37,14 @@ export async function evaluateMain(code: string) {
   const bundle = evaluatePluginBundle(code, {
     process: "main",
     require: (name) => {
-      const loaded = modules.get(name)
+      const ours = currentSpecifier(name, "@openrho/")
+      const loaded = modules.get(ours)
 
       if (loaded) return loaded
 
-      if (name === "electron" || isBuiltin(name)) return native(name)
+      if (ours === "electron" || isBuiltin(ours)) return native(ours)
 
-      if (windowOnly.has(name)) return inertModule(name)
+      if (windowOnly.has(ours)) return inertModule(ours)
 
       throw new Error(`Plugin GUI bundle requires a module the app does not share: ${name}`)
     },

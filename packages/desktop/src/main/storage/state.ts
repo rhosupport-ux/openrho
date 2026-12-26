@@ -1,5 +1,7 @@
 import { and, eq, sql } from "drizzle-orm"
 import type { Database } from "./database"
+import { earlierName } from "../../shared/legacy-name"
+import { STATE_PREFIX } from "./keys"
 import { state } from "./schema"
 import { createWriteBehind } from "./write-behind"
 
@@ -9,7 +11,7 @@ type Row = { name: string; key: string; value: string | null }
 
 // Reads hit SQLite directly: they happen at mount time and a point lookup on the primary key
 // costs microseconds, so a second in-memory copy would only duplicate the renderer's cache.
-export function createStateStore(db: Database, input: { onError?: (cause: unknown) => void } = {}) {
+export function createStateStore(db: Database, input: { onError?: (cause: unknown) => void; prefix?: string } = {}) {
   // Prepared once; the flush loop then only binds values instead of rebuilding SQL per row.
   const byKey = and(eq(state.name, sql.placeholder("name")), eq(state.key, sql.placeholder("key")))
   const read = db.select({ value: state.value }).from(state).where(byKey).prepare()
@@ -37,8 +39,13 @@ export function createStateStore(db: Database, input: { onError?: (cause: unknow
         const updated_at = Date.now()
 
         for (const row of batch.values()) {
-          if (row.value === null) remove.run({ name: row.name, key: row.key })
-          else upsert.run({ name: row.name, key: row.key, value: row.value, updated_at })
+          if (row.value === null) {
+            remove.run({ name: row.name, key: row.key })
+            // What a person removes does not live on under the earlier name.
+            const earlier = earlierName(row.name, input.prefix ?? STATE_PREFIX)
+
+            if (earlier) remove.run({ name: earlier, key: row.key })
+          } else upsert.run({ name: row.name, key: row.key, value: row.value, updated_at })
         }
       }),
   })
@@ -96,6 +103,9 @@ export function createStateStore(db: Database, input: { onError?: (cause: unknow
     clear(name: string) {
       writer.drop((row) => row.name === name)
       db.delete(state).where(eq(state.name, name)).run()
+      const earlier = earlierName(name, input.prefix ?? STATE_PREFIX)
+
+      if (earlier) db.delete(state).where(eq(state.name, earlier)).run()
     },
     flush: writer.flush,
     close: writer.close,

@@ -35,6 +35,7 @@ export const dict = {
   "ui.tool.shell.timeout": "Tidsgränsen för kommandot överskreds",
   "ui.tool.shell.cancelled": "Kommandot avbröts",
   "ui.message.thought": "Tanke",
+  "ui.message.thoughtFor": "Tanke · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "Bytte till {{model}}",
   "ui.sessionReview.title": "Sessionsändringar",
   "ui.sessionReview.title.git": "Git-ändringar",

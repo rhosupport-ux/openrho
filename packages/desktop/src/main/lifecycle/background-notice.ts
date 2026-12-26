@@ -1,6 +1,7 @@
 import { dialog, type BrowserWindow } from "electron"
 import { nativeT } from "../native/translations"
 import { getBackgroundNoticeShown, getKeepServiceRunning, setBackgroundNoticeShown } from "../service/keep-running"
+import { SidecarCredentials } from "../service/sidecar-credentials"
 import { initialState, transition, type Choice, type Event } from "./background-notice-machine"
 
 /**
@@ -14,6 +15,7 @@ export function createBackgroundNotice(input: {
   readonly openSettings: () => void
 }) {
   const current = { state: initialState(getBackgroundNoticeShown()) }
+  const dialogOpen = new AbortController()
 
   const dispatch = (event: Event) => {
     const next = transition(current.state, event)
@@ -25,6 +27,8 @@ export function createBackgroundNotice(input: {
       if (command.type === "persist-shown") return setBackgroundNoticeShown()
 
       if (command.type === "open-settings") return input.openSettings()
+
+      if (command.type === "dismiss") return dialogOpen.abort()
 
       input.quit()
     })
@@ -43,6 +47,7 @@ export function createBackgroundNotice(input: {
       defaultId: 0,
       cancelId: 0,
       noLink: true,
+      signal: dialogOpen.signal,
     }
 
     // A failed dialog must not leave the quit held forever.
@@ -52,6 +57,14 @@ export function createBackgroundNotice(input: {
       .then((choice) => dispatch({ type: "dialog.closed", choice }))
   }
 
-  /** Whether the quit the user just started has to wait for the notice. */
-  return { holdsQuit: () => dispatch({ type: "quit.requested", keepRunning: getKeepServiceRunning() }) }
+  return {
+    /** Whether the quit the user just started has to wait for the notice. Nothing runs on when the service never came up. */
+    holdsQuit: () =>
+      dispatch({
+        type: "quit.requested",
+        keepRunning: getKeepServiceRunning() && SidecarCredentials.get() !== undefined,
+      }),
+    /** The user opened the app again: an open notice goes away. */
+    startedAgain: () => void dispatch({ type: "app.started-again" }),
+  }
 }

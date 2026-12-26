@@ -40,11 +40,11 @@ export default defineApp({
   steps: [
     {
       checkpoint: "home",
-      until: "/tmp/opencode/packages/tui:main",
+      until: "/tmp/openrho/packages/tui:main",
       masks: [HOME_PLACEHOLDER],
     },
     { type: "/stats" },
     { keys: ["enter"] },
-    { checkpoint: "poster", until: "opencode / stats" },
+    { checkpoint: "poster", until: "openrho / stats" },
   ],
 })

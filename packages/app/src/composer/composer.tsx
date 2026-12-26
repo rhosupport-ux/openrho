@@ -1,28 +1,50 @@
-import { Show, createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js"
+import { Show, createEffect, createMemo, createSignal, on, onCleanup, untrack, type JSX } from "solid-js"
 import { makeEventListener } from "@solid-primitives/event-listener"
+import { inOrbBar } from "@/runtime/orb-bar"
 import { createMediaQuery } from "@solid-primitives/media"
-import { Badge } from "@opencode/ui/badge"
-import { Button } from "@opencode/ui/button"
-import { useDialog } from "@opencode/ui/context/dialog"
-import { Icon } from "@opencode/ui/icon"
-import { Keybind } from "@opencode/ui/keybind"
-import { Slash } from "@opencode/ui/slash"
-import { Tooltip } from "@opencode/ui/tooltip"
+import { Badge } from "@openrho/ui/badge"
+import { Button } from "@openrho/ui/button"
+import { useDialog } from "@openrho/ui/context/dialog"
+import { Icon } from "@openrho/ui/icon"
+import { Keybind } from "@openrho/ui/keybind"
+import { Slash } from "@openrho/ui/slash"
+import { Tooltip } from "@openrho/ui/tooltip"
 import { ComposerEditor } from "./editor/editor"
 import { DialogSelectModel, ModelSelectorDrawer } from "@/providers/models/select-dialog"
 import { DialogSelectModelUnpaid } from "@/providers/models/unpaid"
 import { ModelPresetControl } from "@/providers/models/preset-menu"
 import { useSettings } from "@/settings/model"
+import { useArrivingModels } from "@/openrho/arriving-models"
+import { AllRefusedNotice } from "@/openrho/refused-notice"
+import { NoModelNotice } from "@/openrho/no-model-notice"
 import { formatKeybind, useCommand } from "@/shell/commands/command"
 import { useLanguage } from "@/runtime/i18n/language"
 import type { ModelBadge } from "./adapter"
 import { composerSecrets, secretScopeKey } from "@/secrets/composer-secret-state"
 import { InlineSecretBar } from "@/secrets/inline-secret-bar"
+import { SecretNoticeLine } from "@/secrets/notice"
+import { PrivateCard } from "@/secrets/private-card"
 import { useSessionLayout } from "@/session/session-layout"
 import { createEnvSecretsEnabled } from "@/secrets/enabled"
 import { useData } from "@/runtime/server/current"
 import { useWorkspaceLocation } from "@/workspaces/location"
+import { InstructionsNotice } from "@/openrho/instructions-notice"
+import { ConnectorsPill } from "@/openrho/chat-connectors"
+import { FreeChatLine } from "@/openrho/free-chat"
+import { CHAT_AGENT } from "@/openrho/chat-side-model"
+import { SettingsProblemNotice } from "@/openrho/settings-problem-notice"
+import { MemoryNotice } from "@/openrho/memory-notice"
+import { DictationButton, DictationStatus, useDictation } from "@/dictation/control"
+import { EarStatusLine } from "@/voice/ear"
+import { useChatAgent } from "@/openrho/chat-agent"
+import { useLocal } from "@/providers/models/selection"
+import { BoxPills, onTheMonth } from "@/openrho/box/pills"
+import { useOpenRhoFrame } from "@/openrho/frame"
 import type { ComposerModel } from "./model"
+import { useVoiceBox } from "./voice-box"
+import { useTalk } from "@/voice/composer"
+import { ReadAloudButton } from "@/openrho/box/read-aloud"
+import { useSilence } from "@/voice-read/session"
 import type { ComposerModelLabel } from "./model-label"
 import {
   createModelChipState,
@@ -31,12 +53,17 @@ import {
   type ModelChipEvent,
 } from "./model-chip-machine"
 
+/** A model that did not come within this time after the list arrived is not available. */
+const MODEL_GONE_MS = 6_000
+
 export function Composer(props: {
   class?: string
   model: ComposerModel
   borderUnderlay?: boolean
   readOnly?: boolean
   suggestionBoundary?: () => HTMLElement | undefined
+  /** A pill in front of the box's others, there from the first moment. */
+  lead?: JSX.Element
 }) {
   const dialog = useDialog()
   const command = useCommand()
@@ -53,12 +80,50 @@ export function Composer(props: {
   const secretScope = () => secretScopeKey(layout.params.id, workspace().directory)
 
   const settings = useSettings()
+  const models = useArrivingModels(() => workspace().directory)
   const mobile = createMediaQuery("(max-width: 767px)")
+  const openrho = useOpenRhoFrame()
+  const local = useLocal()
+  const chatAgent = useChatAgent()
+  const silence = useSilence()
 
   // The preset menu (Settings › Experimental) stands in for the model dialog on wider screens, once the catalog has
   // loaded and for accounts that can choose a model.
+  const dictation = useDictation(props.model, silence)
+  const talk = useTalk(props.model)
+  useVoiceBox({ model: props.model, dictation, sessionID: () => layout.params.id })
+
   const presetMenu = () =>
     settings.general.modelPresets() !== "off" && !mobile() && !props.model.model.loading && props.model.model.paid
+
+  // Right after a start the list of models fills up provider by provider: one that is not there yet is not gone.
+  const [gone, setGone] = createSignal(false)
+
+  createEffect(
+    on(
+      () => {
+        const selection = props.model.model.selection
+        const key = selection.key()
+
+        return key && !selection.current() && !props.model.model.loading
+          ? `${key.providerID}/${key.modelID}`
+          : undefined
+      },
+      (missing) => {
+        setGone(false)
+
+        if (!missing) return
+        const timer = setTimeout(() => setGone(true), MODEL_GONE_MS)
+        onCleanup(() => clearTimeout(timer))
+      },
+    ),
+  )
+
+  const holds = () => {
+    const model = props.model.model.selection.current()
+
+    return model && { name: model.name, context: model.limit.context }
+  }
 
   const modelName = () => {
     const preview = props.model.model.preview
@@ -71,7 +136,11 @@ export function Composer(props: {
     if (model) return model.name
     const key = selection.key()
 
-    if (key) return language.t("dialog.model.unavailable", { model: key.modelID })
+    if (key && gone()) return language.t("dialog.model.unavailable", { model: key.modelID })
+
+    if (key) return language.t("openrho.model.arriving")
+
+    if (models.arriving()) return language.t("openrho.model.arriving")
 
     return language.t("dialog.model.select.title")
   }
@@ -91,12 +160,51 @@ export function Composer(props: {
   }
 
   return (
-    <div class="flex flex-col gap-3">
+    <div class="relative flex flex-col gap-3">
+      <Show
+        when={!checking() && !props.model.model.loading && props.model.model.selection.refused?.().length}
+        fallback={
+          <Show when={props.model.needsModel?.()}>
+            <NoModelNotice directory={workspace().directory} selection={props.model.model.selection} />
+          </Show>
+        }
+      >
+        <AllRefusedNotice
+          directory={workspace().directory}
+          selection={props.model.model.selection}
+          refused={props.model.model.selection.refused?.() ?? []}
+          held={!!props.model.needsModel?.()}
+        />
+      </Show>
+      <Show when={props.model.unanswered?.()}>
+        <p class="rb-app rb-card rb-pad openrho-refused" data-component="openrho-unanswered" role="status">
+          {language.t("openrho.model.unanswered", { model: modelName() })}
+        </p>
+      </Show>
+      <Show when={openrho()}>
+        <SettingsProblemNotice />
+        <InstructionsNotice sessionID={layout.params.id} model={holds()} />
+        <MemoryNotice />
+      </Show>
+      <DictationStatus dictation={dictation} />
+      <Show when={props.model.privateHold}>{(hold) => <PrivateCard hold={hold()} />}</Show>
+      <EarStatusLine />
       <ComposerEditor
         controller={props.model}
+        dictation={
+          <>
+            <Show when={openrho()}>
+              <ReadAloudButton />
+            </Show>
+            <DictationButton dictation={dictation} />
+          </>
+        }
+        onStop={silence}
+        onTalk={props.readOnly ? undefined : talk()}
         borderUnderlay={props.borderUnderlay}
         readOnly={props.readOnly}
         class={props.class}
+        leadControl={props.lead}
         modelControlsVisible={!props.model.model.loading || !!props.model.model.preview}
         modelControlTunes={presetMenu()}
         attachKeybind={command.keybindParts("file.attach")}
@@ -142,22 +250,55 @@ export function Composer(props: {
             </Show>
           ) : undefined
         }
+        placeholder={() =>
+          inOrbBar
+            ? language.t("orb.bar.ask")
+            : openrho()
+              ? language.t(
+                props.model.view.submit.stopping() ? "openrho.composer.working" : "openrho.composer.placeholder",
+                { agent: props.model.startIn?.current()?.name ?? chatAgent.name(local.agent.current()?.name) },
+              )
+            : undefined
+        }
         modelControl={
-          <ComposerModelControl
-            presets={presetMenu()}
-            loading={props.model.model.loading}
-            preview={!!props.model.model.preview}
-            paid={props.model.model.paid}
-            badge={checking() ? undefined : (props.model.model.preview ?? props.model.model).badge}
-            title={language.t("command.model.choose")}
-            keybind={command.keybindParts("model.choose")}
-            model={props.model.model.selection}
-            label={modelLabel()}
-            onClose={props.model.restoreFocus}
-            onUnpaidClick={() => dialog.show(() => <DialogSelectModelUnpaid model={props.model.model.selection} />)}
-          />
+          <Show
+            when={!openrho()}
+            fallback={<BoxPills model={props.model} name={modelLabel().model} busy={checking()} />}
+          >
+            <ComposerModelControl
+              presets={presetMenu()}
+              loading={props.model.model.loading}
+              preview={!!props.model.model.preview}
+              paid={props.model.model.paid}
+              badge={checking() ? undefined : (props.model.model.preview ?? props.model.model).badge}
+              title={language.t("command.model.choose")}
+              keybind={command.keybindParts("model.choose")}
+              model={props.model.model.selection}
+              label={modelLabel()}
+              onClose={props.model.restoreFocus}
+              onUnpaidClick={() => dialog.show(() => <DialogSelectModelUnpaid model={props.model.model.selection} />)}
+            />
+          </Show>
         }
       />
+      <Show when={props.model.secretPaste}>{(paste) => <SecretNoticeLine paste={paste()} />}</Show>
+      {/* In a narrow window too: who pays, and what this chat may use, is never left unsaid. */}
+      <Show when={local.agent.current()?.name === CHAT_AGENT}>
+        <Show when={!openrho()}>
+          <div class="rb-app or-free">
+            <ConnectorsPill
+              working={props.model.view.submit.stopping()}
+              month={onTheMonth(props.model.model.selection.current())}
+              onClose={props.model.restoreFocus}
+            />
+          </div>
+        </Show>
+        <FreeChatLine
+          working={!!layout.params.id && data.session.status(layout.params.id) === "running"}
+          directory={workspace().directory}
+          selection={props.model.model.selection}
+        />
+      </Show>
     </div>
   )
 }
@@ -271,12 +412,7 @@ function ComposerModelControl(props: {
   return (
     <Show when={!props.loading || props.preview}>
       <Show when={props.presets} fallback={chipControl()}>
-        <ModelPresetControl
-          model={props.model}
-          title={props.title}
-          keybind={props.keybind}
-          onClose={props.onClose}
-        />
+        <ModelPresetControl model={props.model} title={props.title} keybind={props.keybind} onClose={props.onClose} />
       </Show>
     </Show>
   )

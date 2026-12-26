@@ -1,17 +1,20 @@
-import { For, Match, Show, Switch as Branch } from "solid-js"
+import { For, Match, onMount, Show, Switch as Branch } from "solid-js"
 import { Option, Schema } from "effect"
-import type { FormInfo, FormStringField, LocationRef } from "@opencode/client/promise"
-import { Button } from "@opencode/ui/button"
-import { Checkbox } from "@opencode/ui/checkbox"
-import { Select } from "@opencode/ui/select"
-import { Switch } from "@opencode/ui/switch"
-import { TextInput } from "@opencode/ui/text-input"
-import { DockPrompt } from "@opencode/session-ui/dock-prompt"
-import { LinkedText } from "@opencode/session-ui/linked-text"
+import type { FormInfo, FormStringField, LocationRef } from "@openrho/client/promise"
+import { Button } from "@openrho/ui/button"
+import { Checkbox } from "@openrho/ui/checkbox"
+import { Select } from "@openrho/ui/select"
+import { Switch } from "@openrho/ui/switch"
+import { TextInput } from "@openrho/ui/text-input"
+import { DockPrompt } from "@openrho/session-ui/dock-prompt"
+import { LinkedText } from "@openrho/session-ui/linked-text"
+import { formTitle } from "@/openrho/guard/words"
+import { useT } from "@/openrho/use-t"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useServerSDK } from "@/runtime/server/client"
 import { useData } from "@/runtime/server/current"
+import { guardCard } from "./card-guard"
 import { createElicitationDock } from "./elicitation-controller"
 import "./session-elicitation-dock.css"
 
@@ -29,6 +32,7 @@ export function SessionElicitationDock(props: {
   onSubmit: () => void
 }) {
   const language = useLanguage()
+  const t = useT()
   const platform = usePlatform()
 
   const dock = createElicitationDock({
@@ -41,8 +45,12 @@ export function SessionElicitationDock(props: {
 
   const message = () => Option.getOrUndefined(decodeMessage(props.request.metadata?.message))
 
+  let box!: HTMLDivElement
+
+  onMount(() => guardCard(box))
+
   return (
-    <div data-component="session-elicitation-dock">
+    <div ref={box} data-component="session-elicitation-dock">
       <DockPrompt
         kind="question"
         onKeyDown={(event) => {
@@ -57,14 +65,15 @@ export function SessionElicitationDock(props: {
 
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !event.altKey) {
             event.preventDefault()
-            dock.reply()
+
+            if (!event.repeat) dock.reply()
           }
         }}
         header={
           <>
             <div data-slot="question-header-top">
               <div data-slot="question-header-title">
-                <bdi>{props.request.title}</bdi>
+                <bdi>{formTitle(t, props.request)}</bdi>
               </div>
             </div>
             <Show when={message()}>

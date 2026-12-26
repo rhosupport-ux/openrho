@@ -1,18 +1,19 @@
-import { type StreamEvent, type NativeMetadata, type ToolResultValue } from "@opencode/ai/effect"
-import { isRecord } from "@opencode/util/record"
-import type { Agent } from "@opencode/schema/agent"
-import type { Model } from "@opencode/schema/model"
-import type { RelativePath } from "@opencode/schema/schema"
-import type { Snapshot } from "@opencode/schema/snapshot"
-import type { TokenUsage } from "@opencode/schema/token-usage"
+import { type StreamEvent, type NativeMetadata, type ToolResultValue } from "@openrho/ai/effect"
+import { isRecord } from "@openrho/util/record"
+import type { Agent } from "@openrho/schema/agent"
+import type { Model } from "@openrho/schema/model"
+import type { RelativePath } from "@openrho/schema/schema"
+import type { Snapshot } from "@openrho/schema/snapshot"
+import type { TokenUsage } from "@openrho/schema/token-usage"
+import { PlainModel } from "./plain-model.js"
 import { Effect, Fiber, Iterable } from "effect"
 import { isReadonlyArrayNonEmpty } from "effect/Array"
 import { Bus } from "../../bus.js"
 import { SessionEvent } from "../event.js"
 import { SessionMessage } from "../message.js"
 import { SessionSchema } from "../schema.js"
-import { SessionError } from "@opencode/schema/session-error"
-import { Money } from "@opencode/schema/money"
+import { SessionError } from "@openrho/schema/session-error"
+import { Money } from "@openrho/schema/money"
 import { contentFilterError } from "../to-session-error.js"
 import type { Tool } from "../../tool.js"
 import { LiveText } from "./live-text.js"
@@ -71,6 +72,8 @@ export interface StepRecord {
   /** The model produced visible output this attempt, which bars transparent retries and overflow recovery. */
   readonly outputStarted: boolean
   readonly providerFailed: boolean
+  /** The answer ends in a tool call written out as text. */
+  readonly spelledTool: boolean
   /** The step's recorded assistant failure, if any. */
   readonly failure?: SessionError.Error
   /** Present once the provider finished the step normally. */
@@ -127,6 +130,7 @@ export const createStreamEventPublisher = (bus: Pick<Bus.Interface, "publish">, 
   let stepStarted = false
   let providerFailed = false
   let outputStarted = false
+  let answer = ""
   let stepFailure: SessionError.Error | undefined
   let stepSettlement: StepRecord["finish"]
 
@@ -252,7 +256,7 @@ export const createStreamEventPublisher = (bus: Pick<Bus.Interface, "publish">, 
   const contentFragments = (
     name: string,
     events: typeof SessionEvent.Text | typeof SessionEvent.Reasoning,
-    published?: (value: string) => void,
+    kind: "text" | "reasoning",
   ) =>
     fragments(
       name,
@@ -274,12 +278,12 @@ export const createStreamEventPublisher = (bus: Pick<Bus.Interface, "publish">, 
             ordinal,
             delta: value,
           })
-          published?.(value)
+          LiveText.append(kind, assistantMessageID, value)
         }),
       true,
     )
-  const text = contentFragments("text", SessionEvent.Text, (value) => LiveText.append(assistantMessageID, value))
-  const reasoning = contentFragments("reasoning", SessionEvent.Reasoning)
+  const text = contentFragments("text", SessionEvent.Text, "text")
+  const reasoning = contentFragments("reasoning", SessionEvent.Reasoning, "reasoning")
   const toolInput = fragments("tool input", (id, value) =>
     Effect.gen(function* () {
       const tool = tools.get(id)
@@ -374,7 +378,8 @@ export const createStreamEventPublisher = (bus: Pick<Bus.Interface, "publish">, 
 
   const flush = Effect.fn("SessionRunner.flush")(function* () {
     yield* flushFragments()
-    LiveText.clear(assistantMessageID)
+    LiveText.end("text", assistantMessageID)
+    LiveText.end("reasoning", assistantMessageID)
     // The finish reason distinguishes invalid JSON from arguments cut off by the output limit.
     for (const [id, tool] of tools) {
       if (!tool.malformed || tool.settled) continue
@@ -460,14 +465,15 @@ export const createStreamEventPublisher = (bus: Pick<Bus.Interface, "publish">, 
           assistantMessageID: yield* startAssistant(),
           ordinal: startedTextOrdinal,
         })
-        LiveText.set(assistantMessageID, "")
+        LiveText.start("text", assistantMessageID)
         return
       case "text-delta":
+        answer = (answer + event.text).slice(-4_000)
         yield* text.append(event.id, event.text, native(event.native))
         return
       case "text-end":
         yield* text.end(event.id, native(event.native), event.text)
-        LiveText.clear(assistantMessageID)
+        LiveText.end("text", assistantMessageID)
         return
       case "reasoning-start":
         outputStarted = true
@@ -479,12 +485,14 @@ export const createStreamEventPublisher = (bus: Pick<Bus.Interface, "publish">, 
           ordinal: startedReasoningOrdinal,
           native: native(event.native),
         })
+        LiveText.start("reasoning", assistantMessageID)
         return
       case "reasoning-delta":
         yield* reasoning.append(event.id, event.text, native(event.native))
         return
       case "reasoning-end":
         yield* reasoning.end(event.id, native(event.native), event.text)
+        LiveText.end("reasoning", assistantMessageID)
         return
       case "tool-input-start":
         outputStarted = true
@@ -632,6 +640,7 @@ export const createStreamEventPublisher = (bus: Pick<Bus.Interface, "publish">, 
     /** Immutable snapshot of everything recorded for this step so far. */
     record: (): StepRecord => ({
       outputStarted,
+      spelledTool: PlainModel.spelled(answer),
       providerFailed,
       failure: stepFailure,
       finish: stepSettlement,

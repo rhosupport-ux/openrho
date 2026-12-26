@@ -1,6 +1,8 @@
 import { batch, createEffect, createMemo, on } from "solid-js"
 import { createStore } from "solid-js/store"
 import type { ComposerControls } from "./adapter"
+import { useChatSide } from "@/openrho/chat-side"
+import { CHAT_AGENT, chatModels } from "@/openrho/chat-side-model"
 import { useLocal, type ModelKey, type ModelSelection } from "@/providers/models/selection"
 import { useWorkspaceLocation } from "@/workspaces/location"
 import { useProviders } from "@/providers/catalog/providers"
@@ -19,7 +21,7 @@ import { cycleModelSpeed } from "@/providers/models/speed"
 import type { AgentChoices } from "@/providers/models/selection-machine"
 import { useComposerState } from "./persistence"
 import { useConfiguredModel } from "@/providers/models/configured"
-import { preferWorking, useTrial } from "@/providers/models/refused"
+import { allRefused, chosenModel, handPicked, preferWorking, useTrial } from "@/providers/models/refused"
 import { useGlobal } from "@/runtime/server/runtime"
 import { composerModelLabelKey, composerModelLabels, composerProviderName } from "./model-label"
 
@@ -144,6 +146,17 @@ export function createComposerModelSelection(input: {
   const models = useModels()
   const local = useLocal()
   const prompt = useComposerState()
+  const side = useChatSide()
+  const chat = () => input.agent()?.name === CHAT_AGENT
+  const own = () => (chat() ? local.agent.own() : undefined)
+
+  /** What was picked in this draft, for the agent it is with now. */
+  const prompted = () => {
+    const model = prompt.model.current()
+
+    return model && (!chat() || model.agent === own()?.name) ? model : undefined
+  }
+
   const configuredModel = useConfiguredModel()
   const [remembered, setRemembered] = createStore<Record<string, ModelKey | undefined>>({})
   createEffect(
@@ -170,36 +183,46 @@ export function createComposerModelSelection(input: {
 
   // What runs when nobody chose: the last model used, else the first a connected provider lists, passing over a provider
   // that rejects its key or has no credit.
-  const unasked = () =>
-    preferWorking(
-      [
-        ...models.recent.list(),
-        ...providers.connected().flatMap((provider) => {
-          const modelID = Object.values(provider.models)[0]?.id
+  const firsts = () =>
+    providers.connected().flatMap((provider) => {
+      const modelID = Object.values(provider.models)[0]?.id
 
-          return modelID ? [{ providerID: provider.id, modelID }] : []
-        }),
-      ].filter(valid),
-      local.refused.reason,
-    )
+      return modelID ? [{ providerID: provider.id, modelID }] : []
+    })
+
+  const unasked = () => preferWorking([...models.recent.list(), ...firsts()].filter(valid), local.refused.reason)
 
   const chosen = () =>
-    [prompt.model.current(), input.agent()?.model, configuredModel()].find(
-      (item): item is ModelKey => !!item && valid(item),
+    chosenModel(
+      // In Chat the model last picked there comes before the one Chat starts with.
+      [prompted(), ...(chat() ? chatModels(own(), side.model) : []), input.agent()?.model, configuredModel()].filter(
+        (item) => !!item && valid(item),
+      ),
+      local.refused.reason,
     )
 
   const key = () => (configuredModel.ready() ? (chosen() ?? unasked()) : undefined)
 
-  // A model nobody chose or ever used is tried once before it is relied on; a message sent meanwhile waits.
+  // A model nobody chose or ever used is tried once before it is relied on; a message sent meanwhile waits. With every
+  // provider refused, each is tried once more: one may work again.
   const trying = useTrial({
     refused: local.refused,
     directory: () => sdk().directory,
-    candidate: () => {
-      if (!models.ready() || !configuredModel.ready() || chosen()) return
+    candidates: () => {
+      if (!models.ready() || !configuredModel.ready()) return []
+      const picked = chosen()
+
+      if (picked && handPicked.has(picked)) return []
+
+      // A kept model may be on a key that is known to be dead, which this list says.
       if (!local.refused.ready()) return "unknown"
+
+      if (picked) return []
       const item = unasked()
 
-      return item && !models.recent.list().some((used) => used.providerID === item.providerID) ? item : undefined
+      if (!item) return firsts()
+
+      return models.recent.list().some((used) => used.providerID === item.providerID) ? [] : [item]
     },
   })
 
@@ -239,6 +262,8 @@ export function createComposerModelSelection(input: {
       ),
     ready: Object.assign(() => models.ready() && configuredModel.ready(), { promise: models.ready.promise }),
     trying,
+    unproven: trying.unproven,
+    refused: () => (key() ? [] : allRefused(providers.connected(), local.refused.reason)),
     key,
     current,
     standard() {
@@ -300,7 +325,7 @@ export function createComposerModelSelection(input: {
         // A model runs at the speed last used with it.
         const item = picked && models.speed.remembered(picked)
         const previous = currentKey()
-        const prompted = prompt.model.current()
+        const before = prompted()
 
         // Keep explicit choices across speeds, but resolve inherited variants for the target.
         const same =
@@ -310,13 +335,18 @@ export function createComposerModelSelection(input: {
           previous.providerID === item.providerID
 
         prompt.model.set(
-          item ? { ...item, variant: same && prompted && valid(prompted) ? prompted.variant : undefined } : undefined,
+          item
+            ? { ...item, variant: same && before && valid(before) ? before.variant : undefined, agent: own()?.name }
+            : undefined,
         )
 
         if (!item) return
+        handPicked.add(item)
         models.setVisibility(item, true)
 
-        if (options?.recent) models.recent.push(item)
+        // Chat keeps its own last model. Among the models last used it would start Code, and bill for it there.
+        if (chat()) side.pick({ providerID: item.providerID, modelID: item.modelID }, own()?.name)
+        else if (options?.recent) models.recent.push(item)
       })
     },
     visible: models.visible,
@@ -337,12 +367,12 @@ export function createComposerModelSelection(input: {
       current(item?: ModelKey) {
         const model = item ? models.find(item) : current()
         const same = !item || (current()?.provider.id === item.providerID && current()?.id === item.modelID)
-        const prompted = prompt.model.current()
+        const before = prompted()
         const configured = this.configured(model)
 
         return resolveModelVariant({
           variants: Object.keys(model?.variants ?? {}),
-          selected: same && prompted && valid(prompted) ? variantSelectionFrom(prompted.variant) : INHERIT_VARIANT,
+          selected: same && before && valid(before) ? variantSelectionFrom(before.variant) : INHERIT_VARIANT,
           configured,
           preferred: model
             ? models.variant.get(
@@ -360,7 +390,12 @@ export function createComposerModelSelection(input: {
           const model = current()
 
           if (!model) return
-          prompt.model.set({ providerID: model.provider.id, modelID: model.id, variant: value ?? null })
+          prompt.model.set({
+            providerID: model.provider.id,
+            modelID: model.id,
+            variant: value ?? null,
+            agent: own()?.name,
+          })
           models.variant.set({ providerID: model.provider.id, modelID: model.id }, value)
         })
       },

@@ -1,4 +1,4 @@
-import { cliName } from "@opencode/util/brand"
+import { cliName } from "@openrho/util/brand"
 import { mark } from "../logo"
 
 const reset = "\x1b[0m"

@@ -1,5 +1,5 @@
-import { Plugin } from "@opencode/plugin/tui"
-import type { AttentionSoundName } from "@opencode/plugin/tui/context"
+import { Plugin } from "@openrho/plugin/tui"
+import type { AttentionSoundName } from "@openrho/plugin/tui/context"
 
 function notify(
   context: Plugin.Context,
@@ -32,7 +32,7 @@ function hasRunningChild(context: Plugin.Context, sessionID: string) {
 }
 
 export default Plugin.define({
-  id: "opencode.notifications",
+  id: "openrho.notifications",
   setup(context) {
     const errored = new Set<string>()
     const terminal = new Set<string>()
@@ -84,7 +84,11 @@ export default Plugin.define({
           return
         }
         errored.add(sessionID)
-        if (!["provider.free-limit", "provider.go-limit", "provider.go-access"].includes(event.data.error.type)) {
+        if (
+          !["provider.free-limit", "provider.go-limit", "provider.go-access", "session.cut-off"].includes(
+            event.data.error.type,
+          )
+        ) {
           notify(context, sessionID, event.data.error.message, "error")
           context.ui.toast.show({
             sessionID,

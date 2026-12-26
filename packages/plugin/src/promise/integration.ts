@@ -1,11 +1,12 @@
-import type { ConnectionInfo } from "@opencode/client"
-import type { IntegrationApi } from "@opencode/client/promise/api"
-import { Connection } from "@opencode/schema/connection"
-import { Credential } from "@opencode/schema/credential"
-import { Form } from "@opencode/schema/form"
+import type { ConnectionInfo } from "@openrho/client"
+import type { IntegrationApi } from "@openrho/client/promise/api"
+import { Connection } from "@openrho/schema/connection"
+import { Credential } from "@openrho/schema/credential"
+import { Form } from "@openrho/schema/form"
 import type { Transform } from "./registration.js"
 
-type IntegrationRef = { id: string; name: string }
+/** `metadata.source` says what an integration is for when it brings no models: "mcp", "websearch". */
+type IntegrationRef = { id: string; name: string; metadata?: Record<string, any> }
 
 export interface IntegrationOAuthMethod {
   readonly id: string
@@ -75,6 +76,11 @@ export type IntegrationOAuthMethodRegistration = {
   readonly revoke?: (credential: Credential.OAuth) => Promise<void>
   /** A rejection of `revoke` fails the removal and keeps the local credential for retry, for a sign-out that must be confirmed. */
   readonly revokeRequired?: boolean
+  /**
+   * Whether a saved credential belongs to the account that just signed in. Signing in again renews that one in place of
+   * adding a second row; every other account stays. Without it, every sign-in adds a row.
+   */
+  readonly same?: (saved: Credential.OAuth, renewed: Credential.OAuth) => boolean
   readonly label?: (credential: Credential.OAuth) => string | undefined
 }
 

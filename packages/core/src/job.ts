@@ -16,9 +16,9 @@ import {
   Scope,
   SynchronizedRef,
 } from "effect"
-import { makeGlobalNode } from "@opencode/util/effect/app-node"
-import { Event } from "@opencode/schema/job"
-import type { Info as JobInfo } from "@opencode/schema/job"
+import { makeGlobalNode } from "@openrho/util/effect/app-node"
+import { Event } from "@openrho/schema/job"
+import type { Info as JobInfo } from "@openrho/schema/job"
 import { Bus } from "./bus.js"
 import { Database } from "./database/database.js"
 import { JobList } from "./job/list.js"
@@ -31,7 +31,7 @@ import { SessionSchema } from "./session/schema.js"
 export type { Recovery }
 
 /** A session-wide background request releases the outer blocker; its nested waits keep their own deadlines. */
-export const BlockingParent = Context.Reference<string | undefined>("@opencode/Job/BlockingParent", {
+export const BlockingParent = Context.Reference<string | undefined>("@openrho/Job/BlockingParent", {
   defaultValue: () => undefined,
 })
 
@@ -194,7 +194,7 @@ export interface Interface {
   readonly deleteBackgroundRow: (notificationID: SessionMessage.ID) => Effect.Effect<void>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/Job") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/Job") {}
 
 function snapshot(job: Active): Info {
   return {

@@ -1,15 +1,15 @@
 # Plugins
 
-A plugin adds commands, keys, parts of the screen, pages, dialogs and renderers to `opencode-native`. This guide
+A plugin adds commands, keys, parts of the screen, pages, dialogs and renderers to `openrho-native`. This guide
 covers the model, writing a plugin as a script or in TypeScript, waiting, limits, and how the client finds
-and runs plugins. [`plugin-abi.md`](plugin-abi.md) is the reference, and `cargo doc -p opencode-plugin-abi --open`
+and runs plugins. [`plugin-abi.md`](plugin-abi.md) is the reference, and `cargo doc -p openrho-plugin-abi --open`
 documents every type. Paths are relative to `packages/cli-rs`.
 
 ## The model
 
 A plugin never holds a widget, the TUI or the store. It registers what it adds in a `setup` function, reads through
 a read handle, asks for effects through a host handle, and returns trees of nodes that the host draws. That interface
-is the *contract*: the crate `crates/plugin-abi` (`opencode-plugin-abi`, ABI 2.0), whose messages have one JSON
+is the *contract*: the crate `crates/plugin-abi` (`openrho-plugin-abi`, ABI 2.0), whose messages have one JSON
 Schema, `crates/plugin-abi/schema/v2.json`. A *carrier* runs a plugin against it:
 
 | Carrier | A plugin is | A call crosses as | Host code |
@@ -25,8 +25,8 @@ Schema, `crates/plugin-abi/schema/v2.json`. A *carrier* runs a plugin against it
 - **A TS plugin gets the context the TypeScript client gives it** from a compatibility layer, which turns its JSX
   into contract trees. [`F16-v2-compat-layer.md`](../parity/deviations/F16-v2-compat-layer.md) lists what does not
   map.
-- **The JS host and script plugins are cargo features**, `ts` and `script` (of `opencode-cli`, `opencode-tui` and
-  `opencode-plugin`), both on by default. `OPENCODE_PLUGIN_JS=0` and `OPENCODE_PLUGIN_SCRIPT=0` turn them off at
+- **The JS host and script plugins are cargo features**, `ts` and `script` (of `openrho-cli`, `openrho-tui` and
+  `openrho-plugin`), both on by default. `OPENRHO_PLUGIN_JS=0` and `OPENRHO_PLUGIN_SCRIPT=0` turn them off at
   run time. `--no-plugins` loads no external plugin at all for one run ([Failures](#failures)). A
   plugin whose carrier is missing or off is listed as skipped.
 - **Native plugin libraries do not load.** A `plugin.so` (`plugin.dylib`, `plugin.dll`) or a configured library is
@@ -76,7 +76,7 @@ runs it. The built-ins are the same contract in Rust (`abi::Plugin { id, setup }
 ```js
 // @ts-check
 // The quick start: a command in the palette and as `/hello`, and a line in the home footer that runs it.
-import { click, define, show, span, text } from "opencode:plugin"
+import { click, define, show, span, text } from "openrho:plugin"
 
 export default define((setup) => {
   // A command in the palette and as `/hello`.
@@ -101,7 +101,7 @@ contract = "2.0"
 description = "A command in the palette, and a line in the home footer that runs it"
 ```
 
-Copy the directory to `~/.config/opencode/plugins/hello/`. There is no build, and the files run on every platform.
+Copy the directory to `~/.config/openrho/plugins/hello/`. There is no build, and the files run on every platform.
 [Script plugins](#script-plugins) has the language, modules, types and errors.
 
 ### TypeScript
@@ -111,7 +111,7 @@ Copy the directory to `~/.config/opencode/plugins/hello/`. There is no build, an
 ```tsx
 /** @jsxImportSource @opentui/solid */
 // The quick start as a TypeScript TUI plugin, which the JS host runs.
-import { Plugin } from "@opencode/plugin/tui"
+import { Plugin } from "@openrho/plugin/tui"
 
 export default Plugin.define({
   id: "example.ts-hello",
@@ -142,8 +142,8 @@ export default Plugin.define({
 })
 ```
 
-Copy the file to `~/.config/opencode/plugins/hello/tui.tsx`, or publish it to npm and run
-`opencode-native plugin add <name>`. It needs Bun ([TypeScript plugins](#typescript-plugins)).
+Copy the file to `~/.config/openrho/plugins/hello/tui.tsx`, or publish it to npm and run
+`openrho-native plugin add <name>`. It needs Bun ([TypeScript plugins](#typescript-plugins)).
 
 ### Examples
 
@@ -161,9 +161,9 @@ tool results, with a tick that runs only while the sidebar shows).
 
 ## Script plugins
 
-A script plugin is a set of JavaScript ES modules written against the host's module `opencode:plugin`. Its
+A script plugin is a set of JavaScript ES modules written against the host's module `openrho:plugin`. Its
 language is psychoscript, a confined JavaScript. The carrier is `crates/plugin/src/script`, and `prelude.js` there
-is `opencode:plugin`. A script plugin is not a TypeScript TUI plugin: it has no JSX, no npm packages and no Bun,
+is `openrho:plugin`. A script plugin is not a TypeScript TUI plugin: it has no JSX, no npm packages and no Bun,
 and it speaks the contract directly.
 
 ### The files
@@ -202,8 +202,8 @@ capitals. Its `init.js`:
 // @ts-check
 // A counter in the sidebar that `/count` and a click raise and storage keeps,
 // `/count-reset` asks before it clears it, a toast on a finished session, and a `shout` fence.
-import { KEEP, click, column, command, define, show, span, text } from "opencode:plugin"
-/** @import { Read } from "opencode:plugin" */
+import { KEEP, click, column, command, define, show, span, text } from "openrho:plugin"
+/** @import { Read } from "openrho:plugin" */
 import shout from "./shout.js"
 
 const COUNT = "count"
@@ -263,7 +263,7 @@ The counter's fence renderer is a module of its own, `shout.js`, which `init.js`
 ```js
 // @ts-check
 // The `shout` fence: each line of the block in capitals, bold. A module of its own, which `init.js` imports.
-/** @import { Fence, Fenced, Read } from "opencode:plugin" */
+/** @import { Fence, Fenced, Read } from "openrho:plugin" */
 
 /**
  * @param {Read} _read
@@ -280,7 +280,7 @@ export default function shout(_read, fence) {
 ```
 
 - **A specifier names a file of the plugin**, relative to the importer and with its extension: `./shout.js`,
-  `../lib/util.js`. `opencode:plugin` is the host's module. Anything else is a load error: a package name, an
+  `../lib/util.js`. `openrho:plugin` is the host's module. Anything else is a load error: a package name, an
   absolute path, a path that leaves the plugin, a path without its extension.
 - **Modules are linked as the plugin loads**, from the bytes read then. Each runs once, before the modules that
   import it, and a cycle is a load error that names its files.
@@ -291,14 +291,14 @@ export default function shout(_read, fence) {
 Types are checked, not compiled: `// @ts-check` at the top of a file makes `tsc` check it, and JSDoc gives a type
 where the checker needs one (`/** @param {Read} read */`).
 
-The client embeds both declaration files: `opencode-plugin.d.ts` (generated into
-`crates/plugin/src/script/opencode-plugin.d.ts` from `v2.json`, `openapi.json` and `operations.json`) and
+The client embeds both declaration files: `openrho-plugin.d.ts` (generated into
+`crates/plugin/src/script/openrho-plugin.d.ts` from `v2.json`, `openapi.json` and `operations.json`) and
 `psychoscript.d.ts` (`psychoscript::GLOBALS_DTS`, replacing TypeScript's default libs under `noLib`).
 
 | Command | What it does |
 | --- | --- |
-| `opencode-native plugin types [dir]` | Prints `opencode-plugin.d.ts`, or writes both `.d.ts` files into `dir` |
-| `opencode-native plugin check <dir>` | Validates manifest/sources, runs `tsc` (`PATH` or `OPENCODE_TSC`), and compiles the plugin |
+| `openrho-native plugin types [dir]` | Prints `openrho-plugin.d.ts`, or writes both `.d.ts` files into `dir` |
+| `openrho-native plugin check <dir>` | Validates manifest/sources, runs `tsc` (`PATH` or `OPENRHO_TSC`), and compiles the plugin |
 | `bun run check:plugin-types` | In-repo: type-checks every script plugin and verifies `script/script-expect/*.ts` refusals |
 
 `plugin check` runs `tsc` with these options (use the same in a plugin's `tsconfig.json` for editor checks):
@@ -310,7 +310,7 @@ The client embeds both declaration files: `opencode-plugin.d.ts` (generated into
     "target": "es2023", "types": [],
     "module": "preserve", "moduleResolution": "bundler"
   },
-  "files": ["psychoscript.d.ts", "opencode-plugin.d.ts", "init.js"]
+  "files": ["psychoscript.d.ts", "openrho-plugin.d.ts", "init.js"]
 }
 ```
 
@@ -320,7 +320,7 @@ and JSDoc types that do not match the value. Unsupported JS syntax (`#x`) is cau
 
 ### Errors and locations
 
-Errors name the plugin, file, line, column and plugin frames (host frames in `opencode:plugin` are omitted; messages
+Errors name the plugin, file, line, column and plugin frames (host frames in `openrho:plugin` are omitted; messages
 are one escaped line ≤ 4 KiB; tracebacks over 20 frames keep the first 10 and last 10):
 
 ```text
@@ -473,13 +473,13 @@ On every carrier, a tree may make the host build at most 20,000 nodes and 3,000 
 of content a plugin (`crates/plugin/src/limits.rs`); the node past a limit shows a placeholder, and the rest draws. Storage is 128 keys a
 plugin and 256 KiB a value. At most 1,024 effects run in one frame for all plugins (`FRAME_EFFECTS`).
 
-The time limits are `Limits` in `crates/plugin/src/contain/mod.rs`, and `OPENCODE_PLUGIN_LIMITS` overrides them, as
+The time limits are `Limits` in `crates/plugin/src/contain/mod.rs`, and `OPENRHO_PLUGIN_LIMITS` overrides them, as
 in `frame=2ms,overrun=250ms`. A script plugin has nothing to take away: its language has no file
-system, network, process or `eval`, and `import` reaches only the plugin's own files and `opencode:plugin`.
+system, network, process or `eval`, and `import` reaches only the plugin's own files and `openrho:plugin`.
 
 ### What stops a script plugin
 
-The CPU slice (`used over 100 ms of CPU: stopped by the script budget`, moved by `OPENCODE_PLUGIN_LIMITS=overrun=…`),
+The CPU slice (`used over 100 ms of CPU: stopped by the script budget`, moved by `OPENRHO_PLUGIN_LIMITS=overrun=…`),
 the 32 MiB live-value heap cap (`out of memory: an allocation went past its 32 MiB script heap cap`), and host-side
 crossing refusals (`the plugin's value is refused: …`) are uncatchable: `try` cannot swallow them, no effects of that
 call apply, and the plugin fails.
@@ -497,8 +497,8 @@ call apply, and the plugin fails.
 
 In the places the TypeScript client looks, in this order:
 
-1. Each subdirectory, or link to one, of the `plugins` directories: the global one (`~/.config/opencode/plugins`, or
-   `$OPENCODE_CONFIG_DIR/plugins`), then each `.opencode/plugins` from the project root (the nearest directory with
+1. Each subdirectory, or link to one, of the `plugins` directories: the global one (`~/.config/openrho/plugins`, or
+   `$OPENRHO_CONFIG_DIR/plugins`), then each `.openrho/plugins` from the project root (the nearest directory with
    `.git` or `.hg`) down to the working directory.
 2. The TUI parts of the server's active plugins (`GET /api/plugin` with `features.tui`). One whose package or path
    does not resolve is left out.
@@ -514,23 +514,23 @@ Targets merge by local path; a later entry replaces an earlier one in its place.
 
 An npm spec (`name`, `name@1.2.3`, a range, a tag, `@scope/name`, a git spec) resolves to the package the TypeScript
 client installed in its cache. The client installs nothing: a spec missing from the cache is skipped with a hint to
-run `opencode-native plugin add <spec>`.
+run `openrho-native plugin add <spec>`.
 
 **Enabling and disabling.** A `plugins` entry `-<id>` disables plugins by ID; `*` and `prefix.*` select several, and a
 later entry without `-` enables them again. The entries after a plugin's own (all of them, for a discovered plugin)
-decide whether it starts enabled. `opencode.*` IDs are the built-ins. An external plugin with a built-in's ID replaces
+decide whether it starts enabled. `openrho.*` IDs are the built-ins. An external plugin with a built-in's ID replaces
 it in its place until it is unloaded. A toggle in `/plugins` lasts until the TUI exits and is not saved.
 
 ### TypeScript plugins
 
 The JS host is one Bun process for all TypeScript plugins, started when the first one needs it. Bun is the first of:
 
-1. `OPENCODE_BUN`, an absolute path;
-2. the `opencode` binary of a local server (a background service or standalone server, not `--server`), run as the
+1. `OPENRHO_BUN`, an absolute path;
+2. the `openrho` binary of a local server (a background service or standalone server, not `--server`), run as the
    Bun it embeds (`BUN_BE_BUN=1`), when that Bun is 1.4.0 or newer. The client finds that binary from the server's
    process on Linux and Windows;
-3. the `opencode` installed beside the client, for a remote server too;
-4. where the server's binary is unknown, the first `opencode` on `PATH` that answers as Bun (by real path, so a
+3. the `openrho` installed beside the client, for a remote server too;
+4. where the server's binary is unknown, the first `openrho` on `PATH` that answers as Bun (by real path, so a
    version manager's shim is passed over);
 5. `bun` on `PATH`.
 
@@ -540,12 +540,12 @@ says why.
 Bun runs in a private directory with `--no-env-file`, `--no-install`, its own `bunfig.toml`, and an allowlisted
 environment, so nothing of the project loads as it starts and nothing is installed. A plugin that imports a package
 its directory does not hold fails to load. The log has each failure with the stack the plugin threw, and its
-`console` output as `js host: …` lines. `OPENCODE_JS_HOST_TRACE=<file>` appends every frame the JS host reads and
+`console` output as `js host: …` lines. `OPENRHO_JS_HOST_TRACE=<file>` appends every frame the JS host reads and
 writes. [The JS host](plugin-abi.md#the-js-host) has the protocol.
 
 ### Approval of a project's plugins
 
-A plugin in a project's `.opencode/plugins` runs only once the user approves it, whatever its carrier; the TypeScript
+A plugin in a project's `.openrho/plugins` runs only once the user approves it, whatever its carrier; the TypeScript
 client loads it at once ([`F16-project-plugin-approval.md`](../parity/deviations/F16-project-plugin-approval.md)).
 The global directory and `cli.json` need no approval, because a project cannot write them.
 
@@ -559,7 +559,7 @@ The global directory and `cli.json` need no approval, because a project cannot w
   approved files is what runs. A changed build is pending again, and a running build of it stops.
 - **A decision names the carrier.** A script plugin's is kept as `script:` and the hash, and a TypeScript plugin's
   as the hash alone, so approving a directory as a script plugin does not approve it as TypeScript. The question says
-  which: "This project wants to run a script plugin inside opencode".
+  which: "This project wants to run a script plugin inside openrho".
 - **Decisions are kept in `plugin-approvals.json`** in the client's state directory, written under a lock as a private
   file. A store inside the project, at a relative path, or in a directory other users can write is not used, and
   decisions then last only as long as the TUI. A store that cannot be read approves nothing. Remove an entry, or the
@@ -568,7 +568,7 @@ The global directory and `cli.json` need no approval, because a project cannot w
 ### Reload
 
 The TUI watches the `plugins` directories, each plugin directory and the directory of each configured path, and
-loads a new build 100 ms after the last change (`OPENCODE_FILEWATCHER_DISABLE` turns this off). The new build starts
+loads a new build 100 ms after the last change (`OPENRHO_FILEWATCHER_DISABLE` turns this off). The new build starts
 before the running one stops. If it fails to load or set up, the running version stays and `/plugins` says
 `… (previous version still active)`. A plugin keeps its place among the claims across a reload and a toggle.
 
@@ -584,13 +584,13 @@ and routes draw empty or the host's fallback. Enabling it again in `/plugins` st
 `/plugins` lists TUI plugins under "TUI" and the server's under "Server", each active, inactive, skipped, failed,
 pending or declined; `ctrl+a` shows the built-ins. Enter enables or disables a plugin, or asks about a pending one. A
 failed plugin has an `x`, and Space ("view error") shows its error (Enter, on a target that did not load). A toast
-"Plugin failed: <id>" offers "Open plugins", and the home footer counts failed plugins. The log (`opencode.log` in the
-directory `opencode-native debug paths` prints) has every failure.
+"Plugin failed: <id>" offers "Open plugins", and the home footer counts failed plugins. The log (`openrho.log` in the
+directory `openrho-native debug paths` prints) has every failure.
 
 A crash of the process ends the client, and there is no crash guard. The script VM is safe Rust but for its read of
 the thread's CPU clock, so a fault in it is a panic, which fails the plugin as any panic does.
 
-If a plugin keeps the client from starting, `opencode-native --no-plugins` starts the TUI with no external plugin
+If a plugin keeps the client from starting, `openrho-native --no-plugins` starts the TUI with no external plugin
 for that run: no script, TypeScript or local plugin, and the built-ins as always. It is not in the TypeScript CLI
-([`D01-no-plugins.md`](../parity/deviations/D01-no-plugins.md)). `OPENCODE_PLUGIN_SCRIPT=0` and
-`OPENCODE_PLUGIN_JS=0` turn off one carrier for as long as they are set.
+([`D01-no-plugins.md`](../parity/deviations/D01-no-plugins.md)). `OPENRHO_PLUGIN_SCRIPT=0` and
+`OPENRHO_PLUGIN_JS=0` turn off one carrier for as long as they are set.

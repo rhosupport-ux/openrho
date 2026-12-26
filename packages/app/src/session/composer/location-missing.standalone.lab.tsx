@@ -1,5 +1,5 @@
-import type { SessionInfo, SessionMoveInput, WorktreeDirectory } from "@opencode/client/promise"
-import { Button } from "@opencode/ui/button"
+import type { SessionInfo, SessionMoveInput, WorktreeDirectory } from "@openrho/client/promise"
+import { Button } from "@openrho/ui/button"
 import { createSignal, onMount, Show } from "solid-js"
 import {
   createMemoryStorage,
@@ -143,7 +143,7 @@ function Replay(props: Args) {
 }
 
 export default {
-  title: "OpenCode/Session/Missing location",
+  title: "OpenRho/Session/Missing location",
   id: "session-missing-location",
   args: { directory: `${LAB_DIRECTORY}-old`, git: true, worktrees: "available", failFirstMove: false } satisfies Args,
   argTypes: { worktrees: { options: ["available", "many", "none"] } },

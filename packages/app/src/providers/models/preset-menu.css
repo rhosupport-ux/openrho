@@ -13,7 +13,7 @@
 }
 
 /* The composer's model preset menu (Settings › Experimental › Model presets), as drawn in the Paper file
-   "OpenCode · Model browse": metrics from there, colors from the theme's tokens. */
+   "OpenRho · Model browse": metrics from there, colors from the theme's tokens. */
 [data-component="menu-v2-content"][data-slot="model-presets"] {
   width: 440px;
   max-width: calc(100vw - 16px);

@@ -1,6 +1,6 @@
 import { createSignal, Show } from "solid-js"
-import type { IconName } from "@opencode/plugin/gui"
-import { Icon } from "@opencode/ui/icon"
+import type { IconName } from "@openrho/plugin/gui"
+import { Icon } from "@openrho/ui/icon"
 
 /**
  * A page's icon, or a fallback icon (the globe by default) while it has none or its image fails to decode. Clicks pass

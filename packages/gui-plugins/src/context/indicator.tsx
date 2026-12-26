@@ -1,12 +1,13 @@
 import { Show, createMemo, type ComponentProps, type JSX } from "solid-js"
-import { ProgressCircle } from "@opencode/ui/progress-circle"
-import { Button } from "@opencode/ui/button"
-import { Menu } from "@opencode/ui/menu"
-import { Tooltip } from "@opencode/ui/tooltip"
-import { useI18n } from "@opencode/ui/context/i18n"
-import { lastAssistantWithUsage } from "@opencode/client/solid"
-import { usePlugin, type MountedSession } from "@opencode/plugin/gui"
+import { ProgressCircle } from "@openrho/ui/progress-circle"
+import { Button } from "@openrho/ui/button"
+import { Menu } from "@openrho/ui/menu"
+import { Tooltip } from "@openrho/ui/tooltip"
+import { useI18n } from "@openrho/ui/context/i18n"
+import { lastAssistantWithUsage } from "@openrho/client/solid"
+import { usePlugin, type MountedSession } from "@openrho/plugin/gui"
 import { catalogModel, syncCatalog } from "./catalog"
+import { createSessionContextFormatter } from "./format"
 
 export function SessionContextUsage(props: {
   session: MountedSession
@@ -30,14 +31,6 @@ export function SessionContextUsage(props: {
 
   const messages = createMemo(() =>
     props.session.id ? props.session.server.data.session.message.list(props.session.id) : [],
-  )
-
-  const usd = createMemo(
-    () =>
-      new Intl.NumberFormat(i18n.locale(), {
-        style: "currency",
-        currency: "USD",
-      }),
   )
 
   const info = createMemo(() =>
@@ -64,6 +57,9 @@ export function SessionContextUsage(props: {
     }
   })
 
+  // Without the model's context there is nothing to be a share of, and an empty ring would say "plenty left".
+  const measured = () => context()?.usage !== null
+
   const tokens = createMemo(() =>
     new Intl.NumberFormat(i18n.locale(), { notation: "compact", maximumFractionDigits: 0 })
       .format(context()?.total ?? 0)
@@ -73,19 +69,10 @@ export function SessionContextUsage(props: {
   // A root session's cost includes its subagent sessions, as in the TUI.
   const spent = createMemo(() => (props.session.id ? props.session.server.data.session.cost(props.session.id) : 0))
 
-  const cost = createMemo(() => usd().format(spent()))
+  const cost = createMemo(() => createSessionContextFormatter(i18n.locale()).cost(spent()))
 
-  const showCost = createMemo(() => {
-    if (spent() > 0) return true
-    const ref = info()?.model ?? messages().findLast((item) => item.type === "assistant")?.model
-
-    if (ref?.providerID === "opencode-go") return false
-    const model = ref ? catalogModel(props.session, ref)?.model : undefined
-
-    if (!model) return true
-
-    return model.cost.some((cost) => cost.input > 0 || cost.output > 0 || cost.cache.read > 0 || cost.cache.write > 0)
-  })
+  // A provider that sends no counts leaves a zero that would claim nothing was used.
+  const counted = () => (context()?.total ?? 0) > 0 || spent() > 0
 
   const openContext = () => {
     if (!props.session.id) return
@@ -115,10 +102,12 @@ export function SessionContextUsage(props: {
     </div>
   )
 
-  const compactCircle = () => (
-    <div class="flex items-center justify-center">
-      <ProgressCircle appearance="compact" size={16} percentage={context()?.usage ?? 0} />
-    </div>
+  const compactCircle = (instead?: JSX.Element) => (
+    <Show when={measured()} fallback={instead}>
+      <div class="flex items-center justify-center">
+        <ProgressCircle appearance="compact" size={16} percentage={context()?.usage ?? 0} />
+      </div>
+    </Show>
   )
 
   const menuRow = (name: JSX.Element, value: JSX.Element) => (
@@ -146,14 +135,14 @@ export function SessionContextUsage(props: {
           style={{ padding: "0 6px", color: "var(--v2-text-text-faint)" }}
           aria-label={ctx.t("usage.view")}
         >
-          {compactCircle()}
+          {compactCircle(<span class="text-[12px] tabular-nums">{tokens()}</span>)}
         </Menu.Trigger>
       </Tooltip>
       <Menu.Portal>
         <Menu.Content class="w-[200px] max-w-[calc(100vw-16px)]" aria-label={ctx.t("usage.view")}>
           {menuRow(ctx.t("usage.tokens"), context()?.total.toLocaleString(i18n.locale()) ?? "0")}
-          <Show when={showCost()}>{menuRow(ctx.t("usage.cost"), cost())}</Show>
-          {menuRow(ctx.t("usage.usage"), `${context()?.usage ?? 0}%`)}
+          <Show when={cost()}>{menuRow(ctx.t("usage.cost"), cost())}</Show>
+          <Show when={measured()}>{menuRow(ctx.t("usage.usage"), `${context()?.usage ?? 0}%`)}</Show>
           <Menu.Separator />
           <Menu.Item onSelect={viewContext}>{ctx.t("usage.view")}</Menu.Item>
         </Menu.Content>
@@ -162,7 +151,7 @@ export function SessionContextUsage(props: {
   )
 
   return (
-    <Show when={props.session.id}>
+    <Show when={props.session.id && counted()}>
       <Show when={!props.compact} fallback={usageMenu()}>
         <Show
           when={variant() === "indicator"}
@@ -180,7 +169,7 @@ export function SessionContextUsage(props: {
                 <span class="flex items-center gap-2 whitespace-nowrap group-active:text-v2-text-text-muted">
                   {compactCircle()}
                   <span>{tokens()}</span>
-                  <Show when={showCost()}>
+                  <Show when={cost()}>
                     <span aria-hidden="true" class="flex w-1.5 shrink-0 items-center justify-center">
                       ·
                     </span>
@@ -191,7 +180,9 @@ export function SessionContextUsage(props: {
             </Tooltip>
           }
         >
-          {circle()}
+          <Show when={measured()} fallback={<span class="text-[12px] tabular-nums">{tokens()}</span>}>
+            {circle()}
+          </Show>
         </Show>
       </Show>
     </Show>

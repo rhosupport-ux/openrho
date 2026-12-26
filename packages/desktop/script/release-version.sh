@@ -11,5 +11,5 @@ case "${GITHUB_REF:-}" in
 esac
 [ -n "$v" ] || exit 0
 [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version must be X.Y.Z, got $v" >&2; exit 1; }
-echo "OPENCODE_VERSION=$v"
-echo "OPENCODE_CHANNEL=latest"
+echo "OPENRHO_VERSION=$v"
+echo "OPENRHO_CHANNEL=latest"

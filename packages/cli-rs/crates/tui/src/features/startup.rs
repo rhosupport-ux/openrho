@@ -2,8 +2,8 @@
 //! created from home.
 
 use indexmap::IndexMap;
-use opencode_api::generated::{SessionForkInput, SessionListInput, SessionListInputOrder};
-use opencode_local::model_pref::Model;
+use openrho_api::generated::{SessionForkInput, SessionListInput, SessionListInputOrder};
+use openrho_local::model_pref::Model;
 
 use crate::prelude::*;
 
@@ -28,7 +28,7 @@ pub struct Args {
     pub environment: Option<IndexMap<String, String>>,
     /// `--no-plugins`: no external plugin loads, of any carrier; the built-ins do.
     pub no_plugins: bool,
-    /// `OPENCODE_FLAGS` when the client started, which decides feature flags above any setting.
+    /// `OPENRHO_FLAGS` when the client started, which decides feature flags above any setting.
     pub flags: Option<String>,
 }
 
@@ -127,10 +127,10 @@ impl Startup {
     }
 }
 
-/// Decode the initial route from `OPENCODE_ROUTE`, ignoring invalid values.
+/// Decode the initial route from `OPENRHO_ROUTE`, ignoring invalid values.
 pub fn env_route(value: &str) -> Option<Route> {
     let value: serde_json::Value =
-        serde_json::from_str(value).inspect_err(|error| log::warn!("OPENCODE_ROUTE is not JSON: {error}")).ok()?;
+        serde_json::from_str(value).inspect_err(|error| log::warn!("OPENRHO_ROUTE is not JSON: {error}")).ok()?;
     let text = |key: &str| value.get(key)?.as_str().map(str::to_owned);
     match value.get("type")?.as_str()? {
         "home" => Some(Route::Home),

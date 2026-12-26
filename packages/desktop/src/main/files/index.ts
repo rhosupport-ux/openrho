@@ -8,11 +8,12 @@ import { scoped } from "../native/logging"
 import { nativeT } from "../native/translations"
 import { assertAttachmentBudget, createPickedFileAuthorizations, readAttachment } from "./attachment-picker"
 import { resolveExternalURL } from "./external-url"
+import { inFront } from "./in-front"
 import { pickerStarts } from "./picker-start"
 
 export type Interface = ReturnType<typeof make>
 
-export class Service extends Context.Service<Service, Interface>()("opencode/desktop/DesktopFiles") {}
+export class Service extends Context.Service<Service, Interface>()("openrho/desktop/DesktopFiles") {}
 
 export const layer = Layer.effect(
   Service,
@@ -122,7 +123,10 @@ function make(
     }),
     readPickedFile: pickedFiles.read,
     releasePickedFiles: pickedFiles.release,
-    saveFile: Effect.fn("DesktopFiles.saveFile")(function* (options: SaveFilePickerOptions, content: string) {
+    saveFile: Effect.fn("DesktopFiles.saveFile")(function* (
+      options: SaveFilePickerOptions,
+      content: string | Uint8Array,
+    ) {
       const defaultPath = yield* start(options?.defaultPath, true)
 
       const result = yield* Effect.promise(() =>
@@ -135,13 +139,13 @@ function make(
       if (result.canceled) return false
 
       if (!result.filePath) return false
-      yield* fs.writeFile(result.filePath, new TextEncoder().encode(content))
+      yield* fs.writeFile(result.filePath, content instanceof Uint8Array ? content : new TextEncoder().encode(content))
 
       return true
     }),
     openPath: Effect.fn("DesktopFiles.openPath")(function* (target: string, application?: string) {
       if (!application) {
-        const error = yield* Effect.promise(() => shell.openPath(target))
+        const error = yield* Effect.promise(() => inFront(() => shell.openPath(target)))
 
         if (error) return yield* Effect.fail(new Error(error))
 
@@ -186,21 +190,23 @@ function make(
       }
 
       yield* Effect.tryPromise(() =>
-        new Promise<void>((resolve, reject) => {
-          const command =
-            process.platform === "darwin"
-              ? { file: "open", arguments: ["-a", application, target] }
-              : { file: application, arguments: [target] }
+        inFront(() =>
+          new Promise<void>((resolve, reject) => {
+            const command =
+              process.platform === "darwin"
+                ? { file: "open", arguments: ["-a", application, target] }
+                : { file: application, arguments: [target] }
 
-          execFile(command.file, command.arguments, (error) => (error ? reject(error) : resolve()))
-        }),
+            execFile(command.file, command.arguments, (error) => (error ? reject(error) : resolve()))
+          }),
+        ),
       )
     }),
     revealPath: Effect.fn("DesktopFiles.revealPath")(function* (target: string) {
       const exists = yield* fs.exists(target).pipe(Effect.orElseSucceed(() => false))
 
       if (!exists) return false
-      shell.showItemInFolder(target)
+      yield* Effect.promise(() => inFront(() => shell.showItemInFolder(target)))
 
       return true
     }),

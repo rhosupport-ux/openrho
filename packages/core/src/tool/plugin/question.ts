@@ -1,11 +1,11 @@
 export * as QuestionTool from "./question.js"
 
-import type { Context } from "@opencode/plugin/effect/plugin"
-import { ToolFailure } from "@opencode/ai/effect"
+import type { Context } from "@openrho/plugin/effect/plugin"
+import { ToolFailure } from "@openrho/ai/effect"
 import { Effect, Schema } from "effect"
 import { Form } from "../../form.js"
 import { Permission } from "../../permission.js"
-import { Question } from "@opencode/schema/question"
+import { Question } from "@openrho/schema/question"
 
 export const name = "question"
 
@@ -18,6 +18,7 @@ export const description = `Use this tool when you need to ask the user question
 Usage notes:
 - A "Type your own answer" option is added automatically; don't include a separate option for free form answers
 - Set \`multiple: true\` to allow selecting more than one option
+- The user may answer hours later, from a list of everything that is open. Ask so that it can be understood there on its own, and say in \`why\` what it is for
 - If you recommend a specific option, make that the first option in the list and add "(Recommended)" at the end of the label`
 
 export const Input = Schema.Struct({
@@ -46,7 +47,7 @@ export const toModelContent = (questions: ReadonlyArray<Question.Prompt>, answer
 }
 
 export const Plugin = {
-  id: "opencode.tool.question",
+  id: "openrho.tool.question",
   effect: Effect.fn("QuestionTool.Plugin")(function* (ctx: Context) {
     const forms = yield* Form.Service
     const permission = yield* Permission.Service
@@ -76,6 +77,9 @@ export const Plugin = {
                       metadata: {
                         kind: "question",
                         tool: { messageID: context.messageID, id: context.id },
+                        ...(input.questions.some((question) => question.why)
+                          ? { why: input.questions.map((question) => question.why ?? "") }
+                          : {}),
                       },
                       fields: [
                         toField(input.questions[0], 0),

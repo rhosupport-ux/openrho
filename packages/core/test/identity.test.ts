@@ -1,19 +1,19 @@
 import { describe, expect } from "bun:test"
 import path from "node:path"
-import { Document, Info } from "@opencode/schema/config"
-import { Config } from "@opencode/core/config"
-import { ConfigIdentityPlugin } from "@opencode/core/config/plugin/identity"
-import { ConfigProviderPlugin } from "@opencode/core/config/plugin/provider"
-import { Credential } from "@opencode/core/credential"
-import { Flag } from "@opencode/core/flag"
-import { Identity } from "@opencode/core/identity"
-import { Integration } from "@opencode/core/integration"
-import { Model } from "@opencode/core/model"
-import { ModelResolver } from "@opencode/core/model-resolver"
-import { Plugin } from "@opencode/core/plugin"
-import { PluginHost } from "@opencode/core/plugin/host"
-import { Provider } from "@opencode/core/provider"
-import { AI, ai } from "@opencode/ai/effect"
+import { Document, Info } from "@openrho/schema/config"
+import { Config } from "@openrho/core/config"
+import { ConfigIdentityPlugin } from "@openrho/core/config/plugin/identity"
+import { ConfigProviderPlugin } from "@openrho/core/config/plugin/provider"
+import { Credential } from "@openrho/core/credential"
+import { Flag } from "@openrho/core/flag"
+import { Identity } from "@openrho/core/identity"
+import { Integration } from "@openrho/core/integration"
+import { Model } from "@openrho/core/model"
+import { ModelResolver } from "@openrho/core/model-resolver"
+import { Plugin } from "@openrho/core/plugin"
+import { PluginHost } from "@openrho/core/plugin/host"
+import { Provider } from "@openrho/core/provider"
+import { AI, ai } from "@openrho/ai/effect"
 import { Effect, Exit, Schedule, Schema } from "effect"
 import { identityProvider, seconds } from "./fixture/oidc"
 import { tmpdir } from "./fixture/tmpdir"
@@ -68,10 +68,10 @@ const signIn = Effect.fn(function* (integrationID: Integration.ID = acmeAI) {
 
 const oidc = (issuer: string, fields: Record<string, unknown> = {}) => ({
   identities: {
-    acme: { type: "oidc", name: "Acme SSO", issuer, client_id: "opencode", scope: "openid offline_access", ...fields },
+    acme: { type: "oidc", name: "Acme SSO", issuer, client_id: "openrho", scope: "openid offline_access", ...fields },
   },
   providers: {
-    "acme-ai": { name: "Acme AI", package: "@opencode/ai/providers/openai-compatible", identity: "acme" },
+    "acme-ai": { name: "Acme AI", package: "@openrho/ai/providers/openai-compatible", identity: "acme" },
   },
 })
 
@@ -120,7 +120,7 @@ describe("Identity", () => {
       editor.method.update({ integrationID: gateway, method: { type: "key", label: "API key" } })
     })
     yield* configure(oidc(issuer), {
-      providers: { gateway: { package: "@opencode/ai/providers/openai-compatible", identity: "acme" } },
+      providers: { gateway: { package: "@openrho/ai/providers/openai-compatible", identity: "acme" } },
     })
   })
   const connections = Effect.fn(function* (id: Integration.ID) {
@@ -167,7 +167,7 @@ describe("Identity", () => {
         identities: oidc(idp.issuer).identities,
         providers: {
           portkey: {
-            package: "@opencode/ai/providers/openai-compatible",
+            package: "@openrho/ai/providers/openai-compatible",
             settings: { baseURL: `${gatewayServer.url.origin}/v1` },
             headers: { "x-portkey-api-key": "{identity:acme}" },
             identity: "acme",
@@ -180,7 +180,7 @@ describe("Identity", () => {
         { id: viaAcme, type: "oauth", label: "Sign in with Acme SSO" },
       ])
       expect((yield* signIn(portkey)).status.status).toBe("complete")
-      expect((yield* saved()).value.metadata).toMatchObject({ issuer: idp.issuer, client_id: "opencode" })
+      expect((yield* saved()).value.metadata).toMatchObject({ issuer: idp.issuer, client_id: "openrho" })
 
       const selected = yield* (yield* Model.Service).get(Provider.ID.make("portkey"), Model.ID.make("chat"))
       if (!selected) throw new Error("Expected the configured model")
@@ -217,7 +217,7 @@ describe("Identity", () => {
       // Stored once, for the identity, bound to its issuer and client; both providers list it.
       expect(yield* credentials.list(gateway)).toHaveLength(0)
       expect(yield* credentials.list(acmeAI)).toHaveLength(0)
-      expect((yield* saved()).value.metadata).toMatchObject({ issuer: idp.issuer, client_id: "opencode" })
+      expect((yield* saved()).value.metadata).toMatchObject({ issuer: idp.issuer, client_id: "openrho" })
       const shared = {
         type: "credential",
         label: "alice@acme.test · Acme SSO",
@@ -281,12 +281,12 @@ describe("Identity", () => {
         })
 
       // A provider integration that happens to share the identity's name is never read.
-      yield* foreign(Integration.ID.make("acme"), { issuer: idp.issuer, client_id: "opencode" })
+      yield* foreign(Integration.ID.make("acme"), { issuer: idp.issuer, client_id: "openrho" })
       expect(yield* failure(identities.token("acme"))).toContain("Sign in to Acme SSO in /connect.")
 
       // Credentials another definition of "acme" left behind: another issuer, or another client.
       for (const metadata of [
-        { issuer: "https://elsewhere.test", client_id: "opencode" },
+        { issuer: "https://elsewhere.test", client_id: "openrho" },
         { issuer: idp.issuer, client_id: "someone-else" },
       ]) {
         const credential = yield* foreign(acme, metadata)
@@ -392,8 +392,12 @@ describe("Identity", () => {
 
       idp.state.expiresIn = undefined
       idp.state.accessJwt = 600
+      // The provider counts from the second it issued the token, which may be the one before "now".
+      const earliest = seconds(600) * 1000
       yield* signIn()
-      expect((yield* saved()).value.expires).toBe(seconds(600) * 1000)
+      const jwt = (yield* saved()).value.expires
+      expect(jwt).toBeGreaterThanOrEqual(earliest)
+      expect(jwt).toBeLessThanOrEqual(seconds(600) * 1000)
 
       idp.state.accessJwt = undefined
       const before = Date.now()
@@ -535,7 +539,7 @@ describe("Identity", () => {
   off.effect("does nothing while the identities flag is off", () =>
     Effect.gen(function* () {
       yield* configure(oidc("https://sso.acme.test"), {
-        providers: { "acme-ai": { package: "@opencode/ai/providers/openai-compatible", identity: "acme" } },
+        providers: { "acme-ai": { package: "@openrho/ai/providers/openai-compatible", identity: "acme" } },
       })
       const identities = yield* Identity.Service
       const integrations = yield* Integration.Service

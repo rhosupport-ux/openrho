@@ -3,13 +3,13 @@ import {
   activeQuestionRequest,
   CurrentSessionProviders,
   editThenTestDocument,
-} from "@opencode/session-ui/lab"
-import { SessionTimeline } from "@opencode/session-ui/timeline"
-import { motionTuning } from "@opencode/ui/motion-tuning"
+} from "@openrho/session-ui/lab"
+import { SessionTimeline } from "@openrho/session-ui/timeline"
+import { motionTuning } from "@openrho/ui/motion-tuning"
 import { QueryClient, QueryClientProvider } from "@tanstack/solid-query"
-import { createEffect, on, onCleanup, onMount } from "solid-js"
+import { createEffect, on, onCleanup, onMount, Show } from "solid-js"
 import { createStore } from "solid-js/store"
-import type { FormInfo } from "@opencode/client/promise"
+import type { FormInfo } from "@openrho/client/promise"
 import { Composer } from "@/composer/composer"
 import { createPromptController } from "@/session/lab-model"
 import type { WebSearchRequestModel } from "@/session/requests/websearch"
@@ -17,6 +17,7 @@ import type { SessionQueueView } from "./queue"
 import { SessionQueuePanel } from "./queue-panel"
 import { SessionComposerRegion, type SessionComposerRegionViewController } from "./session-composer-region"
 import { SubagentBar } from "./subagent-bar"
+import { WaveRow } from "@/voice/wave-row"
 
 type DockArgs = {
   question: boolean
@@ -26,6 +27,8 @@ type DockArgs = {
   providers: "ready" | "loading" | "loadFailed" | "empty"
   queue: number
   subagent: boolean
+  /** On a computer where a live talk is possible. */
+  talk?: boolean
 }
 
 const prompts = [
@@ -52,6 +55,7 @@ function ComposerDocksPreview(props: DockArgs) {
     ...props,
     rows: prompts.slice(0, props.queue).map((_, index) => index),
     revision: 0,
+    talked: false,
     searchProvider: "exa",
   })
 
@@ -122,6 +126,7 @@ function ComposerDocksPreview(props: DockArgs) {
 
   const region = {
     state: {
+      signInRequest: () => undefined,
       questionRequest: () =>
         state.question ? { ...activeQuestionRequest, id: `${activeQuestionRequest.id}:${state.revision}` } : undefined,
       secretRequest: () => undefined,
@@ -193,7 +198,17 @@ function ComposerDocksPreview(props: DockArgs) {
             </div>
             <SessionComposerRegion
               controller={region}
-              above={<SessionQueuePanel queue={queue} hidden={blocked()} />}
+              above={
+                <>
+                  <SessionQueuePanel queue={queue} hidden={blocked()} />
+                  <Show when={props.talk && blocked()}>
+                    <WaveRow onTalk={() => setState("talked", true)} />
+                  </Show>
+                  <Show when={state.talked}>
+                    <output>Talk opened</output>
+                  </Show>
+                </>
+              }
               subagent={
                 <SubagentBar
                   agent="surveyor"
@@ -217,7 +232,7 @@ function ComposerDocksPreview(props: DockArgs) {
 }
 
 export default {
-  title: "OpenCode/Session/Composer docks",
+  title: "OpenRho/Session/Composer docks",
   id: "session-composer-docks",
   component: ComposerDocksPreview,
   parameters: {
@@ -262,6 +277,8 @@ export const WebSearch = { args: { websearch: true } }
 export const WebSearchRetry = { args: { websearch: true, providers: "loadFailed" } }
 
 export const PermissionResponding = { args: { permission: true, responding: true } }
+
+export const PermissionWithTheWave = { args: { permission: true, talk: true } }
 
 export const Subagent = { args: { subagent: true } }
 

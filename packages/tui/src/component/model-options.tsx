@@ -1,4 +1,4 @@
-import type { ModelInfo } from "@opencode/client"
+import type { ModelInfo } from "@openrho/client"
 import { For, Show } from "solid-js"
 import { useTheme } from "../context/theme"
 import { modelPreferenceKey } from "../model-preference"
@@ -58,7 +58,7 @@ export function ModelDetail(props: {
   const facts = () =>
     [
       props.model.capabilities.input.map(modality).join(", "),
-      tokens(props.model.limit.context),
+      props.model.limit.context > 0 ? tokens(props.model.limit.context) : "",
       ...(props.model.variants.length > 0 ? ["Reasoning"] : []),
     ].filter(Boolean)
   const list = (items: string[]) => (

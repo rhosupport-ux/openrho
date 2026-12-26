@@ -21,7 +21,7 @@ use crate::registration::write_new_private;
 pub struct Info {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub disabled: Option<bool>,
-    /// The secret subdomain of remote access, present while it is on.
+    /// Left by versions before 2.6.0, which reached the phone through another company's tunnel.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub remote: Option<Remote>,
     /// Set once the user accepted exposing the service; only `true` is valid.
@@ -227,7 +227,7 @@ fn invalid(message: impl Into<String>) -> Error {
     Error::Invalid(message.into())
 }
 
-/// A key of `opencode service get/set/unset`.
+/// A key of `openrho service get/set/unset`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
     Disabled,
@@ -278,11 +278,11 @@ pub enum Edit {
 }
 
 impl Edit {
-    /// `opencode service set <key> <value> [<nested value>]`.
+    /// `openrho service set <key> <value> [<nested value>]`.
     pub fn set(key: &str, value: &str, nested: Option<&str>) -> Result<Self, Error> {
         let key = Key::parse(key)?;
         if key != Key::Env && nested.is_some() {
-            return Err(invalid(format!("Usage: opencode service set {} <value>", key.name())));
+            return Err(invalid(format!("Usage: openrho service set {} <value>", key.name())));
         }
         let flag = |name: &str| match value {
             "true" => Ok(true),
@@ -294,13 +294,13 @@ impl Edit {
             Key::Remote => Edit::Remote(flag("Remote")?),
             Key::Hostname => Edit::Hostname(value.to_string()),
             Key::Port => Edit::Port(
-                opencode_api_types::js::parse_number(value)
+                openrho_api_types::js::parse_number(value)
                     .filter(|port| port.fract() == 0.0 && (1.0..=65_535.0).contains(port))
                     .ok_or_else(|| invalid("Port must be between 1 and 65535"))? as u16,
             ),
             Key::Password => Edit::Password(value.to_string()),
             Key::Env => {
-                let nested = nested.ok_or_else(|| invalid("Usage: opencode service set env <key> <value>"))?;
+                let nested = nested.ok_or_else(|| invalid("Usage: openrho service set env <key> <value>"))?;
                 Edit::Env(value.to_string(), nested.to_string())
             }
             Key::Cors => {
@@ -315,15 +315,15 @@ impl Edit {
         })
     }
 
-    /// `opencode service unset <key> [<name>]`.
+    /// `openrho service unset <key> [<name>]`.
     pub fn unset(key: &str, name: Option<&str>) -> Result<Self, Error> {
         let key = Key::parse(key)?;
         if key != Key::Env && name.is_some() {
-            return Err(invalid(format!("Usage: opencode service unset {}", key.name())));
+            return Err(invalid(format!("Usage: openrho service unset {}", key.name())));
         }
         if key == Key::Env {
             return Ok(Edit::UnsetEnv(
-                name.ok_or_else(|| invalid("Usage: opencode service unset env <key>"))?.to_string(),
+                name.ok_or_else(|| invalid("Usage: openrho service unset env <key>"))?.to_string(),
             ));
         }
         Ok(Edit::Unset(key))
@@ -334,17 +334,11 @@ impl Edit {
     pub fn stops_service(&self) -> bool {
         !matches!(self, Edit::Disabled(false) | Edit::Unset(Key::Disabled))
     }
-
-    /// Whether the remote tunnel must exist first (`set remote true`); a tunnel that cannot be
-    /// created leaves remote access off.
-    pub fn needs_tunnel(&self) -> bool {
-        matches!(self, Edit::Remote(true))
-    }
 }
 
 // `URL.parse(origin)` is an http or https URL whose origin is exactly the input.
 fn is_origin(origin: &str) -> bool {
-    opencode_api_types::js::parse_url(origin)
+    openrho_api_types::js::parse_url(origin)
         .is_ok_and(|url| matches!(url.scheme(), "http" | "https") && url.origin().ascii_serialization() == origin)
 }
 
@@ -417,7 +411,7 @@ impl ServiceConfig {
         std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
         let body = serde_json::to_string_pretty(map).expect("config serializes") + "\n";
         // Windows fails a rename onto a file another process has open; retry as TypeScript does.
-        opencode_util::busy::replace(&self.file, &temp, &options, body.as_bytes())
+        openrho_util::busy::replace(&self.file, &temp, &options, body.as_bytes())
     }
 
     /// The private credential, created once and kept across restarts; `Some` replaces it.
@@ -438,37 +432,7 @@ impl ServiceConfig {
         Ok(next)
     }
 
-    /// Records that the user accepted remote access.
-    pub fn accept_remote(&self) -> Result<(), Error> {
-        self.update(|map| {
-            map.insert("remoteAccepted".into(), true.into());
-        })
-    }
-
-    /// Turns remote access on and returns its route, created once and kept.
-    pub fn remote(&self) -> Result<String, Error> {
-        let existing = self.read()?;
-        if let Some(remote) = existing.remote {
-            return Ok(remote.route);
-        }
-        let next = route();
-        let mut map = existing.to_map();
-        map.insert("remote".into(), serde_json::json!({ "route": next }));
-        self.write(&map)?;
-        Ok(next)
-    }
-
-    // Forgets the route, so turning remote access on again issues a new one; having had it on
-    // counts as accepting it.
-    fn disable_remote(&self) -> Result<(), Error> {
-        self.update(|map| {
-            if map.shift_remove("remote").is_some() {
-                map.insert("remoteAccepted".into(), true.into());
-            }
-        })
-    }
-
-    /// `opencode service get [<key> [<name>]]`. Without a key: the config as JSON without the
+    /// `openrho service get [<key> [<name>]]`. Without a key: the config as JSON without the
     /// password and with the route hidden. `get password` creates the password when missing.
     pub fn get(&self, key: Option<&str>, name: Option<&str>) -> Result<String, Error> {
         let Some(key) = key else {
@@ -481,7 +445,7 @@ impl ServiceConfig {
         };
         let key = Key::parse(key)?;
         if key != Key::Env && name.is_some() {
-            return Err(invalid(format!("Usage: opencode service get {}", key.name())));
+            return Err(invalid(format!("Usage: openrho service get {}", key.name())));
         }
         if key == Key::Password {
             return self.password(None);
@@ -489,7 +453,7 @@ impl ServiceConfig {
         let info = self.read()?;
         Ok(match key {
             Key::Disabled => info.disabled.unwrap_or(false).to_string(),
-            Key::Remote => info.remote.is_some().to_string(),
+            Key::Remote => return Err(invalid("The TypeScript command answers whether the phone gets in")),
             Key::Hostname => info.hostname.unwrap_or_default(),
             Key::Port => info.port.map(|port| port.to_string()).unwrap_or_default(),
             Key::Cors => pretty(&serde_json::to_value(info.cors.unwrap_or_default()).expect("cors serializes")),
@@ -505,11 +469,15 @@ impl ServiceConfig {
     }
 
     /// Applies a validated edit to the file. The caller validates the config and stops the service first when
-    /// [`Edit::stops_service`] says so, and ensures the tunnel when [`Edit::needs_tunnel`] does.
+    /// [`Edit::stops_service`] says so.
     pub fn apply(&self, edit: &Edit) -> Result<(), Error> {
         match edit {
-            Edit::Remote(true) => self.remote().map(drop),
-            Edit::Remote(false) | Edit::Unset(Key::Remote) => self.disable_remote(),
+            // The switch is the TypeScript command's; in this file stands only what the old tunnel left.
+            Edit::Remote(_) | Edit::Unset(Key::Remote) => self.update(|map| {
+                if map.shift_remove("remote").is_some() {
+                    map.shift_remove("remoteAccepted");
+                }
+            }),
             Edit::Password(value) => self.password(Some(value)).map(drop),
             Edit::Env(name, value) => self.update(|map| {
                 let env = map.entry("env").or_insert_with(|| Value::Object(Map::new()));
@@ -600,7 +568,7 @@ mod tests {
 
     #[test]
     fn repairs_legacy_remote_and_migrates_legacy_names() {
-        let dir = opencode_util::temp::tempdir().unwrap();
+        let dir = openrho_util::temp::tempdir().unwrap();
         let config = config(dir.path(), "latest");
         fs::create_dir_all(config.file.parent().unwrap()).unwrap();
         fs::write(&config.file, r#"{"remote":true,"port":5}"#).unwrap();
@@ -630,7 +598,7 @@ mod tests {
 
     #[test]
     fn corrupt_or_unreadable_config_fails_without_overwriting() {
-        let dir = opencode_util::temp::tempdir().unwrap();
+        let dir = openrho_util::temp::tempdir().unwrap();
         let config = config(dir.path(), "latest");
         fs::create_dir_all(config.file.parent().unwrap()).unwrap();
         let samples = [

@@ -4,6 +4,7 @@ import { createMemo, createSignal, onCleanup, onMount, untrack } from "solid-js"
 import { makeEventListener } from "@solid-primitives/event-listener"
 import { createSimpleContext } from "../context/helper"
 import openrhoThemeJson from "./themes/openrho.json"
+import { houseCss, houseNightCss, ownCss } from "./house"
 import { resolveThemeVariant, themeToCss } from "./resolve"
 import { resolveThemeVariantV2, themeV2ToCss } from "./v2/resolve"
 import type { DesktopTheme } from "./types"
@@ -29,12 +30,12 @@ import { getBundledThemeSwatch, resolveThemeSwatch, type ThemeSwatchColors } fro
 export type { ColorScheme } from "./machine"
 
 const STORAGE_KEYS = {
-  THEME_ID: "opencode-theme-id",
-  COLOR_SCHEME: "opencode-color-scheme",
-  THEME_CSS_LIGHT: "opencode-theme-css-light",
-  THEME_CSS_DARK: "opencode-theme-css-dark",
-  THEME_BG_LIGHT: "opencode-theme-bg-light",
-  THEME_BG_DARK: "opencode-theme-bg-dark",
+  THEME_ID: "openrho-theme-id",
+  COLOR_SCHEME: "openrho-color-scheme",
+  THEME_CSS_LIGHT: "openrho-theme-css-light",
+  THEME_CSS_DARK: "openrho-theme-css-dark",
+  THEME_BG_LIGHT: "openrho-theme-bg-light",
+  THEME_BG_DARK: "openrho-theme-bg-dark",
 } as const
 
 const THEME_STYLE_ID = "oc-theme"
@@ -74,10 +75,16 @@ function knownThemes() {
   return known
 }
 
+/** Our own skins stand first in the list. */
+const OURS = ["openrho", "graphite", "pink", "clear"]
+
 const names = new Map(
   Object.entries({
     "oc-2": "OpenRho Classic",
     openrho: "OpenRho",
+    graphite: "Graphite",
+    pink: "Pink",
+    clear: "Clear colors",
     alabaster: "Alabaster",
     amoled: "AMOLED",
     aura: "Aura",
@@ -186,11 +193,19 @@ function resolveRootHex(tokens: Record<string, string>, key: string, fallback: s
   return fallback
 }
 
+// The app's own screens take the house colours: ours points at them, every other theme has to give them.
+const house = (theme: DesktopTheme, tokens: ReturnType<typeof resolveThemeVariantV2>, mode: ResolvedMode) =>
+  theme.id === DEFAULT_THEME_ID
+    ? ownCss(mode)
+    : mode === "dark"
+      ? houseCss(tokens, mode)
+      : `${houseCss(tokens, mode)}\n${houseNightCss(resolveThemeVariantV2(theme.dark, true))}`
+
 const themeCssCache = new WeakMap<DesktopTheme, Partial<Record<ResolvedMode, string>>>()
 
 const themeRootBgCache = new WeakMap<DesktopTheme, Partial<Record<ResolvedMode, string>>>()
 
-function getThemeCss(theme: DesktopTheme, mode: ResolvedMode) {
+export function getThemeCss(theme: DesktopTheme, mode: ResolvedMode) {
   const cachedCss = themeCssCache.get(theme)?.[mode]
   const cachedBg = themeRootBgCache.get(theme)?.[mode]
 
@@ -209,6 +224,7 @@ function getThemeCss(theme: DesktopTheme, mode: ResolvedMode) {
   --text-mix-blend-mode: ${isDark ? "plus-lighter" : "multiply"};
   ${css}
   ${v2}
+  ${house(theme, v2Tokens, mode)}
 }`
 
   const cssEntry = themeCssCache.get(theme) ?? {}
@@ -278,7 +294,8 @@ function cacheThemeVariants(theme: DesktopTheme) {
     const variant = isDark ? theme.dark : theme.light
     const tokens = resolveThemeVariant(variant, isDark)
     const css = themeToCss(tokens)
-    const v2 = themeV2ToCss(resolveThemeVariantV2(variant, isDark))
+    const v2Tokens = resolveThemeVariantV2(variant, isDark)
+    const v2 = `${themeV2ToCss(v2Tokens)}\n  ${house(theme, v2Tokens, mode)}`
     write(isDark ? STORAGE_KEYS.THEME_CSS_DARK : STORAGE_KEYS.THEME_CSS_LIGHT, `${css}\n  ${v2}`)
     write(isDark ? STORAGE_KEYS.THEME_BG_DARK : STORAGE_KEYS.THEME_BG_LIGHT, getThemeCss(theme, mode).rootBg)
   }
@@ -430,11 +447,13 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
 
         return loaded ? resolveThemeSwatch(loaded, m) : undefined
       },
-      // Bundled and registered themes in one list, alphabetical by name.
-      ids: () =>
-        [...themeIDs(), ...Object.keys(state().themes).filter((id) => !knownThemes().has(id))].toSorted((a, b) =>
-          name(a).localeCompare(name(b), undefined, { sensitivity: "base" }),
-        ),
+      // Our own skins first, then bundled and registered themes in one list, alphabetical by name.
+      ids: () => [
+        ...OURS,
+        ...[...themeIDs(), ...Object.keys(state().themes).filter((id) => !knownThemes().has(id))]
+          .filter((id) => !OURS.includes(id))
+          .toSorted((a, b) => name(a).localeCompare(name(b), undefined, { sensitivity: "base" })),
+      ],
       name,
       /** Loads every bundled theme; resolves once each import has loaded, failed or timed out. */
       loadThemes: () => {

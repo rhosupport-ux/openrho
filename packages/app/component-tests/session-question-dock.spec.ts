@@ -3,7 +3,12 @@ import { expect, test } from "../../lab/playwright/test"
 
 // The classic dock shows only with the New question UI switched off, which is on by default.
 const classicDock = (page: Page) =>
-  page.addInitScript(() => localStorage.setItem("settings.v3", JSON.stringify({ general: { questionComposer: false } })))
+  page.addInitScript(() =>
+    localStorage.setItem("settings.v3", JSON.stringify({ general: { questionComposer: false } })),
+  )
+
+// A question takes no answer in its first moment, nor right behind a typed letter.
+const settle = (page: Page) => page.waitForTimeout(800)
 
 test("answer cards allow text selection without changing answers", async ({ mount, page }) => {
   await classicDock(page)
@@ -13,7 +18,8 @@ test("answer cards allow text selection without changing answers", async ({ moun
 
   const wide = question.getByRole("radio", { name: /Wide/ })
 
-  await expect(question.getByRole("radio", { name: /Focused/ })).toBeFocused()
+  await expect(question.getByRole("radiogroup")).toBeFocused()
+  await settle(page)
   await page.evaluate(() => document.fonts.ready.then(() => undefined))
 
   const drag = async (text: Locator) => {
@@ -54,7 +60,8 @@ test("answer cards allow text selection without changing answers", async ({ moun
 
   const files = question.getByRole("checkbox", { name: "Changed files", exact: true })
 
-  await expect(files).toBeFocused()
+  await expect(files).toBeVisible()
+  await settle(page)
   await files.click()
   await expect(files).toBeChecked()
   await drag(files.locator('[data-slot="option-label"] bdi'))
@@ -81,67 +88,70 @@ test("MCP elicitation message and field descriptions link URLs", async ({ mount 
     await expect(dock.getByRole("link", { name: url, exact: true })).toHaveAttribute("href", url)
 })
 
-test(
-  "uses the original question cards when the New question UI is off and submits selected and custom answers",
-  async ({ mount, page }) => {
-    await classicDock(page)
-    const component = await mount("app-current-session-surface--question-request")
-    const question = component.locator('[data-component="dock-prompt"][data-kind="question"]')
-    const focused = question.getByRole("radio", { name: /Focused/ })
-    const wide = question.getByRole("radio", { name: /Wide/ })
-    await expect(focused).toBeFocused()
-    const shortcuts = question.locator('[data-slot="question-option-shortcut"] [data-slot="keybind-v2-label"]')
-    await expect(shortcuts).toHaveText(["1", "2", "3"])
-    await expect(question.getByText("Select one answer", { exact: true })).toBeVisible()
-    await page.keyboard.press("ArrowRight")
-    await expect(wide).toBeFocused()
-    await page.keyboard.press(" ")
-    await expect(wide).toBeChecked()
-    await expect(shortcuts).toHaveText(["1", "2", "3"])
-    await expect(focused).not.toBeChecked()
+test("uses the original question cards when the New question UI is off and submits selected and custom answers", async ({
+  mount,
+  page,
+}) => {
+  await classicDock(page)
+  const component = await mount("app-current-session-surface--question-request")
+  const question = component.locator('[data-component="dock-prompt"][data-kind="question"]')
+  const focused = question.getByRole("radio", { name: /Focused/ })
+  const wide = question.getByRole("radio", { name: /Wide/ })
+  await expect(question.getByRole("radiogroup")).toBeFocused()
+  await expect(question.locator('[data-slot="question-option-shortcut"]')).toHaveCount(0)
+  await expect(question.getByText("Select one answer", { exact: true })).toBeVisible()
+  await expect(question.getByText("Tab to choose, Enter to answer", { exact: true })).toBeVisible()
+  await settle(page)
+  await page.keyboard.press("Enter")
+  await page.keyboard.press("2")
+  await page.keyboard.press(" ")
+  await page.keyboard.press("ArrowDown")
+  await expect(wide).not.toBeChecked()
+  await expect(focused).not.toBeChecked()
+  await settle(page)
+  await wide.click()
+  await expect(wide).toBeChecked()
 
-    await page.evaluate(() => document.fonts.ready.then(() => undefined))
-    const next = question.getByRole("button", { name: "Next", exact: true })
-    const width = await next.evaluate((button) => button.getBoundingClientRect().width)
-    await next.click()
-    const files = question.getByRole("checkbox", { name: "Changed files", exact: true })
-    const terminal = question.getByRole("checkbox", { name: "Terminal", exact: true })
-    const input = question.getByRole("textbox", { name: "Type your own answer…", exact: true })
-    const custom = question.getByRole("checkbox", { name: "Type your own answer…", exact: true })
-    await expect(files).toBeFocused()
-    const submit = question.getByRole("button", { name: "Submit", exact: true })
-    expect(await submit.evaluate((button) => button.getBoundingClientRect().width)).toBe(width)
-    await expect(shortcuts).toHaveText(["1", "2", "3", "4"])
-    await page.keyboard.down(" ")
-    await page.keyboard.down(" ")
-    await page.keyboard.up(" ")
-    await terminal.click()
-    await expect(files).toBeChecked()
-    await expect(terminal).toBeChecked()
-    await expect(shortcuts).toHaveText(["1", "2", "3", "4"])
-    await terminal.click()
-    await expect(terminal).not.toBeChecked()
-    await terminal.click()
-    await input.fill("Diagnostics")
-    await expect(custom).toBeChecked()
-    await expect(input).toHaveValue("Diagnostics")
-    await question.getByRole("button", { name: "Back", exact: true }).click()
-    await expect(wide).toBeChecked()
-    await next.click()
-    await expect(files).toBeChecked()
-    await expect(terminal).toBeChecked()
-    await expect(custom).toBeChecked()
-    await submit.click()
-    await expect(question).toBeHidden()
-  },
-)
+  await page.evaluate(() => document.fonts.ready.then(() => undefined))
+  const next = question.getByRole("button", { name: "Next", exact: true })
+  const width = await next.evaluate((button) => button.getBoundingClientRect().width)
+  await next.click()
+  const files = question.getByRole("checkbox", { name: "Changed files", exact: true })
+  const terminal = question.getByRole("checkbox", { name: "Terminal", exact: true })
+  const input = question.getByRole("textbox", { name: "Type your own answer…", exact: true })
+  const custom = question.getByRole("checkbox", { name: "Type your own answer…", exact: true })
+  await expect(files).toBeVisible()
+  const submit = question.getByRole("button", { name: "Submit", exact: true })
+  expect(await submit.evaluate((button) => button.getBoundingClientRect().width)).toBe(width)
+  await settle(page)
+  await page.keyboard.press("Tab")
+  await expect(files).toBeFocused()
+  await files.click()
+  await terminal.click()
+  await expect(files).toBeChecked()
+  await expect(terminal).toBeChecked()
+  await terminal.click()
+  await expect(terminal).not.toBeChecked()
+  await terminal.click()
+  await input.fill("Diagnostics")
+  await expect(custom).toBeChecked()
+  await expect(input).toHaveValue("Diagnostics")
+  await question.getByRole("button", { name: "Back", exact: true }).click()
+  await expect(wide).toBeChecked()
+  await next.click()
+  await expect(files).toBeChecked()
+  await expect(terminal).toBeChecked()
+  await expect(custom).toBeChecked()
+  await submit.click()
+  await expect(question).toBeHidden()
+})
 
 test("keeps classic long answer lists inside the panel and scrolls them", async ({ mount, page }) => {
   await classicDock(page)
   const component = await mount("session-question-switch--long-list")
   const question = component.locator('[data-component="dock-prompt"][data-kind="question"]')
   const first = question.getByRole("checkbox", { name: /All typography/ })
-  await expect(first).toBeFocused()
+  await expect(first).toBeVisible()
   await page.evaluate(() => document.fonts.ready.then(() => undefined))
   await expect
     .poll(() =>
@@ -154,50 +164,33 @@ test("keeps classic long answer lists inside the panel and scrolls them", async 
     )
     .toEqual({ fits: true, scrolls: true })
 
-  await first.press("End")
-  await expect(question.getByRole("textbox", { name: "Type your own answer…", exact: true })).toBeFocused()
+  await settle(page)
+  await question.getByRole("textbox", { name: "Type your own answer…", exact: true }).click()
   await expect(question.locator('[data-slot="question-option"][data-custom="true"]')).toBeInViewport({ ratio: 1 })
   await question.getByRole("button", { name: "Next", exact: true }).click()
-  await expect(question.getByRole("radio", { name: "One pull request", exact: true })).toBeFocused()
+  await expect(question.getByRole("radio", { name: "One pull request", exact: true })).toBeVisible()
+  await expect(question.getByRole("radiogroup")).toBeFocused()
 })
 
-test(
-  "classic arrow keys land in the custom answer's field and Up from its start leaves it",
-  async ({ mount, page }) => {
-    await classicDock(page)
-    const component = await mount("app-current-session-surface--question-request")
-    const question = component.locator('[data-component="dock-prompt"][data-kind="question"]')
-    const focused = question.getByRole("radio", { name: /Focused/ })
-    const wide = question.getByRole("radio", { name: /Wide/ })
-    const custom = question.getByRole("radio", { name: "Type your own answer…", exact: true })
-    const input = question.getByRole("textbox", { name: "Type your own answer…", exact: true })
-    await expect(focused).toBeFocused()
-    await page.keyboard.press("1")
-    await expect(focused).toBeChecked()
+test("the classic card takes an answer from Tab and Enter only", async ({ mount, page }) => {
+  await classicDock(page)
+  const component = await mount("app-current-session-surface--question-request")
+  const question = component.locator('[data-component="dock-prompt"][data-kind="question"]')
+  const wide = question.getByRole("radio", { name: /Wide/ })
+  const input = question.getByRole("textbox", { name: "Type your own answer…", exact: true })
+  await settle(page)
+  await page.keyboard.press("Tab")
+  await page.keyboard.press("Tab")
+  await expect(wide).toBeFocused()
+  await page.keyboard.press("ArrowUp")
+  await page.keyboard.press("Enter")
+  await expect(wide).toBeVisible()
+  await expect(wide).not.toBeChecked()
 
-    await page.keyboard.press("ArrowDown")
-    await page.keyboard.press("ArrowDown")
-    await expect(input).toBeFocused()
-    await expect(custom).not.toBeChecked()
-    await expect(focused).toBeChecked()
-
-    await page.keyboard.press("ArrowUp")
-    await expect(wide).toBeFocused()
-    await expect(focused).toBeChecked()
-
-    await page.keyboard.press("End")
-    await expect(input).toBeFocused()
-    await page.keyboard.type("S")
-    await expect(custom).toBeChecked()
-    await expect(focused).not.toBeChecked()
-
-    await page.keyboard.press("ArrowUp")
-    await expect(input).toBeFocused()
-    await page.keyboard.press("ArrowUp")
-    await expect(wide).toBeFocused()
-    await expect(custom).toBeChecked()
-  },
-)
+  await page.keyboard.type("Small 2")
+  await expect(input).toHaveValue("Small 2")
+  await expect(wide).not.toBeChecked()
+})
 
 test.describe("on a 393x852 mobile viewport", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 393, height: 852 } })
@@ -217,6 +210,7 @@ test.describe("on a 393x852 mobile viewport", () => {
     const twelfth = question.getByRole("radio", { name: /12\. Clean slate rebuild/ })
     await twelfth.scrollIntoViewIfNeeded()
     await expect(twelfth).toBeInViewport({ ratio: 1 })
+    await settle(page)
     await twelfth.tap()
     await expect(twelfth).toBeChecked()
     await expect(next).toBeInViewport({ ratio: 1 })
@@ -262,6 +256,7 @@ test.describe("on a 393x852 mobile viewport", () => {
     const lastOption = question.getByRole("radio", { name: /Export a diagnostic bundle/ })
     await lastOption.scrollIntoViewIfNeeded()
     await expect(lastOption).toBeInViewport({ ratio: 1 })
+    await settle(page)
     await lastOption.tap()
     await expect(lastOption).toBeChecked()
     await expect(submit).toBeInViewport({ ratio: 1 })
@@ -271,41 +266,41 @@ test.describe("on a 393x852 mobile viewport", () => {
   })
 })
 
-test(
-  "minimizes and restores classic questions immediately for reduced motion and keyboard actions",
-  async ({ mount, page }) => {
-    await classicDock(page)
-    const component = await mount("app-current-session-surface--question-request")
-    const question = component.locator('[data-component="dock-prompt"][data-kind="question"]')
-    await expect(question.getByRole("radio", { name: /Focused/ })).toBeFocused()
-    await question.getByRole("button", { name: "Minimize question", exact: true }).press("Enter")
-    expect(
-      await question
-        .locator('[data-slot="question-options"]')
-        .evaluate((options) => options.getBoundingClientRect().height),
-    ).toBe(0)
-    await question.getByRole("button", { name: "Restore question", exact: true }).press("Enter")
-    await expect(question.getByRole("radio", { name: /Focused/ })).toBeFocused()
+test("minimizes and restores classic questions immediately for reduced motion and keyboard actions", async ({
+  mount,
+  page,
+}) => {
+  await classicDock(page)
+  const component = await mount("app-current-session-surface--question-request")
+  const question = component.locator('[data-component="dock-prompt"][data-kind="question"]')
+  await expect(question.getByRole("radiogroup")).toBeFocused()
+  await question.getByRole("button", { name: "Minimize question", exact: true }).press("Enter")
+  expect(
+    await question
+      .locator('[data-slot="question-options"]')
+      .evaluate((options) => options.getBoundingClientRect().height),
+  ).toBe(0)
+  await question.getByRole("button", { name: "Restore question", exact: true }).press("Enter")
+  await expect(question.getByRole("radiogroup")).toBeFocused()
 
-    await page.emulateMedia({ reducedMotion: "reduce" })
-    await expect(page.locator("html")).toHaveAttribute("data-motion", "reduce")
-    await question.getByRole("radio", { name: /Focused/ }).click()
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await expect(page.locator("html")).toHaveAttribute("data-motion", "reduce")
+  await question.getByRole("radio", { name: /Focused/ }).click()
 
-    const heights = await question.evaluate((root) => {
-      const options = root.querySelector<HTMLElement>('[data-slot="question-options"]')!
-      const before = options.getBoundingClientRect().height
-      root.querySelector<HTMLButtonElement>('button[aria-label="Minimize question"]')!.click()
-      const minimized = options.getBoundingClientRect().height
-      root.querySelector<HTMLButtonElement>('button[aria-label="Restore question"]')!.click()
+  const heights = await question.evaluate((root) => {
+    const options = root.querySelector<HTMLElement>('[data-slot="question-options"]')!
+    const before = options.getBoundingClientRect().height
+    root.querySelector<HTMLButtonElement>('button[aria-label="Minimize question"]')!.click()
+    const minimized = options.getBoundingClientRect().height
+    root.querySelector<HTMLButtonElement>('button[aria-label="Restore question"]')!.click()
 
-      return { before, minimized, restored: options.getBoundingClientRect().height }
-    })
+    return { before, minimized, restored: options.getBoundingClientRect().height }
+  })
 
-    expect(heights.before).toBeGreaterThan(0)
-    expect(heights.minimized).toBe(0)
-    expect(heights.restored).toBe(heights.before)
-  },
-)
+  expect(heights.before).toBeGreaterThan(0)
+  expect(heights.minimized).toBe(0)
+  expect(heights.restored).toBe(heights.before)
+})
 
 test.describe("New question UI", () => {
   const mountComposer = async (mount: (id: string) => Promise<Locator>) => {
@@ -321,79 +316,80 @@ test.describe("New question UI", () => {
     }
   }
 
-  test("moves through the answers in the list and types in the field", async ({ mount, page }) => {
+  test("Tab goes to an answer, Enter gives or ticks it, and words go into the field", async ({ mount, page }) => {
     const { component, dock, list, field, option } = await mountComposer(mount)
+    const question = dock.locator('[data-slot="question-text"]')
 
     const highlighted = async (name: string | RegExp) => {
       await expect(list).toBeFocused()
       await expect(list).toHaveAttribute("aria-activedescendant", (await option(name).getAttribute("id"))!)
     }
 
-    await highlighted(/Focused/)
-    await page.keyboard.press("ArrowUp")
-    await highlighted(/Wide/)
-    await page.keyboard.press("ArrowDown")
-    await expect(field).toBeFocused()
+    await expect(list).toBeFocused()
     await expect(list).not.toHaveAttribute("aria-activedescendant")
-    await page.keyboard.press("ArrowUp")
+    await expect(dock.locator('[data-slot="question-option-shortcut"]')).toHaveCount(0)
+    await expect(dock.getByText("Tab to choose, Enter to answer", { exact: true })).toBeVisible()
+    await settle(page)
+    await page.keyboard.press("Tab")
+    await highlighted(/Focused/)
+    await page.keyboard.press("Tab")
     await highlighted(/Wide/)
-    await page.keyboard.press("Space")
-    await expect(option(/Wide/)).toHaveAttribute("aria-selected", "true")
-
+    await page.keyboard.press("Shift+Tab")
+    await highlighted(/Focused/)
+    await page.keyboard.press("Tab")
     await page.keyboard.press("Enter")
-    await highlighted("Changed files")
-    await page.keyboard.press("Space")
 
-    const terminal = await option("Terminal").boundingBox()
-
-    await page.mouse.move(terminal!.x + 40, terminal!.y + 10)
-    await page.mouse.move(terminal!.x + 60, terminal!.y + 12)
+    await expect(question).toHaveText("Which supporting surfaces should remain visible?")
+    await expect(dock.getByText("Tab to choose, Enter to tick", { exact: true })).toBeVisible()
+    await expect(list).not.toHaveAttribute("aria-activedescendant")
+    await settle(page)
+    await page.keyboard.press("Tab")
+    await page.keyboard.press("Enter")
+    await page.keyboard.press("Tab")
     await highlighted("Terminal")
-    await page.keyboard.press("Space")
+    await page.keyboard.press("Enter")
     await expect(option("Changed files")).toHaveAttribute("aria-selected", "true")
     await expect(option("Terminal")).toHaveAttribute("aria-selected", "true")
 
-    await page.keyboard.press("ArrowDown")
-    await page.keyboard.press("ArrowDown")
+    await page.keyboard.type("Notes 2")
     await expect(field).toBeFocused()
-    await page.keyboard.type("Notes")
-    await expect(field).toHaveValue("Notes")
+    await expect(field).toHaveValue("Notes 2")
 
     await dock.getByRole("button", { name: "Question 6", exact: true }).click()
     await expect(field).toBeFocused()
-    await page.keyboard.type("Nothing to review yet")
+    await page.keyboard.type("Nothing to review yet", { delay: 40 })
     await page.keyboard.press("Enter")
     await expect(component.locator("output")).toHaveText(
-      'Answered locally: {"layout":"wide","details":["files","terminal","Notes"],"empty":"Nothing to review yet"}',
+      'Answered locally: {"layout":"wide","details":["files","terminal","Notes 2"],"empty":"Nothing to review yet"}',
     )
   })
 
-  test("answers with numbers in the list and types anything else into the field", async ({ mount, page }) => {
-    const { dock, list, field, option } = await mountComposer(mount)
-
+  test("numbers, arrows, Space, a held Tab and a passing pointer choose nothing", async ({ mount, page }) => {
+    const { dock, list, option } = await mountComposer(mount)
     const question = dock.locator('[data-slot="question-text"]')
+    const text = await question.innerText()
 
-    await expect(list).toBeFocused()
-    await page.keyboard.press("2")
-    await expect(question).toHaveText("Which supporting surfaces should remain visible?")
+    await settle(page)
 
-    await page.keyboard.press("2")
-    await expect(option("Terminal")).toHaveAttribute("aria-selected", "true")
-    await expect(question).toHaveText("Which supporting surfaces should remain visible?")
+    const wide = (await option(/Wide/).boundingBox())!
 
-    await page.keyboard.press("a")
-    await expect(field).toBeFocused()
-    await expect(field).toHaveValue("a")
-    await expect(option("Terminal")).toHaveAttribute("aria-selected", "true")
+    await page.mouse.move(wide.x + 40, wide.y + 10)
+    await page.mouse.move(wide.x + 60, wide.y + 12)
 
-    await page.keyboard.type(" 2 columns")
-    await expect(field).toHaveValue("a 2 columns")
+    for (const key of ["Enter", "ArrowDown", "ArrowUp", "Home", "End", "Space"]) {
+      await page.keyboard.press(key)
+      await expect(list).toBeFocused()
+      await expect(list).not.toHaveAttribute("aria-activedescendant")
+    }
 
-    await dock.getByRole("button", { name: "Question 1", exact: true }).click()
-    await expect(option(/Wide/)).toHaveAttribute("aria-selected", "true")
-
-    await option(/Focused/).click()
-    await expect(question).toHaveText("Which supporting surfaces should remain visible?")
+    await settle(page)
+    await page.keyboard.press("Tab")
+    await page.keyboard.down("ArrowDown")
+    await page.keyboard.up("ArrowDown")
+    await page.keyboard.press("Enter")
+    await expect(question).toHaveText(text)
+    await expect(option(/Focused/)).toHaveAttribute("aria-selected", "false")
+    await expect(option(/Wide/)).toHaveAttribute("aria-selected", "false")
   })
 
   test("sends the typed answer, not the answer under the pointer, from the field", async ({ mount, page }) => {
@@ -411,7 +407,7 @@ test.describe("New question UI", () => {
     await page.keyboard.press("ControlOrMeta+Enter")
 
     await dock.getByRole("button", { name: "Question 6", exact: true }).click()
-    await page.keyboard.type("Nothing to review yet")
+    await page.keyboard.type("Nothing to review yet", { delay: 40 })
     await page.keyboard.press("Enter")
     await expect(component.locator("output")).toHaveText(
       'Answered locally: {"layout":"Keep my compact layout","empty":"Nothing to review yet"}',
@@ -432,25 +428,11 @@ test.describe("New question UI", () => {
     await page.keyboard.press("ControlOrMeta+Enter")
 
     await dock.getByRole("button", { name: "Question 6", exact: true }).click()
-    await page.keyboard.type("Nothing to review yet")
+    await page.keyboard.type("Nothing to review yet", { delay: 40 })
     await page.keyboard.press("Enter")
     await expect(component.locator("output")).toHaveText(
       'Answered locally: {"layout":"Keep my compact layout","empty":"Nothing to review yet"}',
     )
-  })
-
-  test("returns Up from the first line of a typed answer to the answers", async ({ mount, page }) => {
-    const { list, field, option } = await mountComposer(mount)
-
-    await field.click()
-    await page.keyboard.type("First line")
-    await page.keyboard.press("Shift+Enter")
-    await page.keyboard.type("Second line")
-    await page.keyboard.press("ArrowUp")
-    await expect(field).toBeFocused()
-    await page.keyboard.press("ArrowUp")
-    await expect(list).toBeFocused()
-    await expect(list).toHaveAttribute("aria-activedescendant", (await option(/Wide/).getAttribute("id"))!)
   })
 
   test("keeps a typed answer when another is picked and unchecks it from the keyboard", async ({ mount, page }) => {
@@ -461,15 +443,16 @@ test.describe("New question UI", () => {
     await field.click()
     await page.keyboard.type("Later")
     await expect(mark("radio")).toHaveAttribute("aria-checked", "true")
-    await page.keyboard.press("ArrowUp")
-    await page.keyboard.press("ArrowUp")
-    await page.keyboard.press("Space")
+    await settle(page)
+    await option(/Focused/).click()
+    await dock.getByRole("button", { name: "Question 1", exact: true }).click()
     await expect(option(/Focused/)).toHaveAttribute("aria-selected", "true")
     await expect(field).toHaveValue("Later")
     await expect(mark("radio")).toHaveAttribute("aria-checked", "false")
 
-    await page.keyboard.press("Enter")
-    await page.keyboard.press("Space")
+    await dock.getByRole("button", { name: "Question 2", exact: true }).click()
+    await settle(page)
+    await option("Changed files").click()
     await field.click()
     await page.keyboard.type("Notes")
     await page.keyboard.press("Shift+Tab")
@@ -479,7 +462,7 @@ test.describe("New question UI", () => {
     await expect(field).toHaveValue("Notes")
 
     await dock.getByRole("button", { name: "Question 6", exact: true }).click()
-    await page.keyboard.type("Nothing to review yet")
+    await page.keyboard.type("Nothing to review yet", { delay: 40 })
     await page.keyboard.press("Enter")
     await expect(component.locator("output")).toHaveText(
       'Answered locally: {"layout":"focused","details":["files"],"empty":"Nothing to review yet"}',
@@ -498,30 +481,42 @@ test.describe("New question UI", () => {
     const question = dock.locator('[data-slot="question-text"]')
 
     await field.click()
+    await settle(page)
     await page.keyboard.press("Enter")
     await expect(problem).toHaveText("Answer this question to continue")
     await expect(question).toHaveText("Which layout should the session use?")
-    await page.keyboard.press("ArrowUp")
-    await page.keyboard.press("1")
+    await page.keyboard.press("Escape")
+    await page.keyboard.press("Tab")
+    await page.keyboard.press("Enter")
     await expect(problem).toHaveCount(0)
 
     await expect(question).toHaveText("Which panels should stay open?")
     await expect(field).toHaveCount(0)
-    await page.keyboard.press("Space")
+    await settle(page)
+    await page.keyboard.press("Tab")
     await page.keyboard.press("Enter")
+    await page.keyboard.press("ControlOrMeta+Enter")
     await expect(problem).toHaveText("Choose at least 2 answers")
 
+    // Enter with nothing chosen and no words sends nothing, on an optional question too; its button may leave it empty.
     await dock.getByRole("button", { name: "Question 3", exact: true }).click()
     await field.click()
+    await settle(page)
     await page.keyboard.press("Enter")
+    await expect(question).toHaveText("Anything else?")
+    await expect(problem).toHaveText("Answer this question to continue")
+    await dock.getByRole("button", { name: "Send", exact: true }).click()
     await expect(question).toHaveText("Which panels should stay open?")
     await expect(problem).toHaveText("Choose at least 2 answers")
-    await page.keyboard.press("ArrowDown")
-    await page.keyboard.press("Space")
+    await settle(page)
+    await page.keyboard.press("Tab")
+    await page.keyboard.press("Tab")
+    await page.keyboard.press("Enter")
     await expect(problem).toHaveCount(0)
 
     await dock.getByRole("button", { name: "Question 3", exact: true }).click()
-    await page.keyboard.press("Enter")
+    await settle(page)
+    await dock.getByRole("button", { name: "Send", exact: true }).click()
     await expect(component.locator("output")).toHaveText(
       'Answered locally: {"layout":"focused","panels":["files","terminal"]}',
     )
@@ -643,6 +638,7 @@ test.describe("New question UI", () => {
     await expect(field).toHaveValue("Later")
     await expect(dock).toBeVisible()
 
+    await settle(page)
     await page.keyboard.press("Escape")
     await expect(component.locator("output")).toHaveText("Dismissed the question locally")
     await expect(component.locator('[data-component="composer-editor"]')).toBeFocused()

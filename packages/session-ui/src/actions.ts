@@ -1,4 +1,4 @@
-import type { PromptAttachment } from "@opencode/client/promise"
+import type { PromptAttachment } from "@openrho/client/promise"
 
 export type SessionUserComment =
   | {
@@ -39,6 +39,12 @@ export type SessionUserActions = {
   openAttachment?: (file: PromptAttachment) => void
   /** Opens the model picker, which a budget notice offers when a budget pauses the model in use. */
   chooseModel?: () => void
+  /** Stops this timeline's active retry or model work. */
+  interrupt?: () => Promise<void> | void
+  /** Asks the model once more after an answer failed; what was done so far stays. */
+  retry?: () => Promise<void> | void
+  /** The same with another model, which the chat keeps from here on. */
+  goOnWith?: (model: { providerID: string; modelID: string }) => Promise<void> | void
   revert?: (input: { sessionID: string; messageID: string }) => Promise<void> | void
   /** Starts a new session with the history before this message and its prompt in the composer. */
   fork?: (input: { sessionID: string; messageID: string }) => Promise<void> | void

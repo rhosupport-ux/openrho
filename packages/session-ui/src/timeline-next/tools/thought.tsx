@@ -1,9 +1,9 @@
-import type { SessionMessageAssistantReasoning } from "@opencode/client/promise"
-import { useI18n } from "@opencode/ui/context/i18n"
-import { TextShimmer } from "@opencode/ui/text-shimmer"
-import { createMemo, Index, Show } from "solid-js"
+import type { ModelRef, SessionMessageAssistantReasoning } from "@openrho/client/promise"
+import { TextShimmer } from "@openrho/ui/text-shimmer"
+import { Index, Show } from "solid-js"
 import { BasicTool } from "../../components/basic-tool"
 import { PacedMarkdown } from "../../message/message-content"
+import { createThoughtTitle, ThoughtFooter } from "../../message/thought"
 
 export type ThoughtPart = SessionMessageAssistantReasoning & { id: string; streaming?: boolean }
 
@@ -18,25 +18,12 @@ export function ThoughtRow(props: {
   open?: boolean
   onOpenChange?: (open: boolean) => void
   onContentRendered?: () => void
+  model?: ModelRef
 }) {
-  const i18n = useI18n()
-
-  const duration = createMemo(() => {
-    const durations = props.parts.flatMap((part) =>
-      part.time?.completed === undefined ? [] : [Math.max(0, part.time.completed - part.time.created)],
-    )
-
-    if (props.parts.length === 0 || durations.length < props.parts.length) return undefined
-    const total = Math.round(durations.reduce((sum, duration) => sum + duration, 0) / 1000)
-    const numfmt = new Intl.NumberFormat(i18n.locale())
-
-    if (total < 60) return i18n.t("ui.message.duration.seconds", { count: numfmt.format(total) })
-
-    return i18n.t("ui.message.duration.minutesSeconds", {
-      minutes: numfmt.format(Math.floor(total / 60)),
-      seconds: numfmt.format(total % 60),
-    })
-  })
+  const label = createThoughtTitle(
+    () => props.parts,
+    () => props.streaming,
+  )
 
   return (
     // Each thought's body carries its own ID, so quotes and anchors resolve to that body rather than the header.
@@ -47,7 +34,7 @@ export function ThoughtRow(props: {
         compact
         hasContent
         allowOpenWhilePending
-        hideDetails={props.parts.every((part) => !part.text.trim())}
+        hideDetails={props.streaming && props.parts.every((part) => !part.text.trim())}
         open={props.open}
         defaultOpen={props.defaultOpen}
         onOpenChange={(value) => {
@@ -59,11 +46,11 @@ export function ThoughtRow(props: {
             <span data-slot="context-tool-group-title" data-activity="">
               <span data-slot="context-tool-group-verb">
                 <TextShimmer
-                  text={i18n.t(props.streaming ? "ui.sessionTurn.status.thinking" : "ui.message.thought")}
+                  text={label.title()}
                   active={props.streaming}
                 />
               </span>
-              <Show when={!props.streaming && duration()}>
+              <Show when={label.elapsed()}>
                 {(value) => <span data-slot="context-tool-group-elapsed">{value()}</span>}
               </Show>
             </span>
@@ -81,6 +68,7 @@ export function ThoughtRow(props: {
             )}
           </Index>
         </div>
+        <ThoughtFooter thoughts={props.parts} streaming={props.streaming} model={props.model} />
       </BasicTool>
     </div>
   )

@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal, onMount, untrack, type Accessor } from "solid-js"
-import type { ConfigEntry, ConfigShellOption } from "@opencode/client/promise"
-import type { ColorScheme } from "@opencode/ui/theme/context"
-import { useTheme } from "@opencode/ui/theme/context"
+import type { ConfigEntry, ConfigShellOption } from "@openrho/client/promise"
+import type { ColorScheme } from "@openrho/ui/theme/context"
+import { useTheme } from "@openrho/ui/theme/context"
 import {
   monoDefault,
   monoFontFamily,
@@ -115,6 +115,46 @@ export function notifyServerSettingError(language: ReturnType<typeof useLanguage
         : failure.message || language.t("common.requestFailed"),
   })
 }
+
+/** Which service answers the web search tool: "" leaves it to the server (ours when signed in), "off" is none. */
+export function createServerSearchController(server: Accessor<ServerConnection.Any>) {
+  const language = useLanguage()
+
+  const setting = createOptimisticSetting({
+    source: useServerCtx(server),
+    initial: "",
+    initialMeta: Array.of<{ id: string; name: string }>(),
+    load: async (context) => {
+      const [entries, providers] = await Promise.all([
+        context.sdk.api.config.get().catch(() => []),
+        context.sdk.api.websearch.providers().catch(() => ({ data: [] })),
+      ])
+
+      const chosen = globalConfigDocuments(entries)
+        .flatMap((entry) => (entry.info.websearch !== undefined ? [entry.info.websearch] : []))
+        .at(-1)
+
+      return {
+        meta: providers.data.map((provider) => ({ id: String(provider.id), name: provider.name })),
+        value: chosen === undefined ? "" : chosen === false ? "off" : String(chosen.provider),
+      }
+    },
+    write: async (value, context) => {
+      await context.sdk.api.experimental.config.update({
+        websearch: value === "off" ? false : value ? { provider: value } : null,
+      })
+    },
+    onError: (failure) => notifyServerSettingError(language, failure),
+  })
+
+  return {
+    providers: setting.meta,
+    current: setting.value,
+    select: setting.select,
+  }
+}
+
+export type SearchSettingsController = ReturnType<typeof createServerSearchController>
 
 export function createServerShellController(server: Accessor<ServerConnection.Any>) {
   const language = useLanguage()
@@ -275,6 +315,18 @@ export function createSoundSettingsController() {
       settings.sounds.errors,
       (value) => settings.sounds.setErrorsEnabled(value),
       (id) => settings.sounds.setErrors(id),
+    ),
+    merged: channel(
+      settings.sounds.mergedEnabled,
+      settings.sounds.merged,
+      (value) => settings.sounds.setMergedEnabled(value),
+      (id) => settings.sounds.setMerged(id),
+    ),
+    stuck: channel(
+      settings.sounds.stuckEnabled,
+      settings.sounds.stuck,
+      (value) => settings.sounds.setStuckEnabled(value),
+      (id) => settings.sounds.setStuck(id),
     ),
   }
 }

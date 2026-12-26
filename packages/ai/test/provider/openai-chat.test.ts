@@ -72,7 +72,7 @@ describe("OpenAI Chat route", () => {
 
   it.effect("replaces characters providers reject in replayed names of undeclared tool calls", () =>
     Effect.gen(function* () {
-      const invented = ToolCallPart.make({ id: "call_1", name: "opencode.session.search", input: {} })
+      const invented = ToolCallPart.make({ id: "call_1", name: "openrho.session.search", input: {} })
       const declared = ToolCallPart.make({ id: "call_2", name: "weather.get", input: {} })
       const prepared = yield* compileRequest(
         ai.request({
@@ -92,7 +92,7 @@ describe("OpenAI Chat route", () => {
       expect(prepared.body.messages[0]).toMatchObject({
         role: "assistant",
         tool_calls: [
-          { id: "call_1", function: { name: "opencode_session_search" } },
+          { id: "call_1", function: { name: "openrho_session_search" } },
           { id: "call_2", function: { name: "weather.get" } },
         ],
       })
@@ -143,7 +143,7 @@ describe("OpenAI Chat route", () => {
       )
       const azure = yield* compileRequest(
         ai.request({
-          model: Azure.azure({ baseURL: "https://opencode-test.openai.azure.com/openai/", apiKey: "test" }).model(
+          model: Azure.azure({ baseURL: "https://openrho-test.openai.azure.com/openai/", apiKey: "test" }).model(
             "gpt-4o-mini",
             { api: "chat-completions" },
           ),
@@ -556,7 +556,7 @@ describe("OpenAI Chat route", () => {
       .generate({
         ...request,
         model: Azure.azure({
-          baseURL: "https://opencode-test.openai.azure.com/openai/",
+          baseURL: "https://openrho-test.openai.azure.com/openai/",
           apiKey: "azure-key",
           headers: { authorization: "Bearer stale" },
         }).model("gpt-4o-mini", { api: "chat-completions" }),
@@ -566,7 +566,7 @@ describe("OpenAI Chat route", () => {
           dynamicResponse((input) =>
             Effect.gen(function* () {
               const web = yield* HttpClientRequest.toWeb(input.request).pipe(Effect.orDie)
-              expect(web.url).toBe("https://opencode-test.openai.azure.com/openai/v1/chat/completions?api-version=v1")
+              expect(web.url).toBe("https://openrho-test.openai.azure.com/openai/v1/chat/completions?api-version=v1")
               expect(web.headers.get("api-key")).toBe("azure-key")
               expect(web.headers.get("authorization")).toBeNull()
               return input.respond(sseEvents(deltaChunk({}, "stop")), {
@@ -696,7 +696,7 @@ describe("OpenAI Chat route", () => {
       const id = `call_${"a".repeat(48)}`
       const models = [
         model,
-        Azure.azure({ baseURL: "https://opencode-test.openai.azure.com/openai/", apiKey: "test" }).model("gpt-4o", {
+        Azure.azure({ baseURL: "https://openrho-test.openai.azure.com/openai/", apiKey: "test" }).model("gpt-4o", {
           api: "chat-completions",
         }),
       ]
@@ -1468,7 +1468,7 @@ describe("OpenAI Chat route", () => {
           Effect.map((response) => response.usage?.cost),
         )
 
-      expect(yield* cost({ cost: 0, opencode: { allowance: 0.0042 } })).toEqual({ usd: 0, source: "provider" })
+      expect(yield* cost({ cost: 0, openrho: { allowance: 0.0042 } })).toEqual({ usd: 0, source: "provider" })
       expect(yield* cost({})).toEqual({ usd: 9 / 1_000_000, source: "estimate" })
     }),
   )
@@ -1520,7 +1520,7 @@ describe("OpenAI Chat route", () => {
           fixedResponse(
             sseEvents(
               deltaChunk({ content: "Hello" }, "stop"),
-              usageChunk({ prompt_tokens: 5, completion_tokens: 2, cost: -1, opencode: { allowance: "lots" } }),
+              usageChunk({ prompt_tokens: 5, completion_tokens: 2, cost: -1, openrho: { allowance: "lots" } }),
             ),
           ),
         ),
@@ -1529,6 +1529,24 @@ describe("OpenAI Chat route", () => {
       expect(response.text).toBe("Hello")
       expect(response.usage).toMatchObject({ inputTokens: 5, outputTokens: 2 })
       expect(response.usage?.cost).toBeUndefined()
+    }),
+  )
+
+  it.effect("keeps the counts when a gateway ends with a usage frame that counts nothing", () =>
+    Effect.gen(function* () {
+      const response = yield* generateResponse(request).pipe(
+        Effect.provide(
+          fixedResponse(
+            sseEvents(
+              deltaChunk({ content: "Hi" }, "stop"),
+              usageChunk({ prompt_tokens: 15, completion_tokens: 127, total_tokens: 142 }),
+              { choices: [{ delta: {}, finish_reason: "stop", index: 0 }], usage: { balanceUsd: 0.085 } },
+            ),
+          ),
+        ),
+      )
+
+      expect(response.usage).toMatchObject({ inputTokens: 15, outputTokens: 127, totalTokens: 142 })
     }),
   )
 

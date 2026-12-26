@@ -1,18 +1,18 @@
 import { describe, expect, test } from "bun:test"
 import { Clock, Effect, Schema } from "effect"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
-import { Bus } from "@opencode/core/bus"
-import { Config } from "@opencode/core/config"
-import { ConfigProviderPlugin } from "@opencode/core/config/plugin/provider"
-import { Credential } from "@opencode/core/credential"
-import { Integration } from "@opencode/core/integration"
-import { Model } from "@opencode/core/model"
-import { Plugin } from "@opencode/core/plugin"
-import { PluginHost } from "@opencode/core/plugin/host"
-import { ProviderPlugins } from "@opencode/core/plugin/provider"
-import { OpenRouterPlugin } from "@opencode/core/plugin/provider/openrouter"
-import { Provider } from "@opencode/core/provider"
-import { Document, Event, Info } from "@opencode/schema/config"
+import { Bus } from "@openrho/core/bus"
+import { Config } from "@openrho/core/config"
+import { ConfigProviderPlugin } from "@openrho/core/config/plugin/provider"
+import { Credential } from "@openrho/core/credential"
+import { Integration } from "@openrho/core/integration"
+import { Model } from "@openrho/core/model"
+import { Plugin } from "@openrho/core/plugin"
+import { PluginHost } from "@openrho/core/plugin/host"
+import { ProviderPlugins } from "@openrho/core/plugin/provider"
+import { OpenRouterPlugin } from "@openrho/core/plugin/provider/openrouter"
+import { Provider } from "@openrho/core/provider"
+import { Document, Event, Info } from "@openrho/schema/config"
 import { withEnv } from "../fixture/env"
 import { drain, trackSleeps } from "../lib/clock"
 import { testEffect } from "../lib/effect"
@@ -54,7 +54,7 @@ const discovery = Effect.gen(function* () {
   })
   yield* providers.transform((draft) => {
     draft.update(Provider.ID.openrouter, (provider) => {
-      provider.package = "@opencode/ai/providers/openrouter"
+      provider.package = "@openrho/ai/providers/openrouter"
       provider.integrationID = integrationID
     })
     draft.models.update(Provider.ID.openrouter, Model.ID.make("anthropic/claude-sonnet-4-6"), (model) => {
@@ -67,7 +67,7 @@ const discovery = Effect.gen(function* () {
     })
     draft.models.update(Provider.ID.openrouter, Model.ID.make("google/imagen-4"), (model) => {
       model.type = "image"
-      model.package = "@opencode/ai/providers/openrouter/images"
+      model.package = "@openrho/ai/providers/openrouter/images"
       model.capabilities = { tools: false, input: ["text"], output: ["image"] }
     })
     draft.update(Provider.ID.openai, (provider) => {
@@ -91,7 +91,7 @@ const discovery = Effect.gen(function* () {
 
 describe("OpenRouterPlugin", () => {
   test("is registered so legacy OpenRouter behavior can be applied", () => {
-    expect(ProviderPlugins.map((item) => item.id)).toContain("opencode.provider.openrouter")
+    expect(ProviderPlugins.map((item) => item.id)).toContain("openrho.provider.openrouter")
   })
 
   it.effect("applies legacy referer headers only to openrouter", () =>
@@ -99,7 +99,7 @@ describe("OpenRouterPlugin", () => {
       const catalog = yield* Provider.Service
       yield* catalog.transform((catalog) => {
         catalog.update(Provider.ID.openrouter, (provider) => {
-          provider.package = "@opencode/ai/providers/openrouter"
+          provider.package = "@openrho/ai/providers/openrouter"
           provider.headers = { Existing: "value" }
         })
         catalog.update(Provider.ID.make("nvidia"), () => {})

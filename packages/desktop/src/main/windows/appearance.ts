@@ -1,5 +1,5 @@
 import { app, BrowserWindow, nativeImage, nativeTheme } from "electron"
-import type { DesktopZoomLevel } from "@opencode/app/desktop-menu"
+import type { DesktopZoomLevel } from "@openrho/app/desktop-menu"
 import type { Path } from "effect"
 import { type TitlebarTheme } from "../../shared/ipc-contract"
 import {
@@ -47,12 +47,15 @@ export function setDockIcon(path: Path.Path, paths: DesktopPaths.Resolved) {
   if (!icon.isEmpty()) app.dock?.setIcon(icon)
 }
 
+// Every app window went through `wireZoom`. A window a plugin opened itself did not: its background and zoom are its own.
+const appWindows = () => BrowserWindow.getAllWindows().filter((win) => pinchZoomEnabled.has(win))
+
 export function setBackgroundColor(color: string) {
   // The renderer reports its theme background on every boot; electron-store rewrites and fsyncs the
   // settings file on each set, so only persist a change.
   if (getBackgroundColor() !== color) getStore().set(BACKGROUND_COLOR_KEY, color)
   backgroundColor = color
-  BrowserWindow.getAllWindows().forEach((win) => {
+  appWindows().forEach((win) => {
     win.setBackgroundColor(color)
 
     if (process.platform === "darwin") win.invalidateShadow()
@@ -80,13 +83,13 @@ export function setTrafficLightsPosition(win: BrowserWindow, position: { x: numb
 }
 
 export function updateTitlebar(win: BrowserWindow) {
-  if (process.platform !== "win32") return
+  if (process.platform !== "win32" && process.platform !== "linux") return
   win.setTitleBarOverlay(overlay(titlebarThemes.get(win), win.webContents.getZoomFactor()))
 }
 
 export function setPinchZoomEnabled(enabled: boolean) {
   getStore().set(PINCH_ZOOM_ENABLED_KEY, enabled)
-  BrowserWindow.getAllWindows().forEach((win) => {
+  appWindows().forEach((win) => {
     pinchZoomEnabled.set(win, enabled)
     emitIpcEvent(win.webContents, new WindowPinchZoomChanged({ enabled }))
 
@@ -102,7 +105,7 @@ export function getPinchZoomEnabled() {
 // Saves the level and applies it to every window. A pinch zooms one window without saving.
 export function setZoomLevel(level: DesktopZoomLevel) {
   if (storedZoomLevel() !== level) getStore().set(ZOOM_LEVEL_KEY, level)
-  BrowserWindow.getAllWindows().forEach((win) => {
+  appWindows().forEach((win) => {
     win.webContents.setZoomFactor(level)
     updateZoom(win)
   })

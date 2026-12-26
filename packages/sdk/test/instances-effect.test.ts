@@ -1,20 +1,20 @@
 import { expect } from "bun:test"
 import path from "path"
-import { LanguageModel } from "@opencode/ai/effect"
-import { ChatCompletions } from "@opencode/ai/apis"
-import { TestAI, TestLLM } from "@opencode/ai/testing"
-import { aiClient } from "@opencode/core/effect/app-node-platform"
-import { makeMemoryDriver } from "@opencode/core/environment/index"
-import { SessionRunnerModel } from "@opencode/core/session/runner/model"
-import { SharedCache } from "@opencode/core/shared-cache"
-import { WorkspaceDriver } from "@opencode/core/workspace/driver"
+import { LanguageModel } from "@openrho/ai/effect"
+import { ChatCompletions } from "@openrho/ai/apis"
+import { TestAI, TestLLM } from "@openrho/ai/testing"
+import { aiClient } from "@openrho/core/effect/app-node-platform"
+import { makeMemoryDriver } from "@openrho/core/environment/index"
+import { SessionRunnerModel } from "@openrho/core/session/runner/model"
+import { SharedCache } from "@openrho/core/shared-cache"
+import { WorkspaceDriver } from "@openrho/core/workspace/driver"
 import { EffectSdk } from "../src/internal/effect"
 import { EmbeddedHost } from "../src/internal/host"
-import { Plugin } from "@opencode/plugin/effect"
+import { Plugin } from "@openrho/plugin/effect"
 import { Context, Deferred, Effect, Exit, Layer, Schema, Scope } from "effect"
 import { tmpdirScoped } from "../../core/test/fixture/tmpdir"
 import { testEffect } from "../../core/test/lib/effect"
-import { AbsolutePath, Agent, Location, OpenCode } from "../src/effect"
+import { AbsolutePath, Agent, Location, OpenRho } from "../src/effect"
 
 const it = testEffect(Layer.empty)
 const metadata = Schema.decodeUnknownSync(Schema.Struct({ threadID: Schema.String }))
@@ -45,7 +45,7 @@ it.live(
       const configured: string[] = []
       const closed: number[] = []
       const executed: number[] = []
-      const options: OpenCode.CreateOptions = {
+      const options: OpenRho.CreateOptions = {
         database: { path: path.join(directory.path, "sessions.db") },
         app: { name: "instance-test", version: "1.2.3" },
         events: { persist: true },
@@ -169,7 +169,7 @@ it.live(
         suspendForIdle: () => Effect.void,
         destroy: () => Effect.void,
       })
-      const opencode = yield* EffectSdk.create(
+      const openrho = yield* EffectSdk.create(
         {
           config: { directory: directory.path, project: false, content: "{}" },
           models: { fetch: false },
@@ -212,37 +212,37 @@ it.live(
           ],
         },
       )
-      const firstWorkspace = yield* opencode.workspace.create({ provider: "memory" })
-      const secondWorkspace = yield* opencode.workspace.create({ provider: "memory" })
-      const first = yield* opencode.sessions.create({
+      const firstWorkspace = yield* openrho.workspace.create({ provider: "memory" })
+      const secondWorkspace = yield* openrho.workspace.create({ provider: "memory" })
+      const first = yield* openrho.sessions.create({
         title: "First placement",
         location: Location.Ref.make({ directory: AbsolutePath.make(directory.path), workspaceID: firstWorkspace }),
         model: model.ref,
         metadata: { threadID: "same-thread" },
       })
-      const second = yield* opencode.sessions.create({
+      const second = yield* openrho.sessions.create({
         title: "Second placement",
         location: Location.Ref.make({ directory: AbsolutePath.make(directory.path), workspaceID: secondWorkspace }),
         model: model.ref,
         metadata: { threadID: "same-thread" },
       })
       for (const session of [first, second]) {
-        const admitted = yield* opencode.sessions.prompt({ sessionID: session.id, text: "Hello" })
+        const admitted = yield* openrho.sessions.prompt({ sessionID: session.id, text: "Hello" })
         expect(admitted.payload.text).toBe(`Hello:${session.location.workspaceID}`)
-        yield* opencode.experimental.session.wait({ sessionID: session.id })
+        yield* openrho.experimental.session.wait({ sessionID: session.id })
       }
       expect(configured).toEqual(["same-thread", "same-thread"])
       expect(placements.map((location) => location.workspaceID)).toEqual([firstWorkspace, secondWorkspace])
 
-      yield* opencode.sessions.move({
+      yield* openrho.sessions.move({
         sessionID: first.id,
         directory: AbsolutePath.make(directory.path),
         workspaceID: secondWorkspace,
       })
-      yield* opencode.experimental.session.wait({ sessionID: first.id })
-      const moved = yield* opencode.sessions.get({ sessionID: first.id })
+      yield* openrho.experimental.session.wait({ sessionID: first.id })
+      const moved = yield* openrho.sessions.get({ sessionID: first.id })
       expect(moved.location.workspaceID).toBe(secondWorkspace)
-      const admitted = yield* opencode.sessions.prompt({ sessionID: first.id, text: "Moved", resume: false })
+      const admitted = yield* openrho.sessions.prompt({ sessionID: first.id, text: "Moved", resume: false })
       expect(admitted.payload.text).toBe(`Moved:${secondWorkspace}`)
       expect(configured).toEqual(["same-thread", "same-thread"])
     }),
@@ -261,7 +261,7 @@ it.live(
       const hostScope = yield* Scope.fork(yield* Effect.scope)
       const attempts: string[] = []
       const released: string[] = []
-      const layer = OpenCode.layer({
+      const layer = OpenRho.layer({
         config: { directory: directory.path, project: false, content: "{}" },
         models: { fetch: false },
         fs: { filewatcher: false },
@@ -290,8 +290,8 @@ it.live(
             }),
         },
       }).pipe(Layer.provide(Layer.succeed(Personas, { of: (threadID) => Effect.succeed(`persona-for-${threadID}`) })))
-      const opencode = Context.get(yield* Layer.build(layer).pipe(Scope.provide(hostScope)), OpenCode.Service)
-      const session = yield* opencode.sessions.create({
+      const openrho = Context.get(yield* Layer.build(layer).pipe(Scope.provide(hostScope)), OpenRho.Service)
+      const session = yield* openrho.sessions.create({
         title: "Service-configured fixture",
         location: Location.Ref.make({ directory: AbsolutePath.make(directory.path) }),
         metadata: { threadID: "thread-7" },
@@ -299,13 +299,13 @@ it.live(
 
       // A failed construction is discarded with what `configure` acquired, while the host lives on. Resources
       // bound to the Scope captured alongside the services would instead linger until the host closes.
-      const failed = yield* opencode.sessions
+      const failed = yield* openrho.sessions
         .prompt({ sessionID: session.id, text: "Hello", resume: false })
         .pipe(Effect.exit)
       expect(Exit.isFailure(failed)).toBe(true)
       expect(released).toEqual(["thread-7:1"])
 
-      const admitted = yield* opencode.sessions.prompt({ sessionID: session.id, text: "Hello", resume: false })
+      const admitted = yield* openrho.sessions.prompt({ sessionID: session.id, text: "Hello", resume: false })
       expect(admitted.payload.text).toBe("Hello:persona-for-thread-7")
       expect(attempts).toEqual(["thread-7", "thread-7"])
       expect(released).toEqual(["thread-7:1"])

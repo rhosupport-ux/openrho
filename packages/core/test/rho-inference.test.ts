@@ -1,6 +1,6 @@
 import type { Fetch } from "../src/rho/device"
 import { expect, test } from "bun:test"
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises"
+import { mkdtemp, readFile, readdir, rm, utimes, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { CredentialVault } from "../src/rho/credential-vault"
@@ -44,6 +44,44 @@ test("an ambiguous creation blocks another mint and preserves the recovery recor
     await expect(provisionInferenceKey(session, store, home, send)).rejects.toThrow(/pending/i)
     expect(calls).toBe(1)
     expect(await readFile(join(home, "inference-pending.json"), "utf8")).not.toContain(session.token)
+  } finally { await rm(home, { recursive: true, force: true }) }
+})
+
+test("a refusal made no key, so the next sign-in may ask again", async () => {
+  const home = await mkdtemp(join(tmpdir(), "rho-inference-test-"))
+  try {
+    const store = vault()
+    const answers = [
+      () => Response.json({ error: "too_many_api_keys" }, { status: 409 }),
+      () => Response.json({ id: "key-1", token: "synthetic-inference-key", baseUrl: "https://proxy.example.test/v1" }),
+    ]
+    const send: Fetch = async () => answers.shift()!()
+    await expect(provisionInferenceKey(session, store, home, send)).rejects.toThrow("HTTP 409")
+    expect(await readdir(home)).not.toContain("inference-pending.json")
+    expect((await provisionInferenceKey(session, store, home, send)).token).toBe("synthetic-inference-key")
+  } finally { await rm(home, { recursive: true, force: true }) }
+})
+
+test("a server error leaves the creation in doubt", async () => {
+  const home = await mkdtemp(join(tmpdir(), "rho-inference-test-"))
+  try {
+    const send: Fetch = async () => new Response(null, { status: 502 })
+    await expect(provisionInferenceKey(session, vault(), home, send)).rejects.toThrow("HTTP 502")
+    expect(await readdir(home)).toContain("inference-pending.json")
+  } finally { await rm(home, { recursive: true, force: true }) }
+})
+
+test("a creation the cloud never lists stops blocking sign-in once its request is long over", async () => {
+  const { recoverPendingInferenceKey } = await import("../src/rho/inference")
+  const home = await mkdtemp(join(tmpdir(), "rho-inference-test-"))
+  try {
+    const path = join(home, "inference-pending.json")
+    await writeFile(path, JSON.stringify({ sessionId: session.sessionId, url: session.url, label: "rho-unique" }))
+    const old = new Date(Date.now() - 5 * 60_000)
+    await utimes(path, old, old)
+    expect(await recoverPendingInferenceKey(session, vault(), home, async () => new Response(null, { status: 500 }))).toBe("pending")
+    expect(await recoverPendingInferenceKey(session, vault(), home, async () => Response.json({ keys: [{ id: "other", label: "personal" }] }))).toBe("cleared")
+    expect(await readdir(home)).not.toContain("inference-pending.json")
   } finally { await rm(home, { recursive: true, force: true }) }
 })
 
@@ -192,5 +230,18 @@ test.each([
     await writeFile(join(home, "inference-pending.json"), JSON.stringify({ sessionId: session.sessionId, url: session.url, label: "rho-unique" }))
     expect(await recoverPendingInferenceKey(session, vault(), home, send)).toBe("pending")
     expect(await readFile(join(home, "inference-pending.json"), "utf8")).toContain("rho-unique")
+  } finally { await rm(home, { recursive: true, force: true }) }
+})
+
+test("a phone-approved session's refused mark, then its plain key, leaves nothing pending and no mark in the record", async () => {
+  const home = await mkdtemp(join(tmpdir(), "rho-inference-test-"))
+  try {
+    const send: Fetch = async (_url, init) =>
+      JSON.parse(String(init?.body)).client
+        ? Response.json({ error: "openrho_key_from_rho_only" }, { status: 403 })
+        : Response.json({ id: "key-1", token: "synthetic-inference-key", baseUrl: "https://proxy.example.test/v1" })
+    expect((await provisionInferenceKey(session, vault(), home, send)).token).toBe("synthetic-inference-key")
+    expect(await readdir(home)).not.toContain("inference-pending.json")
+    expect(JSON.parse(await readFile(join(home, "inference.json"), "utf8"))).not.toHaveProperty("client")
   } finally { await rm(home, { recursive: true, force: true }) }
 })

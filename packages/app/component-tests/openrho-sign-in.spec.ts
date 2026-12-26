@@ -24,6 +24,22 @@ test.describe("the sign-in card", () => {
   })
 })
 
+test("asking for an emailed link says where it went and can send it again", async ({ mount, page }) => {
+  await mount("app-dialog-connect-provider--email-link")
+  const dialog = page.getByRole("dialog")
+  await dialog.getByRole("textbox").fill("sam@example.com")
+  await dialog.getByRole("button", { name: "Continue" }).click()
+
+  // It names the address from the first moment, and says "check" only once the link was sent.
+  await expect(dialog).toContainText("Sending a sign-in link to sam@example.com")
+  await expect(dialog.getByRole("heading", { name: "Check your email" })).toBeVisible()
+  await expect(dialog).toContainText("sam@example.com")
+
+  await dialog.getByRole("button", { name: "Send again" }).click()
+  await expect(dialog).toContainText("Sending a sign-in link to sam@example.com")
+  await expect(dialog.getByRole("heading", { name: "Check your email" })).toBeVisible()
+})
+
 test("a connect dialog that fails to load says so instead of doing nothing", async ({ mount, page }) => {
   // The dialog is loaded on the first click; refuse that load.
   await page.route(/providers\/connect\/dialog\.tsx/, (route) => route.abort())
@@ -88,6 +104,7 @@ test.describe("paste a key", () => {
     await mount("app-new-session-draft--fresh-install")
     await paste(page, "sk-ant-lab-dead")
     await expect(page.getByRole("alert")).toContainText("Anthropic rejected this key, so it was not kept.")
+    await expect(page.getByLabel("Provider")).toHaveValue("anthropic")
     await expect(page.locator('[data-component="openrho-sign-in"]')).toBeVisible()
   })
 
@@ -107,6 +124,18 @@ test.describe("paste a key", () => {
   })
 })
 
+test("with every key on this computer dead, the note names them all and offers both ways on", async ({
+  mount,
+  page,
+}) => {
+  await mount("app-openrho-sign-in--all-refused")
+  const notice = page.locator('[data-component="openrho-all-refused"]')
+  await expect(notice).toContainText("The keys found on this computer (Chutes, Deep Infra) don't work any more.")
+  await expect(notice.getByRole("button", { name: "Sign in with RHOBEAR" })).toBeVisible()
+  await notice.getByRole("button", { name: "Add an API key" }).click()
+  await expect(page.getByRole("dialog", { name: "Add an API key" })).toBeVisible()
+})
+
 test("over a model whose provider refuses, the new chat says why and offers a key or a sign-in", async ({
   mount,
   page,
@@ -116,6 +145,75 @@ test("over a model whose provider refuses, the new chat says why and offers a ke
   await expect(notice).toHaveCount(1)
   await expect(notice).toContainText("Chutes says this account has no credit")
   await expect(notice.getByRole("button", { name: "Sign in" })).toBeVisible()
-  await notice.getByRole("button", { name: "Paste a key" }).click()
-  await expect(page.getByRole("dialog", { name: "Paste a key" })).toBeVisible()
+  await notice.getByRole("button", { name: "Add an API key" }).click()
+  await expect(page.getByRole("dialog", { name: "Add an API key" })).toBeVisible()
+})
+
+test("a message no model can take says why and stays: signed in, the way on is the models, not another sign-in", async ({
+  mount,
+  page,
+}) => {
+  await mount("app-openrho-sign-in--no-model")
+  const note = page.getByRole("alert")
+  await expect(note).toContainText("You're signed in. Getting your models.")
+  await expect(note.getByRole("button", { name: "Ask again now" })).toBeVisible()
+  await expect(note.getByRole("button", { name: "Sign in" })).toHaveCount(0)
+  await expect(note.getByRole("button", { name: "Add an API key" })).toBeVisible()
+})
+
+test("models that could not be read for 20 seconds: sign in again, with the button that does it", async ({
+  mount,
+  page,
+}) => {
+  await page.clock.install()
+  await mount("app-openrho-sign-in--no-model-failed")
+  const note = page.getByRole("alert")
+  await expect(note).toContainText("You're signed in. Getting your models.")
+  await page.clock.runFor(15_000)
+  await expect(note.getByRole("button", { name: "Sign in again" })).toHaveCount(0)
+  await page.clock.runFor(10_000)
+  await expect(note).toContainText("You're signed in, but your models didn't come.")
+  await expect(note.getByRole("button", { name: "Ask again now" })).toHaveCount(0)
+  await note.getByRole("button", { name: "Sign in again" }).click()
+  await expect(page.getByRole("dialog")).toContainText("sign in to RHOBEAR")
+})
+
+test("on a narrow window the words get the whole width, and the buttons go under them", async ({ mount, page }) => {
+  await page.setViewportSize({ width: 390, height: 700 })
+  await mount("app-openrho-sign-in--no-model")
+  const note = page.getByRole("alert")
+  const words = await note.getByText("You're signed in.").boundingBox()
+  const button = await note.getByRole("button", { name: "Add an API key" }).boundingBox()
+  expect(words!.width).toBeGreaterThan(200)
+  expect(button!.y).toBeGreaterThanOrEqual(words!.y + words!.height)
+})
+
+test("a slow computer is not told to sign in again, however long its first list takes", async ({ mount, page }) => {
+  await page.clock.install()
+  await mount("app-openrho-sign-in--no-model")
+  const note = page.getByRole("alert")
+  await expect(note).toContainText("You're signed in. Getting your models.")
+  await page.clock.runFor(180_000)
+  await expect(note).toContainText("You're signed in. Getting your models.")
+  await expect(note.getByRole("button", { name: "Sign in again" })).toHaveCount(0)
+})
+
+test("a message no model can take offers the sign-in to a person who is not signed in", async ({ mount, page }) => {
+  await mount("app-openrho-sign-in--no-model-signed-out")
+  const note = page.getByRole("alert")
+  await expect(note).toContainText("Pick what answers you first")
+  await expect(note.getByRole("button", { name: "Sign in" })).toBeVisible()
+})
+
+test("each way to sign in with RHOBEAR wears its maker's mark", async ({ mount, page }, info) => {
+  await mount("app-dialog-connect-provider--rhobear-ways")
+  const dialog = page.getByRole("dialog")
+  const drawing = (name: string) =>
+    dialog.getByRole("button", { name }).or(dialog.getByRole("radio", { name })).locator("svg").first().innerHTML()
+
+  await expect(dialog.getByText("Sign in with Apple")).toBeVisible()
+  await page.screenshot({ path: info.outputPath("sign-in-ways.png") })
+  const drawn = await Promise.all(["Apple", "Google", "GitHub", "Email me"].map(drawing))
+
+  expect(new Set(drawn).size).toBe(4)
 })

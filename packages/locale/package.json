@@ -1,6 +1,6 @@
 {
   "$schema": "https://json.schemastore.org/package.json",
-  "name": "@opencode/locale",
+  "name": "@openrho/locale",
   "version": "2.5.1",
   "private": true,
   "type": "module",

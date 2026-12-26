@@ -2,12 +2,12 @@
   Print one-time links to connect a browser or app
 
 [1mUSAGE[0m
-  [36mopencode pair [flags][0m
+  [36mopenrho pair [flags][0m
 
 [1mFLAGS[0m
   [32m--url[0m [2mstring[0m    Use an external HTTP(S) server URL in pairing links
-  [32m--remote[0m        Pair through the OpenTunnel remote address, enabling remote access if needed (exposes the server to the internet)
-  [32m--yes[0m, [32m-y[0m       Accept exposing the server to the internet when --remote enables remote access for the first time (required without an interactive terminal)
+  [32m--remote[0m        Let the phone of your RHOBEAR account in, without a code. It goes through RHOBEAR's own server; sign in first
+  [32m--yes[0m, [32m-y[0m       Say yes to --remote without being asked (required without an interactive terminal)
 
 [1mGLOBAL FLAGS[0m
   [32m--help[0m, [32m-h[0m                                                          Show help information

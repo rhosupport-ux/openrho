@@ -1,6 +1,6 @@
 import { app, BrowserWindow } from "electron"
-import { sameLoopbackServer } from "@opencode/app/loopback"
-import { builtins } from "@opencode/gui-plugins/main"
+import { sameLoopbackServer } from "@openrho/app/loopback"
+import { builtins } from "@openrho/gui-plugins/main"
 import {
   pluginIdAvailable,
   runsOn,
@@ -8,7 +8,7 @@ import {
   type BridgeMenubarItem,
   type Entry,
   type Scope,
-} from "@opencode/plugin/gui/host"
+} from "@openrho/plugin/gui/host"
 import {
   MenubarItem,
   type Plugin,
@@ -31,9 +31,9 @@ import {
   type ServerEndpoint,
   type ServerEndpoints,
   type Windows,
-} from "@opencode/plugin/gui/main"
-import type { BuiltinCatalog, BuiltinMainContext, Lifecycle } from "@opencode/plugin/gui/builtin"
-import type { OpenCodeClient, PluginGuiBundle } from "@opencode/client"
+} from "@openrho/plugin/gui/main"
+import type { BuiltinCatalog, BuiltinMainContext, Lifecycle } from "@openrho/plugin/gui/builtin"
+import type { OpenRhoClient, PluginGuiBundle } from "@openrho/client"
 import { Exit, Match, Predicate, Schema } from "effect"
 import type { PluginEndpoint, PluginInstalled } from "../../shared/ipc-rpc/plugins"
 import {
@@ -47,7 +47,7 @@ import {
 } from "../../shared/ipc-rpc/events"
 import { CHANNEL, VERSION } from "../constants"
 import { emitIpcEvent } from "../ipc-events"
-import { isQuitting, type Handoff, type State } from "../lifecycle/machine"
+import { endsApp, isQuitting, type Handoff, type State } from "../lifecycle/machine"
 import { refreshMenu, setMenubarProvider } from "../native/menu"
 import {
   formatNativeTemplate,
@@ -83,10 +83,10 @@ export type PluginHost = ReturnType<typeof createHost>
 type Loaded = {
   readonly setup: Plugin.MainSetup
   readonly i18n?: BuiltinCatalog
-  /** A plugin's options from `opencode.json`; built-ins have none. */
+  /** A plugin's options from `openrho.jsonc`; built-ins have none. */
   readonly options?: PluginOptions
   /** The client of the server that runs a plugin, read each time; built-ins have none. */
-  readonly client?: () => OpenCodeClient | undefined
+  readonly client?: () => OpenRhoClient | undefined
 }
 
 /**
@@ -125,14 +125,14 @@ type Listing = {
   readonly skipped: ReadonlyMap<string, string>
 }
 
-const loadClient = () => import("@opencode/client")
+const loadClient = () => import("@openrho/client")
 
 /** The client of the app's own server, made once the client module loaded and again when the endpoint changes. */
 type SidecarClient = {
   module?: Awaited<ReturnType<typeof loadClient>>
-  active?: { readonly endpoint: HostEndpoint; readonly client: OpenCodeClient }
+  active?: { readonly endpoint: HostEndpoint; readonly client: OpenRhoClient }
   /** The client plugins read while the server is unreachable. */
-  unavailable?: OpenCodeClient
+  unavailable?: OpenRhoClient
 }
 
 /** What following the app's own server holds open: its credential subscription, stream, listing and timers. */
@@ -195,6 +195,8 @@ export function createHost(input: {
   readonly appState: () => State
   /** Stops every plugin but the one whose scope is `keep`, then runs the handoff or relaunches. */
   readonly restart: (keep: Scope, handoff?: Handoff) => Promise<void>
+  /** Whether the background service outlives the app. */
+  readonly keepsService: () => boolean
   readonly log: ErrorLog
   /** Plugin logs at their own level. */
   readonly write: <Data extends Readonly<Record<string, unknown>>>(
@@ -337,7 +339,7 @@ export function createHost(input: {
   }
 
   const about = {
-    name: "opencode",
+    name: "openrho",
     version: VERSION,
     channel: CHANNEL,
     platform: "desktop",
@@ -393,7 +395,7 @@ export function createHost(input: {
   const unavailableClient = () => {
     if (!sidecar.module) throw new Error("The app's own server is unavailable")
 
-    return (sidecar.unavailable ??= sidecar.module.OpenCode.make({
+    return (sidecar.unavailable ??= sidecar.module.OpenRho.make({
       baseUrl: "http://unavailable.invalid/",
       fetch: () => Promise.reject(new Error("The app's own server is unavailable")),
     }))
@@ -412,7 +414,7 @@ export function createHost(input: {
   const clientFor = (module: NonNullable<SidecarClient["module"]>, endpoint: HostEndpoint) => {
     if (sidecar.active && sameHostEndpoint(sidecar.active.endpoint, endpoint)) return sidecar.active.client
     const headers: Record<string, string> = endpoint.authorization ? { authorization: endpoint.authorization } : {}
-    const client = module.OpenCode.make({ baseUrl: endpoint.url, headers })
+    const client = module.OpenRho.make({ baseUrl: endpoint.url, headers })
     sidecar.active = { endpoint, client }
 
     return client
@@ -536,7 +538,7 @@ export function createHost(input: {
     if (!controller.signal.aborted) dispatch({ type: "watch.ended", attempt, quitting: quitting() })
   }
 
-  const readEvents = async (client: OpenCodeClient, attempt: number, signal: AbortSignal) => {
+  const readEvents = async (client: OpenRhoClient, attempt: number, signal: AbortSignal) => {
     for await (const event of client.event.subscribe({ signal }))
       if (event.type === "plugin.updated" || event.type === "server.connected")
         dispatch({ type: "relist.requested", watchAttempt: attempt, quitting: quitting() })
@@ -597,7 +599,7 @@ export function createHost(input: {
   // main runs, or lists a new plugin with the failure until the next change; a plugin limited to other systems is left
   // out.
   const readPlugin = async (
-    client: OpenCodeClient,
+    client: OpenRhoClient,
     id: string,
     parts: {
       readonly unsupported: Set<string>
@@ -834,6 +836,8 @@ export function createHost(input: {
       get lifecycle() {
         return (created.lifecycle ??= {
           restart: (handoff) => lifecycle.restart(instance.scope, handoff),
+          keepsService: input.keepsService,
+          quitting: () => endsApp(input.appState()),
         } satisfies Lifecycle)
       },
       get app() {

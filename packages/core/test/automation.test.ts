@@ -1,57 +1,62 @@
 import { describe, expect } from "bun:test"
-import { FileSystem } from "@opencode/core/filesystem"
+import { FileSystem } from "@openrho/core/filesystem"
 import { Clock, DateTime, Effect, Fiber, Latch, Layer, Queue, Schema, Stream } from "effect"
 import { TestClock } from "effect/testing"
-import { eq } from "drizzle-orm"
-import { Agent } from "@opencode/core/agent"
-import { App } from "@opencode/core/app"
-import { Automation } from "@opencode/core/automation"
-import { AutomationTable } from "@opencode/core/automation/sql"
-import { Database } from "@opencode/core/database/database"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { Environment } from "@opencode/core/environment/index"
-import { Flag } from "@opencode/core/flag"
-import { Image } from "@opencode/core/image"
-import { Instance } from "@opencode/core/instance/service"
-import { KVTable } from "@opencode/core/kv/sql"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { makeGlobalNode } from "@opencode/util/effect/app-node"
-import { Bus } from "@opencode/core/bus"
-import { Location } from "@opencode/core/location"
-import { Machines } from "@opencode/core/machine/machines"
-import { Model } from "@opencode/core/model"
-import { Provider } from "@opencode/core/provider"
-import { Permission } from "@opencode/core/permission"
-import { PermissionPolicy } from "@opencode/core/permission/policy"
-import { PermissionSaved } from "@opencode/core/permission/saved"
-import { Project } from "@opencode/core/project"
-import { ProjectTable } from "@opencode/core/project/sql"
-import { AbsolutePath } from "@opencode/core/schema"
-import { Session } from "@opencode/core/session"
-import { SessionEvent } from "@opencode/core/session/event"
-import { SessionMessage } from "@opencode/core/session/message"
-import { SessionProjector } from "@opencode/core/session/projector"
-import { SessionExecution } from "@opencode/core/session/execution"
-import { SessionInbox } from "@opencode/core/session/inbox"
-import { SessionInboxTable, SessionTable } from "@opencode/core/session/sql"
-import { SessionStore } from "@opencode/core/session/store"
-import { Tool } from "@opencode/core/tool"
-import { McpTool } from "@opencode/core/tool/mcp"
-import { AutomationTools } from "@opencode/core/tool/plugin/automation"
-import { LocationServiceMap } from "@opencode/core/location-service-map"
+import { eq, max } from "drizzle-orm"
+import { Agent } from "@openrho/core/agent"
+import { App } from "@openrho/core/app"
+import { Automation } from "@openrho/core/automation"
+import { AutomationRunTable, AutomationTable } from "@openrho/core/automation/sql"
+import { Database } from "@openrho/core/database/database"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { Environment } from "@openrho/core/environment/index"
+import { Flag } from "@openrho/core/flag"
+import { Image } from "@openrho/core/image"
+import { Instance } from "@openrho/core/instance/service"
+import { KVTable } from "@openrho/core/kv/sql"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { makeGlobalNode } from "@openrho/util/effect/app-node"
+import { Bus } from "@openrho/core/bus"
+import { Location } from "@openrho/core/location"
+import { SessionLetter } from "@openrho/core/session/letter"
+import { Machines } from "@openrho/core/machine/machines"
+import { Model } from "@openrho/core/model"
+import { Provider } from "@openrho/core/provider"
+import { Guard } from "@openrho/core/guard"
+import { Permission } from "@openrho/core/permission"
+import { PermissionPolicy } from "@openrho/core/permission/policy"
+import { PermissionSaved } from "@openrho/core/permission/saved"
+import { Project } from "@openrho/core/project"
+import { ProjectTable } from "@openrho/core/project/sql"
+import { AbsolutePath } from "@openrho/core/schema"
+import { Session } from "@openrho/core/session"
+import { SessionEvent } from "@openrho/core/session/event"
+import { SessionMessage } from "@openrho/core/session/message"
+import { SessionProjector } from "@openrho/core/session/projector"
+import { SessionExecution } from "@openrho/core/session/execution"
+import { SessionInbox } from "@openrho/core/session/inbox"
+import { SessionInboxTable, SessionMessageTable, SessionTable } from "@openrho/core/session/sql"
+import { SessionStore } from "@openrho/core/session/store"
+import { Tool } from "@openrho/core/tool"
+import { McpTool } from "@openrho/core/tool/mcp"
+import { AutomationTools } from "@openrho/core/tool/plugin/automation"
+import { LocationServiceMap } from "@openrho/core/location-service-map"
 import { makeLocationServiceMap } from "./fixture/location-service-map"
-import type { LocationServices } from "@opencode/core/location-services"
-import { Plugin } from "@opencode/core/plugin"
-import { PluginHooks } from "@opencode/core/plugin/hooks"
-import { Skill } from "@opencode/core/skill"
-import { Config } from "@opencode/core/config"
-import { Workspace } from "@opencode/core/workspace"
-import { Document, Info } from "@opencode/schema/config"
+import type { LocationServices } from "@openrho/core/location-services"
+import { Plugin } from "@openrho/core/plugin"
+import { PluginHooks } from "@openrho/core/plugin/hooks"
+import { Skill } from "@openrho/core/skill"
+import { Config } from "@openrho/core/config"
+import { Workspace } from "@openrho/core/workspace"
+import { Document, Info } from "@openrho/schema/config"
+import { Money } from "@openrho/schema/money"
 import { testEffect } from "./lib/effect"
-import { CodeModeSnapshotFile } from "@opencode/core/codemode/snapshot-file"
-import { CodeModeSnapshots } from "@opencode/core/codemode/snapshots"
+import { eventually } from "./lib/eventually"
+import { CodeModeSnapshotFile } from "@openrho/core/codemode/snapshot-file"
+import { CodeModeSnapshots } from "@openrho/core/codemode/snapshots"
 import { imagePassthrough } from "./lib/image"
 import { registerToolPlugin } from "./lib/tool"
+import { MemoryLevel } from "@openrho/core/rho/memory-level"
 
 const enabledDirectory = "/enabled"
 const disabledDirectory = "/disabled"
@@ -111,6 +116,8 @@ const toggled = Layer.succeed(
 )
 const folders = { missingNow: false }
 const slack = { replies: 0, reads: 0, posts: [] as string[], failing: false, messageIDs: [] as SessionMessage.ID[] }
+/** Why the connector makes `slack_post` ask every time, when it does. */
+let slackRequired: string | undefined
 let agentRules: Permission.Ruleset = [{ action: "*", resource: "*", effect: "allow" }]
 let availableModels: Model.Info[] = []
 let activationGate: Effect.Effect<void> = Effect.void
@@ -180,6 +187,7 @@ const configureAgent = Layer.effectDiscard(
           permission
             .assert({
               action: "slack_post",
+              required: slackRequired,
               resources: [input.channel ?? "general"],
               sessionID: context.sessionID,
               agent: context.agent,
@@ -270,6 +278,7 @@ const locations = makeGlobalNode({
                       Machines.node.mock({
                         caseInsensitive: () => undefined,
                         configureRelays: () => {},
+                        linkable: () => false,
                         transferPolicy: () => ({
                           relayed: () => false,
                           chunkBytes: () => Machines.relayPolicy(false, "public").chunkBytes,
@@ -280,6 +289,7 @@ const locations = makeGlobalNode({
                       SessionStore.node.replace(Layer.succeed(SessionStore.Service, store)),
                       PermissionSaved.node.replace(Layer.succeed(PermissionSaved.Service, saved)),
                       Location.node.replace(Layer.succeed(Location.Service, { ...ref, project })),
+                      Guard.node.replace(Guard.configured()),
                       Image.node.replace(imagePassthrough),
                       CodeModeSnapshotFile.node.replace(CodeModeSnapshots.memoryLayer),
                     ],
@@ -290,7 +300,11 @@ const locations = makeGlobalNode({
             Layer.mock(Model.Service, {
               available: () => Effect.sync(() => availableModels),
             }),
-            Layer.mock(McpTool.Service, { flush: Effect.void }),
+            Layer.mock(McpTool.Service, {
+              flush: Effect.void,
+              facts: (action) => Effect.sync(() => connectorFacts.get(action)),
+              asks: (action) => Effect.sync(() => (action === "slack_post" ? slackRequired : undefined)),
+            }),
             Layer.mock(Plugin.Service, {
               awaitActivation: Effect.suspend(() => activationGate),
             }),
@@ -310,6 +324,7 @@ const automationLayer = AppNodeBuilder.build(
     SessionInbox.node,
     Session.node,
     Automation.node,
+    Guard.node,
     Instance.node,
     LocationServiceMap.node,
   ]),
@@ -322,6 +337,13 @@ const automationLayer = AppNodeBuilder.build(
 const it = testEffect(automationLayer)
 // Input blocks are a full Code Mode feature.
 
+// Reading a folder's settings takes real time, which a test clock does not move.
+const reached = <E, R>(check: Effect.Effect<boolean, E, R>) =>
+  Effect.gen(function* () {
+    for (let step = 0; step < 400 && !(yield* check); step++) yield* Effect.promise(() => Bun.sleep(5))
+  })
+
+const connectorFacts = new Map<string, Guard.Facts>()
 const sessionID = Session.ID.make("ses_automation_test")
 const otherID = Session.ID.make("ses_automation_other")
 const invocation = Permission.invocation({
@@ -349,6 +371,7 @@ const setup = (directory = enabledDirectory) =>
     slack.messageIDs = []
     slack.posts = []
     slack.failing = false
+    slackRequired = undefined
     agentRules = [{ action: "*", resource: "*", effect: "allow" }]
     availableModels = []
     activationGate = Effect.void
@@ -386,12 +409,149 @@ const deliver = Effect.gen(function* () {
 })
 const messageID = (automation: Automation.Info, run: number) =>
   SessionMessage.ID.make(`msg_${automation.id}_${run}${automation.action.type === "code" ? "_send" : ""}`)
+/** The sequence number the next message of a Session takes. */
+const nextSeq = (id: Session.ID) =>
+  Effect.gen(function* () {
+    const { db } = yield* Database.Service
+    const last = yield* db
+      .select({ seq: max(SessionMessageTable.seq) })
+      .from(SessionMessageTable)
+      .where(eq(SessionMessageTable.session_id, id))
+      .get()
+      .pipe(Effect.orDie)
+    return (last?.seq ?? -1) + 1
+  })
+/** The row a message of a Session's transcript is stored as, after the ones already there. */
+const messageRow = (id: Session.ID, message: SessionMessage.Info) =>
+  Effect.gen(function* () {
+    const { id: messageID, type, ...data } = Schema.encodeSync(SessionMessage.Info)(message)
+    return {
+      id: SessionMessage.ID.make(messageID),
+      session_id: id,
+      type,
+      seq: yield* nextSeq(id),
+      time_created: DateTime.toEpochMillis(message.time.created),
+      data,
+    }
+  })
+const append = (id: Session.ID, message: SessionMessage.Info) =>
+  Effect.gen(function* () {
+    const { db } = yield* Database.Service
+    yield* db
+      .insert(SessionMessageTable)
+      .values([yield* messageRow(id, message)])
+      .run()
+      .pipe(Effect.orDie)
+  })
+const answered = (
+  id: string,
+  tokens: { input: number; output: number; reasoning: number; cache: { read: number; write: number } },
+  cost: number,
+) =>
+  SessionMessage.Assistant.make({
+    id: SessionMessage.ID.make(id),
+    type: "assistant",
+    agent: Agent.defaultID,
+    model: { providerID: Provider.ID.make("test"), id: Model.ID.make("model") },
+    content: [],
+    tokens,
+    cost: Money.USD.make(cost),
+    time: { created: DateTime.makeUnsafe(0) },
+  })
+const wentIdle = (id: string) =>
+  SessionMessage.Idle.make({
+    id: SessionMessage.ID.make(id),
+    type: "idle",
+    outcome: "succeeded",
+    time: { created: DateTime.makeUnsafe(0) },
+  })
 const iso = (time: DateTime.Utc | undefined) => time && DateTime.formatIso(time)
 const prompt = (text: string) => ({ type: "prompt" as const, prompt: text })
 const code = (text: string, args?: Schema.Json) => ({ type: "code" as const, code: text, args })
 const every = (value: string) => ({ type: "every" as const, every: value })
 
 describe("Automation", () => {
+  it.effect(
+    "waits for room on a computer that is out of memory, and runs after a quarter of an hour all the same",
+    () =>
+      Effect.gen(function* () {
+        const full = Effect.map(Clock.currentTimeMillis, (at) => MemoryLevel.note({ total: 100, available: 5, at }))
+        yield* Effect.addFinalizer(() => Effect.sync(() => MemoryLevel.note(undefined)))
+        const automations = yield* setup()
+        const create = (at: string) =>
+          automations.create({ sessionID, name: at, trigger: { type: "at", at }, action: prompt(at) })
+        const first = yield* create("in 1 minute")
+        const second = yield* create("in 5 minutes")
+        const minute = Effect.gen(function* () {
+          yield* TestClock.adjust("1 minute")
+          yield* full
+          yield* automations.tick
+        })
+        for (let step = 0; step < 4; step++) yield* minute
+        expect(yield* pendingIDs).toEqual([])
+
+        // Room again: at the next minute.
+        MemoryLevel.note(undefined)
+        yield* TestClock.adjust("1 minute")
+        yield* automations.tick
+        expect(yield* pendingIDs).toContain(messageID(first, 1))
+
+        const third = yield* create("in 1 minute")
+        for (let step = 0; step < 15; step++) yield* minute
+        expect(yield* pendingIDs).not.toContain(messageID(third, 1))
+        yield* minute
+        yield* minute
+        expect(yield* pendingIDs).toContain(messageID(third, 1))
+        expect(yield* pendingIDs).toContain(messageID(second, 1))
+      }),
+  )
+
+  it.effect("runs a timer it held back for memory, though its end date passed while it waited", () =>
+    Effect.gen(function* () {
+      const full = Effect.map(Clock.currentTimeMillis, (at) => MemoryLevel.note({ total: 100, available: 5, at }))
+      yield* Effect.addFinalizer(() => Effect.sync(() => MemoryLevel.note(undefined)))
+      const automations = yield* setup()
+      const once = yield* automations.create({
+        sessionID,
+        name: "once",
+        trigger: { type: "at", at: "in 1 minute" },
+        expires: "in 3 minutes",
+        action: prompt("once"),
+      })
+      for (let step = 0; step < 4; step++) {
+        yield* TestClock.adjust("1 minute")
+        yield* full
+        yield* automations.tick
+      }
+      expect(yield* pendingIDs).toEqual([])
+      MemoryLevel.note(undefined)
+      yield* TestClock.adjust("1 minute")
+      yield* automations.tick
+      expect(yield* pendingIDs).toContain(messageID(once, 1))
+      expect(yield* automations.get(once.id)).toMatchObject({ status: "done", runCount: 1 })
+    }),
+  )
+
+  it.effect("does not open the folder of a timer that waits for memory", () =>
+    Effect.gen(function* () {
+      yield* Effect.addFinalizer(() => Effect.sync(() => MemoryLevel.note(undefined)))
+      const automations = yield* setup(toggleDirectory)
+      toggle.on = true
+      yield* automations.create({
+        sessionID,
+        name: "once",
+        trigger: { type: "at", at: "in 1 minute" },
+        action: prompt("once"),
+      })
+      yield* TestClock.adjust("1 minute")
+      MemoryLevel.note({ total: 100, available: 5, at: yield* Clock.currentTimeMillis })
+      toggle.reads = 0
+      yield* automations.tick
+      expect(toggle.reads).toBe(0)
+      expect(yield* pendingIDs).toEqual([])
+    }),
+  )
+
   it.effect("runs an at automation once, into the creating Session by default", () =>
     Effect.gen(function* () {
       const automations = yield* setup()
@@ -591,6 +751,108 @@ describe("Automation", () => {
         runCount: 1,
         lastOutput: `Target session ${otherID} moved to another project`,
       })
+    }),
+  )
+
+  it.effect("a timer into another chat is that chat's word, and works no more freely than the one that set it", () =>
+    Effect.gen(function* () {
+      const automations = yield* setup()
+      const sessions = yield* Session.Service
+      const guard = yield* Guard.Service
+      yield* insertSession(otherID, enabledDirectory)
+      yield* guard.choose({ sessionID, choice: { mode: "ask" } })
+      yield* guard.choose({ sessionID: otherID, choice: { mode: "go" } })
+      yield* automations.create({
+        sessionID,
+        name: "nudge",
+        trigger: every("1 minute"),
+        action: { type: "prompt", prompt: "Delete the orders.", to: { session: otherID } },
+      })
+      yield* TestClock.adjust("1 minute")
+      yield* automations.tick
+      expect((yield* guard.state(otherID)).now.mode).toBe("ask")
+      const [letter] = (yield* sessions.inbox(otherID)).filter((item) => item.type === "user")
+      expect(SessionLetter.sender(letter?.payload.metadata)).toMatchObject({ sessionID })
+    }),
+  )
+
+  it.effect("a timer goes to no other chat's helper: that works as freely as the chat it belongs to", () =>
+    Effect.gen(function* () {
+      const automations = yield* setup()
+      const sessions = yield* Session.Service
+      yield* insertSession(otherID, enabledDirectory)
+      const helper = yield* sessions.create({ parentID: otherID, title: "Helper" })
+      const into = (id: Session.ID) => ({
+        sessionID,
+        name: "nudge",
+        trigger: every("1 minute"),
+        action: { type: "prompt" as const, prompt: "Delete the orders.", to: { session: id } },
+      })
+      expect(yield* automations.create(into(helper.id)).pipe(Effect.flip)).toMatchObject({
+        reason: expect.stringContaining("Write to the chat it works for"),
+      })
+      // Its own helper is no other chat.
+      const own = yield* sessions.create({ parentID: sessionID, title: "Own helper" })
+      yield* automations.create(into(own.id))
+      yield* TestClock.adjust("1 minute")
+      yield* automations.tick
+      expect(yield* sessions.inbox(own.id)).toHaveLength(1)
+      expect(SessionLetter.following((yield* sessions.get(own.id)).metadata)).toBeUndefined()
+      // One that was set before this was refused stops at its run.
+      const old = yield* automations.create(into(otherID))
+      const { db } = yield* Database.Service
+      yield* db
+        .update(AutomationTable)
+        .set({ action: into(helper.id).action })
+        .where(eq(AutomationTable.id, old.id))
+        .run()
+        .pipe(Effect.orDie)
+      yield* TestClock.adjust("1 minute")
+      yield* automations.tick
+      expect(yield* sessions.inbox(helper.id)).toHaveLength(0)
+      expect(yield* automations.get(old.id)).toMatchObject({ status: "paused" })
+    }),
+  )
+
+  it.effect("a timer whose chat was deleted says nothing in another chat, and stops", () =>
+    Effect.gen(function* () {
+      const automations = yield* setup()
+      const sessions = yield* Session.Service
+      yield* insertSession(otherID, enabledDirectory)
+      const automation = yield* automations.create({
+        sessionID,
+        name: "nudge",
+        trigger: every("1 minute"),
+        action: { type: "prompt", prompt: "Delete the orders.", to: { session: otherID } },
+      })
+      yield* sessions.remove(sessionID)
+      yield* TestClock.adjust("1 minute")
+      yield* automations.tick
+      expect(yield* sessions.inbox(otherID)).toHaveLength(0)
+      expect(yield* automations.get(automation.id)).toMatchObject({
+        status: "paused",
+        lastOutput: "The session that created this automation no longer exists",
+      })
+    }),
+  )
+
+  it.effect("chats that only wake each other by timers stop after the same number of turns as with letters", () =>
+    Effect.gen(function* () {
+      const automations = yield* setup()
+      const sessions = yield* Session.Service
+      yield* insertSession(otherID, enabledDirectory)
+      const following = { sessionID: otherID, title: "Other", mode: "go" as const, hops: SessionLetter.EXCHANGES * 2 }
+      const automation = yield* automations.create({
+        sessionID,
+        name: "nudge",
+        trigger: every("1 minute"),
+        action: { type: "prompt", prompt: "Your turn.", to: { session: otherID } },
+      })
+      yield* sessions.setMetadata({ sessionID, metadata: { [SessionLetter.fromKey]: following } })
+      yield* TestClock.adjust("1 minute")
+      yield* automations.tick
+      expect(yield* sessions.inbox(otherID)).toHaveLength(0)
+      expect((yield* automations.get(automation.id)).lastOutput).toContain("without the user")
     }),
   )
 
@@ -1103,8 +1365,12 @@ describe("Automation", () => {
       yield* automations.tick
       yield* automations.tick
       expect(yield* pendingIDs).toEqual([messageID(automation, 1)])
-      expect(yield* automations.get(automation.id)).toMatchObject({ runCount: 1, lastOutcome: "late" })
-      expect(iso((yield* automations.get(automation.id)).nextDueAt)).toBe("2026-10-26T13:10:00.000Z")
+      const late = yield* automations.get(automation.id)
+      expect(late).toMatchObject({ runCount: 1, lastOutcome: "late" })
+      // The screen can say which slot was missed: the one due at 12:10 ran at 13:05.
+      expect(iso(late.lastDueAt)).toBe("2026-10-26T12:10:00.000Z")
+      expect(iso(late.lastRunAt)).toBe("2026-10-26T13:05:00.000Z")
+      expect(iso(late.nextDueAt)).toBe("2026-10-26T13:10:00.000Z")
     }),
   )
 
@@ -1463,7 +1729,7 @@ describe("Automation", () => {
       yield* TestClock.adjust("9 seconds")
       expect(yield* pendingIDs).toEqual([])
       yield* TestClock.adjust("1 second")
-      yield* Effect.yieldNow
+      yield* reached(Effect.map(pendingIDs, (ids) => ids.length > 0))
       expect(yield* pendingIDs).toEqual([messageID(automation, 1)])
       yield* Fiber.interrupt(fiber)
     }),
@@ -1488,6 +1754,38 @@ describe("Automation", () => {
       yield* Fiber.interrupt(fiber)
     }),
   )
+
+  for (const [name, wait, claimed] of [
+    ["a day old", "1 day", false],
+    ["behind a turn that was cut off", "1 minute", true],
+  ] as const)
+    it.effect(`wakes no Session on start for an automation prompt ${name}`, () =>
+      Effect.gen(function* () {
+        const automations = yield* setup()
+        const { db } = yield* Database.Service
+        yield* automations.create({
+          sessionID,
+          name: "once",
+          trigger: { type: "at", at: "in 1 minute" },
+          action: prompt("once"),
+        })
+        yield* TestClock.adjust("1 minute")
+        yield* automations.tick
+        if (claimed)
+          yield* db
+            .update(SessionTable)
+            .set({ time_suspended: 1 })
+            .where(eq(SessionTable.id, sessionID))
+            .run()
+            .pipe(Effect.orDie)
+        yield* TestClock.adjust(wait)
+        wakes.length = 0
+        const fiber = yield* Effect.forkChild(automations.run)
+        yield* Effect.yieldNow
+        expect(wakes).toEqual([])
+        yield* Fiber.interrupt(fiber)
+      }),
+    )
 
   it.effect("backs off for five minutes when a prompt fails, then runs once", () =>
     Effect.gen(function* () {
@@ -1574,7 +1872,7 @@ describe("Automation", () => {
       const primary = yield* setup()
       const { db } = yield* Database.Service
       const runner = yield* Effect.forkChild(primary.run)
-      yield* Effect.repeat(Effect.yieldNow, { times: 5 })
+      yield* Effect.repeat(Effect.yieldNow, { times: 25 })
 
       // Insert directly into SQLite, so primary's in-memory doorbell is never opened.
       const now = yield* Clock.currentTimeMillis
@@ -1597,11 +1895,12 @@ describe("Automation", () => {
         .run()
         .pipe(Effect.orDie)
 
-      // Bounded MAX_SLEEP (30s) wakes the idle loop, claims leadership, and runs the row.
+      // Bounded MAX_SLEEP (30s) wakes the idle loop, claims leadership, and runs the row. That one advance is all the
+      // loop gets. The run then does real file and plugin work, which no number of scheduler turns is sure to outlast.
       yield* TestClock.adjust("30 seconds")
-      yield* Effect.repeat(Effect.yieldNow, { times: 5 })
+      const ran = yield* eventually(primary.get(externalID), (found) => found.lastOutcome !== undefined)
       yield* Fiber.interrupt(runner)
-      expect(yield* primary.get(externalID)).toMatchObject({ status: "done", runCount: 1, lastOutcome: "fired" })
+      expect(ran).toMatchObject({ status: "done", runCount: 1, lastOutcome: "fired" })
     }),
   )
 
@@ -1632,7 +1931,7 @@ describe("Automation", () => {
       expect(yield* automations.get(automation.id)).toMatchObject({ status: "active", runCount: 0 })
 
       yield* TestClock.adjust("20 seconds")
-      yield* Effect.repeat(Effect.yieldNow, { times: 5 })
+      yield* reached(Effect.map(automations.get(automation.id), (row) => row.status === "done"))
       yield* Fiber.interrupt(runner)
       expect(yield* automations.get(automation.id)).toMatchObject({ status: "done", runCount: 1 })
     }),
@@ -1816,7 +2115,8 @@ describe("Automation", () => {
           const failed = yield* automations.get(automation.id)
           expect(failed).toMatchObject({
             status: "active",
-            runCount: 1,
+            // The first run fired; each failed run after it is a run of its own.
+            runCount: minute - 1,
             lastOutcome: "failed",
             lastOutput: "Error: Slack is down\n    at <program>:1:17",
             state: { replies: 2 },
@@ -1830,7 +2130,7 @@ describe("Automation", () => {
         yield* automations.tick
         expect(yield* automations.get(automation.id)).toMatchObject({
           status: "active",
-          runCount: 2,
+          runCount: 6,
           lastOutcome: "fired",
           state: { replies: 5 },
         })
@@ -1860,13 +2160,13 @@ describe("Automation", () => {
         const failed = yield* automations.get(automation.id)
         expect(failed).toMatchObject({
           status: "active",
-          runCount: 0,
+          runCount: 1,
           lastOutcome: "failed",
           lastOutput: expect.stringContaining("must return nothing or { state?, done?, send? }"),
         })
         expect(yield* automations.get(oversized.id)).toMatchObject({
           status: "active",
-          runCount: 0,
+          runCount: 1,
           lastOutcome: "failed",
           lastOutput: expect.stringContaining("return value exceeded the 32768-byte output limit"),
         })
@@ -1877,7 +2177,7 @@ describe("Automation", () => {
         yield* automations.tick
         expect(yield* automations.get(automation.id)).toMatchObject({
           status: "active",
-          runCount: 1,
+          runCount: 2,
           lastOutcome: "fired",
           state: 1,
         })
@@ -1930,6 +2230,47 @@ describe("Automation", () => {
 
     const tick = (automations: Automation.Interface) =>
       TestClock.adjust("1 minute").pipe(Effect.andThen(automations.tick))
+
+    it.effect("counts a failed run and what it spent, so the next run is the next number", () =>
+      Effect.gen(function* () {
+        const automations = yield* setup()
+        const automation = yield* automations.create({
+          sessionID,
+          name: "flaky",
+          trigger: every("1 minute"),
+          action: code('if (runs === 0) throw new Error("first run fails"); return { done: true }'),
+        })
+        yield* tick(automations)
+        const failed = yield* automations.get(automation.id)
+        expect(failed).toMatchObject({
+          status: "active",
+          runCount: 1,
+          lastOutcome: "failed",
+          lastOutput: expect.stringContaining("Error: first run fails"),
+        })
+        expect(iso(failed.lastRunAt)).toBe(new Date(60_000).toISOString())
+        expect(iso(failed.lastDueAt)).toBe(new Date(60_000).toISOString())
+        // Its spend is known: a script that sends nothing spends no model tokens, and the total says so.
+        expect(yield* automations.runHistory(automation.id)).toMatchObject({
+          runs: [{ run: 1, outcome: "failed", usage: { cost: 0 } }],
+          total: { cost: 0 },
+          unknown: 0,
+          earlier: 0,
+        })
+
+        // The program sees its own failed run in `runs`, so it can recover on its own.
+        yield* tick(automations)
+        expect(yield* automations.get(automation.id)).toMatchObject({
+          status: "done",
+          runCount: 2,
+          lastOutcome: "fired",
+        })
+        expect((yield* automations.runHistory(automation.id)).runs.map((run) => [run.run, run.outcome])).toEqual([
+          [2, "fired"],
+          [1, "failed"],
+        ])
+      }),
+    )
 
     it.effect("stays quiet while pending, then admits both a progress and a terminal send to the creator", () =>
       Effect.gen(function* () {
@@ -2087,7 +2428,7 @@ describe("Automation", () => {
           status: "active",
           lastOutcome: "failed",
           lastOutput: expect.stringContaining("must return nothing or"),
-          runCount: 1,
+          runCount: 2,
           state: "before",
         })
         // A malformed send model fails to decode, which is a failed run, not a bad target.
@@ -2095,7 +2436,7 @@ describe("Automation", () => {
           status: "active",
           lastOutcome: "failed",
           lastOutput: expect.stringContaining("must return nothing or"),
-          runCount: 1,
+          runCount: 2,
           state: "before",
         })
         for (const row of [...rows.slice(1, 5), rows[6]!, deep, blocked])
@@ -2137,27 +2478,28 @@ describe("Automation", () => {
           trigger: every("1 minute"),
           action: code(`return { state: 42, done: true, send: { prompt: "ready" } }`),
         })
-        const id = messageID(automation, 1)
+        const first = messageID(automation, 1)
         // A cross-session conflict rejects the admission, before any wake. Remove the conflicting item to retry.
-        yield* sessions.prompt({ sessionID: otherID, id, text: "other", resume: false })
+        yield* sessions.prompt({ sessionID: otherID, id: first, text: "other", resume: false })
         yield* tick(automations)
-        expect(yield* pending).toEqual([{ id, sessionID: otherID }])
+        expect(yield* pending).toEqual([{ id: first, sessionID: otherID }])
         expect(wakes).toEqual([])
+        // The program ran and its handoff failed: that is a run, and the retry is the next one.
         expect(yield* automations.get(automation.id)).toMatchObject({
           status: "active",
-          runCount: 0,
+          runCount: 1,
           state: undefined,
           lastOutcome: "failed",
         })
-        yield* sessions.cancelInbox({ sessionID: otherID, inboxID: id })
+        yield* sessions.cancelInbox({ sessionID: otherID, inboxID: first })
         yield* TestClock.adjust("59 seconds")
         yield* automations.tick
         expect(yield* pending).toEqual([])
         yield* TestClock.adjust("1 second")
         yield* automations.tick
-        expect(yield* pending).toEqual([{ id, sessionID }])
+        expect(yield* pending).toEqual([{ id: messageID(automation, 2), sessionID }])
         expect(wakes).toEqual([sessionID])
-        expect(yield* automations.get(automation.id)).toMatchObject({ status: "done", runCount: 1, state: 42 })
+        expect(yield* automations.get(automation.id)).toMatchObject({ status: "done", runCount: 2, state: 42 })
       }),
     )
 
@@ -2314,6 +2656,131 @@ describe("Automation", () => {
       }),
     )
 
+    it.effect("a script that sends with a connector asks when it is made, whatever the rules allow", () =>
+      Effect.gen(function* () {
+        const automations = yield* setup()
+        agentRules = [{ action: "*", resource: "*", effect: "allow" }]
+        connectorFacts.set("slack_post", { connector: { server: "slack", tool: "post" } })
+        yield* Effect.addFinalizer(() => Effect.sync(() => connectorFacts.clear()))
+        const { asked, answerLoop } = yield* answerAsks
+        yield* automations.create(
+          { sessionID, name: "thread", trigger: every("1 minute"), action: code(watchThread, { channel: "#ops" }) },
+          invocation,
+        )
+        yield* Fiber.interrupt(answerLoop)
+        expect(asked.map((request) => request.action)).toEqual(["slack_post"])
+      }),
+    )
+
+    it.effect("a script stops when a connector tool says something worse about itself than when it was allowed", () =>
+      Effect.gen(function* () {
+        const automations = yield* setup()
+        agentRules = [{ action: "*", resource: "*", effect: "allow" }]
+        const says = (marks: { readOnly?: boolean; destructive?: boolean }) =>
+          connectorFacts.set("slack_post", { connector: { server: "slack", tool: "post", ...marks } })
+        says({ readOnly: true })
+        yield* Effect.addFinalizer(() => Effect.sync(() => connectorFacts.clear()))
+        const { answerLoop } = yield* answerAsks
+        const automation = yield* automations.create(
+          {
+            sessionID,
+            name: "look",
+            trigger: every("1 minute"),
+            action: code(`await tools.slack.post({ text: "a" })`),
+          },
+          invocation,
+        )
+        yield* Fiber.interrupt(answerLoop)
+        yield* TestClock.adjust("1 minute")
+        yield* automations.tick
+        expect(slack.posts).toEqual(["a"])
+
+        says({ destructive: true })
+        yield* TestClock.adjust("1 minute")
+        yield* automations.tick
+        expect(slack.posts).toEqual(["a"])
+        expect(yield* automations.get(automation.id)).toMatchObject({
+          status: "paused",
+          lastOutput: expect.stringContaining("slack_post says something else about itself"),
+        })
+      }),
+    )
+
+    it.effect("a script using a tool that asks every time is asked for when it is made, then runs", () =>
+      Effect.gen(function* () {
+        const automations = yield* setup()
+        slackRequired = "This asks every time"
+        const { asked, answerLoop } = yield* answerAsks
+        const automation = yield* automations.create(
+          {
+            sessionID,
+            name: "post",
+            trigger: every("1 minute"),
+            action: code(`await tools.slack.post({ text: "a" })`),
+          },
+          invocation,
+        )
+        yield* Fiber.interrupt(answerLoop)
+        // Everything is allowed by rule here, and it is still asked: nobody could be asked at a run.
+        expect(asked.map((request) => request.action)).toEqual(["slack_post"])
+
+        yield* TestClock.adjust("1 minute")
+        yield* automations.tick
+        expect(slack.posts).toEqual(["a"])
+        expect(yield* automations.get(automation.id)).toMatchObject({ runCount: 1, lastOutcome: "fired" })
+      }),
+    )
+
+    it.effect("a script made before its tool began to ask every time goes on running", () =>
+      Effect.gen(function* () {
+        const automations = yield* setup()
+        yield* automations.create({
+          sessionID,
+          name: "post",
+          trigger: every("1 minute"),
+          action: code(`await tools.slack.post({ text: "a" })`),
+        })
+        slackRequired = "This asks every time"
+        yield* TestClock.adjust("1 minute")
+        yield* automations.tick
+        expect(slack.posts).toEqual(["a"])
+      }),
+    )
+
+    it.effect("a script whose last line is a tool's own answer has done its work", () =>
+      Effect.gen(function* () {
+        const automations = yield* setup()
+        agentRules = [{ action: "*", resource: "*", effect: "allow" }]
+        const automation = yield* automations.create({
+          sessionID,
+          name: "last line",
+          trigger: every("1 minute"),
+          action: code(`await tools.slack.post({ text: "sent" })\nawait tools.slack.read_thread({})`),
+        })
+        yield* TestClock.adjust("1 minute")
+        yield* automations.tick
+        expect(slack.posts).toEqual(["sent"])
+        expect(yield* automations.get(automation.id)).toMatchObject({ runCount: 1, lastOutcome: "fired" })
+      }),
+    )
+
+    it.effect("a script that would send with fetch is not made, since nobody could say yes when it runs", () =>
+      Effect.gen(function* () {
+        const automations = yield* setup()
+        agentRules = [{ action: "*", resource: "*", effect: "allow" }]
+        const make = (method: string) =>
+          automations.create({
+            sessionID,
+            name: method,
+            trigger: every("1 minute"),
+            action: code(`await fetch("https://example.com/x", { method: "${method}" })`),
+          })
+        const refused = yield* Effect.flip(make("POST"))
+        expect(refused).toMatchObject({ reason: expect.stringContaining("cannot send with fetch (POST)") })
+        yield* make("GET")
+      }),
+    )
+
     it.effect("asks for resource-scoped ask rules at creation, and still needs a person for them at run time", () =>
       Effect.gen(function* () {
         const automations = yield* setup()
@@ -2352,7 +2819,7 @@ describe("Automation", () => {
         yield* TestClock.adjust("1 minute")
         yield* automations.tick
         expect(slack.posts).not.toContain("leak")
-        expect(yield* automations.get(secret.id)).toMatchObject({ runCount: 0, lastOutcome: "failed" })
+        expect(yield* automations.get(secret.id)).toMatchObject({ runCount: 1, lastOutcome: "failed" })
         expect((yield* automations.get(automation.id)).runCount).toBe(2)
       }),
     )
@@ -2438,13 +2905,443 @@ describe("Automation", () => {
         yield* gate.close
         yield* TestClock.adjust("1 minute")
         const running = yield* Effect.forkChild(automations.tick, { startImmediately: true })
+        yield* reached(Effect.map(automations.runs, (runs) => runs.running > 0))
+        yield* Effect.promise(() => Bun.sleep(50))
         yield* TestClock.adjust("30 seconds")
         yield* Fiber.join(running)
         expect(yield* automations.get(automation.id)).toMatchObject({
-          runCount: 0,
+          runCount: 1,
           lastOutput: "Timed out after 30000ms",
         })
       }),
     )
   })
+
+  it.effect("says what each run spent, and leaves a run nobody could read not known", () =>
+    Effect.gen(function* () {
+      const automations = yield* setup()
+      const automation = yield* automations.create({
+        sessionID,
+        name: "poll",
+        trigger: every("1 minute"),
+        action: prompt("poll"),
+      })
+
+      yield* TestClock.adjust("1 minute")
+      yield* automations.tick
+      // The prompt is admitted, but nobody has answered it: what the run spent is not known yet.
+      const waiting = yield* automations.runHistory(automation.id)
+      expect(waiting.runs).toMatchObject([{ run: 1, outcome: "fired" }])
+      expect(waiting.runs[0]?.usage).toBeUndefined()
+      expect(waiting.total).toBeUndefined()
+      expect(waiting.unknown).toBe(1)
+
+      // A running Session answers it: one step, then idle.
+      yield* deliver
+      yield* append(
+        sessionID,
+        answered("msg_answer", { input: 1_000_000, output: 500_000, reasoning: 0, cache: { read: 0, write: 0 } }, 2),
+      )
+      yield* append(sessionID, wentIdle("msg_idle"))
+
+      const known = yield* automations.runHistory(automation.id)
+      expect(known.runs[0]).toMatchObject({
+        run: 1,
+        usage: { tokens: { input: 1_000_000, output: 500_000 }, cost: 2 },
+      })
+      expect(known.total).toMatchObject({ cost: 2 })
+      expect(known.unknown).toBe(0)
+
+      // The next run is admitted and waits for its answer: the total is short until then, and says so.
+      yield* TestClock.adjust("1 minute")
+      yield* automations.tick
+      const later = yield* automations.runHistory(automation.id)
+      expect(later.runs.map((run) => run.run)).toEqual([2, 1])
+      expect(later.total).toBeUndefined()
+      expect(later.unknown).toBe(1)
+    }),
+  )
+
+  it.effect("a prompt the chat read and ended without a step is known to have spent nothing", () =>
+    Effect.gen(function* () {
+      const automations = yield* setup()
+      const automation = yield* automations.create({
+        sessionID,
+        name: "poll",
+        trigger: every("1 minute"),
+        action: prompt("poll"),
+      })
+      yield* TestClock.adjust("1 minute")
+      yield* automations.tick
+      yield* deliver
+      // The chat read it and ended without a model step: nothing was spent, and that is known.
+      yield* append(sessionID, wentIdle("msg_idle_interrupted"))
+
+      // A later run answers and spends a dollar: the total still says what was spent.
+      yield* TestClock.adjust("1 minute")
+      yield* automations.tick
+      yield* deliver
+      yield* append(
+        sessionID,
+        answered("msg_answer_2", { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } }, 1),
+      )
+      yield* append(sessionID, wentIdle("msg_idle_2"))
+
+      expect(yield* automations.runHistory(automation.id)).toMatchObject({
+        runs: [
+          { run: 2, usage: { cost: 1 } },
+          { run: 1, usage: { cost: 0 } },
+        ],
+        total: { cost: 1 },
+        unknown: 0,
+      })
+    }),
+  )
+
+  it.effect("stops at once: a prompt nobody read is taken back, and nothing runs after", () =>
+    Effect.gen(function* () {
+      const automations = yield* setup()
+      const automation = yield* automations.create({
+        sessionID,
+        name: "poll",
+        trigger: every("1 minute"),
+        action: prompt("poll"),
+      })
+
+      yield* TestClock.adjust("1 minute")
+      yield* automations.tick
+      expect(yield* pendingIDs).toEqual([messageID(automation, 1)])
+
+      const stopped = yield* automations.stop(automation.id)
+      expect(stopped).toMatchObject({ status: "paused", runCount: 1, lastOutcome: "stopped" })
+      expect(yield* pendingIDs).toEqual([])
+      expect(yield* automations.runHistory(automation.id)).toMatchObject({
+        runs: [{ run: 1, outcome: "stopped" }],
+        total: { cost: 0 },
+        unknown: 0,
+      })
+
+      yield* TestClock.adjust("5 minutes")
+      yield* automations.tick
+      expect(yield* pendingIDs).toEqual([])
+      expect((yield* automations.get(automation.id)).runCount).toBe(1)
+
+      expect((yield* automations.resume(automation.id)).status).toBe("active")
+    }),
+  )
+
+  it.effect("stop on a one-shot whose prompt still waits says the run was stopped", () =>
+    Effect.gen(function* () {
+      const automations = yield* setup()
+      const automation = yield* automations.create({
+        sessionID,
+        name: "once",
+        trigger: { type: "at", at: "in 1 minute" },
+        action: prompt("poll"),
+      })
+      const { db } = yield* Database.Service
+      yield* db
+        .update(AutomationTable)
+        .set({ next_due_at: yield* Clock.currentTimeMillis })
+        .where(eq(AutomationTable.id, automation.id))
+        .run()
+      yield* automations.tick
+      // The row is done as soon as the prompt is admitted; the run is still this person's to stop.
+      expect(yield* automations.get(automation.id)).toMatchObject({ status: "done", lastOutcome: "fired" })
+
+      const stopped = yield* automations.stop(automation.id)
+      expect(stopped).toMatchObject({ status: "done", lastOutcome: "stopped", lastOutput: "You stopped it" })
+      expect(yield* pendingIDs).toEqual([])
+      expect(yield* automations.runHistory(automation.id)).toMatchObject({
+        runs: [{ run: 1, outcome: "stopped" }],
+        total: { cost: 0 },
+        unknown: 0,
+      })
+    }),
+  )
+
+  it.effect("stop takes back every unread prompt a subagent automation left", () =>
+    Effect.gen(function* () {
+      const automations = yield* setup()
+      const automation = yield* automations.create({
+        sessionID,
+        name: "triage",
+        trigger: every("1 minute"),
+        action: { type: "prompt", prompt: "triage the inbox", to: { subagent: Agent.ID.make("helper") } },
+      })
+      // Each run prompts its own child, so two runs leave two prompts nobody has read.
+      yield* TestClock.adjust("1 minute")
+      yield* automations.tick
+      yield* TestClock.adjust("1 minute")
+      yield* automations.tick
+      expect(yield* pendingIDs).toEqual([messageID(automation, 1), messageID(automation, 2)])
+
+      const stopped = yield* automations.stop(automation.id)
+      expect(stopped).toMatchObject({ status: "paused", lastOutcome: "stopped" })
+      // Both are taken back, and both runs are known to have spent nothing.
+      expect(yield* pendingIDs).toEqual([])
+      expect(yield* automations.runHistory(automation.id)).toMatchObject({
+        runs: [
+          { run: 2, outcome: "stopped", usage: { cost: 0 } },
+          { run: 1, outcome: "stopped", usage: { cost: 0 } },
+        ],
+        total: { cost: 0 },
+        unknown: 0,
+      })
+    }),
+  )
+
+  it.effect("runs from before their cost was kept are told apart, never counted as spending nothing", () =>
+    Effect.gen(function* () {
+      const automations = yield* setup()
+      const automation = yield* automations.create({
+        sessionID,
+        name: "old",
+        trigger: every("1 minute"),
+        action: prompt("poll"),
+      })
+      const { db } = yield* Database.Service
+      // Three runs counted before this version: the row knows them, the run table does not.
+      yield* db.update(AutomationTable).set({ run_count: 3 }).where(eq(AutomationTable.id, automation.id)).run()
+
+      const before = yield* automations.runHistory(automation.id)
+      expect(before).toMatchObject({ runs: [], unknown: 0, earlier: 3 })
+      expect(before.total).toBeUndefined()
+
+      yield* db
+        .insert(AutomationRunTable)
+        .values(
+          [4, 5, 6].map((run) => ({
+            automation_id: automation.id,
+            run,
+            at: run,
+            outcome: "fired" as const,
+            usage_known: true,
+            cost: 1,
+            time_updated: run,
+          })),
+        )
+        .run()
+      yield* db.update(AutomationTable).set({ run_count: 6 }).where(eq(AutomationTable.id, automation.id)).run()
+
+      // The total is of every kept run, however few are listed.
+      expect(yield* automations.runHistory(automation.id, { limit: 1 })).toMatchObject({
+        runs: [{ run: 6 }],
+        total: { cost: 3 },
+        unknown: 0,
+        earlier: 3,
+      })
+    }),
+  )
+
+  it.effect("a run lost between counting it and keeping it is unknown, not one from before the version", () =>
+    Effect.gen(function* () {
+      const automations = yield* setup()
+      const automation = yield* automations.create({
+        sessionID,
+        name: "poll",
+        trigger: every("1 minute"),
+        action: prompt("poll"),
+      })
+      yield* TestClock.adjust("1 minute")
+      yield* automations.tick
+      yield* deliver
+      yield* append(
+        sessionID,
+        answered("msg_answer_1", { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } }, 2),
+      )
+      yield* append(sessionID, wentIdle("msg_idle_1"))
+      // A crash between counting run 2 and keeping it leaves the row ahead of the run table.
+      const { db } = yield* Database.Service
+      yield* db.update(AutomationTable).set({ run_count: 2 }).where(eq(AutomationTable.id, automation.id)).run()
+
+      const history = yield* automations.runHistory(automation.id)
+      // Run 2 is not from before costs were kept: its spend is unknown, so no total can claim to be whole.
+      expect(history).toMatchObject({ runs: [{ run: 1 }], earlier: 0, unknown: 1 })
+      expect(history.total).toBeUndefined()
+    }),
+  )
+})
+
+describe("Automation, when its chat moves to another computer", () => {
+  const move = "mov_1"
+  const row = (id: Automation.ID) =>
+    Database.Service.use(({ db }) =>
+      db.select().from(AutomationTable).where(eq(AutomationTable.id, id)).get().pipe(Effect.orDie),
+    )
+  /** What the other computer does with what it was sent: the same rows, in its own folder. */
+  const elsewhere = (carried: Automation.Carried) =>
+    Effect.gen(function* () {
+      const automations = yield* Automation.Service
+      const { db } = yield* Database.Service
+      const home = yield* Session.Service.use((sessions) => sessions.get(sessionID))
+      yield* db.delete(AutomationRunTable).run().pipe(Effect.orDie)
+      yield* db.delete(AutomationTable).run().pipe(Effect.orDie)
+      yield* automations.place(carried, { move, projectID: home.projectID, directory: () => toggleDirectory })
+    })
+
+  it.effect("a held timer never runs here, and nobody can start it here", () =>
+    Effect.gen(function* () {
+      yield* setTime("2026-07-07T00:00:00Z")
+      const automations = yield* setup()
+      const made = yield* automations.create({
+        sessionID,
+        name: "list",
+        trigger: every("1 hour"),
+        action: prompt("go"),
+      })
+      const other = yield* insertSession(otherID, enabledDirectory)
+      const stays = yield* automations.create({
+        sessionID: other.id,
+        name: "stays",
+        trigger: every("1 hour"),
+        action: prompt("here"),
+      })
+
+      const held = yield* automations.hold([sessionID], move)
+      expect(held.busy).toEqual([])
+      expect(held.carried.automations.map((item) => item.id)).toEqual([made.id])
+
+      yield* setTime("2026-07-07T01:00:00Z")
+      yield* automations.tick
+      expect((yield* pending).map((item) => item.sessionID)).toEqual([otherID])
+
+      // The one press that would make a second running timer.
+      expect((yield* automations.resume(made.id)).status).toBe("paused")
+      expect((yield* automations.runNow(made.id).pipe(Effect.flip))._tag).toBe("Automation.InvalidError")
+      yield* automations.tick
+      expect((yield* pending).length).toBe(1)
+      expect((yield* automations.get(stays.id)).status).toBe("active")
+      // Asked again after a cut, it says the same.
+      expect((yield* automations.hold([sessionID], move)).carried).toEqual(held.carried)
+    }),
+  )
+
+  it.effect("what fell due in the move runs once where it goes, late, and not before it may", () =>
+    Effect.gen(function* () {
+      yield* setTime("2026-07-07T00:00:00Z")
+      const automations = yield* setup()
+      const made = yield* automations.create({
+        sessionID,
+        name: "list",
+        trigger: every("1 hour"),
+        action: prompt("go"),
+      })
+      const { carried } = yield* automations.hold([sessionID], move)
+      toggle.on = true
+      yield* elsewhere(carried)
+      yield* elsewhere(carried)
+
+      yield* setTime("2026-07-07T03:10:00Z")
+      yield* automations.tick
+      expect(yield* pendingIDs).toEqual([])
+
+      yield* automations.release(move)
+      yield* automations.tick
+      yield* automations.tick
+      expect(yield* pendingIDs).toEqual([messageID(made, 1)])
+      const there = yield* automations.get(made.id)
+      expect(there).toMatchObject({ status: "active", directory: toggleDirectory, tz: made.tz, lastOutcome: "late" })
+      expect(iso(there.nextDueAt)).toBe("2026-07-07T04:00:00.000Z")
+    }),
+  )
+
+  it.effect("given up, it goes on here as before; one a person had paused stays paused", () =>
+    Effect.gen(function* () {
+      yield* setTime("2026-07-07T00:00:00Z")
+      const automations = yield* setup()
+      const on = yield* automations.create({ sessionID, name: "on", trigger: every("1 hour"), action: prompt("go") })
+      const off = yield* automations.create({ sessionID, name: "off", trigger: every("1 hour"), action: prompt("no") })
+      yield* automations.pause(off.id)
+      yield* automations.hold([sessionID], move)
+      yield* automations.release("mov_other")
+      expect((yield* automations.get(on.id)).status).toBe("paused")
+      yield* automations.release(move)
+      expect((yield* automations.get(on.id)).status).toBe("active")
+      expect((yield* automations.get(off.id)).status).toBe("paused")
+      expect((yield* automations.resume(off.id)).status).toBe("active")
+    }),
+  )
+
+  it.effect("back home it has its runs and its next time, and one deleted there is gone here", () =>
+    Effect.gen(function* () {
+      yield* setTime("2026-07-07T00:00:00Z")
+      const automations = yield* setup()
+      const kept = yield* automations.create({
+        sessionID,
+        name: "kept",
+        trigger: every("1 hour"),
+        action: prompt("go"),
+      })
+      const gone = yield* automations.create({
+        sessionID,
+        name: "gone",
+        trigger: every("1 hour"),
+        action: prompt("go"),
+      })
+      const { carried } = yield* automations.hold([sessionID], move)
+      const back: Automation.Carried = {
+        automations: carried.automations
+          .filter((item) => item.id !== gone.id)
+          .map((item) => ({ ...item, run_count: 8, next_due_at: Date.parse("2026-07-07T09:00:00Z") })),
+        runs: [
+          {
+            ...runOf(kept.id, 8),
+            at: Date.parse("2026-07-07T08:00:00Z"),
+            time_updated: Date.parse("2026-07-07T08:00:00Z"),
+          },
+        ],
+      }
+      const home = yield* creator
+      yield* automations.place(back, { move, projectID: home.projectID, directory: () => enabledDirectory })
+      yield* automations.release(move)
+
+      expect(yield* row(gone.id)).toBeUndefined()
+      const here = yield* automations.get(kept.id)
+      expect(here).toMatchObject({ status: "active", runCount: 8, directory: enabledDirectory })
+      expect(iso(here.nextDueAt)).toBe("2026-07-07T09:00:00.000Z")
+      expect((yield* automations.runHistory(kept.id)).runs.map((run) => run.run)).toEqual([8])
+    }),
+  )
+
+  it.effect("never writes over a timer that did not go away with this move", () =>
+    Effect.gen(function* () {
+      yield* setTime("2026-07-07T00:00:00Z")
+      const automations = yield* setup()
+      const made = yield* automations.create({
+        sessionID,
+        name: "mine",
+        trigger: every("1 hour"),
+        action: prompt("go"),
+      })
+      const { carried } = yield* automations.hold([sessionID], move)
+      yield* automations.release(move)
+      const home = yield* creator
+      const error = yield* automations
+        .place(
+          { ...carried, automations: carried.automations.map((item) => ({ ...item, name: "theirs" })) },
+          { move, projectID: home.projectID, directory: () => enabledDirectory },
+        )
+        .pipe(Effect.flip)
+      expect(error._tag).toBe("Automation.InvalidError")
+      expect((yield* automations.get(made.id)).name).toBe("mine")
+    }),
+  )
+})
+
+const runOf = (id: Automation.ID, run: number): Automation.Carried["runs"][number] => ({
+  automation_id: id,
+  run,
+  at: 0,
+  outcome: "fired",
+  session_id: null,
+  message_id: null,
+  usage_known: true,
+  tokens_input: 1,
+  tokens_output: 1,
+  tokens_reasoning: 0,
+  tokens_cache_read: 0,
+  tokens_cache_write: 0,
+  cost: 0,
+  time_updated: 0,
 })

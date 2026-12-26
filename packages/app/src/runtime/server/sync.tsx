@@ -3,20 +3,14 @@ import { getOwner, onCleanup } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useLanguage } from "@/runtime/i18n/language"
 import { type ServerSDK } from "./client"
-import {
-  bootstrapGlobal,
-  loadGlobalConfigQuery,
-  loadPathQuery,
-  loadProjects,
-  loadProjectsQuery,
-} from "./global-sync/bootstrap"
+import { bootstrapGlobal, loadProjects, loadProjectsQuery } from "./global-sync/bootstrap"
 import { createChildStoreManager } from "./global-sync/child-store"
 import type { GlobalStore, ProjectMeta } from "./global-sync/types"
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/solid-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query"
 import { normalizeProjectInfo, updateProjectInfo } from "./global-sync/utils"
 import { persisted } from "@/runtime/persistence/storage"
 import { createConnectionSync } from "./server-sync/connection"
-import type { Data } from "@opencode/client/solid"
+import type { Data } from "@openrho/client/solid"
 import { createWorktreeInventory, withWorktreeInventory, worktreeInventoryViewKey } from "@/workspaces/inventory"
 
 function createServerSyncContextInner(serverSDK: ServerSDK, data: Data) {
@@ -27,28 +21,13 @@ function createServerSyncContextInner(serverSDK: ServerSDK, data: Data) {
 
   const connected = () => serverSDK.connection.status() === "connected"
 
-  const [configQuery, pathQuery] = useQueries(() => ({
-    queries: [
-      { ...loadGlobalConfigQuery(serverSDK.scope), enabled: connected() },
-      { ...loadPathQuery(serverSDK.scope, null, serverSDK.api.location), enabled: connected() },
-    ],
-  }))
-
+  // Plain values the bootstrap writes. A getter over a query here refused that write and could stay empty for the
+  // window's whole life, so new work had no folder to start in.
   const [globalStore, setGlobalStore] = createStore<GlobalStore>({
     project: [],
     provider_auth: {},
-    get path() {
-      const EMPTY = { state: "", config: "", worktree: "", directory: "", home: "" }
-
-      if (pathQuery.isPending) return EMPTY
-
-      return pathQuery.data ?? EMPTY
-    },
-    get config() {
-      if (configQuery.isPending) return {}
-
-      return configQuery.data ?? {}
-    },
+    path: { state: "", config: "", worktree: "", directory: "", home: "" },
+    config: {},
   })
 
   const queryClient = useQueryClient()

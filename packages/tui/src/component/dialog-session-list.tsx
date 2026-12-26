@@ -1,15 +1,15 @@
 import { createMemo, createResource, createSignal, onMount, Show, type JSX } from "solid-js"
 import path from "path"
-import type { SessionInfo } from "@opencode/client"
-import { Project } from "@opencode/schema/project"
-import { TextAttributes, type RGBA } from "@opentui/core"
+import type { SessionInfo } from "@openrho/client"
+import { Project } from "@openrho/schema/project"
+import { RGBA, TextAttributes } from "@opentui/core"
 import { DIALOG_LIST_INSET, useDialog } from "../ui/dialog"
 import { DialogSelect } from "../ui/dialog-select"
 import { useRoute } from "../context/route"
 import { useData } from "../context/data"
 import { Keymap } from "../context/keymap"
 import { Locale } from "../util/locale"
-import { useTheme } from "../context/theme"
+import { useTheme, useThemes } from "../context/theme"
 import { useClient } from "../context/client"
 import { useLocal } from "../context/local"
 import { createDebouncedSignal } from "../util/signal"
@@ -20,8 +20,10 @@ import { errorMessage } from "../util/error"
 import { useSessionTabs } from "../context/session-tabs"
 import { useStorage } from "../context/storage"
 import { useConfig, useNewDesigns } from "../config"
-import { parseSessionID } from "@opencode/util/session-mention"
-import { withTimestampedFallback } from "@opencode/util/session-title-fallback"
+import { families, startedBy } from "@openrho/app/chat-family"
+import { startedInProgram } from "@openrho/app/started-in"
+import { parseSessionID } from "@openrho/util/session-mention"
+import { withTimestampedFallback } from "@openrho/util/session-title-fallback"
 import { projectName } from "../util/project"
 import { useLocation } from "../context/location"
 
@@ -30,6 +32,7 @@ export function DialogSessionList() {
   const route = useRoute()
   const data = useData()
   const theme = useTheme().surface("dialog")
+  const themes = useThemes()
   const client = useClient()
   const local = useLocal()
   const sessionTabs = useSessionTabs()
@@ -173,25 +176,28 @@ export function DialogSessionList() {
     const pinnedSet = new Set(pinned)
     const slotByID = new Map(local.session.slots().map((sessionID, index) => [sessionID, index + 1]))
 
-    const option = (session: SessionInfo, category: string) => {
+    const option = (session: SessionInfo, category: string, inside = false) => {
       const directory = session.location.directory
       const project = data.project.get(session.projectID)
       const root = session.subpath ? path.resolve(directory, ...session.subpath.split("/").map(() => "..")) : directory
       const relative = path.relative(project?.canonical ?? root, root)
-      const footer =
+      const folder =
         relative.startsWith("..") || path.isAbsolute(relative)
           ? Locale.truncate(path.basename(relative), 25)
           : undefined
+      const program = startedInProgram(session.metadata)
+      const footer = [program && `Started in ${program.name}`, folder].filter(Boolean).join(", ") || undefined
       const slot = sessionTabs.enabled() ? undefined : slotByID.get(session.id)
       const deleting = toDelete() === session.id
       const attention = sessionTabs.status(session.id).attention
       return {
         title: deleting
           ? `Press ${shortcuts.get("session.delete")} again to confirm`
-          : withTimestampedFallback(session),
+          : `${inside ? "└ " : ""}${withTimestampedFallback(session)}`,
         value: session.id,
         category,
         footer,
+        footerColor: program?.color && RGBA.fromHex(program.color[themes.mode()]),
         bg: deleting ? theme.background.action.destructive.focused : undefined,
         fg: deleting ? theme.text.action.destructive.focused : undefined,
         gutter: sessionStatusGutter(
@@ -205,12 +211,16 @@ export function DialogSessionList() {
       }
     }
 
-    const remaining = sessions()
-      .filter((session) => visible(session) && !pinnedSet.has(session.id))
-      .map((session) => {
-        const date = new Date(session.time.updated).toDateString()
-        return option(session, date === today ? "Today" : date)
-      })
+    // A chat another one started stands right below it, under the same day, as in the desktop's list.
+    let day = ""
+    const remaining = families(
+      sessions().filter((session) => visible(session) && !pinnedSet.has(session.id)),
+      (session) => ({ id: session.id, by: startedBy(session.metadata)?.sessionID }),
+    ).map(({ entry, inside }) => {
+      const date = new Date(entry.time.updated).toDateString()
+      if (!inside) day = date === today ? "Today" : date
+      return option(entry, day, inside)
+    })
 
     return [...pinned.map((sessionID) => option(sessionMap.get(sessionID)!, "Pinned")), ...remaining]
   })

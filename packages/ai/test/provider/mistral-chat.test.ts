@@ -20,7 +20,7 @@ const chunk = (delta: object, finishReason: string | null = null, usage?: object
 
 describe("Mistral Chat", () => {
   test("exposes native provider and protocol identities", async () => {
-    const entrypoint = await import("@opencode/ai/providers/mistral")
+    const entrypoint = await import("@openrho/ai/providers/mistral")
 
     expect(Mistral.mistral({ apiKey: "fixture" }).id).toBe("mistral")
     expect(MistralChat.protocol.id).toBe("mistral-chat")

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "@openrho/orb",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Rho's orb as a program of its own. OpenRho starts the same one.",
+  "type": "module",
+  "license": "MIT",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "build": "bun build.ts",
+    "start": "bun build.ts && electron .",
+    "test": "bun test --only-failures",
+    "typecheck": "bun check --no-script"
+  },
+  "dependencies": {
+    "@openrho/client": "workspace:*",
+    "@modelcontextprotocol/client": "2.4.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/server": "2.4.0",
+    "@tsconfig/bun": "1.0.9",
+    "@types/bun": "1.4.3",
+    "@typescript/native": "npm:typescript@7.1.0-beta",
+    "electron": "44.9.1",
+    "three": "0.160.0"
+  }
+}

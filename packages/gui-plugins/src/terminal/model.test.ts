@@ -1,8 +1,8 @@
 import { describe, expect, jest, test } from "bun:test"
 import { createStore, produce } from "solid-js/store"
-import { ClientError, type PersistentPtyInfo } from "@opencode/client"
-import type { Layout, ServerRef, SessionRef, Storage, ToastOptions } from "@opencode/plugin/gui"
-import { PtyFeatureUnsupportedError, PtyNotFoundError, ServiceUnavailableError } from "@opencode/protocol/errors"
+import { ClientError, type PersistentPtyInfo } from "@openrho/client"
+import type { Layout, ServerRef, SessionRef, Storage, ToastOptions } from "@openrho/plugin/gui"
+import { PtyFeatureUnsupportedError, PtyNotFoundError, ServiceUnavailableError } from "@openrho/protocol/errors"
 import { TERMINAL_REQUEST_TIMEOUT_MS } from "./machine"
 import { createTerminalModel } from "./model"
 
@@ -44,6 +44,15 @@ function fakeServer(options: { capabilities?: { persistentPty?: boolean } } = {}
 
   const server = {
     id: "http://server",
+    reach: {
+      terminal: true,
+      changes: true,
+      worktrees: true,
+      shells: true,
+      addons: true,
+      makers: true,
+      settings: true,
+    },
     data: {
       on: (type: string, handler: (event: { data: EventData }) => void) => {
         handlers.set(type, [...(handlers.get(type) ?? []), handler])
@@ -122,7 +131,7 @@ function fakeServer(options: { capabilities?: { persistentPty?: boolean } } = {}
   }
 
   return {
-    // SAFETY: the model reads only `id`, `data` (on, session.get) and the client calls stubbed here.
+    // SAFETY: the model reads only `id`, `reach`, `data` (on, session.get) and the client calls stubbed here.
     // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- see SAFETY above
     ref: server as unknown as ServerRef,
     terminals,
@@ -305,8 +314,8 @@ describe("terminal model", () => {
   test("treats a server whose terminal daemon is unavailable like one without terminal support", async () => {
     const server = fakeServer()
     server.state.listError = new ServiceUnavailableError({
-      message: "opencode-pty is not available",
-      service: "opencode-pty",
+      message: "openrho-pty is not available",
+      service: "openrho-pty",
     })
     const { model, session } = setup(server)
 
@@ -373,8 +382,8 @@ describe("terminal model", () => {
     expect(terminal.all().map((item) => item.id)).toEqual(["pty_1", "pty_2"])
 
     server.state.listError = new ServiceUnavailableError({
-      message: "opencode-pty is not available",
-      service: "opencode-pty",
+      message: "openrho-pty is not available",
+      service: "openrho-pty",
     })
     slow.resolve()
     await flush()

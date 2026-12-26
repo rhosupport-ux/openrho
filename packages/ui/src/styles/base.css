@@ -90,6 +90,7 @@ a {
 
 *[data-tauri-drag-region] button,
 *[data-tauri-drag-region] a,
+*[data-tauri-drag-region] summary,
 *[data-tauri-drag-region] input,
 *[data-tauri-drag-region] textarea,
 *[data-tauri-drag-region] select,

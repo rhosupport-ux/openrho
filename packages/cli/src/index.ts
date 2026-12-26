@@ -1,20 +1,21 @@
 #!/usr/bin/env bun
 
-import { ensurePluginRuntime } from "@opencode/plugin/runtime"
+import "@openrho/util/legacy-env"
+import { ensurePluginRuntime } from "@openrho/plugin/runtime"
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import { Cause, Effect } from "effect"
 import { defaultTeardown, getErrorReported } from "effect/Runtime"
 import { Commands } from "./commands/commands"
 import { Runtime } from "./framework/runtime"
-import { Observability } from "@opencode/util/observability"
+import { Observability } from "@openrho/util/observability"
 import { Updater } from "./services/updater"
-import { OPENCODE_ARTIFACT, OPENCODE_CHANNEL, OPENCODE_LOCAL, OPENCODE_VERSION } from "./version"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { Global } from "@opencode/util/global"
-import { AppProcess } from "@opencode/util/process"
+import { OPENRHO_ARTIFACT, OPENRHO_CHANNEL, OPENRHO_LOCAL, OPENRHO_VERSION } from "./version"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { Global } from "@openrho/util/global"
+import { AppProcess } from "@openrho/util/process"
 import { Config } from "./config"
-import { Npm } from "@opencode/util/npm"
-import { EffectFlock } from "@opencode/util/effect-flock"
+import { Npm } from "@openrho/util/npm"
+import { EffectFlock } from "@openrho/util/effect-flock"
 import { Heap } from "./heap"
 import { CpuProfile } from "./cpu-profile"
 import { ShutdownDeadline } from "./shutdown-deadline"
@@ -39,7 +40,7 @@ delete process.env.OSC7577_TOKEN
 
 ensurePluginRuntime()
 
-if (process.env.OPENCODE_SSH_ASKPASS_PORT) {
+if (process.env.OPENRHO_SSH_ASKPASS_PORT) {
   const { askpass } = await import("./ssh-askpass")
   process.exit(await Effect.runPromise(askpass.pipe(Effect.provide(NodeServices.layer))))
 }
@@ -47,10 +48,10 @@ if (process.env.OPENCODE_SSH_ASKPASS_PORT) {
 // rho: write the starting config on the first run. A read-only home, or another rho starting at the same moment, is not
 // worth failing the command for.
 try {
-  RhoDefaults.seed(process.env.OPENCODE_CONFIG_DIR ?? Global.Path.config)
+  RhoDefaults.seed(process.env.OPENRHO_CONFIG_DIR ?? Global.Path.config)
 } catch {}
 try {
-  seedBackgrounds(process.env.OPENCODE_CONFIG_DIR ?? Global.Path.config)
+  seedBackgrounds(process.env.OPENRHO_CONFIG_DIR ?? Global.Path.config)
 } catch {}
 
 let terminated = false
@@ -88,6 +89,8 @@ const Handlers = Runtime.handlers(Commands, {
     add: () => import("./commands/handlers/mcp/add"),
     auth: () => import("./commands/handlers/mcp/auth"),
     logout: () => import("./commands/handlers/mcp/logout"),
+    serve: () => import("./commands/handlers/mcp/serve"),
+    sharing: () => import("./commands/handlers/mcp/sharing"),
   },
   plugin: {
     list: () => import("./commands/handlers/plugin/list"),
@@ -98,6 +101,7 @@ const Handlers = Runtime.handlers(Commands, {
   },
   models: () => import("./commands/handlers/models"),
   stats: () => import("./commands/handlers/stats"),
+  terminal: () => import("./commands/handlers/terminal"),
   mini: () => import("./commands/handlers/mini"),
   run: () => import("./commands/handlers/run"),
   machine: {
@@ -106,7 +110,11 @@ const Handlers = Runtime.handlers(Commands, {
     remove: () => import("./commands/handlers/machine/remove"),
     update: () => import("./commands/handlers/machine/update"),
   },
-  pair: () => import("./commands/handlers/pair"),
+  pair: {
+    $: () => import("./commands/handlers/pair"),
+    list: () => import("./commands/handlers/pair/list"),
+    remove: () => import("./commands/handlers/pair/remove"),
+  },
   reload: () => import("./commands/handlers/reload"),
   memory: () => import("./commands/handlers/memory"),
   session: {
@@ -155,12 +163,12 @@ Effect.gen(function* () {
     }),
   )
   yield* Effect.logInfo("cli starting", {
-    version: OPENCODE_VERSION,
-    channel: OPENCODE_CHANNEL,
-    local: OPENCODE_LOCAL,
+    version: OPENRHO_VERSION,
+    channel: OPENRHO_CHANNEL,
+    local: OPENRHO_LOCAL,
     args: loggedArgs,
   })
-  return yield* Runtime.run(Commands, Handlers, { version: OPENCODE_VERSION })
+  return yield* Runtime.run(Commands, Handlers, { version: OPENRHO_VERSION })
 }).pipe(
   Effect.catchCause((cause) =>
     Effect.logError("cli process failed", {
@@ -175,7 +183,7 @@ Effect.gen(function* () {
     LayerNode.compile(LayerNode.group([Global.node, AppProcess.node, Npm.node, EffectFlock.node]), {
       replacements: [
         Global.node.replace(
-          Global.layerWith(process.env.OPENCODE_CONFIG_DIR ? { config: process.env.OPENCODE_CONFIG_DIR } : {}),
+          Global.layerWith(process.env.OPENRHO_CONFIG_DIR ? { config: process.env.OPENRHO_CONFIG_DIR } : {}),
         ),
       ],
     }),
@@ -184,9 +192,9 @@ Effect.gen(function* () {
     Observability.layer({
       endpoint: process.env.OTEL_EXPORTER_OTLP_ENDPOINT,
       headers: process.env.OTEL_EXPORTER_OTLP_HEADERS,
-      client: process.env.OPENCODE_CLIENT ?? OPENCODE_ARTIFACT,
-      version: OPENCODE_VERSION,
-      channel: OPENCODE_CHANNEL,
+      client: process.env.OPENRHO_CLIENT ?? OPENRHO_ARTIFACT,
+      version: OPENRHO_VERSION,
+      channel: OPENRHO_CHANNEL,
     }),
   ),
   Effect.provide(NodeServices.layer),

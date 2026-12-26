@@ -1,16 +1,17 @@
-import { Button } from "@opencode/ui/button"
-import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
-import { Icon } from "@opencode/ui/icon"
-import { Switch } from "@opencode/ui/switch"
-import { TextInput } from "@opencode/ui/text-input"
-import { useFilteredList } from "@opencode/ui/hooks"
+import { Loading } from "@/openrho/kit"
+import { Button } from "@openrho/ui/button"
+import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@openrho/ui/dialog"
+import { Icon } from "@openrho/ui/icon"
+import { Switch } from "@openrho/ui/switch"
+import { TextInput } from "@openrho/ui/text-input"
+import { useFilteredList } from "@openrho/ui/hooks"
 import { For, Show, type Component } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useLocal } from "@/providers/models/selection"
-import { isFreeModel } from "@/providers/models/models"
+import { isFreeModel, useModels } from "@/providers/models/models"
 import { popularProviders } from "@/providers/catalog/providers"
 import { useLanguage } from "@/runtime/i18n/language"
-import { useDialog } from "@opencode/ui/context/dialog"
+import { useDialog } from "@openrho/ui/context/dialog"
 import { DialogConnectProvider } from "@/providers/connect/dialog"
 import { decode64 } from "@/runtime/persistence/base64"
 import { ProviderModelSections } from "@/providers/models/provider-group"
@@ -23,6 +24,7 @@ type ModelItem = ReturnType<ReturnType<typeof useLocal>["model"]["list"]>[number
 
 export const DialogManageModels: Component = () => {
   const local = useLocal()
+  const models = useModels()
   const language = useLanguage()
   const dialog = useDialog()
   const [store, setStore] = createStore<{ collapsed: Record<string, boolean> }>({ collapsed: {} })
@@ -147,12 +149,9 @@ export const DialogManageModels: Component = () => {
             data-model-paint={paint.painting() ? "painting" : ""}
           >
             <Show
-              when={!list.grouped.loading}
+              when={models.loaded() && !list.grouped.loading}
               fallback={
-                <div class="settings-models-status">
-                  {language.t("common.loading")}
-                  {language.t("common.loading.ellipsis")}
-                </div>
+                <Loading rows={6} label={language.t("common.loading") + language.t("common.loading.ellipsis")} />
               }
             >
               <Show

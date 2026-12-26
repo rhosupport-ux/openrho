@@ -1,5 +1,6 @@
 export * as Project from "./project.js"
 
+import { oldProjectIdFile } from "@openrho/util/legacy-name"
 import { Cache, Context, Duration, Effect, Layer, Schedule, Schema, Scope } from "effect"
 import { ChildProcess } from "effect/process"
 import { and, asc, desc, eq, gte, isNotNull, isNull, lt, lte, ne, sql } from "drizzle-orm"
@@ -8,15 +9,17 @@ import { AbsolutePath } from "./schema.js"
 import { Bus } from "./bus.js"
 import { Database } from "./database/database.js"
 import { EnvironmentHost } from "./environment/host.js"
-import { Worktree } from "@opencode/schema/worktree"
-import { FSUtil } from "@opencode/util/fs-util"
+import { Worktree } from "@openrho/schema/worktree"
+import { FSUtil } from "@openrho/util/fs-util"
+import { Global } from "@openrho/util/global"
 import { Git } from "./git.js"
-import { AppProcess } from "@opencode/util/process"
-import { makeGlobalNode } from "@opencode/util/effect/app-node"
-import { Hash } from "@opencode/util/hash"
+import { AppProcess } from "@openrho/util/process"
+import { makeGlobalNode } from "@openrho/util/effect/app-node"
+import { Hash } from "@openrho/util/hash"
 import { ProjectSchema } from "./project/schema.js"
 import { ProjectTable, upsertProject } from "./project/sql.js"
 import { ProjectIcon } from "./project/icon.js"
+import { ownFolder } from "./rho/chat-folder.js"
 import { WorktreeTable } from "./worktree/sql.js"
 
 export const ID = ProjectSchema.ID
@@ -72,7 +75,7 @@ export interface Options {
   readonly now?: () => number
 }
 
-const Now = Context.Reference<() => number>("@opencode/Project/Now", { defaultValue: () => Date.now })
+const Now = Context.Reference<() => number>("@openrho/Project/Now", { defaultValue: () => Date.now })
 
 export interface ListInput {
   /** Includes archived Projects when true. */
@@ -102,7 +105,7 @@ export interface Interface {
   readonly sweep: () => Effect.Effect<void>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/Project") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/Project") {}
 
 function fromRow(row: typeof ProjectTable.$inferSelect): Info {
   const icon =
@@ -141,6 +144,7 @@ const layer = Layer.effect(
     const db = (yield* Database.Service).db
     const scope = yield* Scope.Scope
     const host = yield* EnvironmentHost.Service
+    const global = yield* Global.Service
     const hostLocal = host.available
 
     const directoryID = (directory: AbsolutePath) => ID.make(Hash.fast(`directory:${directory}`))
@@ -268,7 +272,10 @@ const layer = Layer.effect(
         .orderBy(desc(ProjectTable.time_active), asc(ProjectTable.id))
         .all()
         .pipe(Effect.orDie)
-      return rows.map(fromRow)
+      // Every session names a project, so a chat's own folder has a row too; it is none a person can pick. A project
+      // is kept by its real path, so a home that is a link (a home on another disk) is followed first.
+      const home = yield* fs.resolve(global.home)
+      return rows.map(fromRow).filter((project) => !ownFolder(home, project.canonical))
     })
 
     const update = Effect.fn("Project.update")(function* (input: UpdateInput) {
@@ -319,12 +326,15 @@ const layer = Layer.effect(
         return options?.forkIn ? write.pipe(Effect.forkIn(options.forkIn), Effect.asVoid) : write
       })
 
-    const cached = Effect.fnUntraced(function* (dir: string) {
-      return yield* fs.readFileString(path.join(dir, "opencode")).pipe(
+    const readID = (file: string) =>
+      fs.readFileString(file).pipe(
         Effect.map((value) => value.trim()),
         Effect.map((value) => (value && !/[\u0000-\u001f\u007f]/.test(value) ? ID.make(value) : undefined)),
         Effect.orElseSucceed(() => undefined),
       )
+
+    const cached = Effect.fnUntraced(function* (dir: string) {
+      return (yield* readID(path.join(dir, "openrho"))) ?? (yield* readID(path.join(dir, oldProjectIdFile)))
     })
 
     const remote = Effect.fnUntraced(function* (repo: Git.Repository) {
@@ -536,7 +546,7 @@ export function configured(options?: Options) {
   return makeGlobalNode({
     service: Service,
     layer: options?.now ? layer.pipe(Layer.provide(Layer.succeed(Now, options.now))) : layer,
-    deps: [Bus.node, EnvironmentHost.node, Database.node, FSUtil.node, Git.node, AppProcess.node],
+    deps: [Bus.node, EnvironmentHost.node, Database.node, FSUtil.node, Global.node, Git.node, AppProcess.node],
   })
 }
 

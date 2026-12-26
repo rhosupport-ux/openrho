@@ -172,6 +172,14 @@ export interface Reply extends Schema.Schema.Type<typeof Reply> {}
 
 const Created = ephemeral({ type: "form.created", schema: { form: Info } })
 const Replied = ephemeral({ type: "form.replied", schema: { id: ID, sessionID: Schema.String, answer: Answer } })
-const Cancelled = ephemeral({ type: "form.cancelled", schema: { id: ID, sessionID: Schema.String } })
+const Cancelled = ephemeral({
+  type: "form.cancelled",
+  schema: {
+    id: ID,
+    sessionID: Schema.String,
+    /** Nobody answered or dismissed it: the asker stopped waiting. The question itself is still open. */
+    kept: Schema.Boolean.pipe(optional),
+  },
+})
 
 export const Event = { Created, Replied, Cancelled, Definitions: inventory(Created, Replied, Cancelled) }

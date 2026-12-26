@@ -1,6 +1,6 @@
-import { OpenCode } from "@opencode/client"
-import { Service } from "@opencode/client/effect/service"
-import { Session } from "@opencode/schema/session"
+import { OpenRho } from "@openrho/client"
+import { Service } from "@openrho/client/effect/service"
+import { Session } from "@openrho/schema/session"
 import { Effect, Option, Schema } from "effect"
 import { EOL } from "node:os"
 import path from "node:path"
@@ -27,7 +27,7 @@ export default Runtime.handler(
       text,
     )
     const server = yield* ServerConnection.resolve()
-    const client = OpenCode.make({
+    const client = OpenRho.make({
       baseUrl: server.endpoint.url,
       headers: Service.headers(server.endpoint),
     })
@@ -47,7 +47,11 @@ export default Runtime.handler(
       }),
     )
     if (response.status === 409) {
-      process.stderr.write(`Session already exists${EOL}`)
+      process.stderr.write(
+        `Nothing was imported: OpenRho already has this chat or some of its messages, and import cannot add to it.${EOL}` +
+          `What you tried to bring in is still in ${input.file}${EOL}`,
+      )
+      process.exitCode = 1
       return
     }
     if (!response.ok) yield* Effect.fail(new Error(`Failed to import session: ${response.statusText}`))

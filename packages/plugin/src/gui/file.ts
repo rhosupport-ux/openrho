@@ -1,5 +1,5 @@
 import type { Component, JSX } from "solid-js"
-import type { ArtifactKind } from "@opencode/util/artifact"
+import type { ArtifactKind } from "@openrho/util/artifact"
 import type { ChangeKind } from "./review.js"
 import { Contract, Registry } from "./core.js"
 import type { MountedSession, SessionScreen } from "./host-apis.js"
@@ -93,6 +93,8 @@ export const OpenInApp = Contract.define<OpenInApp, "file.openInApp">("file.open
 
 /** What a `FileViewer`'s `View` receives. */
 export interface FileViewerProps {
+  /** The file's path, as the file view names it. */
+  readonly path: string
   /**
    * The file's bytes, which this view owns: it may move their buffer elsewhere, such as to a worker, instead of copying
    * it. A new array is a reloaded file.
@@ -110,6 +112,18 @@ export interface FileViewerProps {
    * @param reason - Why, for the placeholder.
    */
   onError(reason?: string): void
+  /**
+   * Writes the file's new bytes to the path that is open. Omit it for a viewer that only reads. A viewer that gets it
+   * writes that path only, never one named inside the file.
+   *
+   * @param bytes - The file's new bytes.
+   */
+  save?(bytes: Uint8Array): Promise<void>
+  /**
+   * Reads the file as it is on disk at this moment. `bytes` follows a file only where a watcher sees it change, so a
+   * viewer that saves reads first and never writes over what somebody else did meanwhile.
+   */
+  read?(): Promise<Uint8Array>
 }
 
 /** A viewer for a kind of file the file view does not render itself, such as an Office document. */
@@ -130,3 +144,47 @@ export interface FileViewer {
 
 /** Viewers for file kinds the file view does not render itself. Contribute one with `ctx.add(FileViewer, viewer)`. */
 export const FileViewer = Registry.define<FileViewer>("file.viewer")
+
+/** The file a `FileAction` runs on. */
+export interface FileActionInput {
+  /** The file's path, as the chat names it: absolute, or relative to the session's directory. */
+  readonly path: string
+  /** The session whose chat shows the file. */
+  readonly session: MountedSession
+}
+
+/**
+ * The first button on the card of a file the agent made in the chat, for the kinds a plugin can do more with than show,
+ * such as "Shape it" on a 3D model.
+ */
+export interface FileAction {
+  /** The action's id, unique within the plugin. */
+  readonly id: string
+  /** The kinds of file whose cards show the button. */
+  readonly kinds: readonly ArtifactKind[]
+  /** The button's words. Read them from a getter so they follow the locale. */
+  readonly title: string
+  /**
+   * Runs when the user presses the button. A throw or a rejection is logged under your plugin and changes nothing else.
+   *
+   * @param input - The file and its session.
+   */
+  run(input: FileActionInput): void | Promise<void>
+}
+
+/**
+ * Buttons on the cards of files the agent made. Contribute one with `ctx.add(FileAction, action)`.
+ *
+ * @example
+ * ```ts
+ * ctx.add(FileAction, {
+ *   id: "edit",
+ *   kinds: ["model"],
+ *   get title() {
+ *     return ctx.t("edit")
+ *   },
+ *   run: (input) => ctx.links.open({ href: input.path, session: input.session }),
+ * })
+ * ```
+ */
+export const FileAction = Registry.define<FileAction>("file.action")

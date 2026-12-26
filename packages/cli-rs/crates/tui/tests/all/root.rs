@@ -6,9 +6,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use indexmap::IndexMap;
-use opencode_api::generated::{SessionID, V2Event};
-use opencode_api::memory::{Logged, Memory, Route as MemoryRoute};
-use opencode_tui::{Args, Deps, Route};
+use openrho_api::generated::{SessionID, V2Event};
+use openrho_api::memory::{Logged, Memory, Route as MemoryRoute};
+use openrho_tui::{Args, Deps, Route};
 use opentui::testing::TestApp;
 use serde_json::{Value, json};
 
@@ -56,8 +56,8 @@ fn environment() -> IndexMap<String, String> {
     IndexMap::from([("TERM_PROGRAM".to_owned(), "parity".to_owned())])
 }
 
-fn mount(app: &TestApp, memory: &Memory, route: Route, args: Args) -> std::rc::Rc<opencode_tui::Tui> {
-    opencode_tui::mount_with(app, Deps { route, events: true, ..support::deps(Arc::new(memory.clone())) }, args)
+fn mount(app: &TestApp, memory: &Memory, route: Route, args: Args) -> std::rc::Rc<openrho_tui::Tui> {
+    openrho_tui::mount_with(app, Deps { route, events: true, ..support::deps(Arc::new(memory.clone())) }, args)
 }
 
 fn writes(memory: &Memory) -> Vec<String> {
@@ -130,7 +130,7 @@ fn an_opened_session_gets_the_environment_only_on_a_local_server() {
 fn the_environment_is_uploaded_when_the_status_follows_server_connected() {
     let app = TestApp::new(100, 30);
     let memory = Memory::new(routes());
-    let tui = opencode_tui::mount_with(
+    let tui = openrho_tui::mount_with(
         &app,
         Deps { route: support::session_route("ses_b"), events: false, ..support::deps(Arc::new(memory.clone())) },
         Args { local: true, environment: Some(environment()), ..Args::default() },
@@ -142,8 +142,8 @@ fn the_environment_is_uploaded_when_the_status_follows_server_connected() {
     tui.data.apply(vec![connected]);
     assert!(!app.wait_until(Duration::from_millis(300), upload), "{:?}", writes(&memory));
     let state =
-        opencode_api::events::State { status: opencode_api::events::Status::Connected, attempt: 0, error: None };
-    opencode_tui::features::overlays::connection_changed(&tui, &state);
+        openrho_api::events::State { status: openrho_api::events::Status::Connected, attempt: 0, error: None };
+    openrho_tui::features::overlays::connection_changed(&tui, &state);
     assert!(app.wait_until(support::WAIT, upload), "{:?}", writes(&memory));
     drop(tui);
 }

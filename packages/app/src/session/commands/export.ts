@@ -1,4 +1,4 @@
-import type { SessionInfo, SessionMessageInfo } from "@opencode/client/promise"
+import type { SessionInfo, SessionMessageInfo } from "@openrho/client/promise"
 import type { ServerApi } from "@/runtime/server/api"
 import type { Platform } from "@/runtime/platform/platform"
 
@@ -13,6 +13,8 @@ export const EXPORT_REQUEST_TIMEOUT_MS = 60_000
 export async function fetchSessionExport(input: {
   sessionID: string
   api: Pick<ServerApi, "session" | "message">
+  /** `refs` keeps stored media as `media:<hash>` refs for a caller that reads only text; the default inlines the bytes. */
+  media?: "inline" | "refs"
   signal?: AbortSignal
 }): Promise<SessionExportData> {
   const signal = () =>
@@ -20,12 +22,13 @@ export async function fetchSessionExport(input: {
       ? AbortSignal.any([input.signal, AbortSignal.timeout(EXPORT_REQUEST_TIMEOUT_MS)])
       : AbortSignal.timeout(EXPORT_REQUEST_TIMEOUT_MS)
 
+  // `mediaRefs: false` is what makes the client read the bytes inline; `refs` leaves the capability header on.
+  const messageOptions = () =>
+    input.media === "refs" ? { signal: signal() } : { mediaRefs: false as const, signal: signal() }
+
   const [info, first] = await Promise.all([
     input.api.session.get({ sessionID: input.sessionID }, { signal: signal() }),
-    input.api.message.list(
-      { sessionID: input.sessionID, limit: 200, order: "asc" },
-      { mediaRefs: false, signal: signal() },
-    ),
+    input.api.message.list({ sessionID: input.sessionID, limit: 200, order: "asc" }, messageOptions()),
   ])
 
   const pages = [first]
@@ -38,7 +41,7 @@ export async function fetchSessionExport(input: {
           limit: 200,
           cursor: pages.at(-1)!.cursor.next ?? undefined,
         },
-        { mediaRefs: false, signal: signal() },
+        messageOptions(),
       ),
     )
   }

@@ -1,14 +1,15 @@
 import { describe, expect, test } from "bun:test"
 import path from "node:path"
-import { OPENCODE_VERSION } from "../src/version"
+import { OPENRHO_VERSION } from "../src/version"
 import { renderHelp } from "./fixture/help"
-import type { FormFields } from "@opencode/client"
+import type { FormFields } from "@openrho/client"
 
 const consoleForm = [
-  { type: "string", key: "server", hidden: true, format: "uri", default: "https://opencode.ai/console" },
+  { type: "string", key: "server", hidden: true, format: "uri", default: "https://example.com/console" },
 ] satisfies FormFields
 
-describe.concurrent("auth command", () => {
+// One after another: every test starts the CLI, and started all at once they shared two cores and one 30 s limit.
+describe("auth command", () => {
   test("registers authentication commands", async () => {
     const [auth, list, login, logout] = await Promise.all([
       renderHelp(["auth", "--help"]),
@@ -28,15 +29,15 @@ describe.concurrent("auth command", () => {
     expect(auth.stdout).toContain("switch the active account for an integration")
     expect(auth.stdout).not.toMatch(/^  connect\s/m)
     expect(list.exitCode).toBe(0)
-    expect(list.stdout).toContain("opencode auth list [flags]")
+    expect(list.stdout).toContain("openrho auth list [flags]")
     expect(list.stdout).toContain("--format")
     expect(login.exitCode).toBe(0)
-    expect(login.stdout).toContain("opencode auth login [flags] [<target>]")
+    expect(login.stdout).toContain("openrho auth login [flags] [<target>]")
     expect(login.stdout).toContain("Integration ID, name, or well-known provider URL")
     expect(login.stdout).toContain("--method")
     expect(login.stdout).toContain("--answer")
     expect(logout.exitCode).toBe(0)
-    expect(logout.stdout).toContain("opencode auth logout [flags] [<target>] [<credential>]")
+    expect(logout.stdout).toContain("openrho auth logout [flags] [<target>] [<credential>]")
   })
 
   test("lists stored and environment connections", async () => {
@@ -76,15 +77,15 @@ describe.concurrent("auth command", () => {
     expect(requests.indexOf("/api/model/default")).toBeLessThan(requests.indexOf("/api/integration"))
   })
 
-  test("lists OpenCode Go before Zen and preserves the remaining integration order", async () => {
+  test("lists Upstream Go before Zen and preserves the remaining integration order", async () => {
     using server = authServer((request, url) => {
       if (url.pathname === "/api/integration") {
         return Response.json(
           located(
             [
-              { id: "opencode", name: "OpenCode Zen" },
+              { id: "openrho", name: "Upstream Zen" },
               { id: "anthropic", name: "Anthropic" },
-              { id: "opencode-go", name: "OpenCode Go" },
+              { id: "opencode-go", name: "Upstream Go" },
             ].map((integration) => ({
               ...integration,
               methods: [],
@@ -103,7 +104,7 @@ describe.concurrent("auth command", () => {
         .trim()
         .split("\n")
         .map((line) => line.split(/\s{2,}/)[0]),
-    ).toEqual(["OpenCode Go", "OpenCode Zen", "Anthropic"])
+    ).toEqual(["Upstream Go", "Upstream Zen", "Anthropic"])
   })
 
   test("runs command authentication without interactive input", async () => {
@@ -145,7 +146,7 @@ describe.concurrent("auth command", () => {
   test.each([
     { id: "openai", method: "browser", form: undefined, args: [], answer: undefined },
     {
-      id: "opencode",
+      id: "openrho",
       method: "device",
       form: consoleForm,
       args: ["--answer", "server=https://staging.example.com/console"],
@@ -353,7 +354,7 @@ function authServer(fetch: (request: Request, url: URL) => Response | Promise<Re
 }
 
 function status() {
-  return Response.json({ version: OPENCODE_VERSION, pid: process.pid, urls: [], paths: { tmp: "/tmp/opencode" } })
+  return Response.json({ version: OPENRHO_VERSION, pid: process.pid, urls: [], paths: { tmp: "/tmp/openrho" } })
 }
 
 function located<T>(data: T) {

@@ -16,6 +16,7 @@
         os: os === "macos" || os === "linux" ? os : undefined,
         openApps: params.get("openApps") === "1",
         holdOpen: params.get("holdOpen") === "1",
+        zoom: Number(params.get("zoom") ?? 1),
       })
     </script>
   </body>

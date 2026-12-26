@@ -1,4 +1,4 @@
-import type { useI18n } from "@opencode/ui/context/i18n"
+import type { useI18n } from "@openrho/ui/context/i18n"
 
 /** What a gallery's buttons say, in the reader's language. */
 export function mediaLabels(i18n: ReturnType<typeof useI18n>) {

@@ -1,5 +1,5 @@
 import type { Accessor } from "solid-js"
-import type { SessionUserActions } from "@opencode/session-ui/actions"
+import type { SessionUserActions } from "@openrho/session-ui/actions"
 
 type PendingActions = NonNullable<SessionUserActions["pending"]>
 
@@ -19,6 +19,9 @@ export function createTimelineActions(
   view: TimelineActionsView,
   actions: Required<Pick<SessionUserActions, "revert" | "fork" | "chooseModel" | "openAttachment">> & {
     pending: TimelinePendingActions
+    interrupt: (sessionID: string) => Promise<void> | void
+    retry: (sessionID: string) => Promise<void> | void
+    goOnWith: (sessionID: string, model: { providerID: string; modelID: string }) => Promise<void> | void
   },
 ): SessionUserActions {
   const pending: PendingActions = {
@@ -43,6 +46,24 @@ export function createTimelineActions(
     },
     get chooseModel() {
       return view.isChild() ? undefined : actions.chooseModel
+    },
+    get interrupt() {
+      if (view.isChild()) return undefined
+      const id = view.sessionID()
+
+      return id ? () => actions.interrupt(id) : undefined
+    },
+    get retry() {
+      if (view.isChild()) return undefined
+      const id = view.sessionID()
+
+      return id ? () => actions.retry(id) : undefined
+    },
+    get goOnWith() {
+      if (view.isChild()) return undefined
+      const id = view.sessionID()
+
+      return id ? (model: { providerID: string; modelID: string }) => actions.goOnWith(id, model) : undefined
     },
     openAttachment: actions.openAttachment,
   }

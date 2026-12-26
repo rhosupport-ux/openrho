@@ -2,12 +2,12 @@ import { describe, expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { Effect } from "effect"
-import { ModelsDev } from "@opencode/core/models-dev"
-import { ProviderPlugins } from "@opencode/core/plugin/provider"
+import { ModelsDev } from "@openrho/core/models-dev"
+import { ProviderPlugins } from "@openrho/core/plugin/provider"
 
 // OpenRho is a hard fork of OpenCode: it never calls OpenCode's servers. Its users bring their own providers or use
 // RHOBEAR's; OpenCode's own service (Console sign-in, Zen and Go inference) is not offered.
-const servedByOpenCode = (url: unknown) => {
+const servedUpstream = (url: unknown) => {
   if (typeof url !== "string") return false
   const host = URL.parse(url)?.hostname ?? ""
   return host === "opencode.ai" || host.endsWith(".opencode.ai")
@@ -20,7 +20,7 @@ describe("hard fork", () => {
     expect(snapshots.length).toBeGreaterThan(20)
     const served = snapshots.flatMap((snapshot) =>
       [snapshot.info.settings?.baseURL, ...snapshot.models.map((model) => model.settings?.baseURL)]
-        .filter(servedByOpenCode)
+        .filter(servedUpstream)
         .map(() => snapshot.info.id),
     )
     expect([...new Set(served)]).toEqual([])
@@ -28,6 +28,6 @@ describe("hard fork", () => {
   })
 
   test("no built-in plugin connects to OpenCode's service", () => {
-    expect(ProviderPlugins.map((plugin) => plugin.id).filter((id) => /opencode\.provider\.opencode/.test(id))).toEqual([])
+    expect(ProviderPlugins.map((plugin) => plugin.id).filter((id) => /provider\.opencode/.test(id))).toEqual([])
   })
 })

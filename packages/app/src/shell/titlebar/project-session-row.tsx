@@ -1,13 +1,13 @@
 import { createMemo, createSignal, onCleanup, Show, untrack, type JSX } from "solid-js"
 import { useQueryClient } from "@tanstack/solid-query"
-import type { SessionInfo } from "@opencode/client/promise"
-import { ActivityRing } from "@opencode/ui/activity-ring"
-import { Button } from "@opencode/ui/button"
-import { useDialog, useDialogLayer } from "@opencode/ui/context/dialog"
-import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
-import { Loader } from "@opencode/ui/loader"
-import { Menu } from "@opencode/ui/menu"
-import { TextInput } from "@opencode/ui/text-input"
+import type { SessionInfo } from "@openrho/client/promise"
+import { ActivityRing } from "@openrho/ui/activity-ring"
+import { Button } from "@openrho/ui/button"
+import { useDialog, useDialogLayer } from "@openrho/ui/context/dialog"
+import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@openrho/ui/dialog"
+import { Loader } from "@openrho/ui/loader"
+import { Menu } from "@openrho/ui/menu"
+import { TextInput } from "@openrho/ui/text-input"
 import { useLanguage } from "@/runtime/i18n/language"
 import { ServerConnection } from "@/runtime/server/registry"
 import { useGlobal } from "@/runtime/server/runtime"
@@ -17,6 +17,7 @@ import { showToast } from "@/shell/notifications/toast"
 import { sessionTreeIDs } from "@/session/requests/session-request-tree"
 import { sessionLabel } from "@/session/title"
 import { createSessionExporter } from "@/session/commands/export-session"
+import { useCopySessionChat } from "@/session/commands/copy-chat-session"
 import { createSessionRenamer } from "@/session/commands/rename-session"
 import { useSessionTitleRegenerator } from "@/session/commands/regenerate-title"
 import { SessionCopyMenu } from "@/session/session-copy-menu"
@@ -64,6 +65,8 @@ export function ProjectSessionRow(props: {
   const ctx = () => global.serverCtx(props.server)
 
   const exporter = createSessionExporter()
+
+  const copySessionChat = useCopySessionChat()
 
   const rename = createSessionRenamer()
 
@@ -223,6 +226,9 @@ export function ProjectSessionRow(props: {
           <SessionReadMenuItem server={props.server} session={props.session} />
           <Menu.Separator />
           <SessionCopyMenu server={props.server} session={props.session} />
+          <Menu.Item disabled={!ctx()} onSelect={() => void copySessionChat(exportTarget())}>
+            {language.t("common.copyChat")}
+          </Menu.Item>
           <Menu.Item
             disabled={!ctx() || exporter.exporting(exportTarget())}
             onSelect={() => exporter.export(exportTarget())}
@@ -239,14 +245,27 @@ export function ProjectSessionRow(props: {
   )
 }
 
-export function RenameDialog(props: { title: string; onRename: (title: string) => Promise<void> }) {
+export function RenameDialog(props: {
+  title: string
+  onRename: (title: string) => Promise<void>
+  /** An empty name gives the first one back, as a job's or a terminal's name may. */
+  allowEmpty?: boolean
+  /** What this renames, where the chat's own words do not fit. */
+  label?: string
+  /** What an empty name does, where it gives something back. */
+  description?: string
+  /** A name to put in the box in place of the one it has now. */
+  suggestion?: string
+}) {
   const language = useLanguage()
 
   const dialog = useDialog()
 
   const layer = useDialogLayer()
 
-  const [renameState, setRenameState] = createSignal(createSessionRenameDialogState(props.title))
+  const [renameState, setRenameState] = createSignal(
+    createSessionRenameDialogState(props.title, props.allowEmpty, props.suggestion),
+  )
 
   const view = createMemo(() => selectSessionRenameDialogView(renameState()))
 
@@ -303,7 +322,7 @@ export function RenameDialog(props: { title: string; onRename: (title: string) =
   return (
     <Dialog fit>
       <DialogHeader hideClose>
-        <DialogTitleGroup title={language.t("command.session.rename")} />
+        <DialogTitleGroup title={props.label ?? language.t("command.session.rename")} description={props.description} />
       </DialogHeader>
       <form
         class="contents"
@@ -317,7 +336,7 @@ export function RenameDialog(props: { title: string; onRename: (title: string) =
             ref={(element) => (input = element)}
             appearance="large"
             class="!w-full self-stretch"
-            aria-label={language.t("command.session.rename")}
+            aria-label={props.label ?? language.t("command.session.rename")}
             value={view().draft}
             disabled={view().inputDisabled}
             autofocus

@@ -1,6 +1,6 @@
-import { containsDirectory, sameDirectory } from "@opencode/util/path"
+import { containsDirectory, sameDirectory } from "@openrho/util/path"
 import type { WorkspaceDefaultDestination, WorkspaceLastUsed } from "@/settings/model"
-import type { SessionInfo, WorktreeDirectory } from "@opencode/client/promise"
+import type { SessionInfo, WorktreeDirectory } from "@openrho/client/promise"
 
 type WorkspaceProject = {
   id?: string
@@ -113,6 +113,19 @@ export function isWorkspaceSelection(project: WorkspaceProject | undefined, sele
 
 export function workspaceSelectionDestination(selection: string, projectWorktree: string) {
   return selection === "main" || sameDirectory(selection, projectWorktree) ? "main" : "create"
+}
+
+/**
+ * For a folder the person typed or browsed to. The chat starts in that very one: as "main" it would start in the root of
+ * the project it lies in. A copy they asked for stays a copy, which is always of the whole project.
+ */
+export function namedFolderDestination(selection: string, directory: string) {
+  return selection === "create" ? "create" : directory
+}
+
+/** What a project's next new chat follows: a copy only when this one was, not any folder of the project itself. */
+export function workspaceUsed(selection: string, copies: readonly string[]): WorkspaceLastUsed {
+  return selection === "create" || copies.some((copy) => containsDirectory(copy, selection)) ? "workspace" : "local"
 }
 
 export function workspaceDefaultSelection(

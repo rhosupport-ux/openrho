@@ -1,5 +1,5 @@
 {
-  "name": "@opencode/session-ui",
+  "name": "@openrho/session-ui",
   "version": "2.5.1",
   "private": true,
   "type": "module",
@@ -7,12 +7,16 @@
   "exports": {
     "./actions": "./src/actions.ts",
     "./document": "./src/document.ts",
+    "./message/tool-state": "./src/message/current-tool-state.ts",
     "./message": "./src/message/current-message.tsx",
     "./timeline/projection": "./src/timeline/projection.ts",
     "./timeline/detail": "./src/timeline/detail.ts",
+    "./timeline/facts": "./src/timeline/facts.ts",
     "./timeline/row": "./src/timeline/session-timeline-row.tsx",
     "./timeline": "./src/timeline/session-timeline.tsx",
     "./timeline-next": "./src/timeline-next/index.ts",
+    "./timeline/codemode": "./src/timeline/codemode.ts",
+    "./turning-model": "./src/model/turning-model.tsx",
     "./basic-tool": "./src/components/basic-tool.tsx",
     "./disclosure": "./src/components/disclosure.ts",
     "./copy": "./src/components/copy.ts",
@@ -42,6 +46,7 @@
     "./pierre": "./src/pierre/index.ts",
     "./pierre/*": "./src/pierre/*.ts",
     "./context": "./src/context/index.ts",
+    "./context/plain-steps": "./src/context/plain-steps.ts",
     "./context/*": "./src/context/*.tsx",
     "./media/experiment": "./src/media/experiment.ts",
     "./sources": "./src/sources/sources.ts",
@@ -69,6 +74,7 @@
     "@playwright/test": "catalog:",
     "@tsconfig/node22": "catalog:",
     "@types/bun": "catalog:",
+    "@types/three": "0.160.0",
     "@typescript/native": "catalog:",
     "vite": "catalog:",
     "vite-plugin-solid": "catalog:"
@@ -76,20 +82,21 @@
   "dependencies": {
     "@kitlangton/solid-motion": "0.2.2",
     "@kobalte/core": "catalog:",
-    "@opencode/client": "workspace:*",
-    "@opencode/patchmark": "workspace:*",
-    "@opencode/ui": "workspace:*",
-    "@opencode/util": "workspace:*",
+    "@openrho/client": "workspace:*",
+    "@openrho/patchmark": "workspace:*",
+    "@openrho/ui": "workspace:*",
+    "@openrho/util": "workspace:*",
     "@pierre/diffs": "catalog:",
     "@pierre/highlights": "catalog:",
     "@solid-primitives/event-listener": "catalog:",
     "@solid-primitives/media": "catalog:",
     "@solid-primitives/resize-observer": "catalog:",
     "diff": "catalog:",
-    "effect": "catalog:",
     "dompurify": "3.4.17",
+    "effect": "catalog:",
     "marked": "catalog:",
     "pele": "1.7.0",
-    "solid-js": "catalog:"
+    "solid-js": "catalog:",
+    "three": "0.160.0"
   }
 }

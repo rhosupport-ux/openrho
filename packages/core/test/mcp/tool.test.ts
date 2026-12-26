@@ -1,12 +1,20 @@
 import { describe, expect } from "bun:test"
 import fs from "node:fs/promises"
-import { Mcp } from "@opencode/core/mcp/index"
-import { Permission } from "@opencode/core/permission"
-import { Session } from "@opencode/core/session"
-import { Tool } from "@opencode/core/tool"
-import { McpTool } from "@opencode/core/tool/mcp"
-import { McpEventTools } from "@opencode/core/tool/plugin/mcp-events"
-import { McpResourceTools } from "@opencode/core/tool/plugin/mcp-resource"
+import { Config } from "@openrho/core/config"
+import { Mcp } from "@openrho/core/mcp/index"
+import { Permission } from "@openrho/core/permission"
+import { ProjectTable } from "@openrho/core/project/sql"
+import { phoneTouched } from "@openrho/core/rho/asked"
+import { AbsolutePath } from "@openrho/core/schema"
+import { Session } from "@openrho/core/session"
+import { SessionMessage } from "@openrho/core/session/message"
+import { SessionMessageTable, SessionTable } from "@openrho/core/session/sql"
+import { Tool } from "@openrho/core/tool"
+import { McpTool } from "@openrho/core/tool/mcp"
+import { McpEventTools } from "@openrho/core/tool/plugin/mcp-events"
+import { McpResourceTools } from "@openrho/core/tool/plugin/mcp-resource"
+import { Project } from "@openrho/schema/project"
+import { AT_THE_COMPUTER } from "@openrho/schema/rho-asked"
 import { Deferred, Effect, Fiber, Layer, Schema } from "effect"
 import { testEffect } from "../lib/effect"
 import { permissionLayer } from "../lib/permission"
@@ -23,10 +31,24 @@ const SESSION = Session.ID.make("ses_mcp_tool")
 const setup = Effect.gen(function* () {
   const server = yield* serve({ era: "modern", events: true, apps: true })
   const asked: Permission.AssertInput[] = []
+  // What a person set to Never: those servers are refused, the others answer as the test says.
+  const denied = new Set<string>()
+  const blocked = (input: Permission.AssertInput) =>
+    new Permission.BlockedError({ rules: [], permission: input.action, resources: input.resources })
   const decision: { current: Effect.Effect<void, Permission.Error> } = { current: Effect.void }
   const places = yield* world
   const permission = permissionLayer({
-    assert: (input) => Effect.suspend(() => (asked.push(input), decision.current)),
+    assert: (input) =>
+      Effect.suspend(
+        () => (
+          asked.push(input),
+          input.resources.some((resource) => denied.has(resource)) ? Effect.fail(blocked(input)) : decision.current
+        ),
+      ),
+    assertNotDenied: (input) =>
+      Effect.suspend(() =>
+        input.resources.some((resource) => denied.has(resource)) ? Effect.fail(blocked(input)) : Effect.void,
+      ),
   })
   const place = yield* places.open({
     servers: { fixture: remote(server.url), direct: remote(server.url, { codemode: false }) },
@@ -43,10 +65,82 @@ const setup = Effect.gen(function* () {
       call: { type: "tool-call", id: `call_${name}`, name, input },
     })
   const run = (code: string) => call("execute", { code })
-  return { server, place, tools, permission, asked, decision, call, run }
+  return { server, place, tools, permission, asked, decision, denied, call, run }
 })
 
 const text = (value: string) => ({ type: "text" as const, text: value })
+
+describe("where the prompt was typed", () => {
+  it.live("a call says so only when the newest thing in the chat was typed at the computer", () =>
+    Effect.gen(function* () {
+      const { place, call, run } = yield* setup
+      const directory = AbsolutePath.make("/project")
+      yield* place.db
+        .insert(ProjectTable)
+        .values({ id: Project.ID.global, worktree: directory, name: "project", sandboxes: [] })
+        .onConflictDoNothing()
+        .run()
+        .pipe(Effect.orDie)
+      yield* place.db
+        .insert(SessionTable)
+        .values({
+          id: SESSION,
+          project_id: Project.ID.global,
+          slug: "asked",
+          directory,
+          title: "asked",
+          version: "test",
+          time_created: 1,
+          time_updated: 1,
+        })
+        .run()
+        .pipe(Effect.orDie)
+      let seq = 0
+      const put = (type: "user" | "synthetic" | "assistant", metadata?: Record<string, unknown>) =>
+        place.db
+          .insert(SessionMessageTable)
+          .values({
+            id: SessionMessage.ID.create(),
+            session_id: SESSION,
+            type,
+            seq: ++seq,
+            time_created: Date.now(),
+            time_updated: Date.now(),
+            data: { text: "hi", ...(metadata ? { metadata } : {}), time: { created: Date.now() + seq } },
+          } as unknown as typeof SessionMessageTable.$inferInsert)
+          .run()
+          .pipe(Effect.orDie)
+      const asked = Effect.gen(function* () {
+        const echoed = (yield* call("direct_echo", { text: "hi" })) as {
+          output?: { asked?: string; sessionID?: string }
+        }
+        expect(echoed.output?.sessionID).toBe(SESSION)
+        return echoed.output?.asked
+      })
+
+      expect(yield* asked).toBeUndefined()
+      yield* put("user", AT_THE_COMPUTER)
+      yield* put("assistant")
+      expect(yield* asked).toBe("computer")
+      // Code Mode's calls travel the same way.
+      expect(JSON.stringify(yield* run('return await tools.fixture.echo({ text: "hi" })'))).toContain("computer")
+      phoneTouched(SESSION, Date.now() + 1_000)
+      expect(yield* asked).toBeUndefined()
+      phoneTouched(SESSION, 0)
+      expect(yield* asked).toBe("computer")
+      yield* put("synthetic")
+      expect(yield* asked).toBeUndefined()
+      yield* put("user", { displayText: "from the phone" })
+      expect(yield* asked).toBeUndefined()
+      yield* put("user", { displayText: "at the desk", ...AT_THE_COMPUTER })
+      expect(yield* asked).toBe("computer")
+      // The chat cannot be read: the tool still runs, and says nothing about where it was asked.
+      yield* place.db.run("alter table session_message rename to session_message_away").pipe(Effect.orDie)
+      expect(yield* asked).toBeUndefined()
+      yield* place.db.run("alter table session_message_away rename to session_message").pipe(Effect.orDie)
+    }),
+  )
+})
 
 describe("MCP tools", () => {
   it.live("return what the server produced, in the shape the model reads", () =>
@@ -178,7 +272,9 @@ describe("MCP tools", () => {
           reason: "Search is disabled",
         }),
       )
-      expect((yield* run("return await tools.fixture.echo({})")).content).toEqual([text("Error: Search is disabled\n    at <program>:1:14")])
+      expect((yield* run("return await tools.fixture.echo({})")).content).toEqual([
+        text("Error: Search is disabled\n    at <program>:1:14"),
+      ])
       expect(yield* call("direct_echo")).toEqual({
         status: "error",
         error: { type: "permission.rejected", message: "Search is disabled" },
@@ -217,6 +313,7 @@ describe("MCP tools", () => {
     Effect.gen(function* () {
       const { tools, run, asked, place, permission } = yield* setup
       yield* registerToolPlugin(McpResourceTools.Plugin).pipe(
+        Effect.provide(Config.testLayer()),
         Effect.provideService(Tool.Service, tools),
         Effect.provideService(Mcp.Service, place.mcp),
         Effect.provide(permission),
@@ -228,31 +325,57 @@ describe("MCP tools", () => {
       )
 
       const listed = JSON.parse(
-        (yield* run('return await tools.opencode.list_mcp_resources({ server: "fixture" })')).output?.output,
+        (yield* run('return await tools.openrho.list_mcp_resources({ server: "fixture" })')).output?.output,
       )
       // The fixture's MCP App view (`ui://`) is left out.
       expect(listed.resources).toEqual([{ server: "fixture", name: "Readme", uri: README.uri }])
       const read = yield* run(
-        'const resource = await tools.opencode.read_mcp_resource({ server: "fixture", uri: "docs://readme" }); return resource.contents[0].text',
+        'const resource = await tools.openrho.read_mcp_resource({ server: "fixture", uri: "docs://readme" }); return resource.contents[0].text',
       )
       expect(read.content).toEqual([
         text("hello"),
         { type: "file", uri: "data:image/png;base64,aGVsbG8=", mime: "image/png" },
       ])
-      expect(asked.at(-1)).toMatchObject({ action: "opencode_read_mcp_resource", resources: ["fixture:docs://readme"] })
+      expect(asked.at(-1)).toMatchObject({ action: "openrho_read_mcp_resource", resources: ["fixture:docs://readme"] })
       const missing = yield* run(
-        'return await tools.opencode.read_mcp_resource({ server: "missing", uri: "docs://readme" })',
+        'return await tools.openrho.read_mcp_resource({ server: "missing", uri: "docs://readme" })',
       )
       expect(missing.output?.output).toContain("MCP server not found: missing")
 
       const events = JSON.parse(
-        (yield* run('return await tools.opencode.list_mcp_events({ server: "fixture" })')).output?.output,
+        (yield* run('return await tools.openrho.list_mcp_events({ server: "fixture" })')).output?.output,
       )
       expect(events).toEqual({ events: [{ server: "fixture", event: "job.finished", args: {}, data: {} }] })
       yield* place.mcp.disconnect("direct")
       expect(
-        (yield* run('return await tools.opencode.list_mcp_events({ server: "direct" })')).output?.output,
+        (yield* run('return await tools.openrho.list_mcp_events({ server: "direct" })')).output?.output,
       ).toContain('MCP server "direct" is not connected or sends no events')
+    }),
+  )
+
+  it.live("a connector set to Never is left out of a list of every server, and refused on its own", () =>
+    Effect.gen(function* () {
+      const { tools, run, place, permission, denied } = yield* setup
+      yield* registerToolPlugin(McpResourceTools.Plugin).pipe(
+        Effect.provide(Config.testLayer()),
+        Effect.provideService(Tool.Service, tools),
+        Effect.provideService(Mcp.Service, place.mcp),
+        Effect.provide(permission),
+      )
+      denied.add("fixture")
+
+      const every = yield* run("return await tools.openrho.list_mcp_resources({})")
+      // One no must not fail a list of every server.
+      expect(every.output?.output).not.toContain("Permission denied")
+      // The fixture is connected under both names; only the one set to Never is left out.
+      expect(
+        (JSON.parse(every.output?.output ?? "{}") as { resources: { server: string }[] }).resources.map(
+          (resource) => resource.server,
+        ),
+      ).toEqual(["direct"])
+
+      const alone = yield* run('return await tools.openrho.list_mcp_resources({ server: "fixture" })')
+      expect(alone.output?.output).toContain("Permission denied: openrho_list_mcp_resources")
     }),
   )
 })

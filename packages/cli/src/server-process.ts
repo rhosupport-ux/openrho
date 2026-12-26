@@ -1,14 +1,14 @@
 export * as ServerProcess from "./server-process"
 
 import { NodeServices } from "@effect/platform-node"
-import { Service } from "@opencode/client/effect/service"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { Global } from "@opencode/util/global"
-import { OPENCODE_ARTIFACT, OPENCODE_CHANNEL, OPENCODE_VERSION } from "./version"
-import { AppProcess } from "@opencode/util/process"
+import { Service } from "@openrho/client/effect/service"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { Global } from "@openrho/util/global"
+import { OPENRHO_ARTIFACT, OPENRHO_CHANNEL, OPENRHO_VERSION } from "./version"
+import { AppProcess } from "@openrho/util/process"
 import { randomBytes, randomUUID } from "node:crypto"
 import { Duration, Effect, Option, Redacted, Schema } from "effect"
-import { PersistentPty } from "@opencode/schema/persistent-pty"
+import { PersistentPty } from "@openrho/schema/persistent-pty"
 import { HttpServer } from "effect/http"
 import { NetAddress } from "effect/net"
 import { Env } from "./env"
@@ -16,9 +16,11 @@ import { PortOwner } from "./services/port-owner"
 import { ServiceConfig } from "./services/service-config"
 import { RetainedImage } from "./services/retained-image"
 import { ServiceRegistration } from "./services/service-registration"
-import { RemoteTunnel } from "./services/remote-tunnel"
 import { WebUi } from "./services/web-ui"
 import { databasePath } from "./database-path"
+import { envPrefix } from "@openrho/util/env-prefix"
+import { ignoredOldNames } from "@openrho/util/legacy-env"
+import { adoptOldEnvironment } from "@openrho/util/legacy-name"
 
 export type Mode = "default" | "service" | "stdio"
 
@@ -36,7 +38,7 @@ export const run = Effect.fnUntraced(function* (options: Options) {
       LayerNode.compile(LayerNode.group([Global.node, AppProcess.node]), {
         replacements: [
           Global.node.replace(
-            Global.layerWith(process.env.OPENCODE_CONFIG_DIR ? { config: process.env.OPENCODE_CONFIG_DIR } : {}),
+            Global.layerWith(process.env.OPENRHO_CONFIG_DIR ? { config: process.env.OPENRHO_CONFIG_DIR } : {}),
           ),
         ],
       }),
@@ -46,8 +48,8 @@ export const run = Effect.fnUntraced(function* (options: Options) {
 })
 
 const processEffect = Effect.fnUntraced(function* (options: Options) {
-  const inherited = process.env.OPENCODE_PTY_HANDOFF
-  delete process.env.OPENCODE_PTY_HANDOFF
+  const inherited = process.env.OPENRHO_PTY_HANDOFF
+  delete process.env.OPENRHO_PTY_HANDOFF
   const handoff =
     inherited === undefined
       ? undefined
@@ -67,30 +69,37 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
   return yield* Effect.scoped(
     Effect.gen(function* () {
       const foreground = options.mode === "default"
+      // Once for each start of the service, not for each command.
+      if (ignoredOldNames.length)
+        yield* Effect.logWarning("old variable names are not read any more", { names: ignoredOldNames })
       // Taken in every mode, so a key handed to any server never reaches its sessions' tools.
       const releaseKey = ServiceConfig.takeReleaseKey()
       const registrationFile = options.mode === "service" ? yield* ServiceConfig.registrationFile() : undefined
       const config = options.mode === "service" ? yield* ServiceConfig.read() : {}
       const hostname = options.hostname ?? config.hostname ?? "127.0.0.1"
-      const port = options.port ?? config.port ?? (options.mode === "service" ? ServiceConfig.defaultPort() : undefined)
-      const findIncumbent =
-        registrationFile !== undefined && port !== undefined
-          ? Service.incumbent({ file: registrationFile, url: serviceURL(hostname, port) })
-          : undefined
-      if (findIncumbent !== undefined && (yield* findIncumbent) !== undefined) return
+      const chosenPort = options.port ?? config.port
+      const port = chosenPort ?? (options.mode === "service" ? ServiceConfig.defaultPort() : undefined)
+      // The default port is one per computer, and another person signed in to it may already hold it. A port someone
+      // chose is kept to: it is in a saved address or a firewall rule.
+      const ownPort =
+        options.mode === "service" && chosenPort === undefined ? ServiceConfig.ownPort(global.home) : undefined
+      const incumbentAt = (port: number) =>
+        Service.incumbent({ file: registrationFile, url: serviceURL(hostname, port) })
+      if (registrationFile !== undefined && port !== undefined && (yield* incumbentAt(port)) !== undefined) return
       // Desktop can launch the service directly without injecting its saved environment.
       Object.assign(process.env, ServiceConfig.processEnv(config.env))
+      adoptOldEnvironment(process.env, envPrefix)
       // Keep a package-manager or curl install replaceable while the service runs; Desktop updates its own copy.
       if (options.mode === "service" && process.platform === "win32" && RetainedImage.installed(global.home))
         yield* RetainedImage.retain(global.cache, "service")
-      const { start } = yield* Effect.promise(() => import("@opencode/server/process"))
+      const { start } = yield* Effect.promise(() => import("@openrho/server/process"))
       const environmentPassword = yield* Env.password
       // Keep the lease credential out of the environment inherited by tools.
       if (options.mode === "stdio") {
-        delete process.env.OPENCODE_PASSWORD
-        delete process.env.OPENCODE_SERVER_PASSWORD
+        delete process.env.OPENRHO_PASSWORD
+        delete process.env.OPENRHO_SERVER_PASSWORD
       }
-      const password =
+      let password =
         options.mode === "service"
           ? config.password || randomBytes(32).toString("base64url")
           : environmentPassword
@@ -99,144 +108,165 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
       if (!password) return yield* Effect.fail(new Error("Missing server password"))
       const instanceID = randomUUID()
       const transform = yield* WebUi.handler()
-      const remote = { urls: [] as ReadonlyArray<string> }
-      const launch = start(
-        {
-          app: {
-            name: process.env.OPENCODE_CLIENT ?? OPENCODE_ARTIFACT,
-            version: OPENCODE_VERSION,
-            channel: OPENCODE_CHANNEL,
-          },
-          hostname,
-          port,
-          cors: options.cors ?? config.cors,
-          password,
-          pty: { handoff },
-          simulation: truthy(process.env.OPENCODE_SIMULATE),
-          database: {
-            path: databasePath(global.data),
-          },
-          models: {
-            url: process.env.OPENCODE_MODELS_URL,
-            file: process.env.OPENCODE_MODELS_PATH,
-            fetch: !truthy(process.env.OPENCODE_DISABLE_MODELS_FETCH),
-          },
-          config: {
-            directory: process.env.OPENCODE_CONFIG_DIR,
-            project: !truthy(
-              process.env.OPENCODE_CONFIG_PROJECT_DISABLE ?? process.env.OPENCODE_DISABLE_PROJECT_CONFIG,
-            ),
-            // Config reads .claude only for skills; CLAUDE.md is gated under instructions.
-            claude: !(
-              truthy(process.env.OPENCODE_DISABLE_CLAUDE_CODE) ||
-              truthy(process.env.OPENCODE_DISABLE_CLAUDE_CODE_SKILLS)
-            ),
-            file: process.env.OPENCODE_CONFIG,
-            content: process.env.OPENCODE_CONFIG_CONTENT,
-          },
-          instructions: {
-            claude: !(
-              truthy(process.env.OPENCODE_DISABLE_CLAUDE_CODE) ||
-              truthy(process.env.OPENCODE_DISABLE_CLAUDE_CODE_PROMPT)
-            ),
-          },
-          windows: {
-            gitbash: process.env.OPENCODE_GIT_BASH_PATH,
-          },
-          fs: {
-            filewatcher: !truthy(process.env.OPENCODE_FILEWATCHER_DISABLE ?? process.env.OPENCODE_DISABLE_FILEWATCHER),
-            fff:
-              process.env.OPENCODE_DISABLE_FFF === undefined
-                ? process.platform !== "win32"
-                : !truthy(process.env.OPENCODE_DISABLE_FFF),
-          },
-        },
-        registrationFile === undefined
-          ? undefined
-          : {
-              idle: serviceIdle(),
-              releaseKey,
-              onListen: (address, shutdown) =>
-                Effect.gen(function* () {
-                  if (!config.password) yield* ServiceConfig.password(password)
-                  const registrationInterval = process.env.OPENCODE_TEST_HOME
-                    ? Number(process.env.OPENCODE_SERVICE_REGISTRATION_INTERVAL_MS)
-                    : Number.NaN
-                  return yield* ServiceRegistration.register({
-                    address,
-                    password,
-                    id: instanceID,
-                    file: registrationFile,
-                    shutdown,
-                    checkInterval:
-                      Number.isFinite(registrationInterval) && registrationInterval > 0
-                        ? registrationInterval
-                        : undefined,
-                  })
-                }),
+      const launchAt = (port: number | undefined) =>
+        start(
+          {
+            app: {
+              name: process.env.OPENRHO_CLIENT ?? OPENRHO_ARTIFACT,
+              version: OPENRHO_VERSION,
+              channel: OPENRHO_CHANNEL,
             },
-        transform,
-        () => remote.urls,
-      )
-      const server = yield* launch.pipe(
-        Effect.catch((error) => {
-          if (findIncumbent === undefined || !addressInUse(error)) return Effect.fail(error)
-          return Effect.gen(function* () {
-            const bindTimeout = process.env.OPENCODE_TEST_HOME
-              ? Number(process.env.OPENCODE_SERVICE_BIND_TIMEOUT_MS)
-              : Number.NaN
-            const deadline = Date.now() + (Number.isFinite(bindTimeout) && bindTimeout > 0 ? bindTimeout : 15_000)
-            while (Date.now() < deadline) {
-              const found = yield* findIncumbent.pipe(Effect.timeoutOption(deadline - Date.now()))
-              if (Option.isSome(found) && found.value !== undefined) return
-              yield* Effect.sleep("100 millis")
-              if (Date.now() >= deadline) break
-              // Failed binds close their scope; a successful bind may take longer than this window to boot.
-              const server = yield* launch.pipe(Effect.catchIf(addressInUse, () => Effect.void))
-              if (server !== undefined) return server
-            }
-            const owner = port === undefined ? undefined : yield* PortOwner.describe(port, hostname)
-            return yield* Effect.fail(
-              new Error(
-                `Managed service port ${port} on ${hostname} is already in use by ${owner ?? "another process"}. ` +
-                  "Configure another port with `rho service set port <port>` and start the service again.",
-                { cause: error },
+            hostname,
+            port,
+            cors: options.cors ?? config.cors,
+            password,
+            pty: { handoff },
+            simulation: truthy(process.env.OPENRHO_SIMULATE),
+            database: {
+              path: databasePath(global.data),
+            },
+            credentials: { store: "system" },
+            models: {
+              url: process.env.OPENRHO_MODELS_URL,
+              file: process.env.OPENRHO_MODELS_PATH,
+              fetch: !truthy(process.env.OPENRHO_DISABLE_MODELS_FETCH),
+              // A build made from source keeps its own list unless an address is named.
+              house:
+                process.env.OPENRHO_MODELS_LIST_URL ??
+                (OPENRHO_CHANNEL === "local" ? undefined : "https://models.rhobear.ai/catalog/v1/"),
+              settings: process.env.OPENRHO_CONFIG_DIR,
+              settingsFile: process.env.OPENRHO_CONFIG,
+              settingsContent: process.env.OPENRHO_CONFIG_CONTENT,
+            },
+            config: {
+              directory: process.env.OPENRHO_CONFIG_DIR,
+              project: !truthy(
+                process.env.OPENRHO_CONFIG_PROJECT_DISABLE ?? process.env.OPENRHO_DISABLE_PROJECT_CONFIG,
               ),
-            )
-          })
-        }),
-      )
+              // Config reads .claude only for skills; CLAUDE.md is gated under instructions.
+              claude: !(
+                truthy(process.env.OPENRHO_DISABLE_CLAUDE_CODE) ||
+                truthy(process.env.OPENRHO_DISABLE_CLAUDE_CODE_SKILLS)
+              ),
+              file: process.env.OPENRHO_CONFIG,
+              content: process.env.OPENRHO_CONFIG_CONTENT,
+            },
+            instructions: {
+              claude: !(
+                truthy(process.env.OPENRHO_DISABLE_CLAUDE_CODE) ||
+                truthy(process.env.OPENRHO_DISABLE_CLAUDE_CODE_PROMPT)
+              ),
+            },
+            windows: {
+              gitbash: process.env.OPENRHO_GIT_BASH_PATH,
+            },
+            fs: {
+              filewatcher: !truthy(
+                process.env.OPENRHO_FILEWATCHER_DISABLE ?? process.env.OPENRHO_DISABLE_FILEWATCHER,
+              ),
+              fff:
+                process.env.OPENRHO_DISABLE_FFF === undefined
+                  ? process.platform !== "win32"
+                  : !truthy(process.env.OPENRHO_DISABLE_FFF),
+            },
+          },
+          registrationFile === undefined
+            ? undefined
+            : {
+                idle: serviceIdle(),
+                releaseKey,
+                stoppedAt: Effect.promise(() => Service.stoppedAt(registrationFile)),
+                onListen: (address, shutdown) =>
+                  Effect.gen(function* () {
+                    if (port !== undefined && port === ownPort) yield* ServiceConfig.keepPlace({ port, password })
+                    else if (!config.password) yield* ServiceConfig.password(password)
+                    const registrationInterval = process.env.OPENRHO_TEST_HOME
+                      ? Number(process.env.OPENRHO_SERVICE_REGISTRATION_INTERVAL_MS)
+                      : Number.NaN
+                    return yield* ServiceRegistration.register({
+                      address,
+                      password,
+                      id: instanceID,
+                      file: registrationFile,
+                      shutdown,
+                      checkInterval:
+                        Number.isFinite(registrationInterval) && registrationInterval > 0
+                          ? registrationInterval
+                          : undefined,
+                    })
+                  }),
+              },
+          transform,
+        )
+      // The server, or undefined when this person's own service holds the port, or "taken" when somebody else does.
+      const serveAt = (port: number | undefined, movable: boolean) =>
+        launchAt(port).pipe(
+          Effect.catch((error) => {
+            if (registrationFile === undefined || port === undefined || !addressInUse(error)) return Effect.fail(error)
+            return Effect.gen(function* () {
+              const bindTimeout = process.env.OPENRHO_TEST_HOME
+                ? Number(process.env.OPENRHO_SERVICE_BIND_TIMEOUT_MS)
+                : Number.NaN
+              const wait = Number.isFinite(bindTimeout) && bindTimeout > 0 ? bindTimeout : 15_000
+              const deadline = Date.now() + wait
+              // A service of this person's that has only just bound the port registers well within this time.
+              const moveAt = Date.now() + Math.min(3_000, wait / 2)
+              const someoneElses = Service.mayOwn({ file: registrationFile, url: serviceURL(hostname, port) }).pipe(
+                Effect.map((own) => !own),
+              )
+              while (Date.now() < deadline) {
+                const found = yield* incumbentAt(port).pipe(Effect.timeoutOption(deadline - Date.now()))
+                if (Option.isSome(found) && found.value !== undefined) return
+                yield* Effect.sleep("100 millis")
+                if (Date.now() >= deadline) break
+                // Failed binds close their scope; a successful bind may take longer than this window to boot.
+                const server = yield* launchAt(port).pipe(Effect.catchIf(addressInUse, () => Effect.void))
+                if (server !== undefined) return server
+                if (movable && Date.now() >= moveAt && (yield* someoneElses)) return "taken" as const
+              }
+              // One slow answer from the holder can use up the whole wait before it was asked whose it is.
+              if (movable && (yield* someoneElses)) return "taken" as const
+              const owner = yield* PortOwner.describe(port, hostname)
+              return yield* Effect.fail(
+                new Error(
+                  `Managed service port ${port} on ${hostname} is already in use by ${owner ?? "another process"}. ` +
+                    "Configure another port with `rho service set port <port>` and start the service again.",
+                  { cause: error },
+                ),
+              )
+            })
+          }),
+        )
+      const first = yield* serveAt(port, ownPort !== undefined)
+      // Whoever holds the default port was asked with the old password, and may be a stranger.
+      if (first === "taken") password = randomBytes(32).toString("base64url")
+      const server = first === "taken" ? yield* serveAt(ownPort, false) : first
+      // Only a port that could still be moved from is ever answered as taken.
+      if (server === "taken") return
       if (server === undefined) return
-      if (registrationFile !== undefined && config.remote !== undefined && NetAddress.isInetAddress(server.address)) {
-        const bound = NetAddress.formatIp(server.address.address)
-        // A wildcard bind also listens on loopback, which is all the tunnel needs to reach.
-        const target =
-          bound === "0.0.0.0" || bound === "::"
-            ? `127.0.0.1:${server.address.port}`
-            : NetAddress.formatInet(server.address)
-        const denied = yield* server.remoteAccessDenied
-        yield* denied !== undefined
-          ? Effect.logError(`${denied}; not starting the remote access tunnel`)
-          : Effect.forkScoped(
-              RemoteTunnel.run({
-                route: config.remote.route,
-                target,
-                onURL: (url) => {
-                  remote.urls = url === undefined ? [] : [url]
-                },
-              }),
-            )
+      // A computer that had the old tunnel on dials nobody for it any more. The app tells the person once.
+      if (registrationFile !== undefined && config.remote !== undefined) {
+        const { RhoRemote } = yield* Effect.promise(() => import("@openrho/server/rho-remote"))
+        yield* RhoRemote.oldWay(global.data).pipe(
+          Effect.andThen(ServiceConfig.forgetTunnel()),
+          // A folder that cannot be written is no reason not to start; the next start tries again.
+          Effect.catchCause((cause) => Effect.logWarning("the old tunnel's setting was not taken out", { cause })),
+        )
       }
       // The phone reaches this computer through one outbound socket to the RHOBEAR relay; never a public port, and
       // never while managed policy denies remote access.
-      if (!truthy(process.env.OPENCODE_SIMULATE) && NetAddress.isInetAddress(server.address) && (yield* server.remoteAccessDenied) === undefined) {
+      if (
+        !truthy(process.env.OPENRHO_SIMULATE) &&
+        NetAddress.isInetAddress(server.address) &&
+        (yield* server.remoteAccessDenied) === undefined
+      ) {
         const bound = NetAddress.formatIp(server.address.address)
         const target =
           bound === "0.0.0.0" || bound === "::"
             ? `http://127.0.0.1:${server.address.port}`
             : HttpServer.formatAddress(server.address)
-        const { RhoRemote } = yield* Effect.promise(() => import("@opencode/server/rho-remote"))
-        yield* RhoRemote.run({ target, password, version: OPENCODE_VERSION })
+        const { RhoRemote } = yield* Effect.promise(() => import("@openrho/server/rho-remote"))
+        yield* RhoRemote.run({ target, password, version: OPENRHO_VERSION, ...server.phone })
       }
       const url = HttpServer.formatAddress(server.address)
       console.log(options.mode === "stdio" ? JSON.stringify({ url }) : `server listening on ${url}`)
@@ -255,7 +285,7 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
 const SERVICE_IDLE = "15 minutes"
 
 function serviceIdle() {
-  const idle = process.env.OPENCODE_TEST_HOME ? Number(process.env.OPENCODE_SERVICE_IDLE_MS) : Number.NaN
+  const idle = process.env.OPENRHO_TEST_HOME ? Number(process.env.OPENRHO_SERVICE_IDLE_MS) : Number.NaN
 
   return Number.isFinite(idle) && idle > 0 ? Duration.millis(idle) : SERVICE_IDLE
 }

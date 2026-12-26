@@ -1,11 +1,17 @@
+import type { SessionStructuredError } from "@openrho/client/promise"
 import type { PartRef } from "./timeline-row"
 
 export type TurnLimitKind = "free-limit" | "go-limit" | "budget-limit" | "model-budget-limit"
+
+export type TurnErrorCause = SessionStructuredError
 
 export type TurnErrorInfo = {
   readonly text: string
   readonly kind?: TurnLimitKind
   readonly resetAt?: number
+  readonly cause?: TurnErrorCause
+  readonly provider?: string
+  readonly at?: number
 }
 
 export type TurnThinkingPlacement = "separate" | "grouped" | "hidden"
@@ -19,7 +25,15 @@ export type TurnPhase =
   | { readonly status: "idle" }
   | { readonly status: "working" }
   | { readonly status: "thinking"; readonly ref: PartRef; readonly placement: "separate" | "grouped" }
-  | { readonly status: "retrying"; readonly attempt: number; readonly message: string; readonly next: number }
+  | {
+      readonly status: "retrying"
+      readonly attempt: number
+      readonly message: string
+      readonly next: number
+      readonly cause?: TurnErrorCause
+      readonly provider?: string
+      readonly at?: number
+    }
   | { readonly status: "failed"; readonly error: TurnErrorInfo }
   | { readonly status: "interrupted" }
 
@@ -32,7 +46,14 @@ export type TurnPhaseEvent =
       readonly session: "idle" | "busy" | "retry"
       readonly completed: boolean
       readonly reasoning?: { readonly ref: PartRef; readonly placement: TurnThinkingPlacement }
-      readonly retry?: { readonly attempt: number; readonly message: string; readonly next: number }
+      readonly retry?: {
+        readonly attempt: number
+        readonly message: string
+        readonly next: number
+        readonly cause?: TurnErrorCause
+        readonly provider?: string
+        readonly at?: number
+      }
       readonly error?: { readonly interrupted: true } | { readonly interrupted: false; readonly info: TurnErrorInfo }
     }
   | { readonly type: "idle.failed"; readonly error: TurnErrorInfo }
@@ -88,17 +109,41 @@ export function sameTurnPhase(a: TurnPhase, b: TurnPhase) {
   if (a.status === "thinking") return b.status === "thinking" && a.placement === b.placement && sameRef(a.ref, b.ref)
 
   if (a.status === "retrying")
-    return b.status === "retrying" && a.attempt === b.attempt && a.message === b.message && a.next === b.next
+    return (
+      b.status === "retrying" &&
+      a.attempt === b.attempt &&
+      a.message === b.message &&
+      a.next === b.next &&
+      a.provider === b.provider &&
+      a.at === b.at &&
+      sameCause(a.cause, b.cause)
+    )
 
   if (a.status === "failed")
     return (
       b.status === "failed" &&
       a.error.text === b.error.text &&
       a.error.kind === b.error.kind &&
-      a.error.resetAt === b.error.resetAt
+      a.error.resetAt === b.error.resetAt &&
+      a.error.provider === b.error.provider &&
+      a.error.at === b.error.at &&
+      sameCause(a.error.cause, b.error.cause)
     )
 
   return a.status === b.status
+}
+
+function sameCause(a: TurnErrorCause | undefined, b: TurnErrorCause | undefined) {
+  return (
+    a === b ||
+    (!!a &&
+      !!b &&
+      a.type === b.type &&
+      a.message === b.message &&
+      a.status === b.status &&
+      a.retryAfterMs === b.retryAfterMs &&
+      a.response?.body === b.response?.body)
+  )
 }
 
 export function isInterruptedError(error: { readonly type: string } | undefined) {

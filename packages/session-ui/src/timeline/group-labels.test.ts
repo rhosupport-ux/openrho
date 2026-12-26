@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
-import { useI18n } from "@opencode/ui/context/i18n"
+import { useI18n } from "@openrho/ui/context/i18n"
 import { labTool } from "../lab/current-session-scenarios"
-import { contextGroupLabel } from "../tools/context-group-label"
+import { contextGroupLabel, plainGroupLabel } from "../tools/context-group-label"
 import type { ContextGroupPart } from "../tools/tool-renderer"
 import { labelGroups } from "./group-label-fixtures"
 
@@ -73,5 +73,16 @@ describe("group labels", () => {
       "Used 2 Tool",
     )
     expect(contextGroupLabel([mixed], i18n).text).toBe("Used 1 Execute")
+  })
+
+  test("a plain label counts the steps and names no tool", () => {
+    const read = labTool("r1", "read", "completed", { path: "/repo/a.ts" })
+    const shell = labTool("s1", "shell", "completed", { command: "ls" })
+    const thoughts = labelGroups.thoughts.flatMap((part): ContextGroupPart[] => (part.type === "event" ? [] : [part]))
+
+    expect(plainGroupLabel([shell], i18n).text).toBe("1 step")
+    expect(plainGroupLabel([...thoughts, shell, read], i18n).text).toBe("2 steps")
+    expect(plainGroupLabel(thoughts, i18n).text).toBe("Thought about it")
+    expect(plainGroupLabel([{ type: "notice", id: "n1", render: () => null }], i18n).text).toBe("Updates")
   })
 })

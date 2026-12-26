@@ -1,13 +1,13 @@
 export * as PermissionSaved from "./saved.js"
 
-import { eq } from "drizzle-orm"
+import { eq, or } from "drizzle-orm"
 import { Context, DateTime, Effect, Layer, Schema } from "effect"
-import type { Project } from "@opencode/schema/project"
+import type { Project } from "@openrho/schema/project"
 import { Database } from "../database/database.js"
 import { isUniqueViolation } from "../database/errors.js"
-import { makeGlobalNode } from "@opencode/util/effect/app-node"
+import { makeGlobalNode } from "@openrho/util/effect/app-node"
 import { PermissionTable } from "./sql.js"
-import { PermissionSaved } from "@opencode/schema/permission-saved"
+import { PermissionSaved } from "@openrho/schema/permission-saved"
 
 export const ID = PermissionSaved.ID
 export type ID = typeof ID.Type
@@ -48,7 +48,7 @@ export interface Interface {
   readonly remove: (id: ID) => Effect.Effect<void>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/PermissionSaved") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/PermissionSaved") {}
 
 const layer = Layer.effect(
   Service,
@@ -59,7 +59,12 @@ const layer = Layer.effect(
       const rows = yield* db
         .select()
         .from(PermissionTable)
-        .where(input?.projectID ? eq(PermissionTable.project_id, input.projectID) : undefined)
+        // A yes to ringing is the person's, not one folder's: it counts and is listed in every project.
+        .where(
+          input?.projectID
+            ? or(eq(PermissionTable.project_id, input.projectID), eq(PermissionTable.action, "call"))
+            : undefined,
+        )
         .all()
         .pipe(Effect.orDie)
       return rows.map(info)

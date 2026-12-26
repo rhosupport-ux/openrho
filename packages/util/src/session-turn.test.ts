@@ -117,6 +117,27 @@ test("measures a marker-era turn from its first prompt across steers", () => {
   expect(SessionTurn.tokensPerSecond(messages, final, { index: 6, legacy: true })).toBe(20)
 })
 
+test("counts a turn from the prompt, not from a note a fork left before it", () => {
+  const note = (id: string, created: number): Message => ({ type: "synthetic", id, time: { created } })
+  const first = step("first-step", { created: 2_400_100, streamed: 2_400_300, completed: 2_400_400 }, 10)
+  const final = step("second-step", { created: 2_402_000, streamed: 2_402_200, completed: 2_403_000 }, 10)
+  const messages: Message[] = [
+    input("copied-input", 0),
+    step("copied-step", { created: 100, completed: 200 }),
+    { type: "idle", id: "idle-1", time: { created: 300 } },
+    note("fork-of-the-fork", 1_000),
+    note("fork", 1_200_000),
+    input("input", 2_400_000),
+    first,
+    input("steer", 2_401_000),
+    final,
+  ]
+
+  expect(SessionTurn.duration(messages, first)).toBe(400)
+  expect(SessionTurn.duration(messages, final)).toBe(3_000)
+  expect(SessionTurn.tokensPerSecond(messages, final)).toBe(50)
+})
+
 function input(id: string, created: number): Message {
   return { type: "user", id, time: { created } }
 }

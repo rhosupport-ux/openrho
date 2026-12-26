@@ -1,32 +1,33 @@
 import { beforeEach, describe, expect } from "bun:test"
 import { createECDH, createDecipheriv, hkdfSync } from "node:crypto"
 import { Context, DateTime, Deferred, Duration, Effect, Layer } from "effect"
-import { Agent } from "@opencode/core/agent"
-import { Bus } from "@opencode/core/bus"
-import type { Instance } from "@opencode/core/instance"
-import { Job } from "@opencode/core/job"
-import type { Recovery } from "@opencode/core/job/recovery"
-import { KV } from "@opencode/core/kv"
-import { Location } from "@opencode/core/location"
-import { LocationServiceMap } from "@opencode/core/location-service-map"
-import { Model } from "@opencode/core/model"
-import { PluginHooks } from "@opencode/core/plugin/hooks"
-import { Project } from "@opencode/core/project"
-import { Provider } from "@opencode/core/provider"
-import { PushCrypto } from "@opencode/core/push/crypto"
-import { PushList } from "@opencode/core/push/list"
-import { PushSender } from "@opencode/core/push/sender"
-import { PushWatcher } from "@opencode/core/push/watcher"
-import { Session } from "@opencode/core/session"
-import { SessionMessage } from "@opencode/core/session/message"
-import { Form } from "@opencode/schema/form"
-import { Money } from "@opencode/schema/money"
-import { Permission } from "@opencode/schema/permission"
-import { Push } from "@opencode/schema/push"
-import { AbsolutePath } from "@opencode/schema/schema"
-import { SessionEvent } from "@opencode/schema/session-event"
-import { LayerNodePlatform } from "@opencode/util/effect/app-node-platform"
-import { LayerNode } from "@opencode/util/effect/layer-node"
+import { Agent } from "@openrho/core/agent"
+import { Bus } from "@openrho/core/bus"
+import type { Instance } from "@openrho/core/instance"
+import { Job } from "@openrho/core/job"
+import type { Recovery } from "@openrho/core/job/recovery"
+import { KV } from "@openrho/core/kv"
+import { Location } from "@openrho/core/location"
+import { LocationServiceMap } from "@openrho/core/location-service-map"
+import { Model } from "@openrho/core/model"
+import { PluginHooks } from "@openrho/core/plugin/hooks"
+import { NoticeRules } from "@openrho/core/notice-rules"
+import { Project } from "@openrho/core/project"
+import { Provider } from "@openrho/core/provider"
+import { PushCrypto } from "@openrho/core/push/crypto"
+import { PushList } from "@openrho/core/push/list"
+import { PushSender } from "@openrho/core/push/sender"
+import { PushWatcher } from "@openrho/core/push/watcher"
+import { Session } from "@openrho/core/session"
+import { SessionMessage } from "@openrho/core/session/message"
+import { Form } from "@openrho/schema/form"
+import { Money } from "@openrho/schema/money"
+import { Permission } from "@openrho/schema/permission"
+import { Push } from "@openrho/schema/push"
+import { AbsolutePath } from "@openrho/schema/schema"
+import { SessionEvent } from "@openrho/schema/session-event"
+import { LayerNodePlatform } from "@openrho/util/effect/app-node-platform"
+import { LayerNode } from "@openrho/util/effect/layer-node"
 import { makeLocationServiceMap } from "./fixture/location-service-map"
 import { testEffect } from "./lib/effect"
 import { waitUntil } from "./lib/eventually"
@@ -52,6 +53,7 @@ const grandchildID = Session.ID.make("ses_push_grandchild")
 const messageID = SessionMessage.ID.create()
 
 const idleID = Session.ID.make("ses_push_idle")
+const sideID = Session.ID.make("ses_push_side")
 const running = Location.Ref.make({ directory: AbsolutePath.make("/tmp/push") })
 const idle = Location.Ref.make({ directory: AbsolutePath.make("/tmp/push-idle") })
 
@@ -72,6 +74,13 @@ const sessions = new Map([
   [childID, session(childID, "Look for the cause", parentID, idle)],
   [grandchildID, session(grandchildID, "Read the logs", childID)],
   [idleID, session(idleID, "Tidy the docs", undefined, idle)],
+  [
+    sideID,
+    Session.Info.make({
+      ...session(sideID, "How is it going?"),
+      metadata: { "openrho/beside": { sessionID: parentID, title: "Fix the login bug" } },
+    }),
+  ],
 ])
 
 const nodes = LayerNode.group([
@@ -81,6 +90,7 @@ const nodes = LayerNode.group([
   KV.node,
   Bus.node,
   LocationServiceMap.node,
+  NoticeRules.node,
 ])
 const it = testEffect(
   LayerNode.compile(nodes, {
@@ -190,6 +200,9 @@ describe("PushWatcher", () => {
 
       yield* step(childID)
       yield* bus.publish(SessionEvent.Execution.Succeeded, { sessionID: childID })
+      // The person hears what the side chat of a talk answers: no phone rings for it.
+      yield* step(sideID)
+      yield* bus.publish(SessionEvent.Execution.Succeeded, { sessionID: sideID })
       yield* bus.publish(SessionEvent.Execution.Succeeded, { sessionID: parentID })
       yield* step(parentID)
       yield* bus.publish(SessionEvent.Execution.Interrupted, { sessionID: parentID, reason: "user" })
@@ -236,6 +249,43 @@ describe("PushWatcher", () => {
           },
         },
       ])
+    }),
+  )
+
+  it.live("tells no phone in the quiet hours, and tells the next thing after them", () =>
+    Effect.gen(function* () {
+      const bus = yield* Bus.Service
+      const rules = yield* NoticeRules.Service
+      const key = yield* phone()
+      const asked = (id: string) =>
+        bus.publish(Permission.Event.Asked, {
+          id: Permission.ID.make(id),
+          sessionID: parentID,
+          action: "bash",
+          resources: ["git push"],
+        })
+
+      // The same minute twice is the whole day.
+      yield* rules.quiet({ on: true, from: 0, to: 0 })
+      yield* step(parentID)
+      yield* bus.publish(SessionEvent.Execution.Succeeded, { sessionID: parentID })
+      yield* asked("per_quiet")
+      yield* bus.publish(Form.Event.Created, {
+        form: {
+          id: Form.ID.make("frm_quiet"),
+          sessionID: parentID,
+          title: "Which one?",
+          metadata: { kind: "question" },
+          fields: [{ key: "q0", title: "Which one?", type: "string" }],
+        },
+      })
+      // Whatever was on its way has arrived by then.
+      yield* Effect.sleep("200 millis")
+      yield* rules.quiet({ on: false, from: 0, to: 0 })
+      yield* asked("per_loud")
+      yield* waitUntil(Effect.sync(() => boxes.some((box) => open(key, box).id === "per_loud")))
+
+      expect(boxes.map((box) => open(key, box).id)).toEqual(["per_loud"])
     }),
   )
 

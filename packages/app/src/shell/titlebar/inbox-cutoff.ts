@@ -1,4 +1,4 @@
-import type { SessionInfo } from "@opencode/client/promise"
+import type { SessionInfo } from "@openrho/client/promise"
 
 export type InboxServerCutoffs = Readonly<Record<string, number>>
 

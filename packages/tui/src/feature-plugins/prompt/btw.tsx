@@ -1,4 +1,4 @@
-import { Plugin } from "@opencode/plugin/tui"
+import { Plugin } from "@openrho/plugin/tui"
 import { TextAttributes, type ScrollBoxRenderable } from "@opentui/core"
 import { useKeyboard, useTerminalDimensions } from "@opentui/solid"
 import { createMemo, createSignal, Show } from "solid-js"
@@ -7,6 +7,7 @@ import { useConfig } from "../../config"
 import { useClipboard } from "../../context/clipboard"
 import { Keymap } from "../../context/keymap"
 import { useTheme, useThemes } from "../../context/theme"
+import { useRhoLook } from "../../component/rho-look"
 import { usePlugin } from "../../plugin/context"
 import { DIALOG_INSET, DialogBleed, DialogFooter, DialogHeader, DialogLayout } from "../../ui/dialog"
 import { useSessionLinks } from "../../ui/session-link"
@@ -22,18 +23,18 @@ const instructions = [
 ].join(" ")
 
 export default Plugin.define({
-  id: "opencode.btw",
+  id: "openrho.btw",
   setup(context) {
     const [pending, setPending] = createSignal(0)
 
     context.ui.slot({
       append: "prompt.footer.status",
       render: () => {
-        const theme = useTheme()
+        const look = useRhoLook()
         return (
           <Show when={pending() > 0}>
             <box flexShrink={0}>
-              <Spinner color={theme.hue.interactive[200]}>/btw</Spinner>
+              <Spinner color={look.work}>/btw</Spinner>
             </box>
           </Show>
         )

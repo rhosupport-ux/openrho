@@ -7,7 +7,14 @@ export default Runtime.handler(Commands.commands.run, (input) =>
   Effect.gen(function* () {
     const { reportRunError, runNonInteractive } = yield* Effect.promise(() => import("../../run/run"))
     // A one-off run uses the background service when it is already up, but never leaves a new one running.
-    const server = yield* ServerConnection.resolve({ autostart: false }).pipe(
+    const server = yield* ServerConnection.resolve({
+      autostart: false,
+      mismatch: "replace",
+      onStart: (reason, previous) => {
+        if (reason !== "version-mismatch") return
+        process.stderr.write(`Changing over the background server from ${previous ?? "an older version"}...\n`)
+      },
+    }).pipe(
       Effect.tapError((error) => Effect.logError("run could not resolve its server", { cause: error })),
       Effect.catch((error) => Effect.sync(() => reportRunError(input, error.message))),
     )

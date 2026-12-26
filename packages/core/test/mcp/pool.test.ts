@@ -2,10 +2,10 @@ import { describe, expect, test } from "bun:test"
 import fs from "node:fs/promises"
 import path from "node:path"
 import FastCheck from "fast-check"
-import { ConfigMCP } from "@opencode/schema/config/mcp"
-import { Integration } from "@opencode/core/integration"
-import { McpPool } from "@opencode/core/mcp/pool"
-import { isRecord } from "@opencode/util/record"
+import { ConfigMCP } from "@openrho/schema/config/mcp"
+import { Integration } from "@openrho/core/integration"
+import { McpPool } from "@openrho/core/mcp/pool"
+import { isRecord } from "@openrho/util/record"
 import { Duration, Effect, Layer, Schema } from "effect"
 import { tmpdirScoped } from "../fixture/tmpdir"
 import { testEffect } from "../lib/effect"
@@ -222,12 +222,18 @@ describe("MCP pool", () => {
 
         // Without a cwd each directory runs its own.
         const loose = stdio({ era: "modern" }, { pool: true, pids: path.join(tmp, "loose") })
-        for (const directory of DIRECTORIES) yield* (yield* open(loose, directory)).close
+        for (const directory of DIRECTORIES) {
+          const place = yield* open(loose, directory)
+          yield* place.mcp.callTool({ server: "fixture", name: "echo" })
+          yield* place.close
+        }
         expect(yield* pids("loose")).toHaveLength(2)
 
         const fixed = stdio({ era: "modern" }, { pool: true, pids: path.join(tmp, "fixed"), cwd: DIRECTORIES[0] })
         const a = yield* open(fixed, DIRECTORIES[0])
         const b = yield* open(fixed, DIRECTORIES[1])
+        // Both use it, whatever the second already knew of its tools.
+        yield* b.mcp.callTool({ server: "fixture", name: "echo" })
         const started = yield* pids("fixed")
         expect(started).toHaveLength(1)
 

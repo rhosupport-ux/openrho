@@ -1,5 +1,5 @@
 /* oxlint-disable anti-slop/no-unsafe-dictionary-type -- option and settings bags are passed along as the server sends them */
-import type { ProjectListOutput, WorktreeDirectory } from "@opencode/client/promise"
+import type { ProjectListOutput, WorktreeDirectory } from "@openrho/client/promise"
 
 export type Project = Omit<ProjectListOutput[number], "canonical"> & {
   worktree: string
@@ -102,7 +102,12 @@ type Model = {
   options: Record<string, unknown>
   headers: Record<string, string>
   release_date: string
+  /** From the least thinking to the most. */
   variants?: Record<string, Record<string, unknown>>
+  /** The level in use while the person chose none. */
+  defaultVariant?: string
+  /** What its maker sends of its thoughts. */
+  thoughts?: "full" | "summary" | "none"
   /** Set on a model that is another model (`base`) served faster or slower, such as "gpt-5.5-fast". */
   speed?: { base: string; id: string; faster: boolean }
   /** Set while the model costs less than its regular price: the share of it (0 is free), until the day it ends. */

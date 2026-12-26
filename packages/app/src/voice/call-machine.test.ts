@@ -243,3 +243,12 @@ test("captions grow per utterance, keep the last four, survive Rejoin and clear 
 
   expect(voiceCallView(ended).captions).toEqual([])
 })
+
+// A restart of a muted call must not open the microphone again.
+test("a call started muted connects muted", () => {
+  const begun = transitionVoiceCall(createVoiceCallState<Ctx>(), { ...start, muted: true })
+
+  expect(begun.effects).toEqual([
+    { type: "connect", attempt: 1, server, ctx, viewing: here, muted: true, timeout: CONNECT_TIMEOUT },
+  ])
+})

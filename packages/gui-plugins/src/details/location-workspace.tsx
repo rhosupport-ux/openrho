@@ -1,7 +1,7 @@
-import { Icon } from "@opencode/ui/icon"
-import { Menu } from "@opencode/ui/menu"
+import { Icon } from "@openrho/ui/icon"
+import { Menu } from "@openrho/ui/menu"
 import { Show } from "solid-js"
-import type { BuiltinSlotMap } from "@opencode/plugin/gui/builtin"
+import type { BuiltinSlotMap } from "@openrho/plugin/gui/builtin"
 import { SessionWorkspaceMenu, type WorkspaceMoveControllers } from "./workspace-menu"
 
 export default function SessionLocationWorkspace(
@@ -19,19 +19,22 @@ export default function SessionLocationWorkspace(
   return (
     <Show when={props.session.project}>
       {(project) => (
-        <Show
-          when={!props.session.server.data.session.get(props.session.id)?.parentID}
-          fallback={<Menu.Item disabled>{location()}</Menu.Item>}
-        >
-          <SessionWorkspaceMenu
-            sub
-            session={props.session}
-            project={project()}
-            directory={props.session.directory}
-            moves={props.moves}
+        // A computer opened through the account's door has no worktrees to move between; its folder is shown as it is.
+        <Show when={props.session.server.reach.worktrees} fallback={<Menu.Item disabled>{location()}</Menu.Item>}>
+          <Show
+            when={!props.session.server.data.session.get(props.session.id)?.parentID}
+            fallback={<Menu.Item disabled>{location()}</Menu.Item>}
           >
-            {location()}
-          </SessionWorkspaceMenu>
+            <SessionWorkspaceMenu
+              sub
+              session={props.session}
+              project={project()}
+              directory={props.session.directory}
+              moves={props.moves}
+            >
+              {location()}
+            </SessionWorkspaceMenu>
+          </Show>
         </Show>
       )}
     </Show>

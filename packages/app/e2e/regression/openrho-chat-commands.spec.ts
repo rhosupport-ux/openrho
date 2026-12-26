@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test"
 import { openPaletteWorkspace, paletteSession, runCommand } from "../utils/command-palette"
 
-// OpenRho's frame replaces OpenCode's session header, but not the commands it carried: a chat is still renamed and
+// OpenRho's frame replaces upstream's session header, but not the commands it carried: a chat is still renamed and
 // deleted from the command palette and the composer's slash commands.
 
 // Rename requests for the open chat (`PATCH /api/session/:id`); the mock stores the new title for later reads.
@@ -19,8 +19,8 @@ test.beforeEach(async ({ page }) => {
 })
 
 test("the palette's Rename session renames the chat in a dialog", async ({ page }) => {
-  await runCommand(page, "Rename session")
-  const title = page.getByRole("dialog").getByRole("textbox", { name: "Rename session" })
+  await runCommand(page, "Rename chat")
+  const title = page.getByRole("dialog").getByRole("textbox", { name: "Rename chat" })
   await expect(title).toHaveValue(paletteSession.title)
   await title.fill("Renamed in OpenRho")
   await page.getByRole("dialog").getByRole("button", { name: "Save" }).click()
@@ -55,9 +55,9 @@ test("/server opens the catalog from a connected chat", async ({ page }) => {
 })
 
 test("the palette's Delete session asks before deleting the chat", async ({ page }) => {
-  await runCommand(page, "Delete session")
+  await runCommand(page, "Delete chat")
 
-  await expect(page.getByRole("dialog").getByText(`Delete session "${paletteSession.title}"?`)).toBeVisible()
+  await expect(page.getByRole("dialog").getByText(`Delete chat "${paletteSession.title}"?`)).toBeVisible()
 })
 
 test("Mod+F finds in the chat, though the frame hides the header that held the find bar", async ({ page }) => {

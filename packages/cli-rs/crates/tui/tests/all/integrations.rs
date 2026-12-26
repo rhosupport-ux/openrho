@@ -7,12 +7,12 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use opencode_api::generated::IntegrationID;
-use opencode_tui::{Args, Deps, Route};
+use openrho_api::generated::IntegrationID;
+use openrho_tui::{Args, Deps, Route};
 use serde_json::{Value, json};
 
-const DIRECTORY: &str = "/tmp/opencode/app";
-const QUERY: &str = "location%5Bdirectory%5D=%2Ftmp%2Fopencode%2Fapp";
+const DIRECTORY: &str = "/tmp/openrho/app";
+const QUERY: &str = "location%5Bdirectory%5D=%2Ftmp%2Fopenrho%2Fapp";
 
 type Logged = (String, String, Value);
 
@@ -27,15 +27,15 @@ fn credential(id: &str, label: &str, status: Option<Value>) -> Value {
 fn integrations() -> Value {
     json!([
         {
-            "id": "opencode", "name": "OpenCode Console",
-            "methods": [{ "type": "oauth", "id": "device", "label": "Sign in with OpenCode" }],
+            "id": "openrho", "name": "Upstream Console",
+            "methods": [{ "type": "oauth", "id": "device", "label": "Sign in with OpenRho" }],
             "connections": [credential("cred_work", "work", None), credential("cred_home", "home", None)],
         },
-        // Hidden: OpenCode Go is listed only once a Go key is saved.
+        // Hidden: Upstream Go is listed only once a Go key is saved.
         {
-            "id": "opencode-go", "name": "OpenCode Go",
+            "id": "opencode-go", "name": "Upstream Go",
             "methods": [{ "type": "key" }],
-            "connections": [{ "type": "env", "name": "OPENCODE_API_KEY" }],
+            "connections": [{ "type": "env", "name": "OPENRHO_API_KEY" }],
         },
         {
             "id": "openai", "name": "OpenAI",
@@ -138,7 +138,7 @@ struct Kit {
     status: Arc<Mutex<Value>>,
     log: Log,
     opened: Rc<RefCell<Vec<String>>>,
-    _home: opencode_util::temp::TempDir,
+    _home: openrho_util::temp::TempDir,
 }
 
 deref_harness!(Kit);
@@ -149,13 +149,13 @@ impl Kit {
     }
 
     fn with(integrations: Value, mode: &'static str) -> Self {
-        let home = opencode_util::temp::tempdir().unwrap();
+        let home = openrho_util::temp::tempdir().unwrap();
         let status = Arc::new(Mutex::new(pending()));
         let fake = fake(integrations, status.clone(), mode);
         let log = fake.log();
         let deps = Deps {
             directory: DIRECTORY.into(),
-            config: support::config(support::decode(r#"{ "theme": { "name": "opencode", "mode": "dark" } }"#)),
+            config: support::config(support::decode(r#"{ "theme": { "name": "openrho", "mode": "dark" } }"#)),
             roots: support::roots(support::home_paths(home.path()), "test"),
             route: Route::Home,
             ..support::deps(Arc::new(fake))
@@ -505,7 +505,7 @@ fn removing_the_last_account_disconnects() {
     kit.down(1);
     kit.app.press("ctrl+d");
     kit.app.press("ctrl+d");
-    kit.wait_for("Disconnected OpenCode Console");
+    kit.wait_for("Disconnected Upstream Console");
     assert!(!kit.tui.dialogs.is_open());
     assert_eq!(kit.writes(), [write("DELETE", "/api/credential/cred_work", Value::Null)]);
 }
@@ -513,7 +513,7 @@ fn removing_the_last_account_disconnects() {
 #[test]
 fn an_mcp_sign_in_goes_straight_to_its_method() {
     let kit = Kit::new();
-    opencode_tui::dialogs::integration::show_auto_connect(&kit.tui, &IntegrationID("mcp_notion".into()), None);
+    openrho_tui::dialogs::integration::show_auto_connect(&kit.tui, &IntegrationID("mcp_notion".into()), None);
     kit.wait_for("Waiting for authorization");
     assert_eq!(
         kit.writes(),
@@ -537,7 +537,7 @@ fn a_command_connect_shows_its_output_and_completes() {
         "status": "pending", "message": "Visit example.test and enter 1234\n",
         "time": { "created": 1, "expires": 2 },
     });
-    opencode_tui::dialogs::integration::show_auto_connect(&kit.tui, &IntegrationID("mcp_cli".into()), None);
+    openrho_tui::dialogs::integration::show_auto_connect(&kit.tui, &IntegrationID("mcp_cli".into()), None);
     kit.wait_for("Visit example.test and enter 1234");
     kit.wait_for("Waiting for command to finish");
     *kit.status.lock().unwrap() = json!({
@@ -580,7 +580,7 @@ fn form_steps_open_a_link_take_an_own_answer_and_a_multiselect() {
         "connections": [],
     }));
     let kit = Kit::with(list, "auto");
-    opencode_tui::dialogs::integration::show_auto_connect(&kit.tui, &IntegrationID("mcp_aws".into()), None);
+    openrho_tui::dialogs::integration::show_auto_connect(&kit.tui, &IntegrationID("mcp_aws".into()), None);
     kit.wait_for("Open link");
     assert!(!kit.app.text().contains("I finished"));
     kit.app.press("return");
@@ -661,7 +661,7 @@ fn a_google_ai_plan_sign_in_selects_hydrogen_at_high_instead_of_the_picker() {
         ("POST", "/api/integration/google-ai-plan/connect/key") => (204, Value::Null),
         _ => support::base(seen, DIRECTORY),
     });
-    let home = opencode_util::temp::tempdir().unwrap();
+    let home = openrho_util::temp::tempdir().unwrap();
     let deps = Deps {
         directory: DIRECTORY.into(),
         roots: support::roots(support::home_paths(home.path()), "test"),
@@ -694,7 +694,7 @@ fn connecting_an_integration_lists_every_provider_it_serves() {
             list(
                 DIRECTORY,
                 json!([{
-                    "id": "opencode", "name": "OpenCode",
+                    "id": "openrho", "name": "OpenRho",
                     "methods": [{ "type": "key", "id": "key", "label": "API key" }],
                     "connections": [{ "type": "credential", "id": "cred_1", "label": "Personal", "method": "key" }],
                 }]),
@@ -706,12 +706,12 @@ fn connecting_an_integration_lists_every_provider_it_serves() {
                 DIRECTORY,
                 json!([
                     {
-                        "id": "opencode", "name": "Personal / OpenCode", "integrationID": "opencode",
-                        "activation": "enabled", "package": "opencode",
+                        "id": "openrho", "name": "Personal / OpenRho", "integrationID": "openrho",
+                        "activation": "enabled", "package": "openrho",
                     },
                     {
-                        "id": "opencode-go", "name": "OpenCode Go", "integrationID": "opencode",
-                        "activation": "enabled", "package": "opencode",
+                        "id": "opencode-go", "name": "Upstream Go", "integrationID": "openrho",
+                        "activation": "enabled", "package": "openrho",
                     },
                     { "id": "ollama", "name": "Ollama", "activation": "enabled", "package": "openai-compatible" },
                 ]),
@@ -722,16 +722,16 @@ fn connecting_an_integration_lists_every_provider_it_serves() {
             list(
                 DIRECTORY,
                 json!([
-                    support::model("opencode", "zen", "Zen Model"),
+                    support::model("openrho", "zen", "Zen Model"),
                     support::model("opencode-go", "go", "Go Model"),
                     support::model("ollama", "local", "Local Model"),
                 ]),
             ),
         ),
-        ("POST", "/api/integration/opencode/connect/key") => (204, Value::Null),
+        ("POST", "/api/integration/openrho/connect/key") => (204, Value::Null),
         _ => support::base(seen, DIRECTORY),
     });
-    let home = opencode_util::temp::tempdir().unwrap();
+    let home = openrho_util::temp::tempdir().unwrap();
     let deps = Deps {
         directory: DIRECTORY.into(),
         roots: support::roots(support::home_paths(home.path()), "test"),

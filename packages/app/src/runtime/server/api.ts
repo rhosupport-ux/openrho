@@ -1,7 +1,7 @@
-import { OpenCode, withMediaRefs, type MediaRequestOptions } from "@opencode/client/promise"
+import { OpenRho, withMediaRefs, type MediaRequestOptions } from "@openrho/client/promise"
 import type { ServerConnection } from "@/runtime/server/registry"
 import { decode64 } from "@/runtime/persistence/base64"
-import { machineFileURL } from "@opencode/util/path"
+import { machineFileURL } from "@openrho/util/path"
 
 export function authTokenFromCredentials(input: { password: string }) {
   return btoa(`opencode:${input.password}`)
@@ -25,7 +25,7 @@ export type ServerRequestOptions = MediaRequestOptions
 
 export function createApiForServer(input: { server: ServerConnection.HttpBase; fetch?: typeof globalThis.fetch }) {
   return withMediaRefs(
-    OpenCode.make({
+    OpenRho.make({
       baseUrl: input.server.url,
       fetch: input.fetch,
       headers: input.server.password

@@ -55,9 +55,6 @@ export default {
   "mcp.error.status": "Conexiune eșuată",
   "mcp.error.actionLabel": "Detalii pentru {{name}}",
   "mcp.signIn.open": "Autentifică-te la {{name}}",
-  "mcp.signIn.description":
-    "Browserul se deschide ca să te autentifici la {{name}}. Dacă nu poate accesa mașina pe care rulează OpenRho, lipește mai jos URL-ul către care a fost redirecționat.",
-  "mcp.signIn.waiting": "Se așteaptă autorizarea…",
   "mcp.signIn.failed": "Autorizare eșuată: {{error}}",
   "mcp.signIn.expired": "Autorizarea a expirat",
   "mcp.signIn.openBrowser": "Deschide browserul",

@@ -54,9 +54,6 @@ export default {
   "mcp.error.status": "Холболт амжилтгүй",
   "mcp.error.actionLabel": "{{name}}-ийн дэлгэрэнгүй",
   "mcp.signIn.open": "{{name}}-д нэвтрэх",
-  "mcp.signIn.description":
-    "{{name}}-д нэвтрэхийн тулд таны хөтөч нээгдэнэ. Хэрэв хөтөч OpenRho ажиллаж буй машинд хүрч чадахгүй бол дахин чиглүүлсэн URL-ыг доор буулгана уу.",
-  "mcp.signIn.waiting": "Зөвшөөрөл хүлээж байна…",
   "mcp.signIn.failed": "Зөвшөөрөл амжилтгүй болсон: {{error}}",
   "mcp.signIn.expired": "Зөвшөөрлийн хугацаа дууссан",
   "mcp.signIn.openBrowser": "Хөтөч нээх",

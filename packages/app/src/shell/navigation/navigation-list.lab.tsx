@@ -1,8 +1,8 @@
 import { createMemoryHistory, MemoryRouter, Route } from "@solidjs/router"
 import { createMemo, Show } from "solid-js"
 import { createStore } from "solid-js/store"
-import { Icon } from "@opencode/ui/icon"
-import { IconButton } from "@opencode/ui/icon-button"
+import { Icon } from "@openrho/ui/icon"
+import { IconButton } from "@openrho/ui/icon-button"
 import { DialogLabRuntime, LAB_PROJECTS, LAB_SERVER } from "@/lab/dialog-runtime"
 import { useLanguage } from "@/runtime/i18n/language"
 import { ServerConnection } from "@/runtime/server/registry"
@@ -82,21 +82,21 @@ function session(
 }
 
 const S = {
-  restore: session("restore", "Restore workspace tabs", "prj_opencode", "idle", 5),
-  approval: session("approval", "Fix the flaky sidebar e2e test", "prj_opencode", "approval", 2),
+  restore: session("restore", "Restore workspace tabs", "prj_openrho", "idle", 5),
+  approval: session("approval", "Fix the flaky sidebar e2e test", "prj_openrho", "approval", 2),
   landing: session("landing", "Landing page spacing", "prj_website", "working", 1, { branch: "landing-spacing" }),
   sync: session(
     "sync",
     "Investigate synchronization across distributed sessions and remote worktrees",
-    "prj_opencode",
+    "prj_openrho",
     "question",
     8,
-    { server: build, worktree: "/Users/alex/work/opencode-sync", branch: "sync-worktrees" },
+    { server: build, worktree: "/Users/alex/work/openrho-sync", branch: "sync-worktrees" },
   ),
   guide: session("guide", "Review the keyboard navigation guide", "prj_docs", "unread", 20, { branch: undefined }),
   redirects: session("redirects", "Audit redirects", "prj_website", "failed", 180),
   search: session("search", "Search index refresh", "prj_docs", "idle", 1500, { muted: true }),
-  icons: session("icons", "Project icons", "prj_opencode", "idle", 2900),
+  icons: session("icons", "Project icons", "prj_openrho", "idle", 2900),
   examples: session("examples", "Update examples", "prj_docs", "idle", 4400, { server: build }),
   footer: session("footer", "Footer links", "prj_website", "idle", 6000),
   explore: session("explore", "Explore sidebar CSS", "prj_website", "working", 1, { parentID: "ses_landing" }),
@@ -108,8 +108,8 @@ const draft: NavDraft = {
   key: draftKey("lab-draft"),
   draftID: "lab-draft",
   server: local,
-  projectID: "prj_opencode",
-  directory: projects.prj_opencode.worktree,
+  projectID: "prj_openrho",
+  directory: projects.prj_openrho.worktree,
   preview: "Plan the navigation migration",
   updated: now,
 }
@@ -191,9 +191,9 @@ const fixtures: Record<Preset, SectionFixture[]> = {
   project: [
     ...top,
     {
-      id: "project:opencode",
+      id: "project:openrho",
       kind: "main",
-      heading: project("prj_opencode"),
+      heading: project("prj_openrho"),
       limit: 3,
       rows: [row(S.approval), row(S.sync), row(S.icons), row(S.restore, { pinned: true })],
     },

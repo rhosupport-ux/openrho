@@ -1,9 +1,9 @@
 import { createEffect, onCleanup, Show } from "solid-js"
 import { createMediaQuery } from "@solid-primitives/media"
-import { Icon } from "@opencode/ui/icon"
-import { IconButton } from "@opencode/ui/icon-button"
-import { Keybind } from "@opencode/ui/keybind"
-import { Tooltip } from "@opencode/ui/tooltip"
+import { Icon } from "@openrho/ui/icon"
+import { IconButton } from "@openrho/ui/icon-button"
+import { Keybind } from "@openrho/ui/keybind"
+import { Tooltip } from "@openrho/ui/tooltip"
 import { useCommand } from "@/shell/commands/command"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
@@ -142,17 +142,18 @@ export function SidebarToggle(props: { handoff?: "out" | "in" }) {
   )
 }
 
-// Where the collapsed sidebar's toggle sits at the start of the content area. Windows keeps its titlebar in vertical
-// tabs mode, so the toggle lives there instead.
+// Where the collapsed sidebar's toggle sits at the start of the content area. Windows and Linux keep their titlebar
+// in vertical tabs mode, so the toggle lives there instead.
 function useCollapsedSlot() {
   const platform = usePlatform()
   const settings = useSettings()
   const desktop = createMediaQuery("(min-width: 768px)")
-  const windows = () => platform.platform === "desktop" && platform.os === "windows"
+  const windows = () => platform.platform === "desktop" && (platform.os === "windows" || platform.os === "linux")
   const mac = () => platform.platform === "desktop" && platform.os === "macos" && !platform.windowFullscreen?.()
 
   return {
-    visible: () => !platform.settingsWindow && desktop() && !windows() && settings.appearance.tabLayout() !== "horizontal",
+    visible: () =>
+      !platform.settingsWindow && desktop() && !windows() && settings.appearance.tabLayout() !== "horizontal",
     open: settings.appearance.sidebarOpen,
     // Lays the toggle out as if the traffic lights were the header's first control.
     width: () =>

@@ -1,13 +1,13 @@
 import { NodeHttpClient } from "@effect/platform-node"
 import { homedir } from "node:os"
-import { Browser } from "@opencode/plugin-browser/rpc"
-import { OpenCode } from "@opencode/client/effect"
-import { SessionID } from "@opencode/schema/session-id"
+import { Browser } from "@openrho/plugin-browser/rpc"
+import { OpenRho } from "@openrho/client/effect"
+import { SessionID } from "@openrho/schema/session-id"
 import electron, { type BrowserWindow } from "electron"
 import { Cause, Deferred, Effect, ManagedRuntime, Option, Queue, Schedule, Schema, Stream } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
-import type { BuiltinMainStorage } from "@opencode/plugin/gui/builtin"
-import type { Embeds, Log, Persisted, ServerEndpoints, Windows } from "@opencode/plugin/gui/main"
+import type { BuiltinMainStorage } from "@openrho/plugin/gui/builtin"
+import type { Embeds, Log, Persisted, ServerEndpoints, Windows } from "@openrho/plugin/gui/main"
 import { createBrowserPage, type BrowserPage, type Shared } from "./chromium"
 import { browserFailure, CodedError, keepsOpenedTab, missingArtifact, PageEndedError, pageReports } from "./errors"
 import { createBrowserNetwork, createDirectNetwork, type BrowserNetwork } from "./network"
@@ -44,12 +44,15 @@ import { createPasskeyGroups } from "./passkey-groups"
 import { guardSession } from "./session-guard"
 import { extensionResource } from "./profile/extension-api/resource"
 import type { SitePermissions } from "./site-permissions"
+import { createAgentSignIn } from "./passwords/agent"
+import type { PasswordStore } from "./passwords/store"
+import { openSignIn } from "./passwords/window"
 import type { SystemMedia } from "./system-media"
 import { workspaceFile, type WorkspaceSource } from "./workspace-file"
 import { workspacePages } from "./workspace-pages"
 import { FileVerificationError } from "./file-verification"
 import type { HandlePath } from "./disk"
-import { artifactKind } from "@opencode/util/artifact"
+import { artifactKind } from "@openrho/util/artifact"
 import { fileTab, reusableFile, workspaceFileURL } from "./link"
 import { createPreviews } from "./profile/previews"
 import { pluginTabs } from "./plugin-tabs"
@@ -91,6 +94,10 @@ type Handle = {
   pluginTabs: ReturnType<typeof pluginTabs>
   /** Which tabs refuse passkeys together, by pop-up group; see `createPasskeyGroups`. */
   passkeys: ReturnType<typeof createPasskeyGroups>
+  /** Which tabs the agent can reach together, on every system: no saved password is filled in one of them. */
+  reach: ReturnType<typeof createPasskeyGroups>
+  /** The pages of such a group that have not given back yet what was filled in them. */
+  readonly holding: Set<BrowserPage>
   readonly storageKey: string
   /** Agent requests in flight by request ID. */
   requests: Map<string, AbortController>
@@ -116,6 +123,8 @@ export function createBrowserPane(input: {
   readonly profile: Profile
   /** The permission decisions the user kept for sites. */
   readonly sites: SitePermissions
+  /** The person's saved passwords. Only main reads one, to fill it. */
+  readonly passwords: PasswordStore
   /** The system's camera and microphone setting, and its prompt. */
   readonly system: SystemMedia
   /** Whether the build offers the device toolbar. */
@@ -148,6 +157,7 @@ export function createBrowserPane(input: {
   // Each page's download handler by its web contents ID. The profile guards its own session and owns this map; a remote
   // server's partition gets its own guard at registration, handing downloads to the same map.
   const downloads = input.profile.downloads
+  const signIns = createAgentSignIn({ store: input.passwords })
   // Warnings about Electron internals a page relies on, each logged once for the pane.
   const warned = new Set<string>()
 
@@ -192,6 +202,10 @@ export function createBrowserPane(input: {
 
       return bindings.length ? () => bindings.forEach((binding) => emit(binding, { type: "hardReload" })) : undefined
     },
+    /** The person turned passkeys off: every open page refuses them from now on, and a new one from its first document. */
+    refusePasskeys() {
+      livePages().forEach((page) => void page.restrictPasskeys().catch(() => undefined))
+    },
     async register(window: number, binding: string, target: Target) {
       const server = input.serverEndpoints.get(target.server)
 
@@ -210,7 +224,7 @@ export function createBrowserPane(input: {
       // A server on this machine reaches the same network as this desktop, so its pages browse in the profile. Another
       // server's pages need its network through a proxy, which Chromium sets per partition.
       const shared = server.sameMachine
-      const partition = shared ? input.profile.partition : `opencode-browser-${crypto.randomUUID()}`
+      const partition = shared ? input.profile.partition : `openrho-browser-${crypto.randomUUID()}`
 
       const remote = shared ? undefined : electron.session.fromPartition(partition)
       const abort = new AbortController()
@@ -251,6 +265,8 @@ export function createBrowserPane(input: {
         activity: restoredActivity(saved),
         ...rights,
         passkeys: createPasskeyGroups(),
+        reach: createPasskeyGroups(),
+        holding: new Set(),
         storageKey,
         requests: new Map(),
       }
@@ -271,7 +287,7 @@ export function createBrowserPane(input: {
 
             // The renderer never holds the managed sidecar's password; Node requests bypass
             // the webRequest header injection, so the host resolves the credential here in main.
-            const client = yield* OpenCode.make({ baseUrl: server.url }).pipe(
+            const client = yield* OpenRho.make({ baseUrl: server.url }).pipe(
               Effect.provideService(
                 HttpClient.HttpClient,
                 Object.keys(server.headers).length
@@ -706,6 +722,7 @@ export function createBrowserPane(input: {
       handles.get(binding)?.background.delete(event.tabID)
       handles.get(binding)?.pluginTabs.forget(event.tabID)
       handles.get(binding)?.passkeys.remove(event.tabID)
+      handles.get(binding)?.reach.remove(event.tabID)
     }
 
     dispatch({ type: "binding", binding, event })
@@ -891,6 +908,7 @@ export function createBrowserPane(input: {
     const activity = handle.activity.get(id) ?? options.activity ?? { agentRuns: 0 }
     handle.activity.set(id, activity)
     handle.passkeys.join(id, options.opener)
+    handle.reach.join(id, options.opener)
     const attempt = entry.nextAttempt
     const win = handle.win
     // Every callback is fenced to this page: a later page of the same tab has another attempt.
@@ -912,7 +930,7 @@ export function createBrowserPane(input: {
       id,
       activity,
       userInput: () => { if (current()) handle.pluginTabs.forget(id) },
-      passkeysRestricted: () => handle.passkeys.restricted(id),
+      passkeysRestricted: () => handle.passkeys.restricted(id) || !input.passwords.state().passkeys,
       // Every page of the group refuses from now on, or fails where it cannot; one created later refuses from its first
       // document.
       restrictPasskeys: () =>
@@ -921,6 +939,26 @@ export function createBrowserPane(input: {
 
           if (attempt !== undefined) void handle.pages.get(attempt)?.restrictPasskeys().catch(() => undefined)
         }),
+      passwords: handle.shared ? input.passwords : undefined,
+      used: input.passwords.used,
+      reach: {
+        reached: () => handle.reach.restricted(id),
+        // Every command waits for all of them, also one that comes while an earlier one still does.
+        take: async () => {
+          const others = handle.reach.restrict(id).flatMap((tabID) => {
+            const attempt = selectPageAttempt(machine.state, binding, tabID)
+
+            return (attempt !== undefined && handle.pages.get(attempt)) || []
+          })
+
+          // One page of the group can make another send its sign-in again.
+          if (others.length && [page, ...others].some((one) => one.signedIn())) [page, ...others].forEach((one) => one.withholdBodies())
+
+          others.forEach((one) => handle.holding.add(one))
+          // One that fails stops this command, and is tried again before the next.
+          await Promise.all([...handle.holding].map((one) => one.withdrawPasswords().then(() => handle.holding.delete(one))))
+        },
+      },
       partition: handle.partition,
       network: handle.network,
       initialize: options.initialize,
@@ -1339,11 +1377,61 @@ export function createBrowserPane(input: {
       return { value: inventory(binding, origin === "agent" ? "agent" : "window"), files: [] }
     }
 
+    if (action.type === "sign_in") {
+      const target = origin === "agent" ? acquire(action.tabID) : undefined
+      const handle = handles.get(binding)
+
+      if (!target || !handle) throw new Error("Browser tab is unavailable. Call browser.tabs.list({}) and use an existing tabID.")
+      await target.ready
+      signal.throwIfAborted()
+
+      const said = await signIns.run(
+        {
+          tab: `${binding}\n${action.tabID}`,
+          session: handle.session,
+          address: handle.shared ? target.contents.mainFrame.origin : undefined,
+          ask: (ask) => {
+            handle.background.delete(action.tabID)
+            present(action.tabID, "tab")
+
+            return target.askPassword(ask)
+          },
+          here: () => page(binding, action.tabID) !== undefined,
+          open: (entry, focus, stop) =>
+            openSignIn({
+              parent: handle.win,
+              partition: handle.partition,
+              downloads,
+              title: input.t("passwords.window"),
+              entry,
+              passkeys: process.platform === "win32" && input.passwords.state().passkeys,
+              focus,
+              signal: AbortSignal.any([stop, handle.abort.signal]),
+            }),
+          // The sign-in is the browser's now; this page still shows what it was sent before.
+          done: async () => {
+            const live = page(binding, action.tabID)
+            await live?.execute({ action: { type: "reload", tabID: action.tabID }, files: [] }, handle.abort.signal, "agent").catch(() => undefined)
+
+            if (live) refresh(binding, action.tabID, live)
+          },
+        },
+        signal,
+      )
+
+      const tab = page(binding, action.tabID)?.state() ?? selectTabSlot(machine.state, binding, action.tabID)?.tab
+
+      if (!tab) throw new Error(`The tab was closed meanwhile (${said.status}). Call browser.tabs.list({}) and go on in an existing tab, or open one.`)
+
+      return { value: { tab, ...said }, files: [] }
+    }
+
     const url = action.type === "navigate.path" ? await fileURL(action.path) : undefined
 
     if (action.type === "navigate" || action.type === "navigate.path" || action.type === "back" || action.type === "forward" || action.type === "reload")
       handles.get(binding)?.pluginTabs.forget(action.tabID)
-    const target = acquire(action.tabID)
+    // A wait only observes the page: the person's tab stays theirs, with what was filled in it, and its passkeys.
+    const target = action.type === "wait" ? load(binding, action.tabID) : acquire(action.tabID)
 
     if (!target) throw new Error("Browser tab is unavailable. Call browser.tabs.list({}) and use an existing tabID.")
 

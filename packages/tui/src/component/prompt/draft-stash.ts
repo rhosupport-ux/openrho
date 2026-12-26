@@ -1,5 +1,5 @@
 import type { WidthMethod } from "@opentui/core"
-import { appendPrompt, removePrompt, type PromptInfo } from "../../prompt/history"
+import { appendPrompt, emptyPrompt, removePrompt, type PromptInfo } from "../../prompt/history"
 import type { PromptRef } from "./index"
 
 // Holds one in-progress draft per tab across Prompt remounts. A draft is
@@ -60,6 +60,17 @@ export function appendToSessionPrompt(
   composer.set(appendPrompt(before, prompt, widthMethod))
   if (options?.redoable !== false) record(sessionID, prompt, at)
   return composer
+}
+
+/** Keeps what was typed at a card for the session's message box, which may be put away while the card is up. */
+export function typeIntoSessionPrompt(sessionID: string, text: string) {
+  const composer = composers.get(sessionID) ?? composers.get(undefined)
+  if (composer) return composer.insert(text)
+  const draft = takeDraft(sessionID)?.prompt
+  saveDraft(sessionID, {
+    prompt: { ...(draft ?? emptyPrompt()), text: (draft?.text ?? "") + text },
+    cursor: Infinity,
+  })
 }
 
 function record(sessionID: string, prompt: PromptInfo, at: number) {

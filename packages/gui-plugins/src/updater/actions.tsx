@@ -1,9 +1,9 @@
-import { Button } from "@opencode/ui/button"
-import { Dialog, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
-import { Icon } from "@opencode/ui/icon"
-import { showToast, toaster } from "@opencode/ui/toast"
-import type { DialogHandle, IpcClient, SetupContext } from "@opencode/plugin/gui"
-import type { Updater } from "@opencode/plugin/gui/updater"
+import { Button } from "@openrho/ui/button"
+import { Dialog, DialogFooter, DialogHeader, DialogTitleGroup } from "@openrho/ui/dialog"
+import { Icon } from "@openrho/ui/icon"
+import { NEWS_MS, showToast, toaster } from "@openrho/ui/toast"
+import type { DialogHandle, IpcClient, SetupContext } from "@openrho/plugin/gui"
+import type { Updater } from "@openrho/plugin/gui/updater"
 import type definition from "./index"
 
 type Client = IpcClient<typeof Updater.spec>
@@ -56,7 +56,8 @@ export async function check(ctx: Context, client: Client) {
       return void showToast({
         title: ctx.t("dialog.ready.title"),
         description: ctx.t("dialog.ready.message", { version: state.version }),
-        persistent: true,
+        // The left bar keeps the update button.
+        duration: NEWS_MS,
         actions: [
           { label: ctx.t("dialog.restart"), variant: "primary", onClick: () => void install(ctx, client) },
           { label: ctx.t("dialog.later"), variant: "secondary", onClick: "dismiss" },

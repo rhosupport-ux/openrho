@@ -166,7 +166,7 @@ test.each(["entry", "exit"])("%s commits one scrollback snapshot without reflow 
 test.each(
   [
     { width: 16, showSession: true },
-    // rho: `rho mini -s …` is shorter than OpenCode's command and fits one row at 56, so the wrapped case uses 50.
+    // rho: `rho mini -s …` is shorter than OpenRho's command and fits one row at 56, so the wrapped case uses 50.
     { width: 50, showSession: true },
     { width: 80, showSession: true },
     { width: 80, showSession: false },

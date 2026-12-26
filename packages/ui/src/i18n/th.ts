@@ -236,6 +236,7 @@ export const dict = {
   "ui.tool.shell.timeout": "คำสั่งหมดเวลา",
   "ui.tool.shell.cancelled": "ยกเลิกคำสั่งแล้ว",
   "ui.message.thought": "ความคิด",
+  "ui.message.thoughtFor": "ความคิด · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "เปลี่ยนเป็น {{model}} แล้ว",
   "ui.sessionTurn.retry.attemptLabel": "ครั้งที่ {{attempt}}",
   "ui.sessionTurn.retry.attemptRetrying": "พยายาม {{attempt}} - {{line}}",

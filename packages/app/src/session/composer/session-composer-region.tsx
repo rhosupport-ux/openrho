@@ -1,9 +1,12 @@
-import { createMemo, Show, type JSX } from "solid-js"
+import { createEffect, createMemo, createSignal, Show, type JSX } from "solid-js"
 import { SessionElicitationDock } from "@/session/requests/session-elicitation-dock"
 import { SessionSecretDock } from "@/session/requests/session-secret-dock"
-import { SessionPermissionDock } from "@/session/requests/session-permission-dock"
+import { GuardCard } from "@/openrho/guard/card"
+import { ConnectorSignIn, connectorOf } from "@/openrho/guard/connector-sign-in"
 import { SessionQuestionDock } from "@/session/requests/session-question-dock"
+import { SessionSignInDock } from "@/session/requests/session-signin-dock"
 import { SessionWebSearchDock } from "@/session/requests/session-websearch-dock"
+import { useCommand } from "@/shell/commands/command"
 import type { SessionComposerRegionController } from "./session-composer-region-controller"
 import { ComposerMorph, Grow } from "./spring-height"
 
@@ -13,6 +16,7 @@ type SessionComposerRegionState = Pick<
   | "secretRequest"
   | "elicitationRequest"
   | "websearch"
+  | "signInRequest"
   | "permissionRequest"
   | "permissionResponding"
   | "decide"
@@ -22,7 +26,8 @@ type SessionComposerRegionState = Pick<
 export type SessionComposerRegionViewController = Pick<
   SessionComposerRegionController,
   "centered" | "onResponseSubmit" | "setDockRef" | "child" | "showComposer"
-> & { state: SessionComposerRegionState }
+> &
+  Partial<Pick<SessionComposerRegionController, "computer">> & { state: SessionComposerRegionState }
 
 export function SessionComposerRegion(props: {
   controller: SessionComposerRegionViewController
@@ -31,16 +36,28 @@ export function SessionComposerRegion(props: {
   subagent: JSX.Element
 }) {
   const controller = props.controller
+  const commands = useCommand()
 
   const face = createMemo(() => {
     const websearch = controller.state.websearch.request()
+    const signin = controller.state.signInRequest()
     const question = controller.state.questionRequest()
     const secret = controller.state.secretRequest()
     const elicitation = controller.state.elicitationRequest()
     const permission = controller.state.permissionRequest()
     const composer = controller.showComposer() && !controller.child() && !controller.state.blocked()
 
-    return { key: composer ? "composer" : "docks", websearch, question, secret, elicitation, permission, composer }
+    return { key: composer ? "composer" : "docks", websearch, signin, question, secret, elicitation, permission, composer }
+  })
+
+  // The list of models hangs on the message box, which is away while a card asks: it opens once the box is back.
+  const [wantsModel, setWantsModel] = createSignal(false)
+
+  createEffect(() => {
+    if (!wantsModel() || !face().composer) return
+
+    setWantsModel(false)
+    queueMicrotask(() => commands.trigger("model.choose"))
   })
 
   return (
@@ -53,7 +70,7 @@ export function SessionComposerRegion(props: {
       {/* Only the docks and composer take the pointer; the gaps beside them belong to the timeline underneath. */}
       <div
         classList={{
-          "w-full px-3 *:pointer-events-auto": true,
+          "w-full px-session *:pointer-events-auto": true,
           "md:max-w-session md:mx-auto": controller.centered(),
         }}
       >
@@ -65,6 +82,9 @@ export function SessionComposerRegion(props: {
                 <Grow when={current().websearch} fade card class={controller.child() ? "mb-2" : undefined}>
                   <SessionWebSearchDock model={controller.state.websearch} onSubmit={controller.onResponseSubmit} />
                 </Grow>
+                <Grow when={current().signin} fade card class={controller.child() ? "mb-2" : undefined}>
+                  {(request) => <SessionSignInDock request={request} />}
+                </Grow>
                 <Grow when={current().question} instant fade card class={controller.child() ? "mb-2" : undefined}>
                   {(request) => <SessionQuestionDock request={request} onSubmit={controller.onResponseSubmit} />}
                 </Grow>
@@ -74,18 +94,30 @@ export function SessionComposerRegion(props: {
                 </Grow>
 
                 <Grow when={current().elicitation} fade card class={controller.child() ? "mb-2" : undefined}>
-                  {(request) => <SessionElicitationDock request={request} onSubmit={controller.onResponseSubmit} />}
+                  {(request) => (
+                    <Show
+                      when={connectorOf(request)}
+                      fallback={<SessionElicitationDock request={request} onSubmit={controller.onResponseSubmit} />}
+                    >
+                      {(name) => (
+                        <ConnectorSignIn request={request} name={name()} onSubmit={controller.onResponseSubmit} />
+                      )}
+                    </Show>
+                  )}
                 </Grow>
 
                 <Grow when={current().permission} fade card class={controller.child() ? "mb-2" : undefined}>
                   {(request) => (
-                    <SessionPermissionDock
+                    <GuardCard
                       request={request}
+                      computer={controller.computer?.()}
                       responding={controller.state.permissionResponding()}
-                      onDecide={(response) => {
+                      onReply={(answer) => {
+                        setWantsModel(false)
                         controller.onResponseSubmit()
-                        controller.state.decide(response)
+                        controller.state.decide(answer)
                       }}
+                      onChooseModel={() => setWantsModel(true)}
                     />
                   )}
                 </Grow>

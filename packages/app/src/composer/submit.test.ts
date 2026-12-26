@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, jest, test } from "bun:test"
-import type { SessionRef } from "@opencode/plugin/gui"
+import type { SessionRef } from "@openrho/plugin/gui"
 import type { ModelSelection } from "@/providers/models/selection"
 import { PROMPT_GATE_TIMEOUT_MS, settlePromptGates } from "@/runtime/plugin/prompt-gate"
 import type { SessionMessageHandoff } from "@/session/handoff"
-import { Skill } from "@opencode/schema/skill"
+import { Skill } from "@openrho/schema/skill"
 import { createRoot, createSignal } from "solid-js"
 import type {
   ActiveComposerAdapter,
@@ -15,6 +15,10 @@ import type {
 import { createMemoryComposerState, type Prompt } from "./state"
 import { composerSubmitView } from "./machine"
 import { clearSwitchedModel, createComposerSubmit } from "./submit"
+import { createSecretPaste } from "@/secrets/paste"
+import { privateItems } from "./private-items"
+import { createPrivateHold, type PrivateHold, type PrivateSubmit } from "@/secrets/private-hold"
+import { selectQuoteCommentView } from "./quote-comment-machine"
 import { createSteerBackground } from "@/session/requests/steer-background"
 import { setMediaBlobLoader } from "@/runtime/persistence/drafts"
 import type { ComposerStateTarget } from "./submission-state"
@@ -77,11 +81,16 @@ function fresh(state: ComposerStateTarget, start: NewSessionComposerAdapter["sta
   return { kind: "new-session", state, ready: () => true, controls, working: () => false, submitted() {}, start }
 }
 
-function submitInput(
+function submitInput(...args: Parameters<typeof composerInput>) {
+  return createComposerSubmit(composerInput(...args))
+}
+
+function composerInput(
   adapter: ActiveComposerAdapter | NewSessionComposerAdapter,
   notify: Parameters<typeof createComposerSubmit>[0]["notify"] = {
     missingSelection() {},
     unqueueable() {},
+    shellUnavailable() {},
     failed() {},
   },
   mode: "normal" | "shell" = "normal",
@@ -97,7 +106,7 @@ function submitInput(
     restore() {},
   },
 ) {
-  return createComposerSubmit({
+  return {
     adapter,
     ready,
     mode: () => mode,
@@ -114,7 +123,7 @@ function submitInput(
     closePopover() {},
     notify,
     comments,
-  })
+  } satisfies Parameters<typeof createComposerSubmit>[0]
 }
 
 const sessions = { count: 0 }
@@ -257,6 +266,7 @@ describe("Composer submission", () => {
       composer: submitInput(active(state, target, ctl)),
       dispose,
     }))
+
     const submitted = composer.submit(new Event("submit"))
     await new Promise((resolve) => setTimeout(resolve, 5))
 
@@ -266,6 +276,42 @@ describe("Composer submission", () => {
     await new Promise((resolve) => setTimeout(resolve, 5))
     expect(calls).toContain("send")
     expect(models).toEqual(["works"])
+    dispose()
+  })
+
+  test("a message waiting for a try that never answers goes back to the box, unsent; pressing Send again sends it", async () => {
+    const calls: string[] = []
+    const [trying, setTrying] = createSignal(true)
+
+    const ctl = (): ComposerControls => ({
+      ...controls(),
+      model: { selection: { ...selection, trying, unproven: () => true }, paid: true, loading: false },
+    })
+
+    const state = createMemoryComposerState({ prompt: "Hello" }).capture()
+
+    const { composer, dispose } = createRoot((dispose) => ({
+      composer: submitInput(active(state, session({ calls }), ctl), {
+        missingSelection() {},
+        unqueueable() {},
+        shellUnavailable() {},
+        failed() {},
+        unproven: () => calls.push("kept"),
+      }),
+      dispose,
+    }))
+
+    const submitted = composer.submit(new Event("submit"))
+    // The three seconds are over; the try has still said nothing.
+    setTrying(false)
+    await submitted
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(calls).toEqual(["kept"])
+    expect(text(state)).toBe("Hello")
+
+    await composer.submit(new Event("submit"))
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(calls).toContain("send")
     dispose()
   })
 
@@ -297,6 +343,37 @@ describe("Composer submission", () => {
 
   const typed = (content: string): Prompt => [{ type: "text", content, start: 0, end: content.length }]
 
+  test("a covered key travels as its name, and its value reaches nothing in the message", async () => {
+    const calls: string[] = []
+    const sent: { text: string }[] = []
+    const target = session({ calls, prompt: async (value) => void sent.push(value) })
+    const state = createMemoryComposerState({ prompt: "" }).capture()
+    // Built at run time from pieces, so no line of this file reads like a key.
+    const value = ["s", "k", "-", "proj", "-", "Qz4".repeat(20)].join("")
+
+    state.set([{ type: "text", content: "use ", start: 0, end: 4 }], 4)
+
+    const paste = createSecretPaste({
+      door: {
+        keep: async ({ name }) => ({ name, scope: "global", added: true }),
+        remove: async () => undefined,
+        names: async () => new Set(),
+      },
+      prompt: state.current,
+      cursor: () => state.cursor() ?? 0,
+      setPrompt: state.set,
+    })
+
+    await paste.coverPaste(`${value} now`)
+    expect(JSON.stringify(state.current())).not.toContain(value)
+
+    await submitInput(active(state, target)).submit(new Event("submit"))
+    await flush()
+
+    expect(sent[0]?.text).toBe("use PASTED_OPENAI_API_KEY now")
+    expect(JSON.stringify(sent)).not.toContain(value)
+  })
+
   // A composer of `target` whose sends wait on `ready`, with what it reported as failed.
   const gated = (
     target: ComposerSession,
@@ -310,7 +387,7 @@ describe("Composer submission", () => {
 
     const submission = submitInput(
       adapter,
-      { missingSelection() {}, unqueueable() {}, failed: (kind) => failures.push(kind) },
+      { missingSelection() {}, unqueueable() {}, shellUnavailable() {}, failed: (kind) => failures.push(kind) },
       input.mode ?? "normal",
       () => [{ name: "review" }],
       history,
@@ -524,7 +601,12 @@ describe("Composer submission", () => {
         })
       : active(draft, target)
 
-    const notify = { missingSelection() {}, unqueueable() {}, failed: (kind: string) => void failures.push(kind) }
+    const notify = {
+      missingSelection() {},
+      unqueueable() {},
+      shellUnavailable() {},
+      failed: (kind: string) => void failures.push(kind),
+    }
 
     const compose = (adapter: ActiveComposerAdapter | NewSessionComposerAdapter) =>
       submitInput(adapter, notify, undefined, undefined, undefined, undefined, undefined, () => gate.promise)
@@ -802,7 +884,12 @@ describe("Composer submission", () => {
           },
         }),
       ),
-      { missingSelection() {}, unqueueable() {}, failed: (_kind, error) => void errors.push(String(error)) },
+      {
+        missingSelection() {},
+        unqueueable() {},
+        shellUnavailable() {},
+        failed: (_kind, error) => void errors.push(String(error)),
+      },
     )
 
     const pending = submission.submitComment("quote:c=selected", "Latest comment")
@@ -828,6 +915,7 @@ describe("Composer submission", () => {
     const submission = submitInput(active(state, session({ calls: [], prompt: () => release.promise })), {
       missingSelection() {},
       unqueueable() {},
+      shellUnavailable() {},
       failed: () => failed.resolve(),
     })
 
@@ -868,6 +956,7 @@ describe("Composer submission", () => {
       {
         missingSelection() {},
         unqueueable() {},
+        shellUnavailable() {},
         failed: () => {
           failed.count++
           failed.settled.resolve()
@@ -921,7 +1010,7 @@ describe("Composer submission", () => {
           },
         }),
       ),
-      { missingSelection() {}, unqueueable() {}, failed: () => run.settled.resolve() },
+      { missingSelection() {}, unqueueable() {}, shellUnavailable() {}, failed: () => run.settled.resolve() },
       "normal",
       undefined,
       undefined,
@@ -975,7 +1064,7 @@ describe("Composer submission", () => {
           },
         }),
       ),
-      { missingSelection() {}, unqueueable() {}, failed: () => failed.settled.resolve() },
+      { missingSelection() {}, unqueueable() {}, shellUnavailable() {}, failed: () => failed.settled.resolve() },
     )
 
     const send = async () => {
@@ -1007,7 +1096,7 @@ describe("Composer submission", () => {
           },
         }),
       ),
-      { missingSelection() {}, unqueueable() {}, failed: () => failed.resolve() },
+      { missingSelection() {}, unqueueable() {}, shellUnavailable() {}, failed: () => failed.resolve() },
       "normal",
       () => [{ name: "review" }],
     ).submit(new Event("submit"))
@@ -1220,6 +1309,23 @@ describe("Composer submission", () => {
     expect(draft.context.items()).toEqual([])
   })
 
+  test("a prompt says it was typed at the computer in the desktop app only", async () => {
+    const metadata = async (desktop?: boolean) => {
+      const admitted = Promise.withResolvers<Parameters<ComposerSession["data"]["session"]["prompt"]>[0]>()
+      const target = session({ calls: [], prompt: async (value) => admitted.resolve(value) })
+      const state = createMemoryComposerState({ prompt: "a server, please" }).capture()
+      const input = { ...composerInput(active(state, target)), desktop }
+
+      await createComposerSubmit(input).submit(new Event("submit"))
+
+      return (await admitted.promise).metadata
+    }
+
+    expect(await metadata(true)).toMatchObject({ "ai.rhobear/asked": "computer", displayText: "a server, please" })
+    expect(await metadata(false)).not.toHaveProperty(["ai.rhobear/asked"])
+    expect(await metadata()).not.toHaveProperty(["ai.rhobear/asked"])
+  })
+
   test.each(["steer", "queue"] as const)(
     "shows a %s in the session as the composer clears, before its selection commits",
     async (delivery) => {
@@ -1354,7 +1460,12 @@ describe("Composer submission", () => {
     }
     await submitInput(
       active(state, target, () => selected),
-      { missingSelection() {}, unqueueable() {}, failed: (_kind, error) => failed.resolve(error) },
+      {
+        missingSelection() {},
+        unqueueable() {},
+        shellUnavailable() {},
+        failed: (_kind, error) => failed.resolve(error),
+      },
       "normal",
       () => [{ name: "review" }],
     ).submit(new Event("submit"))
@@ -1413,6 +1524,7 @@ describe("Composer submission", () => {
     const notify = {
       missingSelection() {},
       unqueueable() {},
+      shellUnavailable() {},
       failed: () => (attempts.length === 2 ? first.resolve() : second.resolve()),
     }
 
@@ -1467,7 +1579,7 @@ describe("Composer submission", () => {
 
     await submitInput(
       adapter,
-      { missingSelection() {}, unqueueable() {}, failed: () => failed.resolve() },
+      { missingSelection() {}, unqueueable() {}, shellUnavailable() {}, failed: () => failed.resolve() },
       "shell",
     ).submit(new Event("submit"))
     await failed.promise
@@ -1506,7 +1618,7 @@ describe("Composer submission", () => {
 
         return { session: target, cleanupReady: Promise.resolve() }
       }),
-      { missingSelection() {}, unqueueable() {}, failed: () => failed.resolve() },
+      { missingSelection() {}, unqueueable() {}, shellUnavailable() {}, failed: () => failed.resolve() },
     ).submit(new Event("submit"))
 
     expect(moved).toEqual([source])
@@ -1540,7 +1652,7 @@ describe("Composer submission", () => {
 
     await submitInput(
       active(state, target),
-      { missingSelection() {}, unqueueable() {}, failed: () => failed.resolve() },
+      { missingSelection() {}, unqueueable() {}, shellUnavailable() {}, failed: () => failed.resolve() },
       "normal",
       () => [],
       history,
@@ -1621,7 +1733,12 @@ describe("Composer submission", () => {
 
       const target = session({ calls, prompt: input.prompt, background: () => claim("session-1") })
       const adapter = { ...active(state, target), working: () => true }
-      const notify = { missingSelection() {}, unqueueable() {}, failed: () => void failures.push("failed") }
+      const notify = {
+        missingSelection() {},
+        unqueueable() {},
+        shellUnavailable() {},
+        failed: () => void failures.push("failed"),
+      }
 
       const submit = async (delivery: ComposerDelivery = "steer", working = true) => {
         state.set([{ type: "text", content: "use Beta instead", start: 0, end: 16 }])
@@ -1907,5 +2024,295 @@ describe("Composer submission", () => {
 
     expect(calls).toEqual([])
     expect(state.current().some((part) => part.type === "image")).toBe(true)
+  })
+})
+
+describe("the private card in the send path", () => {
+  function hold() {
+    let asked: PrivateSubmit | undefined
+
+    const card: PrivateHold = {
+      asking: () => undefined,
+      submit: (input) => {
+        asked = input
+
+        return false
+      },
+      answer: () => undefined,
+      close: () => {
+        asked?.cancel?.()
+        asked = undefined
+      },
+    }
+
+    return { asked: () => asked, card }
+  }
+
+  test("a message the card holds does not reach the session, and goes on yes", async () => {
+    const calls: string[] = []
+    const state = createMemoryComposerState({ prompt: "my card is 4111 1111 1111 1111" }).capture()
+    const asked = hold()
+
+    const input: Parameters<typeof createComposerSubmit>[0] = {
+      ...composerInput(active(state, session({ calls }))),
+      privateHold: () => asked.card,
+    }
+
+    const { composer, dispose } = createRoot((dispose) => ({ composer: createComposerSubmit(input), dispose }))
+
+    const submitted = composer.submit(new Event("submit"))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(asked.asked()?.mode).toBe("normal")
+    expect(calls).toEqual([])
+    expect(text(state)).toContain("4111 1111 1111 1111")
+
+    asked.asked()!.send()
+    await submitted
+    await new Promise((resolve) => setTimeout(resolve, 5))
+
+    expect(calls).toContain("send")
+    dispose()
+  })
+
+  test("a comment on a quote asks for its own words", async () => {
+    const calls: string[] = []
+    const state = createMemoryComposerState().capture()
+    state.context.add({ type: "quote", text: "a quote", commentID: "q1" })
+    const asked = hold()
+
+    const input: Parameters<typeof createComposerSubmit>[0] = {
+      ...composerInput(active(state, session({ calls }))),
+      privateHold: () => asked.card,
+    }
+
+    const { composer, dispose } = createRoot((dispose) => ({ composer: createComposerSubmit(input), dispose }))
+
+    const sent = composer.submitComment("quote:c=q1", "see 4111 1111 1111 1111")
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(asked.asked()?.text).toBe("see 4111 1111 1111 1111")
+    expect(calls).toEqual([])
+
+    // Closed by the card is not a failed send: the comment editor keeps its words.
+    asked.card.close()
+    expect(await sent).toBe("cancelled")
+    dispose()
+  })
+})
+
+describe("the private card reads the whole message", () => {
+  const card = "4111 1111 1111 1111"
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 5))
+
+  function rig(start = "") {
+    const state = createMemoryComposerState({ prompt: start }).capture()
+    const calls: string[] = []
+    const payloads: Parameters<ComposerSession["data"]["session"]["prompt"]>[0][] = []
+
+    const hold = createPrivateHold({
+      prompt: () => state.current(),
+      setPrompt: (next) => state.set(next),
+      model: () => ({ id: "claude", name: "Claude", provider: { id: "anthropic", name: "Anthropic" } }),
+      onThisComputer: () => false,
+      localModels: () => [],
+      pickLocal: () => undefined,
+      chooseModel: () => undefined,
+      openLocalModels: () => undefined,
+      marked: (path) => path.endsWith("diary.md"),
+      held: () => undefined,
+      setComment: (text) => state.quoteComment.replaceDraft(text),
+      ...privateItems(state.context),
+      placeholder: (kind) => `[${kind}]`,
+      remembered: new Set<string>(),
+    })
+
+    const { composer, dispose } = createRoot((dispose) => ({
+      composer: createComposerSubmit({
+        ...composerInput(active(state, session({ calls, prompt: async (value) => void payloads.push(value) }))),
+        privateHold: () => hold,
+      }),
+      dispose,
+    }))
+
+    return { state, hold, calls, payloads, composer, dispose }
+  }
+
+  test("a card number in a quote's comment is on the card before the box sends", async () => {
+    const r = rig("a question")
+    r.state.context.add({ type: "quote", text: "an invoice", comment: card, commentID: "q1" })
+
+    const submitted = r.composer.submit(new Event("submit"))
+    await tick()
+
+    // The comment goes with the message, so the card has to say so before the send.
+    expect(r.hold.asking()?.finds).toEqual([{ kind: "card", ends: "1111" }])
+    expect(r.calls).toEqual([])
+
+    r.hold.answer("send")
+    await submitted
+    await tick()
+
+    expect(JSON.stringify(r.payloads)).toContain(card)
+    r.dispose()
+  })
+
+  test("a file comment's own words are on the card, and Take It Out rewrites them", async () => {
+    const r = rig()
+    r.state.context.add({ type: "file", path: "C:/repo/notes.txt", comment: card, commentID: "f1" })
+    const key = r.state.context.items()[0]!.key
+
+    const sent = r.composer.submitComment(key, card)
+    await tick()
+
+    expect(r.hold.asking()?.finds).toEqual([{ kind: "card", ends: "1111" }])
+    expect(r.calls).toEqual([])
+
+    r.hold.answer("take-out")
+
+    expect(await sent).toBe("cancelled")
+    expect(r.state.context.items()[0]).toMatchObject({ comment: "[card]" })
+    r.dispose()
+  })
+
+  test("Take It Out on a quote's comment takes the number out of its editor", async () => {
+    const r = rig()
+    r.state.context.add({ type: "quote", text: "an invoice", commentID: "q1" })
+    const key = "quote:c=q1"
+
+    r.state.quoteComment.set(key)
+    r.state.quoteComment.send(`see ${card}`, (k, comment) => r.composer.submitComment(k, comment))
+    await tick()
+    r.hold.answer("take-out")
+    await tick()
+
+    expect(selectQuoteCommentView(r.state.quoteComment.state(), key, "")).toMatchObject({
+      draft: "see [card]",
+      sending: false,
+      failed: false,
+    })
+    expect(r.calls).toEqual([])
+    r.dispose()
+  })
+
+  test("Escape on the card leaves the quote comment editor with no send failure", async () => {
+    const r = rig()
+    r.state.context.add({ type: "quote", text: "an invoice", commentID: "q1" })
+    const key = "quote:c=q1"
+
+    r.state.quoteComment.set(key)
+    r.state.quoteComment.send(card, (k, comment) => r.composer.submitComment(k, comment))
+    await tick()
+
+    expect(r.hold.asking()).toBeDefined()
+    r.hold.close()
+    await tick()
+
+    // The card closed before the send; the editor keeps the words and says nothing failed.
+    expect(selectQuoteCommentView(r.state.quoteComment.state(), key, "").failed).toBe(false)
+    expect(selectQuoteCommentView(r.state.quoteComment.state(), key, "").draft).toBe(card)
+    r.dispose()
+  })
+
+  test("words quoted from the terminal are read before the box sends, and Take It Out rewrites the quote", async () => {
+    const r = rig("why does this fail")
+    r.state.context.add({
+      type: "quote",
+      text: `$ cat order.txt\npaid with ${card}`,
+      commentID: "q1",
+      source: { label: "Terminal", icon: "terminal", subject: "the terminal" },
+    })
+
+    const submitted = r.composer.submit(new Event("submit"))
+    await tick()
+
+    expect(r.hold.asking()?.finds).toEqual([{ kind: "card", ends: "1111" }])
+    expect(r.payloads).toEqual([])
+
+    r.hold.answer("take-out")
+    await submitted
+    expect(r.state.context.items()).toHaveLength(1)
+    expect(r.state.context.items()[0]).toMatchObject({
+      key: "quote:c=q1",
+      text: "$ cat order.txt\npaid with [card]",
+      source: { subject: "the terminal" },
+    })
+
+    await r.composer.submit(new Event("submit"))
+    await tick()
+
+    expect(r.payloads).toHaveLength(1)
+    expect(JSON.stringify(r.payloads)).not.toContain("4111")
+    r.dispose()
+  })
+
+  test("a quote sent on its own is read too, with its comment", async () => {
+    const r = rig()
+    r.state.context.add({ type: "quote", text: `paid with ${card}`, commentID: "q1" })
+    const key = "quote:c=q1"
+
+    r.state.quoteComment.set(key)
+    r.state.quoteComment.send("what is this", (k, comment) => r.composer.submitComment(k, comment))
+    await tick()
+
+    expect(r.hold.asking()?.finds).toEqual([{ kind: "card", ends: "1111" }])
+    expect(r.payloads).toEqual([])
+
+    r.hold.answer("take-out")
+    await tick()
+
+    expect(r.state.context.items()[0]).toMatchObject({ key, text: "paid with [card]" })
+    expect(selectQuoteCommentView(r.state.quoteComment.state(), key, "")).toMatchObject({
+      draft: "what is this",
+      sending: false,
+      failed: false,
+    })
+
+    r.state.quoteComment.send("what is this", (k, comment) => r.composer.submitComment(k, comment))
+    await tick()
+
+    expect(r.payloads).toHaveLength(1)
+    expect(JSON.stringify(r.payloads)).not.toContain("4111")
+    r.dispose()
+  })
+
+  test("a comment on a private file or a file of keys asks, for the file goes with it", async () => {
+    for (const [path, find] of [
+      ["notes/diary.md", { kind: "file", name: "diary.md" }],
+      [".env", { kind: "keyFile", name: ".env" }],
+    ] as const) {
+      const r = rig("look at this")
+      r.state.context.add({ type: "file", path, comment: "this line", commentID: "f1" })
+      const key = r.state.context.items()[0]!.key
+
+      const submitted = r.composer.submit(new Event("submit"))
+      await tick()
+      expect(r.hold.asking()?.finds).toEqual([find])
+      r.hold.close()
+      await submitted
+
+      const own = r.composer.submitComment(key, "this line")
+      await tick()
+      expect(r.hold.asking()?.finds).toEqual([find])
+      expect(r.payloads).toEqual([])
+
+      r.hold.answer("take-out")
+      expect(await own).toBe("cancelled")
+      expect(r.state.context.items()).toEqual([])
+      r.dispose()
+    }
+  })
+
+  test("Take It Out takes a restored file of keys away also when its comment holds a number", async () => {
+    const r = rig("look at this")
+    r.state.context.add({ type: "file", path: ".env", comment: `see ${card}` })
+
+    const submitted = r.composer.submit(new Event("submit"))
+    await tick()
+    r.hold.answer("take-out")
+    await submitted
+
+    expect(r.state.context.items()).toEqual([])
+    r.dispose()
   })
 })

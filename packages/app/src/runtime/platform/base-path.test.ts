@@ -9,8 +9,8 @@ describe("normalizeBasePath", () => {
   })
 
   test("has a leading slash and no trailing slash", () => {
-    expect(normalizeBasePath("/opencode/")).toBe("/opencode")
-    expect(normalizeBasePath("opencode")).toBe("/opencode")
+    expect(normalizeBasePath("/openrho/")).toBe("/openrho")
+    expect(normalizeBasePath("openrho")).toBe("/openrho")
     expect(normalizeBasePath("//a/b//")).toBe("/a/b")
   })
 })
@@ -21,8 +21,8 @@ describe("withBasePath", () => {
   })
 
   test("prefixes paths with the base", () => {
-    expect(withBasePath("/", "/opencode")).toBe("/opencode/")
-    expect(withBasePath("/server/a/session/b#m", "/opencode")).toBe("/opencode/server/a/session/b#m")
+    expect(withBasePath("/", "/openrho")).toBe("/openrho/")
+    expect(withBasePath("/server/a/session/b#m", "/openrho")).toBe("/openrho/server/a/session/b#m")
   })
 })
 
@@ -32,19 +32,19 @@ describe("stripBasePath", () => {
   })
 
   test("removes the base", () => {
-    expect(stripBasePath("/opencode", "/opencode")).toBe("/")
-    expect(stripBasePath("/opencode/", "/opencode")).toBe("/")
-    expect(stripBasePath("/opencode?draftId=1", "/opencode")).toBe("/?draftId=1")
-    expect(stripBasePath("/opencode/new-session#top", "/opencode")).toBe("/new-session#top")
+    expect(stripBasePath("/openrho", "/openrho")).toBe("/")
+    expect(stripBasePath("/openrho/", "/openrho")).toBe("/")
+    expect(stripBasePath("/openrho?draftId=1", "/openrho")).toBe("/?draftId=1")
+    expect(stripBasePath("/openrho/new-session#top", "/openrho")).toBe("/new-session#top")
   })
 
   test("keeps paths outside the base", () => {
-    expect(stripBasePath("/opencode-other/x", "/opencode")).toBe("/opencode-other/x")
-    expect(stripBasePath("/elsewhere", "/opencode")).toBe("/elsewhere")
+    expect(stripBasePath("/openrho-other/x", "/openrho")).toBe("/openrho-other/x")
+    expect(stripBasePath("/elsewhere", "/openrho")).toBe("/elsewhere")
   })
 
   test("round-trips with withBasePath", () => {
     for (const path of ["/", "/new-session", "/server/a/session/b?q=1#h"])
-      expect(stripBasePath(withBasePath(path, "/opencode"), "/opencode")).toBe(path)
+      expect(stripBasePath(withBasePath(path, "/openrho"), "/openrho")).toBe(path)
   })
 })

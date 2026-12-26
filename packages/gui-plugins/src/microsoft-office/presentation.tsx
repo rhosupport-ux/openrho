@@ -1,9 +1,10 @@
 import { createSignal, onCleanup, Show, untrack } from "solid-js"
-import { Loader } from "@opencode/ui/loader"
-import { usePlugin } from "@opencode/plugin/gui"
+import { Loader } from "@openrho/ui/loader"
+import { usePlugin } from "@openrho/plugin/gui"
 import { createOfficeWorker, type WorkerClient } from "./office-worker"
 import { OfficePages, type PaintPage } from "./pages"
 import { paper } from "./paper"
+import { PointPages } from "./point-bar"
 import {
   INITIAL_SLIDE_PAINT_STATE,
   slidePaintAttempt,
@@ -20,7 +21,7 @@ import {
   type VectorRequest,
 } from "./slide-protocol"
 import { SupersededError, WorkerClosedError } from "./worker-rpc"
-import type { FileViewerProps } from "@opencode/plugin/gui/file"
+import type { FileViewerProps } from "@openrho/plugin/gui/file"
 
 type Client = WorkerClient<SlideMethods>
 
@@ -64,7 +65,18 @@ export default function OfficePresentation(props: FileViewerProps) {
         </Show>
       }
     >
-      {(opened) => <PresentationDeck opened={opened.value} />}
+      {(opened) => (
+        <PointPages
+          path={props.path}
+          slides
+          lines={async (index) => ({
+            lines: await opened.value.client.call("lines", { index }),
+            ...opened.value.slides[index]!,
+          })}
+        >
+          <PresentationDeck opened={opened.value} />
+        </PointPages>
+      )}
     </Show>
   )
 }

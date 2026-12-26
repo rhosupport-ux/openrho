@@ -5,7 +5,7 @@ import { timelinePresets } from "./detail"
 import { SessionTimeline } from "./session-timeline"
 
 export default {
-  title: "OpenCode/Conversation/Error spacing",
+  title: "OpenRho/Conversation/Error spacing",
   id: "current-session-error-spacing",
   component: SessionTimeline,
   parameters: { layout: "fullscreen" },
@@ -35,14 +35,14 @@ const document = {
           name: "shell",
           state: {
             status: "completed",
-            input: { command: "cd ~/Documents/Local/opencode && ls packages/tui" },
+            input: { command: "cd ~/Documents/Local/openrho && ls packages/tui" },
             content: [{ type: "text", text: "AGENTS.md\nbunfig.toml\nnode_modules\npackage.json\nsrc" }],
             metadata: {},
           },
           time: { created: LAB_TIME + 100, ran: LAB_TIME + 150, completed: LAB_TIME + 300 },
         },
       ],
-      error: { type: "ProviderError", message: "getaddrinfo ENOTFOUND opencode.ai" },
+      error: { type: "ProviderError", message: "getaddrinfo ENOTFOUND example.com" },
       time: { created: LAB_TIME + 50, completed: LAB_TIME + 400 },
     },
     {

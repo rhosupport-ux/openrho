@@ -1,26 +1,26 @@
 import { describe, expect } from "bun:test"
 import { and, asc, eq } from "drizzle-orm"
 import { Effect, Schema } from "effect"
-import { Database } from "@opencode/core/database/database"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { Bus } from "@opencode/core/bus"
-import { Event } from "@opencode/schema/event"
-import { EventTable } from "@opencode/core/event/sql"
-import { InstructionDiscovery } from "@opencode/core/instruction-discovery"
-import { Instructions } from "@opencode/core/instructions/index"
-import { Project } from "@opencode/core/project"
-import { ProjectTable } from "@opencode/core/project/sql"
-import { AbsolutePath } from "@opencode/core/schema"
-import { InstructionState } from "@opencode/core/session/instruction-state"
-import { SessionProjector } from "@opencode/core/session/projector"
-import { SessionSchema } from "@opencode/core/session/schema"
+import { Database } from "@openrho/core/database/database"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { Bus } from "@openrho/core/bus"
+import { Event } from "@openrho/schema/event"
+import { EventTable } from "@openrho/core/event/sql"
+import { InstructionDiscovery } from "@openrho/core/instruction-discovery"
+import { Instructions } from "@openrho/core/instructions/index"
+import { Project } from "@openrho/core/project"
+import { ProjectTable } from "@openrho/core/project/sql"
+import { AbsolutePath } from "@openrho/core/schema"
+import { InstructionState } from "@openrho/core/session/instruction-state"
+import { SessionProjector } from "@openrho/core/session/projector"
+import { SessionSchema } from "@openrho/core/session/schema"
 import {
   InstructionBlobTable,
   InstructionStateTable,
   SessionMessageTable,
   SessionTable,
-} from "@opencode/core/session/sql"
+} from "@openrho/core/session/sql"
 import { testEffect } from "./lib/effect"
 
 const it = testEffect(

@@ -54,9 +54,6 @@ export default {
   "mcp.error.status": "接続に失敗しました",
   "mcp.error.actionLabel": "{{name}}の詳細",
   "mcp.signIn.open": "{{name}}にサインイン",
-  "mcp.signIn.description":
-    "ブラウザーが開き、{{name}}にサインインできます。ブラウザーからOpenRhoを実行しているマシンにアクセスできない場合は、リダイレクト先のURLを下に貼り付けてください。",
-  "mcp.signIn.waiting": "認証を待機中…",
   "mcp.signIn.failed": "認証に失敗しました: {{error}}",
   "mcp.signIn.expired": "認証の有効期限が切れました",
   "mcp.signIn.openBrowser": "ブラウザーを開く",

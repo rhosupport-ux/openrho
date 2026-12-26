@@ -3,7 +3,7 @@ export * as ShellCapture from "./capture.js"
 import path from "path"
 import { createWriteStream, type WriteStream } from "node:fs"
 import { Duration, Effect, Latch, Result } from "effect"
-import type { Shell } from "@opencode/schema/shell"
+import type { Shell } from "@openrho/schema/shell"
 import { Environment } from "../environment/index.js"
 
 export const OUTPUT_FILE_PATTERN = /^sh_[0-9a-f]{12}.*\.out$/
@@ -15,7 +15,7 @@ const REMOTE_READ_RETRY_DELAYS = [
   Duration.millis(400),
   Duration.millis(800),
 ]
-// Keep single-call result and range reads within opencode-worker's link message cap (~96 MiB raw before base64)
+// Keep single-call result and range reads within openrho-worker's link message cap (~96 MiB raw before base64)
 // and workerd's 128 MiB isolate heap.
 export const MAX_RESULT_BYTES = 64 * 1024 * 1024
 const MAX_REMOTE_READ_BYTES = MAX_RESULT_BYTES + 3
@@ -44,13 +44,13 @@ export const remoteStoragePath = Effect.fnUntraced(function* (
 ) {
   const home = target.home ? yield* target.home.pipe(Effect.orElseSucceed(() => undefined)) : undefined
   if (target.path === path.win32) {
-    if (home) return path.win32.join(home, "AppData", "Local", "Temp", "opencode-shell", `${id}.out`)
+    if (home) return path.win32.join(home, "AppData", "Local", "Temp", "openrho-shell", `${id}.out`)
     const root = path.win32.parse(cwd).root
-    return path.win32.join(root.length > 2 ? root : "C:\\", `opencode-shell-${projectID}`, `${id}.out`)
+    return path.win32.join(root.length > 2 ? root : "C:\\", `openrho-shell-${projectID}`, `${id}.out`)
   }
   return home && home !== "/"
-    ? path.posix.join(home, ".cache", "opencode", "shell", `${id}.out`)
-    : `/tmp/opencode-shell-${projectID}/${id}.out`
+    ? path.posix.join(home, ".cache", "openrho", "shell", `${id}.out`)
+    : `/tmp/openrho-shell-${projectID}/${id}.out`
 })
 
 export const sweepRemoteOutputDir = (

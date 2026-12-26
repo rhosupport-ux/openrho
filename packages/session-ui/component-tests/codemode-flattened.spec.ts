@@ -19,7 +19,7 @@ test.describe("New timeline flattened Code Mode", () => {
       const timeline = root.page().locator('[data-component="session-timeline"]')
       await expect(timeline.locator('[data-component="tool-loaded-item"]')).toHaveAttribute(
         "aria-label",
-        "Loaded opencode tools",
+        "Loaded openrho tools",
       )
       await expect(timeline).toContainText("Read")
       await expect(timeline).toContainText("config.ts")

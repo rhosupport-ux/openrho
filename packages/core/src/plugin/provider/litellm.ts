@@ -1,7 +1,7 @@
-import type { IntegrationOAuthMethodRegistration } from "@opencode/plugin/effect/integration"
-import { define } from "@opencode/plugin/effect/plugin"
-import { Form } from "@opencode/schema/form"
-import { Money } from "@opencode/schema/money"
+import type { IntegrationOAuthMethodRegistration } from "@openrho/plugin/effect/integration"
+import { define } from "@openrho/plugin/effect/plugin"
+import { Form } from "@openrho/schema/form"
+import { Money } from "@openrho/schema/money"
 import { Cause, Clock, Deferred, Effect, Exit, Option, Result, Schema, Stream } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } from "effect/http"
 import type { ServerResponse } from "node:http"
@@ -26,7 +26,7 @@ import { ProviderRefresh } from "./refresh.js"
 const providerID = Provider.ID.make("litellm")
 const integrationID = Integration.ID.make("litellm")
 const methodID = Integration.MethodID.make("browser")
-const modelPackage = "@opencode/ai/providers/openai-compatible"
+const modelPackage = "@openrho/ai/providers/openai-compatible"
 // LiteLLM's dashboard documents LITELLM_API_KEY; its own CLI and SDK read the LITELLM_PROXY_* names.
 const keyEnv = ["LITELLM_API_KEY", "LITELLM_PROXY_API_KEY"]
 const baseURLEnv = ["LITELLM_BASE_URL", "LITELLM_PROXY_URL"]
@@ -159,7 +159,7 @@ const baseURLField = Form.StringField.make({
 })
 
 export const LiteLLMPlugin = define({
-  id: "opencode.provider.litellm",
+  id: "openrho.provider.litellm",
   effect: Effect.fn(function* (ctx) {
     if (!(yield* Flag.enabled("litellm"))) return
     const config = yield* Effect.serviceOption(Config.Service)
@@ -733,7 +733,7 @@ function least(values: readonly (number | null | undefined)[]) {
   return known.length === 0 ? undefined : Math.floor(Math.min(...known))
 }
 
-// LiteLLM prices per token; OpenCode per million. Rounding drops the float noise of the conversion.
+// LiteLLM prices per token; OpenRho per million. Rounding drops the float noise of the conversion.
 function price(perToken: number) {
   return Money.USDPerMillionTokens.make(Math.round(perToken * 1e12) / 1e6)
 }

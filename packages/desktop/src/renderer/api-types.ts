@@ -1,5 +1,10 @@
-import type { DesktopMenuAction, DesktopZoomLevel } from "@opencode/app/desktop-menu"
-import type { DesktopNativeBundle } from "@opencode/app/i18n/desktop-native"
+import type { Platform } from "@openrho/app"
+import type { DictationPlatform } from "@openrho/app/dictation-platform"
+import type { EarPlatform } from "@openrho/app/ear-platform"
+import type { VoicePlatform } from "@openrho/app/voice-platform"
+import type { DesktopMenuAction, DesktopZoomLevel } from "@openrho/app/desktop-menu"
+import type { CommandLinkStatus } from "@openrho/app/desktop"
+import type { DesktopNativeBundle } from "@openrho/app/i18n/desktop-native"
 import type { StorageSnapshot } from "../shared/ipc-transport"
 import type { WindowBootstrap } from "../shared/window-bootstrap"
 import type {
@@ -24,6 +29,8 @@ export type ElectronAPI = {
   finishFirstLaunchOnboarding(createDefaultProject: boolean): Promise<string | null>
   checkAppExists(appName: string): Promise<boolean>
   resolveAppPath(appName: string): Promise<string | null>
+  slicers: NonNullable<Platform["slicers"]>
+  slice: NonNullable<Platform["slice"]>
   /** The namespaces the preload read before the page ran; `createDesktopStorage` serves each first read from it. */
   getStorageSnapshot(): Promise<StorageSnapshot>
   storeItems(name: string): Promise<{ items: Record<string, string>; revision: number }>
@@ -47,7 +54,7 @@ export type ElectronAPI = {
   readPickedFile(token: string, path: string): Promise<ArrayBuffer>
   releasePickedFiles(token: string): Promise<void>
   getPathForFile(file: File): string
-  saveFile(opts: SaveFilePickerOptions, content: string): Promise<boolean>
+  saveFile(opts: SaveFilePickerOptions, content: string | Uint8Array<ArrayBuffer>): Promise<boolean>
   openExternal(url: string): void
   openBrowser(url: string): Promise<boolean>
   openPath(path: string, app?: string): Promise<string | undefined>
@@ -56,9 +63,19 @@ export type ElectronAPI = {
   readClipboardImage(): Promise<ClipboardImage | null>
   writeClipboardText(text: string): Promise<void>
   getWindowFocused(): Promise<boolean>
+  captureWindow(): Promise<{ data: Uint8Array; mime: "image/png" }>
+  shareableWindows(): Promise<{
+    allowed: boolean
+    windows: readonly { id: string; name: string; thumbnail: Uint8Array }[]
+  }>
+  captureSharedWindow(id: string): Promise<{ data: Uint8Array; mime: "image/jpeg"; name: string } | null>
+  openScreenSettings(): Promise<void>
   requestAttention(): Promise<void>
   requestMicrophone(): Promise<boolean>
   setVoiceCallActive(active: boolean): Promise<void>
+  voice: VoicePlatform
+  dictation: DictationPlatform
+  ear: EarPlatform
   getWindowFullscreen(): Promise<boolean>
   onWindowFullscreenChanged(cb: (fullscreen: boolean) => void): () => void
   setWindowFocus(): Promise<void>
@@ -85,12 +102,23 @@ export type ElectronAPI = {
   setBackgroundColor(color: string): Promise<void>
   exportDebugLogs(): Promise<string>
   setForceFocus(enabled: boolean): Promise<void>
+  shareCommand(): Promise<string | undefined>
+  /** The command in the terminal: what Settings > About says, and the two buttons (desktop only). */
+  commandLinkStatus(): Promise<CommandLinkStatus | null>
+  addCommandLink(): Promise<CommandLinkStatus | null>
+  removeCommandLink(): Promise<CommandLinkStatus | null>
+  modelFeedback: NonNullable<Platform["modelFeedback"]>
   getSpellcheckEnabled(): Promise<boolean>
   setSpellcheckEnabled(enabled: boolean): Promise<void>
   getSmoothScrollingEnabled(): Promise<boolean>
   setSmoothScrollingEnabled(enabled: boolean): Promise<void>
   getKeepServiceRunning(): Promise<boolean>
   setKeepServiceRunning(enabled: boolean): Promise<void>
+  getKeepComputerAwake(): Promise<boolean>
+  setKeepComputerAwake(enabled: boolean): Promise<void>
+  setWorking(working: boolean): Promise<void>
+  getPhoneReady(): Promise<{ readonly ready?: boolean; readonly startsWithComputer?: boolean }>
+  setPhoneReady(value: { ready: boolean; startsWithComputer: boolean }): Promise<void>
   recordFatalRendererError(error: FatalRendererError): Promise<void>
   setNativeTranslations(bundle: DesktopNativeBundle): Promise<void>
 }

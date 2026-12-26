@@ -1,0 +1,507 @@
+/* Tools: big tiles that show what each one makes, and a page for each where the thing made is the page. */
+.or-tools {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: var(--rb-space-6) var(--rb-space-6) var(--rb-space-8);
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--rb-space-4);
+}
+.or-tools > :is(.or-lead, .or-list) {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.or-tool {
+  position: relative;
+  grid-column: span 2;
+  min-height: 290px;
+  padding: var(--rb-space-5);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: var(--rb-space-1);
+  border: 0;
+  border-radius: var(--rb-radius-l);
+  background: var(--rb-card);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.or-tool:hover {
+  background: var(--rb-press);
+}
+.or-tool:focus-visible {
+  outline: 2px solid var(--rb-accent);
+  outline-offset: 2px;
+}
+.or-tool:is([data-tool="imagine"], [data-tool="make3d"]) {
+  grid-column: span 3;
+}
+.or-tool[data-tool="computer"] {
+  grid-column: 1 / -1;
+  min-height: 190px;
+}
+.or-tool > .rb-tag {
+  position: absolute;
+  top: var(--rb-space-4);
+  inset-inline-end: var(--rb-space-4);
+  background: var(--rb-ground);
+}
+.or-tool h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--rb-space-2);
+  margin: 0;
+  font-size: 20px;
+  letter-spacing: -0.015em;
+  font-weight: var(--rb-weight-strong);
+}
+.or-tool h3 img {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+}
+.or-tool p {
+  margin: 0;
+  color: var(--rb-muted);
+  font-size: var(--rb-size-s);
+  line-height: 1.45;
+}
+.or-tool-art {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--rb-space-3);
+  padding: var(--rb-space-5) 0 var(--rb-space-4);
+}
+.or-tool-art img {
+  border-radius: var(--rb-radius-m);
+}
+.or-tool-owls img {
+  width: 30%;
+  height: auto;
+}
+.or-tool-turn {
+  width: 220px;
+  height: 190px;
+  pointer-events: none;
+}
+.or-tool-seen {
+  width: 150px;
+  height: 150px;
+  object-fit: cover;
+  object-position: 50% 80%;
+}
+.or-tool[data-tool="computer"] .or-tool-art {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 12%;
+}
+.or-tool[data-tool="computer"] .or-tool-art img {
+  height: 150px;
+  width: auto;
+}
+.or-tool[data-tool="computer"] h3 {
+  margin-top: auto;
+}
+.or-tool-field {
+  width: 88%;
+  padding: 13px 18px;
+  border: 1px solid var(--rb-line);
+  border-radius: var(--rb-radius-pill);
+  background: var(--rb-field);
+  color: var(--rb-soft);
+  font-size: var(--rb-size-s);
+}
+/* A voice's face moves only while it speaks. */
+.or-face {
+  display: block;
+  width: 88px;
+  height: 88px;
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+}
+/* A voice we have no drawn face for shows its first letter. */
+span.or-face {
+  display: grid;
+  place-items: center;
+  background: var(--rb-press);
+  color: var(--rb-muted);
+  font-size: 30px;
+  font-weight: var(--rb-weight-strong);
+}
+.or-face[data-speaks] {
+  animation: or-face 0.42s ease-in-out infinite alternate;
+}
+@keyframes or-face {
+  to {
+    scale: 1.1;
+  }
+}
+.or-tool-art .or-face {
+  border-radius: 50%;
+}
+
+.or-room {
+  position: relative;
+  flex: 1 0 auto;
+  min-height: 560px;
+  height: 100%;
+  box-sizing: border-box;
+  padding: var(--rb-space-4) var(--rb-space-5) var(--rb-space-5);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--rb-space-4);
+  overflow: hidden;
+  isolation: isolate;
+}
+.or-room-top {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--rb-space-2);
+  z-index: 1;
+}
+/* The name stands in the picture's way once something is made; a screen reader still reads it. */
+.or-room-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.or-room-first {
+  margin-top: auto;
+  text-align: center;
+}
+/* Under a picture the title belongs to it. */
+.or-room-stage .or-room-first {
+  margin-top: 0;
+}
+.or-room-first h2 {
+  margin: 0;
+  font-size: 40px;
+  line-height: 1.1;
+  letter-spacing: -0.028em;
+  font-weight: var(--rb-weight-title);
+}
+.or-room-first p {
+  margin: var(--rb-space-2) 0 0;
+  color: var(--rb-muted);
+}
+.or-room-stage,
+.or-room-made {
+  flex: 1;
+  align-self: stretch;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--rb-space-3);
+}
+.or-room-bar {
+  width: min(760px, 100%);
+  box-sizing: border-box;
+  padding: var(--rb-space-4) var(--rb-space-4) var(--rb-space-3) var(--rb-space-5);
+  border: 1px solid var(--rb-glass-edge);
+  border-radius: var(--rb-radius-l);
+  background: var(--rb-glass);
+  backdrop-filter: var(--rb-blur);
+  box-shadow: var(--rb-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: var(--rb-space-3);
+  z-index: 1;
+}
+.or-room[data-idle] .or-room-bar {
+  margin-bottom: auto;
+}
+.or-room-say {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: none;
+  color: var(--rb-ink);
+  font: inherit;
+  font-size: 18px;
+  line-height: 1.45;
+}
+.or-room-say::placeholder {
+  color: var(--rb-soft);
+}
+.or-room-bar:focus-within {
+  border-color: var(--rb-accent);
+}
+.or-room-go {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--rb-space-3);
+}
+.or-room-go .or-lead {
+  margin: 0;
+}
+.or-room-go .rb-btn {
+  flex: none;
+}
+.or-room-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--rb-space-2);
+}
+.or-room-wait {
+  display: grid;
+  justify-items: center;
+  gap: var(--rb-space-2);
+  text-align: center;
+}
+.or-room-wait img {
+  width: 120px;
+  height: 120px;
+  object-fit: contain;
+  animation: or-room-wait 1.6s ease-in-out infinite alternate;
+}
+@keyframes or-room-wait {
+  from {
+    opacity: 0.55;
+    scale: 0.94;
+  }
+}
+.or-room-said {
+  max-width: 460px;
+}
+.or-room-cost {
+  margin: 0;
+}
+
+/* The picture is the page: whole and sharp, on a soft copy of itself. */
+.or-room-back {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(48px);
+  opacity: 0.55;
+  scale: 1.15;
+  z-index: -1;
+}
+.or-room-picture {
+  flex: 1;
+  min-height: 0;
+  max-width: 100%;
+  object-fit: scale-down;
+  border-radius: var(--rb-radius-m);
+}
+.or-room-others {
+  position: absolute;
+  inset-inline-end: var(--rb-space-5);
+  top: 50%;
+  translate: 0 -50%;
+  display: grid;
+  gap: var(--rb-space-2);
+  padding: var(--rb-space-2);
+  border-radius: var(--rb-radius-m);
+  background: var(--rb-glass);
+  backdrop-filter: var(--rb-blur);
+}
+.or-room-others button {
+  padding: 0;
+  border: 0;
+  border-radius: var(--rb-radius-s);
+  background: none;
+  cursor: pointer;
+}
+/* The chosen one stands whole; the others are smaller and paler. No ring: that is for the keyboard only. */
+.or-room-others button[aria-pressed="false"] img {
+  opacity: 0.5;
+  scale: 0.84;
+}
+.or-room-others button:focus-visible {
+  outline: 3px solid var(--rb-ring);
+  outline-offset: 4px;
+}
+.or-room-others img {
+  display: block;
+  width: 76px;
+  height: 76px;
+  object-fit: cover;
+  border-radius: var(--rb-radius-s);
+}
+.or-room-model {
+  flex: 1;
+  align-self: stretch;
+  min-height: 260px;
+}
+.or-room-height {
+  display: flex;
+  align-items: center;
+  gap: var(--rb-space-2);
+  font-size: var(--rb-size-s);
+  color: var(--rb-muted);
+}
+.or-room-height input {
+  width: 84px;
+}
+.or-room-faces {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--rb-space-5);
+  max-height: 340px;
+  overflow: auto;
+  padding: var(--rb-space-3);
+}
+.or-room-faces button {
+  display: grid;
+  justify-items: center;
+  gap: var(--rb-space-2);
+  padding: var(--rb-space-2);
+  border: 0;
+  border-radius: var(--rb-radius-m);
+  background: none;
+  color: var(--rb-muted);
+  font: inherit;
+  font-size: var(--rb-size-s);
+  cursor: pointer;
+}
+/* As with pictures: the chosen one stands whole, the others are smaller and paler. */
+.or-room-faces button[aria-pressed="true"] {
+  color: var(--rb-ink);
+  font-weight: var(--rb-weight-strong);
+}
+.or-room-faces button[aria-pressed="false"] .or-face {
+  opacity: 0.5;
+  scale: 0.84;
+}
+.or-room-faces button:focus-visible {
+  outline: 2px solid var(--rb-ring);
+}
+.or-room-hits {
+  align-self: center;
+  width: min(760px, 100%);
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.or-room-look {
+  flex: 1;
+  align-self: stretch;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--rb-space-5);
+}
+.or-room-look > img {
+  min-width: 0;
+  max-width: 60%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: var(--rb-radius-m);
+}
+.or-room-look > .or-room-stage {
+  flex: 1;
+}
+.or-room-words {
+  flex: 0 1 auto;
+  width: min(680px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  box-sizing: border-box;
+}
+.or-room-words > span {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  line-height: 1.55;
+}
+.or-room-thumb {
+  width: 36px;
+  height: 36px;
+  object-fit: cover;
+  border-radius: var(--rb-radius-xs);
+}
+.or-room-program {
+  width: 220px;
+  height: 180px;
+  object-fit: contain;
+}
+
+/* The browser's own file box is there for the keyboard and a screen reader; the button beside it is what is seen. */
+.or-tool-file {
+  position: relative;
+  flex-wrap: nowrap;
+  cursor: pointer;
+}
+.or-tool-file input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.or-tool-file:focus-within .rb-btn {
+  outline: 2px solid var(--rb-accent);
+  outline-offset: 2px;
+}
+
+@container (max-width: 760px) {
+  .or-tools {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    padding-inline: var(--rb-space-4);
+  }
+  .or-tool,
+  .or-tool:is([data-tool="imagine"], [data-tool="make3d"]) {
+    grid-column: auto;
+  }
+  .or-room-others {
+    position: static;
+    translate: none;
+    grid-auto-flow: column;
+  }
+  .or-room-look {
+    flex-direction: column;
+  }
+  .or-room-look > img {
+    max-width: 100%;
+    max-height: 45%;
+  }
+}
+@container (max-width: 520px) {
+  .or-tools {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .or-room-go {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .or-face[data-speaks],
+  .or-room-wait img {
+    animation: none;
+  }
+}
+.or-tool-page {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.or-room-heard {
+  min-height: 120px;
+  display: flex;
+  align-items: center;
+}

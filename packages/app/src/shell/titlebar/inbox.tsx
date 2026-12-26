@@ -15,17 +15,17 @@ import {
   type JSX,
 } from "solid-js"
 import { createStore } from "solid-js/store"
-import { Button } from "@opencode/ui/button"
-import { ActivityRing } from "@opencode/ui/activity-ring"
-import { useDialog, useDialogLayer } from "@opencode/ui/context/dialog"
-import { Dialog, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
-import { Icon } from "@opencode/ui/icon"
-import { Menu } from "@opencode/ui/menu"
-import { TextShimmer } from "@opencode/ui/text-shimmer"
-import { Tooltip } from "@opencode/ui/tooltip"
-import { Loader } from "@opencode/ui/loader"
-import { displayName } from "@opencode/ui/project-avatar"
-import type { SessionInfo } from "@opencode/client/promise"
+import { Button } from "@openrho/ui/button"
+import { ActivityRing } from "@openrho/ui/activity-ring"
+import { useDialog, useDialogLayer } from "@openrho/ui/context/dialog"
+import { Dialog, DialogFooter, DialogHeader, DialogTitleGroup } from "@openrho/ui/dialog"
+import { Icon } from "@openrho/ui/icon"
+import { Menu } from "@openrho/ui/menu"
+import { TextShimmer } from "@openrho/ui/text-shimmer"
+import { Tooltip } from "@openrho/ui/tooltip"
+import { Loader } from "@openrho/ui/loader"
+import { displayName } from "@openrho/ui/project-avatar"
+import type { SessionInfo } from "@openrho/client/promise"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { useLanguage } from "@/runtime/i18n/language"
 import { Persist, persisted } from "@/runtime/persistence/storage"
@@ -34,6 +34,7 @@ import type { LocalProject } from "@/shell/state/layout"
 import { sessionTabTitle } from "./tab-title"
 import { sessionLabel, sessionTitle } from "@/session/title"
 import { createSessionExporter } from "@/session/commands/export-session"
+import { useCopySessionChat } from "@/session/commands/copy-chat-session"
 import { useSessionTitleRegenerator } from "@/session/commands/regenerate-title"
 import { SessionCopyMenu } from "@/session/session-copy-menu"
 import { SessionReadMenuItem } from "@/session/session-read-menu-item"
@@ -566,7 +567,7 @@ export function SidebarInbox() {
 }
 
 // The session leaves the list at once, so the dialog closes before the delete request instead of after it.
-function DeleteDialog(props: { title: string | undefined; onConfirm: () => void }) {
+export function DeleteDialog(props: { title: string | undefined; onConfirm: () => void }) {
   const language = useLanguage()
   const dialog = useDialog()
   const layer = useDialogLayer()
@@ -913,13 +914,16 @@ export function InboxDraftCard(props: {
 export function InboxSessionMenuItems(props: {
   server: ServerConnection.Key
   session: SessionInfo
-  pinned: boolean
+  pinned?: boolean
   onRename: () => void
-  onTogglePin: () => void
+  /** Left out where the list shows no pins. */
+  onTogglePin?: () => void
 }) {
   const language = useLanguage()
 
   const exporter = createSessionExporter()
+
+  const copySessionChat = useCopySessionChat()
 
   const titleRegenerator = useSessionTitleRegenerator()
 
@@ -936,12 +940,17 @@ export function InboxSessionMenuItems(props: {
       >
         {language.t("common.regenerateTitle")}
       </Menu.Item>
-      <Menu.Item onSelect={props.onTogglePin}>
-        {language.t(props.pinned ? "sidebar.recent.unpin" : "sidebar.recent.pin")}
-      </Menu.Item>
+      <Show when={props.onTogglePin}>
+        {(toggle) => (
+          <Menu.Item onSelect={() => toggle()()}>
+            {language.t(props.pinned ? "sidebar.recent.unpin" : "sidebar.recent.pin")}
+          </Menu.Item>
+        )}
+      </Show>
       <SessionReadMenuItem server={props.server} session={props.session} />
       <Menu.Separator />
       <SessionCopyMenu server={props.server} session={props.session} />
+      <Menu.Item onSelect={() => void copySessionChat(target())}>{language.t("common.copyChat")}</Menu.Item>
       <Menu.Item
         disabled={exporter.exporting({ server: props.server, sessionID: props.session.id })}
         onSelect={() => exporter.export({ server: props.server, sessionID: props.session.id })}

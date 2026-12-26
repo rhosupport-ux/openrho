@@ -1,6 +1,6 @@
-import type { VcsApi } from "@opencode/client/promise/api"
-import type { FileDiff } from "@opencode/schema/file-diff"
-import type { Vcs } from "@opencode/schema/vcs"
+import type { VcsApi } from "@openrho/client/promise/api"
+import type { FileDiff } from "@openrho/schema/file-diff"
+import type { Vcs } from "@openrho/schema/vcs"
 import type { Transform } from "./registration.js"
 
 export interface VcsScope {
@@ -33,7 +33,7 @@ export interface VcsDefinition {
   readonly diff: (input: VcsDiffInput, context: { readonly signal: AbortSignal }) => Promise<readonly FileDiff.Info[]>
 }
 
-export interface VcsDomain extends Omit<VcsApi, "init"> {
+export interface VcsDomain extends Omit<VcsApi, "init" | "pullRequest" | "pushed" | "openPullRequest"> {
   readonly transform: Transform<VcsEditor>
   readonly reload: () => Promise<void>
 }

@@ -1,5 +1,6 @@
-import type { PluginInfo } from "@opencode/client"
-import type { Plugin } from "@opencode/plugin/tui"
+import type { PluginInfo } from "@openrho/client"
+import { currentId } from "@openrho/util/legacy-name"
+import type { Plugin } from "@openrho/plugin/tui"
 import type { MarkdownCodeBlockRenderer, MarkdownOptions } from "@opentui/core"
 import {
   batch,
@@ -16,8 +17,8 @@ import {
 import path from "path"
 import { stat } from "fs/promises"
 import { fileURLToPath } from "url"
-import type { InlineMathRenderer, Page } from "@opencode/plugin/tui/context"
-import { Host } from "@opencode/plugin/host"
+import type { InlineMathRenderer, Page } from "@openrho/plugin/tui/context"
+import { Host } from "@openrho/plugin/host"
 import { resolveSlots, type Claim } from "./structure"
 import { createStore, produce, reconcile as reconcileStore, unwrap } from "solid-js/store"
 import { isDeepEqual } from "remeda"
@@ -341,7 +342,13 @@ export function PluginProvider(props: ParentProps<{ packages: PackageSource; dir
       }
 
       const selected = [...desired.values()].filter((item) => matches(target, item.plugin.id))
-      if (selected.length || target === "*" || target.endsWith(".*") || target.startsWith("opencode.")) {
+      if (
+        selected.length ||
+        target === "*" ||
+        target.endsWith(".*") ||
+        target.startsWith("openrho.") ||
+        currentId(target, "openrho.")
+      ) {
         for (const item of selected) item.enabled = true
         continue
       }
@@ -663,7 +670,9 @@ async function setup(plugin: Plugin.Definition, context: Plugin.Context, owned: 
   }
 }
 
-function matches(selector: string, id: string) {
+function matches(written: string, id: string) {
+  const selector = currentId(written, "openrho.") ?? written
+
   return selector === "*" || selector === id || (selector.endsWith(".*") && id.startsWith(selector.slice(0, -1)))
 }
 

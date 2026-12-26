@@ -5,6 +5,7 @@ import {
   AppBaseProviders,
   AppInterface,
   currentRoute,
+  OpeningCurtain,
   PlatformProvider,
   preloadRoute,
   ServerConnection,
@@ -16,8 +17,8 @@ import {
   useWindowTabActivity,
   type LayoutRoute,
   type Platform,
-} from "@opencode/app/desktop"
-import { useTheme } from "@opencode/ui/theme/context"
+} from "@openrho/app/desktop"
+import { useTheme } from "@openrho/ui/theme/context"
 import type { BaseRouterProps } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, lazy, onCleanup, Show, Suspense, untrack } from "solid-js"
 import type { ElectronAPI } from "./api-types"
@@ -32,6 +33,7 @@ import {
   selectDrawingPaused,
   selectFirstLaunch,
   selectFirstLaunchSplash,
+  selectFirstStart,
   selectInterfaceMounted,
   selectOverlayFading,
   selectOverlayMounted,
@@ -170,6 +172,7 @@ export function DesktopApp(props: { api: ElectronAPI; version: string }) {
             }}
           >
             <LoadingSplash
+              firstStart={selectFirstStart(startup.state())}
               firstLaunch={selectFirstLaunchSplash(startup.state())}
               deep={selectSplashDeep(startup.state())}
               platform={platform}
@@ -178,6 +181,12 @@ export function DesktopApp(props: { api: ElectronAPI; version: string }) {
               onDrawEnd={() => startup.dispatch({ type: "drawing.ended" })}
             />
           </div>
+        </Show>
+        {/* Over the splash from the first paint, until that is gone and the app can take over. */}
+        <Show when={!settingsWindow}>
+          <OpeningCurtain
+            ready={selectStartupRevealed(startup.state()) && !selectOverlayMounted(startup.state())}
+          />
         </Show>
       </AppBaseProviders>
     </PlatformProvider>
@@ -196,7 +205,7 @@ function createStartupDriver(input: {
     initialUrl: input.initialUrl,
     route: input.route,
     firstLaunch: input.firstLaunch,
-    preview: import.meta.env.OPENCODE_TEST_ONBOARDING,
+    preview: import.meta.env.OPENRHO_TEST_ONBOARDING,
     reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   })
 

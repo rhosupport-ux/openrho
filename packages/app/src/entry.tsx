@@ -13,6 +13,7 @@ import en from "@/runtime/i18n/en"
 import zh from "@/runtime/i18n/zh"
 import { authFromToken } from "@/runtime/server/api"
 import pkg from "../package.json"
+import { startOrbBar } from "@/runtime/orb-bar"
 import { ServerConnection } from "@/runtime/server/registry"
 
 const getLocale = () => {
@@ -36,6 +37,7 @@ const getRootNotFoundError = () => {
 }
 
 const root = document.getElementById("root")
+startOrbBar()
 
 if (!(root instanceof HTMLElement) && import.meta.env.DEV) {
   throw new Error(getRootNotFoundError())
@@ -50,7 +52,7 @@ const clearAuthToken = () => {
 }
 
 // package.json carries the last stable version on every channel, so the server's build passes its own release.
-const web = createWebPlatform(import.meta.env.VITE_OPENCODE_VERSION ?? pkg.version)
+const web = createWebPlatform(import.meta.env.VITE_OPENRHO_VERSION ?? pkg.version)
 
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
   window.addEventListener("load", () => void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`), {
@@ -71,15 +73,15 @@ if (import.meta.env.VITE_SENTRY_DSN) {
     integrations: (integrations) => {
       return integrations.filter(
         (i) =>
-          i.name !== "Breadcrumbs" && !(import.meta.env.OPENCODE_CHANNEL === "prod" && i.name === "GlobalHandlers"),
+          i.name !== "Breadcrumbs" && !(import.meta.env.OPENRHO_CHANNEL === "prod" && i.name === "GlobalHandlers"),
       )
     },
   })
 }
 
-if (root instanceof HTMLElement && root.dataset.opencodeMounted === undefined) {
+if (root instanceof HTMLElement && root.dataset.openrhoMounted === undefined) {
   // Lazy chunks can import the entry chunk back under a distinct URL, so claim the root before async startup.
-  root.dataset.opencodeMounted = ""
+  root.dataset.openrhoMounted = ""
   void loadInitialLocale().then((locale) => {
     const auth = authFromToken(new URLSearchParams(location.search).get("auth_token"))
     clearAuthToken()

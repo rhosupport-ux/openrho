@@ -1,25 +1,20 @@
 import { useLanguage } from "@/runtime/i18n/language"
-import { useTheme } from "@opencode/ui/theme/context"
-import mark from "../../vendor/openrho-marks/product-mark-256.png"
-import smallLight from "../../vendor/openrho-marks/mark-small-light.svg"
-import smallNight from "../../vendor/openrho-marks/mark-small-night.svg"
+import { productMark } from "./brand/product-marks"
+import "./brand.css"
 
+/** The large mark: the claw, ink on light and silver on dark, on the splash and error screens too. */
 export function OpenRhoMark(props: { class?: string }) {
-  return <img src={mark} alt="" class={props.class} data-component="openrho-mark" />
+  return <img src={productMark("openrho")} alt="" class={props.class} data-component="openrho-mark" />
+}
+
+/** The claw, RHOBEAR's own mark. */
+export function ClawMark(props: { class?: string; classList?: Record<string, boolean | undefined> }) {
+  return <img src={productMark("openrho")} alt="" class={props.class} classList={props.classList} />
 }
 
 export function OpenRhoSmallMark(props: { class?: string }) {
-  const theme = useTheme()
-
   return (
-    <img
-      src={theme.mode() === "dark" ? smallNight : smallLight}
-      alt=""
-      class={props.class}
-      width={48}
-      height={48}
-      data-component="openrho-mark"
-    />
+    <img src={productMark("openrho")} alt="" class={props.class} width={48} height={48} data-component="openrho-mark" />
   )
 }
 

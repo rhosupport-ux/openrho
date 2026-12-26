@@ -1,4 +1,4 @@
-import { define } from "@opencode/plugin/effect/plugin"
+import { define } from "@openrho/plugin/effect/plugin"
 import { Effect, Option, Schema, Stream } from "effect"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { App } from "../../app.js"
@@ -13,7 +13,7 @@ import { activeCredential } from "./credential-settings.js"
 import { ProviderRefresh } from "./refresh.js"
 
 const integrationID = Integration.ID.make("openrouter")
-const openrouterPackage = "@opencode/ai/providers/openrouter"
+const openrouterPackage = "@openrho/ai/providers/openrouter"
 const defaultBaseURL = "https://openrouter.ai/api/v1"
 const referer = { "HTTP-Referer": "https://rhobear.ai/", "X-Title": "OpenRho" }
 
@@ -21,7 +21,7 @@ const UserModelsResponse = Schema.Struct({ data: Schema.Array(Schema.Unknown) })
 const decodeUserModel = Schema.decodeUnknownOption(Schema.Struct({ id: Schema.NonEmptyString }))
 
 export const OpenRouterPlugin = define({
-  id: "opencode.provider.openrouter",
+  id: "openrho.provider.openrouter",
   effect: Effect.fn(function* (ctx) {
     const providers = yield* Provider.Service
     const config = yield* Effect.serviceOption(Config.Service)

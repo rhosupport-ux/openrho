@@ -1,3 +1,4 @@
+import { ALL_CHATS } from "../../src/openrho/home-start"
 import { expect, test, type Page } from "@playwright/test"
 import pkg from "../../package.json" with { type: "json" }
 import { SERVER, type SeedInput } from "../utils/app"
@@ -8,9 +9,9 @@ import { mockWorkspace } from "../utils/workspace"
 // The web app's version, which What's New compares with the version last seen.
 const current = pkg.version
 
-const SEEN = "opencode.global.dat:plugin.updater.seen"
+const SEEN = "openrho.global.dat:plugin.updater.seen"
 
-const RELEASE_NOTES = "opencode.global.dat:plugin.updater.releaseNotes"
+const RELEASE_NOTES = "openrho.global.dat:plugin.updater.releaseNotes"
 
 const cors = { "access-control-allow-origin": "*" }
 
@@ -119,7 +120,8 @@ test("a rejected update check shows one failure title without repeating it as a 
     `/e2e/utils/settings-wsl.html?${new URLSearchParams({ server: SERVER, mode: "stopped", updater: "" })}`,
   )
   const settings = page.getByTestId("settings-screen")
-  const check = settings.getByRole("button", { name: "Check now", exact: true })
+  await settings.getByRole("tab", { name: "About", exact: true }).click()
+  const check = settings.getByRole("button", { name: "Look now", exact: true })
   await expect(check).toBeEnabled()
   await check.click()
   await expect(page.getByText("Request failed", { exact: true })).toBeVisible()
@@ -127,38 +129,27 @@ test("a rejected update check shows one failure title without repeating it as a 
   await expect(page.getByText("You're up to date", { exact: true })).toHaveCount(0)
 })
 
-test("What's New opened after the attachment mounts waits for the routes, then keeps focus over restored Settings", async ({
-  page,
-}) => {
+test("the news of an update waits for the routes and leaves restored Settings its focus", async ({ page }) => {
   const held = Promise.withResolvers<void>()
   await serveChangelog(page, changelog, held.promise)
   await mockWorkspace(page, { name: "Whats New", sessions: [], seed: upgraded })
   const app = await openHeldStart(page, "/settings")
   await app.start()
   held.resolve()
-  // What's New marks the release seen as it opens: after attachment, while a plugin still holds the routes.
+  // Seen as soon as it is said: after attachment, while a plugin still holds the routes.
   await expect.poll(() => stored(page, SEEN)).toEqual({ version: "test" })
-
-  const dialog = page.getByRole("dialog")
-  const focused = () => dialog.evaluate((element) => element.contains(document.activeElement))
-  await expect(dialog).toHaveCount(0)
-  await expect(page.getByTestId("settings-screen")).toHaveCount(0)
   await app.finish()
   await expect(page.getByTestId("settings-screen")).toBeAttached()
-  await expect(dialog.getByRole("heading", { level: 1 })).toHaveText("Split panes")
-  await expect.poll(focused).toBe(true)
-
-  for (const key of ["Tab", "Tab", "Tab", "Tab", "Shift+Tab"]) {
-    await page.keyboard.press(key)
-    await expect.poll(focused).toBe(true)
-  }
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await page.getByRole("button", { name: "What is new", exact: true }).click()
+  await expect(page.getByRole("dialog").getByRole("heading", { level: 1 })).toHaveText("Split panes")
 })
 
 test("a failed changelog request leaves What's New for the next start", async ({ page }) => {
   const failed = Promise.withResolvers<void>()
   const requests: string[] = []
 
-  await page.route("https://opencode.ai/changelog.json", async (route) => {
+  await page.route("https://models.rhobear.ai/releases/openrho-desktop/changelog.json", async (route) => {
     requests.push(route.request().url())
 
     if (requests.length > 1) return route.fulfill({ headers: cors, json: changelog })
@@ -171,6 +162,7 @@ test("a failed changelog request leaves What's New for the next start", async ({
   await failed.promise
   expect(await stored(page, SEEN)).toEqual({ version: "1.9.1" })
   await page.reload()
+  await openNotes(page)
   await expect(page.getByRole("dialog").getByRole("heading", { level: 1 })).toHaveText("Split panes")
 })
 
@@ -207,7 +199,7 @@ for (const row of [
 async function serveChangelog(page: Page, body: typeof changelog | typeof cliOnly = changelog, held?: Promise<void>) {
   const requests: string[] = []
 
-  await page.route("https://opencode.ai/changelog.json", async (route) => {
+  await page.route("https://models.rhobear.ai/releases/openrho-desktop/changelog.json", async (route) => {
     requests.push(route.request().url())
     await held
 
@@ -220,8 +212,8 @@ async function serveChangelog(page: Page, body: typeof changelog | typeof cliOnl
 /** Opens Home over one empty project, with this storage, and waits until the window renders. */
 async function start(page: Page, seed: SeedInput) {
   await mockWorkspace(page, { name: "Whats New", sessions: [], seed })
-  await page.goto("/")
-  await expectAppVisible(page.getByRole("button", { name: "Settings", exact: true }))
+  await page.goto(ALL_CHATS)
+  await expectAppVisible(page.getByRole("button", { name: "Settings", exact: true }).first())
 }
 
 /**
@@ -233,8 +225,17 @@ async function startUpgraded(page: Page) {
   const requests = await serveChangelog(page, changelog, held.promise)
   await start(page, upgraded)
   held.resolve()
+  await openNotes(page)
 
   return requests
+}
+
+/** The window says it was updated and that nothing moved; the notes open only when asked for. */
+async function openNotes(page: Page) {
+  await expect(page.getByText(`This is OpenRho ${current}`, { exact: true })).toBeVisible()
+  await expect(page.getByText("Everything is where you left it.", { exact: true })).toBeVisible()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await page.getByRole("button", { name: "What is new", exact: true }).click()
 }
 
 function stored(page: Page, key: string) {

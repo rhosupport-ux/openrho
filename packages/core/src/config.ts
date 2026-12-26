@@ -1,19 +1,52 @@
 export * as Config from "./config.js"
 
-import { makeLocationNode } from "@opencode/util/effect/app-node"
+import { makeLocationNode } from "@openrho/util/effect/app-node"
 import path from "path"
 import { isDeepStrictEqual } from "node:util"
-import { isRecord } from "@opencode/util/record"
-import { applyEdits, modify, type ParseError, parse } from "jsonc-parser"
-import { Context, Effect, FiberHandle, FiberMap, Layer, Option, PubSub, Ref, Schema, Semaphore, Stream } from "effect"
-import { Directory, Document, Info, type Patch, type Entry, Event } from "@opencode/schema/config"
+import { isRecord } from "@openrho/util/record"
+import {
+  applyEdits,
+  findNodeAtLocation,
+  modify,
+  type ParseError,
+  parse,
+  parseTree,
+  printParseErrorCode,
+} from "jsonc-parser"
+import {
+  Clock,
+  Context,
+  Effect,
+  FiberHandle,
+  FiberMap,
+  Layer,
+  Option,
+  PubSub,
+  Ref,
+  Schema,
+  Semaphore,
+  Stream,
+} from "effect"
+import {
+  Directory,
+  Document,
+  Info,
+  type Patch,
+  type Problem,
+  type Entry,
+  Event,
+  type Save,
+  type TakenOut,
+  type FoundProvider,
+  type TakeOut,
+} from "@openrho/schema/config"
 import { App } from "./app.js"
 import { Credential } from "./credential.js"
 import { FlagResolve } from "./flag/resolve.js"
 import { Bus } from "./bus.js"
 import { Watcher } from "./filesystem/watcher.js"
-import { FSUtil } from "@opencode/util/fs-util"
-import { Global } from "@opencode/util/global"
+import { FSUtil } from "@openrho/util/fs-util"
+import { Global } from "@openrho/util/global"
 import { Location } from "./location.js"
 import { AbsolutePath } from "./schema.js"
 import { ConfigVariable } from "./config/variable.js"
@@ -22,9 +55,14 @@ import { ConfigDiscovery } from "./config/discovery.js"
 import { ConfigWatch } from "./config/watch.js"
 import { ConfigIntegration } from "./config/integration.js"
 import { ManagedPolicy } from "./managed-policy.js"
-import { Connection } from "@opencode/schema/connection"
+import { Connection } from "@openrho/schema/connection"
+import { Guard } from "@openrho/schema/guard"
+import type { Provider } from "@openrho/schema/provider"
+import { ConfigFound } from "./config/found.js"
+import { ConfigMigrateV1 } from "./v1/config/migrate.js"
+import { GuardFolder } from "./guard/folder.js"
 import { WellKnown } from "./wellknown.js"
-import { AppProcess } from "@opencode/util/process"
+import { AppProcess } from "@openrho/util/process"
 import { ChildProcess } from "effect/process"
 
 const decodeOptions = { errors: "all", onExcessProperty: "ignore" } as const
@@ -33,6 +71,27 @@ const decodeInfo = Schema.decodeUnknownOption(Info, decodeOptions)
 export function latest<K extends keyof Info>(entries: readonly Entry[], key: K): Info[K] | undefined {
   return entries.findLast((entry): entry is Document => entry.type === "document" && entry.info[key] !== undefined)
     ?.info[key]
+}
+
+/**
+ * The line of a settings file's first syntax mistake, or undefined when the text has none. A missing comma is
+ * reported where the parser expected it, at the next token, so that one points back to the line that lacks it.
+ */
+const mistakeLine = (text: string) => {
+  const errors: ParseError[] = []
+  parse(text, errors, { allowTrailingComma: true })
+  const first = errors[0]
+  // A file with nothing in it takes nothing away either.
+  if (first === undefined || text.trim() === "") return undefined
+  const offset =
+    printParseErrorCode(first.error) === "CommaExpected" ? previousContentEnd(text, first.offset) : first.offset
+  return text.slice(0, offset).split("\n").length
+}
+
+/** The offset just after the last non-whitespace character before `offset`. */
+const previousContentEnd = (text: string, offset: number) => {
+  for (let index = offset - 1; index >= 0; index--) if (!/\s/.test(text[index]!)) return index + 1
+  return 0
 }
 
 /** Parses an inline JSON/JSONC config string into a Document without filesystem or Location services. */
@@ -46,6 +105,10 @@ export function parseInline(text: string): Option.Option<Document> {
 }
 
 export type IntegrationResult = ConfigIntegration.IntegrationResult
+
+export class UnknownEntryError extends Schema.TaggedError<UnknownEntryError>()("Config.UnknownEntryError", {
+  message: Schema.String,
+}) {}
 
 export interface Interface {
   /** Returns location config documents and discovery sources from lowest to highest priority. */
@@ -63,6 +126,24 @@ export interface Interface {
   readonly changes: () => Stream.Stream<Watcher.Update>
   /** Updates supported global config fields while preserving unrelated JSONC content. */
   readonly update?: (patch: Patch) => Effect.Effect<void, FSUtil.Error>
+  /** Takes one entry out of any settings file `entries` names, and keeps the file as it was beside it. */
+  readonly takeOut?: (input: TakeOut) => Effect.Effect<TakenOut, FSUtil.Error | UnknownEntryError>
+  /** Settings files that could not be read, by path and line. Empty while every one of them is readable. */
+  readonly problems?: () => Effect.Effect<Problem[]>
+  /** Providers OpenRho has on this computer, and keys in the environment; by name, never with a key. */
+  readonly found?: () => Effect.Effect<FoundProvider[]>
+  /** Copies one of OpenRho's providers to the global config. Answers with its stored key, for the key store. */
+  readonly bring?: (id: string) => Effect.Effect<{ readonly key?: string }, FSUtil.Error | UnknownEntryError>
+  /** Writes a connector or plugin of the person's own to the global config. */
+  readonly save?: (input: Save) => Effect.Effect<void, FSUtil.Error>
+  /**
+   * The add-on folders named in the global config's `plugins`, and turning one on or off there. Not part of `update`:
+   * a folder in `plugins` is code that runs, so only the add-on installer writes one.
+   */
+  readonly addons?: {
+    readonly enabled: () => Effect.Effect<string[], FSUtil.Error>
+    readonly set: (directory: string, on: boolean) => Effect.Effect<void, FSUtil.Error>
+  }
   /**
    * Replaces, or clears with `undefined`, the document an integration connection contributes. It loads right after
    * managed policies: its settings layer below remote, user, and project config, while its policies outrank theirs.
@@ -88,7 +169,7 @@ export const Options = Schema.Struct({
 })
 export type Options = typeof Options.Type
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/Config") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/Config") {}
 
 export interface TestInterface extends Interface {
   /** Replaces the entries returned by subsequent entries() calls. */
@@ -97,7 +178,7 @@ export interface TestInterface extends Interface {
   readonly emitChange: (update: Watcher.Update) => Effect.Effect<void>
 }
 
-export class Test extends Context.Service<Test, TestInterface>()("@opencode/Config/Test") {}
+export class Test extends Context.Service<Test, TestInterface>()("@openrho/Config/Test") {}
 
 /** In-memory config for tests: static entries with replaceable state and a test-driven change feed. */
 export const testLayer = (
@@ -157,6 +238,7 @@ export const layer = (options?: Options) =>
       const integrations = new Map<string, ConfigIntegration.Document>()
       // Integrations set their documents from outside this layer, so their reloads run with its services.
       const context = yield* Effect.context<FSUtil.Service | Global.Service | Location.Service>()
+      const folders = yield* GuardFolder.Service
       const reloadLock = Semaphore.makeUnsafe(1)
       const updateLock = Semaphore.makeUnsafe(1)
       const parseInfo = Effect.fn("Config.parseInfo")(function* (text: string, source: string) {
@@ -194,13 +276,21 @@ export const layer = (options?: Options) =>
         })
       })
 
-      const loadFile = Effect.fnUntraced(function* (filepath: string, references: Set<string>) {
+      const loadFile = Effect.fnUntraced(function* (filepath: string, references: Set<string>, problems: Problem[]) {
+        // A directory with a settings file's name is not a settings file, and reading it would fail the load.
+        if (!(yield* fs.isFile(filepath))) return
         const text = yield* fs.readFileStringSafe(filepath)
+        // A file we cannot read is not a settings file either.
         if (text === undefined) return
         references.add(filepath)
         const substituted = yield* ConfigVariable.substitute({ type: "path", path: filepath, text, references })
         const info = yield* parseInfo(substituted, filepath)
-        if (!info) return
+        if (!info) {
+          // Only a syntax mistake has a line. A file that parses but is rejected later leaves no line to point at.
+          const line = mistakeLine(substituted)
+          if (line !== undefined) problems.push({ path: filepath, line })
+          return
+        }
         return new Document({ type: "document", path: AbsolutePath.make(filepath), info })
       })
 
@@ -300,10 +390,14 @@ export const layer = (options?: Options) =>
         return info ? [new Document({ type: "document", path: plist, info })] : []
       })
 
-      const loadDirectory = Effect.fnUntraced(function* (directory: AbsolutePath, references: Set<string>) {
+      const loadDirectory = Effect.fnUntraced(function* (
+        directory: AbsolutePath,
+        references: Set<string>,
+        problems: Problem[],
+      ) {
         return [
           ...(yield* Effect.forEach(ConfigDiscovery.names, (file) =>
-            loadFile(path.join(directory, file), references),
+            loadFile(path.join(directory, file), references, problems),
           ).pipe(Effect.map((configs) => configs.filter((config): config is Document => config !== undefined)))),
           new Directory({ type: "directory", path: directory }),
         ]
@@ -311,13 +405,16 @@ export const layer = (options?: Options) =>
 
       const load = Effect.fn("Config.load")(function* (sources: ConfigDiscovery.Sources) {
         const references = new Set<string>()
-        const direct = yield* Effect.forEach(sources.direct, (filepath) => loadFile(filepath, references)).pipe(
+        const problems: Problem[] = []
+        const direct = yield* Effect.forEach(sources.direct, (filepath) =>
+          loadFile(filepath, references, problems),
+        ).pipe(
           Effect.orDie,
           Effect.map((entries) => entries.filter((entry): entry is Document => entry !== undefined)),
         )
 
         const explicit = sources.explicit
-          ? yield* loadFile(sources.explicit, references).pipe(
+          ? yield* loadFile(sources.explicit, references, problems).pipe(
               Effect.map((config) => (config ? [config] : [])),
               Effect.orDie,
             )
@@ -326,12 +423,12 @@ export const layer = (options?: Options) =>
           options?.content !== undefined
             ? yield* ConfigVariable.substitute({
                 type: "virtual",
-                source: "OPENCODE_CONFIG_CONTENT",
+                source: "OPENRHO_CONFIG_CONTENT",
                 dir: location.directory,
                 text: options.content,
                 references,
               }).pipe(
-                Effect.flatMap((text) => parseInfo(text, "OPENCODE_CONFIG_CONTENT")),
+                Effect.flatMap((text) => parseInfo(text, "OPENRHO_CONFIG_CONTENT")),
                 Effect.map((info) => (info ? [new Document({ type: "document", info })] : [])),
                 Effect.orDie,
               )
@@ -342,7 +439,9 @@ export const layer = (options?: Options) =>
         // in reverse load order, so managed policies split off and load first
         // to keep final file-based authority.
         const managed = [
-          ...(sources.system?.present ? yield* loadDirectory(sources.system.path, references).pipe(Effect.orDie) : []),
+          ...(sources.system?.present
+            ? yield* loadDirectory(sources.system.path, references, problems).pipe(Effect.orDie)
+            : []),
           ...(sources.preferences ? yield* loadPreferences(sources.preferences, references).pipe(Effect.orDie) : []),
         ]
         const managedPolicies = managed
@@ -367,15 +466,21 @@ export const layer = (options?: Options) =>
         // their settings, and since policies evaluate earliest-loaded first, only managed policies outrank theirs.
         // Global entries sit below explicit and direct files; project directories rank above them.
         const globalSupplementary = sources.global
-          ? yield* loadDirectory(sources.global, references).pipe(Effect.orDie)
+          ? yield* loadDirectory(sources.global, references, problems).pipe(Effect.orDie)
           : []
         const projectSupplementary = yield* Effect.forEach(
           sources.project.filter((root) => root.present),
-          (root) => loadDirectory(root.path, references),
+          (root) => loadDirectory(root.path, references, problems),
         ).pipe(
           Effect.orDie,
           Effect.map((entries) => entries.flat()),
         )
+        // Whoever wrote these files need not be the person: what would start or send something waits for a yes.
+        const theirs = yield* folders.hold({
+          folder: location.directory,
+          home: (yield* Global.Service).home,
+          entries: [...direct, ...projectSupplementary],
+        })
         const lockdown = ManagedPolicy.statements(managedPolicies)
         const integrated = yield* Effect.forEach(integrations.values(), (document) =>
           supplies(lockdown, document.integrationID, document.connection).pipe(
@@ -403,8 +508,7 @@ export const layer = (options?: Options) =>
           ...wellknownDocuments.flat(),
           ...globalSupplementary,
           ...explicit,
-          ...direct,
-          ...projectSupplementary,
+          ...theirs,
         ]
         const above = [...content, ...managedSettings]
         // Config can't read the Flag service, which reads Config, so it resolves project_overlay from everything but
@@ -418,16 +522,17 @@ export const layer = (options?: Options) =>
           integrationResults: new Map(integrated.map((result) => [result.document.integrationID, result])),
           configs: [
             ...below,
-            ...(overlay?.present ? yield* loadDirectory(overlay.path, references).pipe(Effect.orDie) : []),
+            ...(overlay?.present ? yield* loadDirectory(overlay.path, references, problems).pipe(Effect.orDie) : []),
             ...above,
           ],
+          problems,
           sources: effective,
           isInput: yield* ConfigWatch.inputs(effective, references),
         }
       })
 
       const initial = yield* ConfigDiscovery.discover(options)
-      let { configs, isInput, sources, integrationResults } = yield* load(initial)
+      let { configs, isInput, sources, integrationResults, problems } = yield* load(initial)
       const updates = yield* PubSub.unbounded<Watcher.Update>()
       const reloads = yield* PubSub.sliding<void>(1)
       // Readiness rescans recover writes made before a watch attached.
@@ -450,6 +555,8 @@ export const layer = (options?: Options) =>
                 Effect.gen(function* () {
                   yield* PubSub.publish(updates, update)
                   if (isInput(update.path)) return yield* requestReload
+                  // A new file in a folder's own plugins or commands is a new question.
+                  if (/[\\/](?:plugins?|commands?)[\\/]/.test(update.path)) return yield* requestReload
                   // Native watches can report the canonical path even after the root was deleted.
                   if (real === target.path || !FSUtil.contains(real, update.path)) return
                   if (isInput(path.join(target.path, path.relative(real, update.path)))) yield* requestReload
@@ -469,9 +576,15 @@ export const layer = (options?: Options) =>
         const compatibilityChanged =
           !isDeepStrictEqual(sources.claude, next.sources.claude) ||
           !isDeepStrictEqual(sources.agents, next.sources.agents)
-        if (isDeepStrictEqual(configs, next.configs) && !compatibilityChanged) return
+        if (
+          isDeepStrictEqual(configs, next.configs) &&
+          isDeepStrictEqual(problems, next.problems) &&
+          !compatibilityChanged
+        )
+          return
         sources = next.sources
         configs = next.configs
+        problems = next.problems
         yield* bus.publish(Event.Updated, {})
       })
 
@@ -484,6 +597,10 @@ export const layer = (options?: Options) =>
         Stream.runForEach(() =>
           reload().pipe(Effect.catchCause((cause) => Effect.logError("failed to reload config", { cause }))),
         ),
+        Effect.forkScoped({ startImmediately: true }),
+      )
+      yield* bus.subscribe(Guard.Event.Updated).pipe(
+        Stream.runForEach(() => (folders.concerns(location.directory) ? requestReload : Effect.void)),
         Effect.forkScoped({ startImmediately: true }),
       )
       yield* bus.subscribe(Credential.Event.Switched).pipe(
@@ -532,15 +649,26 @@ export const layer = (options?: Options) =>
       yield* syncWellknownPoll
       yield* reloadLock.withPermit(reconcile(sources))
 
-      const update = Effect.fn("Config.update")(
-        function* (patch: Patch) {
-          const directory = initial.global ?? AbsolutePath.make(globalService.config)
-          const candidates = ConfigDiscovery.names.map((name) => path.join(directory, name))
-          const filepath =
-            (yield* Effect.filter(candidates, fs.isFile)).at(-1) ?? path.join(directory, "opencode.jsonc")
-          const text = (yield* fs.readFileStringSafe(filepath)) ?? "{}\n"
+      // The one file updates are written to.
+      const target = Effect.suspend(() => {
+        const directory = initial.global ?? AbsolutePath.make(globalService.config)
+        const candidates = ConfigDiscovery.names.map((name) => path.join(directory, name))
+        return Effect.map(
+          Effect.filter(candidates, fs.isFile),
+          (files) => files.at(-1) ?? path.join(directory, ConfigDiscovery.newName),
+        )
+      })
+
+      const globalDocument = Effect.fnUntraced(function* () {
+        const filepath = yield* target
+        return { filepath, text: (yield* fs.readFileStringSafe(filepath)) ?? "{}\n" }
+      })
+
+      const write = Effect.fn("Config.update")(
+        function* (change: (text: string) => string) {
+          const { filepath, text } = yield* globalDocument()
           const updated = yield* Effect.try({
-            try: () => applyPatch(text, patch),
+            try: () => change(text),
             catch: (cause) => new FSUtil.FileSystemError({ method: "config.update", cause }),
           })
           yield* fs.writeWithDirs(filepath, updated.endsWith("\n") ? updated : `${updated}\n`)
@@ -552,10 +680,47 @@ export const layer = (options?: Options) =>
         (effect) => updateLock.withPermit(effect),
       )
 
+      const takeOut = Effect.fn("Config.takeOut")(
+        function* (input: TakeOut) {
+          const known = configs.some((entry) => entry.type === "document" && entry.path === input.path)
+          const text = known ? yield* fs.readFileStringSafe(input.path) : undefined
+          const updated = text === undefined ? text : dropEntry(text, input)
+          if (text === undefined || updated === text)
+            return yield* new UnknownEntryError({ message: `${input.id} is not in ${input.path}` })
+          const stamp = new Date(yield* Clock.currentTimeMillis).toISOString().slice(0, 19).replace(/[T:]/g, "-")
+          const copy = `${input.path}.${stamp}.bak`
+          yield* fs.writeWithDirs(copy, text)
+          yield* fs.writeWithDirs(input.path, updated!)
+          yield* reload().pipe(
+            Effect.provide(context),
+            Effect.catchCause((cause) => Effect.logError("failed to reload config", { cause })),
+          )
+          return { copy }
+        },
+        (effect) => updateLock.withPermit(effect),
+      )
+      const elsewhere = ConfigFound.places(globalService)
+      const beside = Effect.gen(function* () {
+        const files = [...elsewhere.settings, elsewhere.keys]
+        const texts = new Map<string, string | undefined>()
+        for (const file of files)
+          texts.set(file, yield* fs.readFileStringSafe(file).pipe(Effect.orElseSucceed(() => undefined)))
+        return (file: string) => texts.get(file)
+      })
+      const update = (patch: Patch) => write((text) => applyPatch(text, patch))
+      const addons = {
+        enabled: () => globalDocument().pipe(Effect.map(({ text }) => pluginPackages(text))),
+        set: (directory: string, on: boolean) => write((text) => setPluginFolder(text, directory, on)),
+      }
+
       return Service.of({
         entries: Effect.fnUntraced(function* () {
-          return configs
+          const filepath = yield* target.pipe(Effect.orElseSucceed(() => undefined))
+          return configs.map((entry) =>
+            entry.type === "document" && entry.path === filepath ? new Document({ ...entry, writable: true }) : entry,
+          )
         }),
+        problems: () => Effect.sync(() => [...problems]),
         compatibility: () =>
           Effect.all({
             claude: Effect.filter(sources.claude, fs.isDir),
@@ -563,6 +728,24 @@ export const layer = (options?: Options) =>
           }),
         changes: () => Stream.fromPubSub(updates),
         update,
+        takeOut,
+        found: () => beside.pipe(Effect.map((text) => ConfigFound.list(elsewhere, text, process.env))),
+        bring: Effect.fn("Config.bring")(function* (id: string) {
+          const found = ConfigFound.one(elsewhere, yield* beside, id)
+          if (!found) return yield* new UnknownEntryError({ message: `${id} is not on this computer any more` })
+          const { entry, key } = found
+          if (entry)
+            yield* write((text) =>
+              editConfigJson(
+                applyProviderPatch(applyProviderPatch(text, [id, true]), [id, null]),
+                [entry.root, entry.name],
+                entry.value,
+              ),
+            )
+          return key ? { key } : {}
+        }),
+        save: (input) => write((text) => saveOwn(text, input)),
+        addons,
         integration: Effect.fn("Config.integration")(
           function* (integrationID, document) {
             if (!isDeepStrictEqual(integrations.get(integrationID), document)) {
@@ -607,27 +790,302 @@ export function configured(options?: Options) {
       WellKnown.node,
       AppProcess.node,
       App.node,
+      GuardFolder.node,
     ],
   })
 }
 
 export const node = configured()
 
+function pluginPackages(text: string) {
+  const parsed: unknown = parse(text, [], { allowTrailingComma: true })
+  if (!isRecord(parsed) || !Array.isArray(parsed.plugins)) return []
+  // Keeps each entry's position, so an edit lands on the right one.
+  return parsed.plugins.map((entry) =>
+    typeof entry === "string" ? entry : isRecord(entry) && typeof entry.package === "string" ? entry.package : "",
+  )
+}
+
+// Edits only this folder's own entry, so the person's other plugins and their comments stay.
+function setPluginFolder(text: string, directory: string, on: boolean) {
+  const found = pluginPackages(text).indexOf(directory)
+  if (found !== -1) return on ? text : editArray(text, found, undefined)
+  if (!on) return text
+  const entry = { package: directory, options: { directory } }
+  const parsed: unknown = parse(text, [], { allowTrailingComma: true })
+  if (!isRecord(parsed) || !Array.isArray(parsed.plugins)) return editConfigJson(text, ["plugins"], [entry])
+  return editArray(text, parsed.plugins.length, entry)
+}
+
+function editArray(text: string, index: number, value: unknown) {
+  return applyEdits(
+    text,
+    modify(text, ["plugins", index], value, {
+      formattingOptions: { tabSize: 2, insertSpaces: true },
+      isArrayInsertion: value !== undefined,
+    }),
+  )
+}
+
 function applyPatch(text: string, patch: Patch) {
   const withShell = patch.shell !== undefined ? editConfigJson(text, ["shell"], patch.shell ?? undefined) : text
+  // Each stands under one key, so writing it replaces the value the file had, whichever form that was.
+  const withModel =
+    patch.model !== undefined ? editConfigJson(withShell, ["model"], patch.model ?? undefined) : withShell
+  const withAgent =
+    patch.default_agent !== undefined
+      ? editConfigJson(withModel, ["default_agent"], patch.default_agent ?? undefined)
+      : withModel
+  const withSearch =
+    patch.websearch !== undefined ? editConfigJson(withAgent, ["websearch"], patch.websearch ?? undefined) : withAgent
+  const withTime =
+    patch.timezone !== undefined ? editConfigJson(withSearch, ["timezone"], patch.timezone ?? undefined) : withSearch
   const withAgents = patch.agents
     ? Object.entries(patch.agents).reduce(
         (current, [id, agent]) =>
           agent.model === undefined ? current : applyAgentModelPatch(current, id, agent.model),
-        withShell,
+        withTime,
       )
-    : withShell
+    : withTime
+  const withConnectors = Object.entries(patch.mcp?.servers ?? {}).reduce(applyConnectorPatch, withAgents)
+  const withPlugins = Object.entries(patch.plugins ?? {}).reduce(
+    (current, [target, on]) => allow(current, "plugin.use", target, on),
+    withConnectors,
+  )
+  const withProviders = Object.entries(patch.providers ?? {}).reduce(applyProviderPatch, withPlugins)
+  const withPermissions = (patch.permissions ?? []).reduce(addPermissionRule, withProviders)
+  // Skills after the plain rules: "off" must be the last matching rule.
+  const withRules = Object.entries(patch.skills ?? {}).reduce(switchSkill, withPermissions)
+  const withList =
+    patch.model_list_updates === undefined
+      ? withRules
+      : editConfigJson(withRules, ["model_list_updates"], patch.model_list_updates ?? undefined)
+  const withSkills =
+    patch.pick_skills === undefined
+      ? withList
+      : editConfigJson(withList, ["pick_skills"], patch.pick_skills ?? undefined)
+  const withNextAsks =
+    patch.next_asks === undefined ? withSkills : editConfigJson(withSkills, ["next_asks"], patch.next_asks ?? undefined)
+  const withSumUp = Object.entries(patch.compaction?.at ?? {}).reduce(
+    (current, [model, tokens]) => editConfigJson(current, ["compaction", "at", model], tokens ?? undefined),
+    withNextAsks,
+  )
   const withMcpApps =
     patch.experimental?.mcp_apps === undefined
-      ? withAgents
-      : editConfigJson(withAgents, ["experimental", "mcp_apps"], patch.experimental.mcp_apps ?? undefined)
+      ? withSumUp
+      : editConfigJson(withSumUp, ["experimental", "mcp_apps"], patch.experimental.mcp_apps ?? undefined)
   if (patch.experimental?.env_secrets === undefined) return withMcpApps
   return editConfigJson(withMcpApps, ["experimental", "env_secrets"], patch.experimental.env_secrets ?? undefined)
+}
+
+/** Off is one rule at the end of the list, where it wins. On takes only that rule away again. Rules are edited one at a
+ * time, so what the person wrote between them stays. */
+function switchSkill(text: string, [id, on]: readonly [string, boolean]) {
+  const parsed: unknown = parse(text, [], { allowTrailingComma: true })
+  const rules: unknown[] = isRecord(parsed) && Array.isArray(parsed.permissions) ? parsed.permissions : []
+  const denies = (rule: unknown) =>
+    isRecord(rule) && rule.action === "skill" && rule.resource === id && rule.effect === "deny"
+  const without = dropFromList(text, "permissions", denies)
+  if (on) return without
+  const rule = { action: "skill", resource: id, effect: "deny" }
+  const left = rules.filter((item) => !denies(item)).length
+  return Array.isArray(isRecord(parsed) ? parsed.permissions : undefined)
+    ? editConfigJson(without, ["permissions", left], rule)
+    : editConfigJson(without, ["permissions"], [rule])
+}
+
+function applyConnectorPatch(
+  text: string,
+  [name, server]: readonly [string, { type: "remote"; url: string } | boolean | null],
+) {
+  if (typeof server === "boolean") {
+    const switched = allow(text, "mcp.use", name, server)
+    const parsed: unknown = parse(switched, [], { allowTrailingComma: true })
+    const mcp = isRecord(parsed) ? ownRecord(parsed, "mcp") : undefined
+    if (!server) return switched
+    // One that its own entry keeps off is on again only without that word (`enabled: false` in the V1 form).
+    if (ownRecord(ownRecord(mcp, "servers"), name)?.disabled)
+      return editConfigJson(switched, ["mcp", "servers", name, "disabled"], undefined)
+    return ownRecord(mcp, name)?.enabled === false
+      ? editConfigJson(switched, ["mcp", name, "enabled"], undefined)
+      : switched
+  }
+  if (server !== null) return addConnector(text, [name, server])
+  const parsed: unknown = parse(text, [], { allowTrailingComma: true })
+  if (!isRecord(parsed) || !isRecord(parsed.mcp) || !ownRecord(parsed.mcp.servers, name)) return text
+  return editConfigJson(text, ["mcp", "servers", name], undefined)
+}
+
+/** Takes out every item of the list at `key` that matches, one at a time, so what the person wrote between them stays. */
+function dropFromList(text: string, key: string, drop: (item: unknown) => boolean) {
+  const parsed: unknown = parse(text, [], { allowTrailingComma: true })
+  const list: unknown[] = isRecord(parsed) && Array.isArray(parsed[key]) ? parsed[key] : []
+  return list.reduceRight<string>(
+    (current, item, index) => (drop(item) ? editConfigJson(current, [key, index], undefined) : current),
+    text,
+  )
+}
+
+/** A provider may be written in the V1 form too: `provider.<id>`, and off in `disabled_providers`. */
+function applyProviderPatch(
+  text: string,
+  [id, change]: readonly [string, boolean | null | Provider.Named | Provider.Own],
+): string {
+  if (change !== null && typeof change === "object" && "model" in change) return writeNamedModel(text, id, change)
+  if (change !== null && typeof change === "object")
+    return writeOwnProvider(applyProviderPatch(text, [id, true]), id, change)
+  const same = (name: unknown) => typeof name === "string" && ConfigMigrateV1.providerID(name) === id
+  if (change === null) {
+    const parsed: unknown = parse(text, [], { allowTrailingComma: true })
+    return (["providers", "provider"] as const).reduce((current, root) => {
+      const entries = isRecord(parsed) ? parsed[root] : undefined
+      if (!isRecord(entries)) return current
+      return Object.keys(entries)
+        .filter((name) => (root === "provider" ? same(name) : name === id))
+        .reduce((next, name) => editConfigJson(next, [root, name], undefined), current)
+    }, text)
+  }
+  return allow(dropFromList(text, "disabled_providers", same), "provider.use", id, change)
+}
+
+/** Off is one policy that denies this and nothing else. On takes it away again. */
+function allow(text: string, action: "provider.use" | "mcp.use" | "plugin.use", id: string, use: boolean) {
+  const on = dropFromList(text, "policies", (rule) => isRecord(rule) && rule.action === action && rule.resource === id)
+  if (use) return on
+  const rule = { action, resource: id, effect: "deny" }
+  const parsed: unknown = parse(on, [], { allowTrailingComma: true })
+  // The last matching policy wins.
+  return isRecord(parsed) && Array.isArray(parsed.policies)
+    ? editConfigJson(on, ["policies", parsed.policies.length], rule)
+    : editConfigJson(on, ["policies"], [rule])
+}
+
+/** The file without this entry, in whichever form it is written; the same text when it has none. */
+function dropEntry(text: string, { kind, id }: TakeOut) {
+  if (kind === "provider") return applyProviderPatch(text, [id, null])
+  const parsed: unknown = parse(text, [], { allowTrailingComma: true })
+  if (kind === "plugin")
+    return ["plugins", "plugin"].reduce(
+      (current, key) =>
+        dropFromList(current, key, (item) => {
+          const target = Array.isArray(item) ? item[0] : isRecord(item) ? item.package : item
+
+          return target === id
+        }),
+      text,
+    )
+  const mcp = isRecord(parsed) ? ownRecord(parsed, "mcp") : undefined
+  if (ownRecord(ownRecord(mcp, "servers"), id)) return editConfigJson(text, ["mcp", "servers", id], undefined)
+  return ownRecord(mcp, id) ? editConfigJson(text, ["mcp", id], undefined) : text
+}
+
+function saveOwn(text: string, input: Save) {
+  if (input.kind === "connector")
+    return editConfigJson(allow(text, "mcp.use", input.id, true), ["mcp", "servers", input.id], input.config)
+  const on = allow(text, "plugin.use", input.id, true)
+  if (pluginPackages(on).includes(input.id)) return on
+  const parsed: unknown = parse(on, [], { allowTrailingComma: true })
+  return isRecord(parsed) && Array.isArray(parsed.plugins)
+    ? editArray(on, parsed.plugins.length, input.id)
+    : editConfigJson(on, ["plugins"], [input.id])
+}
+
+/**
+ * Writes `providers.<id>.models.<name>` or takes it out, with what that leaves empty. An entry that stands in the V1 form
+ * is written there: a `providers` entry beside it would replace it whole, not add to it. Only an empty model is taken
+ * out, which is all this writes: a model the person says something about is theirs.
+ */
+function writeNamedModel(text: string, id: string, named: Provider.Named) {
+  const parsed: unknown = parse(text, [], { allowTrailingComma: true })
+  const root = isRecord(parsed) ? parsed : {}
+  const old = ownRecord(root.providers, id)
+    ? undefined
+    : Object.keys(isRecord(root.provider) ? root.provider : {}).find((name) => ConfigMigrateV1.providerID(name) === id)
+  const at = old === undefined ? ["providers", id] : ["provider", old]
+  const entry = ownRecord(old === undefined ? root.providers : root.provider, old ?? id)
+  const models = isRecord(entry?.models) ? entry.models : {}
+  const there = Object.hasOwn(models, named.model)
+
+  if (named.listed) return there ? text : editConfigJson(text, [...at, "models", named.model], {})
+  const written = there ? models[named.model] : undefined
+
+  if (!isRecord(written) || Object.keys(written).length) return text
+  if (Object.keys(models).length > 1) return editConfigJson(text, [...at, "models", named.model], undefined)
+
+  return editConfigJson(text, Object.keys(entry ?? {}).length === 1 ? at : [...at, "models"], undefined)
+}
+
+/** Only what the form knows is written; what else the person's entry says, by hand or for one model, stays. */
+function writeOwnProvider(text: string, id: string, own: Provider.Own) {
+  const parsed: unknown = parse(text, [], { allowTrailingComma: true })
+  const before = isRecord(parsed) ? ownRecord(parsed.providers, id) : undefined
+  const settings = { ...(isRecord(before?.settings) ? before.settings : {}), baseURL: own.address }
+  const models = Object.fromEntries(
+    own.models.map((model) => {
+      const known = ownRecord(before?.models, model.id) ?? {}
+      const input = model.images === undefined ? undefined : model.images ? ["text", "image"] : ["text"]
+      const reasoning = model.levels?.length ? { supported: true, effort: [...model.levels] } : undefined
+      return [
+        model.id,
+        {
+          ...known,
+          ...(model.responses ? { package: "@openrho/ai/providers/openai-compatible-responses" } : {}),
+          ...(model.context
+            ? { limit: { ...(isRecord(known.limit) ? known.limit : {}), context: model.context } }
+            : {}),
+          ...(input || reasoning
+            ? {
+                capabilities: {
+                  ...(isRecord(known.capabilities) ? known.capabilities : {}),
+                  ...(input ? { input } : {}),
+                  ...(reasoning ? { reasoning } : {}),
+                },
+              }
+            : {}),
+        },
+      ]
+    }),
+  )
+  const { headers: _, ...rest } = before ?? {}
+  return editConfigJson(text, ["providers", id], {
+    ...rest,
+    name: own.name,
+    package: before?.package ?? "@openrho/ai/providers/openai-compatible",
+    ...(own.env ? { env: [own.env] } : {}),
+    settings,
+    ...(own.headers && Object.keys(own.headers).length ? { headers: { ...own.headers } } : {}),
+    models,
+  })
+}
+
+// The last matching rule wins, so a patched rule always ends up last, even when it was already there.
+function addPermissionRule(text: string, rule: { action: string; resource: string; effect: string }): string {
+  const parsed: unknown = parse(text, [], { allowTrailingComma: true })
+  const rules: unknown = isRecord(parsed) ? parsed.permissions : undefined
+  if (!Array.isArray(rules)) return editConfigJson(text, ["permissions"], [rule])
+  const at = rules.findIndex((item) => isDeepStrictEqual(item, { ...rule }))
+  if (at >= 0 && at === rules.length - 1) return text
+  if (at >= 0) {
+    const without = modify(text, ["permissions", at], undefined, {
+      formattingOptions: { tabSize: 2, insertSpaces: true },
+    })
+    return addPermissionRule(applyEdits(text, without), rule)
+  }
+  return applyEdits(
+    text,
+    modify(text, ["permissions", rules.length], rule, {
+      isArrayInsertion: true,
+      formattingOptions: { tabSize: 2, insertSpaces: true },
+    }),
+  )
+}
+
+function addConnector(text: string, [name, server]: readonly [string, { type: "remote"; url: string }]) {
+  const parsed: unknown = parse(text, [], { allowTrailingComma: true })
+  const mcp = isRecord(parsed) ? ownRecord(parsed, "mcp") : undefined
+  // The person's own entry of that name wins, in either place a document may keep it (`mcp.<name>` is the V1 form).
+  if (ownRecord(mcp, name) || ownRecord(ownRecord(mcp, "servers"), name)) return text
+  return editConfigJson(text, ["mcp", "servers", name], { type: server.type, url: server.url })
 }
 
 function applyAgentModelPatch(text: string, id: string, model: string | null) {
@@ -658,7 +1116,8 @@ function applyAgentModelPatch(text: string, id: string, model: string | null) {
           : withoutModel
       return pruneEmptyObjectPath(withoutVariant, [root, id])
     }, text)
-    if (id === "title" && typeof parsed.small_model === "string") return editConfigJson(cleared, ["agents", "title"], {})
+    if (id === "title" && typeof parsed.small_model === "string")
+      return editConfigJson(cleared, ["agents", "title"], {})
     return cleared
   }
 
@@ -710,6 +1169,9 @@ function pruneEmptyObjectPath(text: string, [rootKey, childKey]: readonly [strin
   return remaining.length === 0 ? editConfigJson(withoutChild, [rootKey], undefined) : withoutChild
 }
 
-function editConfigJson(text: string, jsonPath: string[], value: unknown) {
+function editConfigJson(text: string, jsonPath: (string | number)[], value: unknown) {
+  // Taking out what is not there is done already; jsonc-parser throws when there is nothing to take it out of.
+  const tree = value === undefined ? parseTree(text) : undefined
+  if (value === undefined && !(tree && findNodeAtLocation(tree, jsonPath))) return text
   return applyEdits(text, modify(text, jsonPath, value, { formattingOptions: { tabSize: 2, insertSpaces: true } }))
 }

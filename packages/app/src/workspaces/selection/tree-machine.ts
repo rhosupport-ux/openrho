@@ -1,4 +1,4 @@
-import { getFilename } from "@opencode/util/path"
+import { getFilename } from "@openrho/util/path"
 import {
   pickerFileSearchQuery,
   pickerParent,

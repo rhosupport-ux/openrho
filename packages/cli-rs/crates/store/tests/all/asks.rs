@@ -4,8 +4,8 @@ use std::sync::{Arc, Mutex};
 use crate::common::*;
 use crate::fold_oracle::quiet;
 use crate::review_fixes::{id, session};
-use opencode_store::{Data, Options};
-use opencode_util::rng::SplitMix64;
+use openrho_store::{Data, Options};
+use openrho_util::rng::SplitMix64;
 use serde_json::{Value, json};
 
 /// Where sessions run; the server answers for the last that it is gone, as for a removed worktree.

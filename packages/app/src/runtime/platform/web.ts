@@ -3,7 +3,7 @@ import { basePath } from "./base-path"
 import { openRhoMark } from "@/openrho/mark"
 import type { Platform } from "./platform"
 
-const SETTINGS_WINDOW_NAME = "opencode-settings"
+const SETTINGS_WINDOW_NAME = "openrho-settings"
 
 export function createWebPlatform(version: string) {
   const platform: Platform = {
@@ -59,15 +59,15 @@ export function createWebPlatform(version: string) {
 }
 
 function getCurrentServerUrl() {
-  if (import.meta.env.VITE_OPENCODE_SERVER_MODE === "none") return undefined
+  if (import.meta.env.VITE_OPENRHO_SERVER_MODE === "none") return undefined
 
   if (import.meta.env.DEV) {
     const loopback =
       location.hostname === "localhost" || location.hostname === "[::1]" || location.hostname.startsWith("127.")
 
-    const host = import.meta.env.VITE_OPENCODE_SERVER_HOST ?? (loopback ? location.hostname : "localhost")
+    const host = import.meta.env.VITE_OPENRHO_SERVER_HOST ?? (loopback ? location.hostname : "localhost")
 
-    return `http://${host}:${import.meta.env.VITE_OPENCODE_SERVER_PORT ?? "4096"}`
+    return `http://${host}:${import.meta.env.VITE_OPENRHO_SERVER_PORT ?? "4096"}`
   }
 
   // A build under a base path reaches the server through the same prefix.

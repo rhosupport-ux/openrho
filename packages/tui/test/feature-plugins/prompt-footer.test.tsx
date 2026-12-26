@@ -2,7 +2,7 @@
 import { expect, test } from "bun:test"
 import { RGBA, TextRenderable, type Renderable } from "@opentui/core"
 import { testRender } from "@opentui/solid"
-import type { Context } from "@opencode/plugin/tui/context"
+import type { Context } from "@openrho/plugin/tui/context"
 import { createSignal } from "solid-js"
 import { PromptFooter } from "../../src/feature-plugins/prompt/footer"
 
@@ -54,7 +54,7 @@ test("prompt footer separates simultaneous subagent, shell, and usage status", a
   try {
     await app.renderOnce()
     expect(app.captureCharFrame()).toContain("ctrl+j 1 subagent · 1 shell · $1.00")
-    // rho's prompt drops OpenCode's shortcut hints; agent and model are clickable chips instead (0b86d535).
+    // rho's prompt drops OpenRho's shortcut hints; agent and model are clickable chips instead (0b86d535).
     expect(app.captureCharFrame()).not.toContain("ctrl+p commands")
 
     await app.mockMouse.moveTo(2, 0)
@@ -145,7 +145,7 @@ test("prompt footer can hide details", async () => {
   try {
     await app.renderOnce()
     expect(app.captureCharFrame()).toContain("1.0K (10%) · $1.00")
-    // rho's prompt drops OpenCode's shortcut hints; agent and model are clickable chips instead (0b86d535).
+    // rho's prompt drops OpenRho's shortcut hints; agent and model are clickable chips instead (0b86d535).
     expect(app.captureCharFrame()).not.toContain("ctrl+p commands")
 
     setShowDetails(false)
@@ -202,7 +202,7 @@ test("prompt footer can hide shortcut hints", async () => {
 
   try {
     await app.renderOnce()
-    // rho's prompt drops OpenCode's shortcut hints; agent and model are clickable chips instead (0b86d535).
+    // rho's prompt drops OpenRho's shortcut hints; agent and model are clickable chips instead (0b86d535).
     expect(app.captureCharFrame()).not.toContain("shift+tab agents")
     expect(app.captureCharFrame()).not.toContain("ctrl+p commands")
 

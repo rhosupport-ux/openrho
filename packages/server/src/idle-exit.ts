@@ -1,4 +1,4 @@
-import { makeGlobalNode } from "@opencode/util/effect/app-node"
+import { makeGlobalNode } from "@openrho/util/effect/app-node"
 import type { Server } from "node:http"
 import { Clock, Context, Duration, Effect, Layer } from "effect"
 import { ServerAuth } from "./auth"
@@ -78,7 +78,7 @@ export const watch = Effect.fnUntraced(function* (input: {
 
 /**
  * What the service knows about who may end it and what it is serving. Only the program that started the service can
- * release it: it hands the service a key at start (OPENCODE_SERVICE_RELEASE_KEY), which no other client has, not even
+ * release it: it hands the service a key at start (OPENRHO_SERVICE_RELEASE_KEY), which no other client has, not even
  * one with the password or a paired device's token. Every request the server dispatches is held while it runs, a
  * socket (a terminal, a machine link, a browser tunnel) for as long as it is open; once a close commits, new ones are
  * refused.
@@ -109,7 +109,7 @@ export class Release extends Context.Service<
      */
     readonly close: (still: Effect.Effect<boolean>) => Effect.Effect<boolean>
   }
->()("@opencode/server/IdleExit.Release") {}
+>()("@openrho/server/IdleExit.Release") {}
 
 export const releaseLayer = Layer.sync(Release, () => {
   let key: string | undefined

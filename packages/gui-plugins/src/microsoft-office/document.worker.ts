@@ -14,7 +14,12 @@ import {
   type DisplayPage,
   type RetainedFrame,
 } from "@betteroffice/docx/layout/render"
-import { createYrsPositionProjection, createYrsSession, type YrsPositionProjection } from "@betteroffice/docx/yrs"
+import {
+  createYrsPositionProjection,
+  createYrsSession,
+  type YrsPositionProjection,
+  type YrsStorySegment,
+} from "@betteroffice/docx/yrs"
 import { wordFonts } from "./fonts"
 import { createBitmapImageResolver } from "./word-images"
 import { layerFont, type WordMethods, type WordPageSize, type WordSpan } from "./word-protocol"
@@ -25,7 +30,9 @@ import {
   workerLayoutComplete,
   type WorkerLayoutState,
 } from "./word-layout-machine"
+import { createWordTables } from "./word-tables"
 import { pageText, positionTarget, type TextMeasure } from "./word-text"
+import { fitsStill, narrowestLine, readingProperties, readingWidth } from "./word-width"
 import { serveWorker, Transfer } from "./worker-rpc"
 
 // One worker holds one open Word document: its engine session, fonts, layout, built pages and painting. The window
@@ -62,6 +69,9 @@ const firstPages = 3
  */
 const keptAround = 10
 
+/** The distance between tab stops where the document names none, in twips. */
+const DEFAULT_TAB = 720
+
 type Opened = Awaited<ReturnType<typeof open>>
 
 /** A value built on first use. */
@@ -77,12 +87,13 @@ serveWorker<WordMethods>({
   open: async (input) => {
     if (opened.value) throw new Error("The worker already holds a document")
 
-    const loaded = await open(new Uint8Array(input.bytes))
+    const loaded = await open(new Uint8Array(input.bytes), input.width)
 
     opened.value = loaded
 
-    return { pages: loaded.pages().map(pageSize), loading: loaded.loading() }
+    return loaded.first()
   },
+  fit: (input) => (required().fit(input.width) ? required().first() : undefined),
   layout: () => required().step(),
   paint: async (input, signal) => {
     const bitmap = await required().paint(input.index, input.scale, input.ratio, signal)
@@ -104,8 +115,8 @@ function required() {
   return opened.value
 }
 
-/** Opens the document and lays out its first pages; the rest lay out a `step` at a time. */
-async function open(bytes: Uint8Array) {
+/** Opens the document and lays out its first pages for the pane's width; the rest lay out a `step` at a time. */
+async function open(bytes: Uint8Array, pane: number | undefined) {
   const session = await createYrsSession()
   const document = session.openDocx(bytes, true, { mediaTokens: true }).document
   const settings = document.package.settings
@@ -142,7 +153,35 @@ async function open(bytes: Uint8Array) {
 
   if (!measurement) throw new Error("The document's fonts could not be prepared")
 
-  const input = JSON.stringify({ ...request, measurement })
+  // A narrow pane gets pages of its own width, so the words are readable at once, and tables narrower columns. A picture
+  // keeps the size the document gives it, and so do a paragraph's indents and tab stops: a document that holds one the
+  // narrow page has no room for keeps its own pages.
+  const segments = session.storySegments("body")
+  const words = segments.every((segment) => segment.kind !== "embed" || ["tab", "table"].includes(segment.embedKind))
+  const tables = createWordTables(session, segments)
+  const needed = neededWidth(segments, settings?.defaultTabStop ?? DEFAULT_TAB)
+
+  const wanted = (pane: number | undefined) => {
+    const width = words ? readingWidth(pane, request.regions.sections, needed) : undefined
+
+    return width !== undefined && tables.fits(width) ? width : undefined
+  }
+
+  const layoutInput = (width: number | undefined) =>
+    JSON.stringify({
+      ...request,
+      measurement,
+      regions:
+        width === undefined
+          ? request.regions
+          : {
+              ...request.regions,
+              sections: request.regions.sections.map((section) => ({
+                ...section,
+                properties: readingProperties(section.properties, width),
+              })),
+            },
+    })
 
   // Word shows resolved comments without the active highlight.
   const resolvedCommentIds = (document.package.document.comments ?? [])
@@ -169,13 +208,25 @@ async function open(bytes: Uint8Array) {
   }
 
   // Only as much of the body as fills the first pages; a long document goes on past it.
-  const prefix = session.layoutDocumentWithRegionsPrefixRetainedJson(input, firstPages)
-  const retained = { frame: display(null, prefix) }
+  const begin = (width: number | undefined) => {
+    tables.lay(width)
 
-  if (retained.frame.displayList.pages.length === 0) throw new Error("The document produced no pages")
+    const input = layoutInput(width)
+    const prefix = session.layoutDocumentWithRegionsPrefixRetainedJson(input, firstPages)
+    const frame = display(null, prefix)
+
+    if (frame.displayList.pages.length === 0) throw new Error("The document produced no pages")
+
+    return { width, input, frame, state: createWorkerLayoutState(decodeLayoutReply(prefix).provisional ?? false) }
+  }
+
+  const start = begin(wanted(pane))
+  // What the pages are laid out for, and the request that finishes them.
+  const laid = { width: start.width, input: start.input }
+  const retained = { frame: start.frame }
 
   // The region layout that finishes the document, a step at a time.
-  const layout: LayoutCursor = { state: createWorkerLayoutState(decodeLayoutReply(prefix).provisional ?? false) }
+  const layout: LayoutCursor = { state: start.state }
 
   // Builds a page's content when it is needed and not built, the first time or again after `release`.
   const built = (index: number) => {
@@ -239,8 +290,24 @@ async function open(bytes: Uint8Array) {
   const projection: Lazy<YrsPositionProjection | null> = { value: undefined }
 
   return {
-    pages: () => retained.frame.displayList.pages,
-    loading: () => !workerLayoutComplete(layout.state),
+    first: () => ({
+      pages: retained.frame.displayList.pages.map(pageSize),
+      loading: !workerLayoutComplete(layout.state),
+      narrow: laid.width !== undefined,
+    }),
+    /** Lays the document out again for a pane this wide; false when its pages still read well there. */
+    fit: (width: number) => {
+      if (fitsStill(laid.width, wanted(width))) return false
+
+      const next = begin(wanted(width))
+
+      laid.width = next.width
+      laid.input = next.input
+      retained.frame = next.frame
+      layout.state = next.state
+
+      return true
+    },
     built,
     /** Begins the region layout, or lays out about `WORD_STEP_BUDGET_MS` more of the body. */
     step: () => {
@@ -259,7 +326,7 @@ async function open(bytes: Uint8Array) {
       // than resuming a broken one.
       try {
         const progress =
-          state.status === "stepping" ? session.resumeRegionLayout(blocks) : session.beginRegionLayout(input)
+          state.status === "stepping" ? session.resumeRegionLayout(blocks) : session.beginRegionLayout(laid.input)
 
         if (progress.layoutJson !== undefined) return complete(progress.layoutJson)
 
@@ -333,6 +400,22 @@ async function open(bytes: Uint8Array) {
       return name === "_top" ? { index: 0, y: 0 } : undefined
     },
   }
+}
+
+/** What the body's most demanding paragraph needs between the margins, in CSS pixels. */
+function neededWidth(segments: readonly YrsStorySegment[], defaultTab: number) {
+  const paragraph = { text: "", needed: 0 }
+
+  for (const segment of segments) {
+    if (segment.kind === "text") paragraph.text += segment.text
+    if (segment.kind === "embed") paragraph.text += "\t"
+    if (segment.kind !== "pilcrow") continue
+
+    paragraph.needed = Math.max(paragraph.needed, narrowestLine(paragraph.text, segment.properties, defaultTab))
+    paragraph.text = ""
+  }
+
+  return paragraph.needed
 }
 
 function pageSize(page: DisplayPage): WordPageSize {

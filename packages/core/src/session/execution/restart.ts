@@ -1,10 +1,11 @@
 export * as SessionRestart from "./restart.js"
 
-import { Cause, Context, Effect, Exit, Layer, Option, Schema } from "effect"
+import { Cause, Clock, Context, Effect, Exit, Layer, Option, Schema } from "effect"
 import { isReadonlyArrayNonEmpty } from "effect/Array"
-import { and, asc, eq, inArray, sql } from "drizzle-orm"
-import { makeGlobalNode } from "@opencode/util/effect/app-node"
-import { ID } from "@opencode/schema/shell"
+import { and, asc, eq, inArray, lte, sql } from "drizzle-orm"
+import { makeGlobalNode } from "@openrho/util/effect/app-node"
+import { SessionState } from "@openrho/schema/session-state"
+import { ID } from "@openrho/schema/shell"
 import { Agent } from "../../agent.js"
 import { BlobStore } from "../../blob-store.js"
 import { Bus } from "../../bus.js"
@@ -31,15 +32,18 @@ import { VideoGenerateTool } from "../../tool/plugin/video-generate.js"
 import { VideoGeneration } from "../../video-generation.js"
 import { SessionEvent } from "../event.js"
 import { SessionExecution } from "../execution.js"
+import { SessionRecent } from "./recent.js"
 import { SessionHistory } from "../history.js"
 import { SessionMessage } from "../message.js"
 import { SessionSchema } from "../schema.js"
 import { SessionStore } from "../store.js"
-import { SessionInboxTable, SessionPartTable } from "../sql.js"
+import { SessionInboxTable, SessionMessageTable, SessionPartTable, SessionTable } from "../sql.js"
 import { ShellResult } from "../../shell/result.js"
 import { Tool } from "../../tool.js"
 import { ToolOutput } from "../../tool-output.js"
 import { SubagentCompletion } from "../subagent-completion.js"
+import { QuietHelper } from "../quiet-helper.js"
+import { SessionInbox } from "../inbox.js"
 import { SubagentJob } from "../subagent-job.js"
 
 const CONTINUE_AFTER_SERVER_RESTART =
@@ -48,6 +52,11 @@ const CONTINUE_AFTER_SERVER_RESTART =
 const RESUME_EXHAUSTED = {
   type: "aborted",
   message: "Execution was interrupted repeatedly and will not be resumed automatically.",
+} as const
+
+const CUT_OFF = {
+  type: SessionState.CUT_OFF,
+  message: "This chat was cut off when OpenRho stopped. It goes on when you say so.",
 } as const
 
 export interface Options {
@@ -88,6 +97,13 @@ export interface Interface {
    * the resume path leaves the same orphaned claim for the next boot.
    */
   readonly resumeSuspendedSessions: Effect.Effect<void>
+  /**
+   * How a service begins. A chat that was at work in the last minutes before our own restart goes on by itself. Every
+   * other chat whose turn or helpers were cut off ends as such and waits for its person: no model is asked for it and
+   * no folder loaded, however many there are. `stoppedAt` is when the service before this one was stopped to start
+   * again; without it nothing goes on.
+   */
+  readonly begin: (stoppedAt: number | undefined) => Effect.Effect<void>
 }
 
 /**
@@ -107,13 +123,15 @@ export interface Interface {
  * — the managed server invokes it at boot; embedders may call it from their
  * own start-up.
  */
-export class Service extends Context.Service<Service, Interface>()("@opencode/SessionRestart") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/SessionRestart") {}
 
 export const layer = (options?: Options) =>
   Layer.effect(
     Service,
     Effect.gen(function* () {
       const store = yield* SessionStore.Service
+      // What was claimed or left unread later belongs to this process.
+      const bootedAt = Date.now()
       const execution = yield* SessionExecution.Service
       const bus = yield* Bus.Service
       const jobs = yield* Job.Service
@@ -122,6 +140,7 @@ export const layer = (options?: Options) =>
       const snapshots = yield* CodeModeSnapshots.Service
       const repl = yield* CodeModeRepl.Service
       const db = (yield* Database.Service).db
+      const inbox = yield* SessionInbox.Service
       const scope = yield* Effect.scope
       const maxAttempts = options?.maxAttempts ?? DEFAULT_MAX_ATTEMPTS
 
@@ -164,13 +183,20 @@ export const layer = (options?: Options) =>
         return true
       })
 
-      const restartMessage = (background: Job.Background, recovery: Exclude<Job.Recovery, { kind: "subagent" }>) => {
+      const restartMessage = (
+        background: Job.Background,
+        recovery: Exclude<Job.Recovery, { kind: "subagent" }>,
+        /** Nobody looked whether the command lives on: that would load its folder. */
+        unseen = false,
+      ) => {
         if (recovery.kind === "codemode") return CodeModeJob.notice(background)
         const state = background.status === "running" ? "cancelled" : background.status
         if (recovery.kind === "shell") {
           const text =
             background.status === "running"
-              ? "Command cancelled because the server restarted"
+              ? unseen
+                ? "The server restarted and no longer follows this command. It may still be running: check before you start it again."
+                : "Command cancelled because the server restarted"
               : state === "completed"
                 ? (background.output ?? "Command completed")
                 : state === "error"
@@ -226,13 +252,13 @@ export const layer = (options?: Options) =>
         background: Job.Background,
         recovery: Exclude<Job.Recovery, { kind: "subagent" }>,
         /** A Code Mode interruption notice wakes its idle owner, which has no execution left to report it. */
-        notice?: { readonly notices: Notices; readonly resume: boolean },
+        notice?: { readonly notices: Notices; readonly resume: boolean; readonly unseen?: boolean },
       ) {
         const delivered = yield* (notice?.notices ?? sessions)
           .synthetic({
             id: background.notificationID,
             sessionID: recovery.sessionID,
-            ...restartMessage(background, recovery),
+            ...restartMessage(background, recovery, notice?.unseen),
             // Restart notices must not revive idle owners of long-lived background tools.
             // Interrupted executions resume separately after their notices are admitted.
             resume: notice?.resume ?? false,
@@ -1016,7 +1042,163 @@ export const layer = (options?: Options) =>
         readonly recovery: Extract<Job.Recovery, { kind: "subagent" }>
       }
 
-      return Service.of({
+      // Ends the calls a turn was waiting for; the runner does the same when a cut-off turn goes on.
+      const settleRunningCalls = Effect.fnUntraced(function* (sessionID: SessionSchema.ID) {
+        const messages = yield* SessionHistory.incompleteAssistants(db, sessionID).pipe(
+          Effect.orElseSucceed(() => [] as ReadonlyArray<SessionMessage.Info>),
+        )
+        // A script nobody will wait on again leaves its saved run behind.
+        yield* Effect.forEach(
+          codeModeCalls(messages).filter((call) => call.running),
+          (call) => discardCodeModeRun(undefined, sessionID, call.runID),
+          { discard: true },
+        )
+        for (const message of messages) {
+          if (message.type !== "assistant") continue
+          for (const part of message.content) {
+            if (part.type !== "tool" || (part.state.status !== "streaming" && part.state.status !== "running")) continue
+            const metadata = part.state.status === "running" ? part.state.metadata : undefined
+            yield* bus.publish(SessionEvent.Tool.Failed, {
+              sessionID,
+              assistantMessageID: message.id,
+              id: part.id,
+              error: { type: "aborted", message: `Cut off when OpenRho stopped: ${part.name}` },
+              ...(metadata && Object.keys(metadata).length > 0 ? { metadata } : {}),
+              executed: part.executed === true,
+            })
+          }
+        }
+      })
+
+      // The chats that were at work when the service was stopped: a word or a call in the minutes before. A claim only
+      // says when a turn began, and what the stop itself writes comes after `stoppedAt`. A chat that waits for its
+      // helper is at work as long as the helper is.
+      const atWork = Effect.fnUntraced(function* (candidates: ReadonlySet<SessionSchema.ID>, stoppedAt: number) {
+        const awake = new Set<SessionSchema.ID>()
+        for (const candidate of candidates) {
+          const signs = yield* Effect.forEach([SessionMessageTable, SessionPartTable], (table) =>
+            db
+              .select({
+                at: sql<
+                  number | null
+                >`max(case when ${table.time_updated} <= ${stoppedAt} then ${table.time_updated} else ${table.time_created} end)`,
+              })
+              .from(table)
+              .where(and(eq(table.session_id, candidate), lte(table.time_created, stoppedAt)))
+              .get()
+              .pipe(Effect.orDie),
+          )
+          if (!signs.some((sign) => SessionRecent.isRecent(sign?.at ?? undefined, stoppedAt))) continue
+          let current: SessionSchema.ID | undefined = candidate
+          while (current !== undefined && !awake.has(current)) {
+            awake.add(current)
+            current = (yield* store.get(current))?.parentID
+          }
+        }
+        return awake
+      })
+
+      // Asks no model and loads no folder, so a start costs nothing however many chats were cut off.
+      const begin = Effect.fnUntraced(function* (stoppedAt: number | undefined) {
+        const restarted = SessionRecent.isRecent(stoppedAt, yield* Clock.currentTimeMillis) ? stoppedAt : undefined
+        yield* store.releaseOrphanedChildClaims()
+        // Whoever starts a turn while this sweep runs claims it anew.
+        const claimed = new Set(
+          (yield* db
+            .select({ id: SessionTable.id })
+            .from(SessionTable)
+            .where(lte(SessionTable.time_suspended, bootedAt))
+            .all()
+            .pipe(Effect.orDie)).map((row) => row.id),
+        )
+        const unread = (yield* db
+          .selectDistinct({ id: SessionInboxTable.session_id })
+          .from(SessionInboxTable)
+          .where(and(eq(SessionInboxTable.wake_on_restart, true), lte(SessionInboxTable.time_created, bootedAt)))
+          .all()
+          .pipe(Effect.orDie)).map((row) => row.id)
+        const pending = (yield* jobs.pendingBackground).map((background) => ({
+          background,
+          owner:
+            background.recovery.kind === "subagent"
+              ? background.recovery.parentSessionID
+              : background.recovery.sessionID,
+          worker:
+            background.recovery.kind === "subagent"
+              ? background.recovery.childSessionID
+              : background.recovery.sessionID,
+        }))
+        const awake =
+          restarted === undefined
+            ? new Set<SessionSchema.ID>()
+            : yield* atWork(
+                new Set([...claimed, ...unread, ...pending.flatMap((item) => [item.owner, item.worker])]),
+                restarted,
+              )
+        const quiet: Notices = { synthetic: (input) => sessions.synthetic({ ...input, resume: false }) }
+        // Every chat whose own turn, or work it waited for, ended with the service: its person decides how it goes on.
+        const cut = new Set([...claimed, ...unread].filter((id) => !awake.has(id)))
+        const told = new Set(cut)
+        for (const { background, owner, worker } of pending) {
+          if (awake.has(owner) || awake.has(worker)) continue
+          if ((yield* jobs.get(background.id))?.status === "running") continue
+          const recovery = background.recovery
+          // A command or a video that a finished chat left running lives through our own restart and is picked up again.
+          if (
+            restarted !== undefined &&
+            recovery.kind !== "subagent" &&
+            recovery.kind !== "codemode" &&
+            !claimed.has(owner)
+          )
+            continue
+          told.add(owner)
+          if (background.status !== "cancelled") cut.add(owner)
+          if (recovery.kind === "subagent") {
+            yield* deliverSubagentSafe(
+              quiet,
+              background.notificationID,
+              recovery,
+              background.status === "running" ? { status: "error", error: CUT_OFF.message } : background,
+            )
+            continue
+          }
+          if (recovery.kind === "codemode") yield* discardCodeModeRun(undefined, recovery.sessionID, background.id)
+          yield* recoverToolJob(background, recovery, { notices: quiet, resume: false, unseen: true })
+        }
+        for (const sessionID of told) {
+          // Its person, or a timer, was quicker than this sweep.
+          if (yield* execution.isActive(sessionID)) continue
+          // The words that waited stay in the chat for its next turn; they no longer start one.
+          yield* db
+            .update(SessionInboxTable)
+            .set({ wake_on_restart: false })
+            .where(and(eq(SessionInboxTable.session_id, sessionID), eq(SessionInboxTable.wake_on_restart, true)))
+            .run()
+            .pipe(Effect.orDie)
+          const session = yield* store.get(sessionID)
+          if (!session || !cut.has(sessionID)) continue
+          yield* settleRunningCalls(sessionID).pipe(
+            Effect.catchCause((cause) =>
+              Cause.hasInterruptsOnly(cause)
+                ? Effect.failCause(cause)
+                : Effect.logWarning("failed to end the calls of a cut-off turn", { sessionID, cause }),
+            ),
+          )
+          if (CodeModeAgents.sessionMarker(session.id, session.metadata) !== undefined)
+            yield* sessions
+              .setMetadata({ sessionID, metadata: CodeModeAgents.closedMetadata(session.id, session.metadata) })
+              .pipe(Effect.catchTag("Session.NotFoundError", () => Effect.void))
+          yield* bus.publish(
+            SessionEvent.Execution.Failed,
+            { sessionID, error: CUT_OFF },
+            { commit: (seq) => store.release(sessionID, seq) },
+          )
+        }
+        if (restarted !== undefined) yield* service.resumeSuspendedSessions
+      })
+
+      const service = Service.of({
+        begin,
         resumeSuspendedSessions: Effect.gen(function* () {
           const active = yield* execution.active
           const allPending = yield* jobs.pendingBackground
@@ -1404,6 +1586,7 @@ export const layer = (options?: Options) =>
               yield* SubagentJob.start(jobs, execution, recovery, {
                 notificationID: background.notificationID,
                 continued: true,
+                watch: QuietHelper.watch({ db, inbox, execution }, recovery),
               })
               suspended.delete(recovery.childSessionID)
             }),
@@ -1411,6 +1594,7 @@ export const layer = (options?: Options) =>
           )
         }).pipe(Effect.scoped),
       })
+      return service
     }),
   )
 
@@ -1426,6 +1610,7 @@ export const node = makeGlobalNode({
     Session.node,
     Instance.node,
     Database.node,
+    SessionInbox.node,
     Shell.daemonNode,
     CodeModeSnapshotFile.node,
   ],

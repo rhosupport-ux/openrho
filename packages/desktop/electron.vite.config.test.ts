@@ -15,41 +15,41 @@ const load = async (command: "build" | "serve") => ({
 const bundled = ["effect", "@effect/platform-node", "@effect/platform-node-shared", "drizzle-orm"]
 
 test("minifies only builds, previews onboarding only in development, ships sourcemaps only for Sentry, and ships public assets", async () => {
-  const previous = process.env.OPENCODE_TEST_ONBOARDING
-  const previousTarget = process.env.OPENCODE_TARGET
+  const previous = process.env.OPENRHO_TEST_ONBOARDING
+  const previousTarget = process.env.OPENRHO_TARGET
 
   try {
-    process.env.OPENCODE_TEST_ONBOARDING = "1"
+    process.env.OPENRHO_TEST_ONBOARDING = "1"
 
     for (const command of ["build", "serve"] as const) {
       const result = await load(command)
 
       for (const target of [result.config.main, result.config.preload, result.config.renderer])
         expect(target?.build?.minify).toBe(command === "build")
-      expect(result.config.renderer?.define?.["import.meta.env.OPENCODE_TEST_ONBOARDING"]).toBe(
+      expect(result.config.renderer?.define?.["import.meta.env.OPENRHO_TEST_ONBOARDING"]).toBe(
         JSON.stringify(command === "serve"),
       )
     }
 
-    delete process.env.OPENCODE_TEST_ONBOARDING
+    delete process.env.OPENRHO_TEST_ONBOARDING
     const serve = await load("serve")
-    expect(serve.config.renderer?.define?.["import.meta.env.OPENCODE_TEST_ONBOARDING"]).toBe("false")
+    expect(serve.config.renderer?.define?.["import.meta.env.OPENRHO_TEST_ONBOARDING"]).toBe("false")
 
     for (const item of CLI_BINARIES) {
-      process.env.OPENCODE_TARGET = item.target
+      process.env.OPENRHO_TARGET = item.target
       const main = (await load("build")).config.main
       expect(main?.build?.externalizeDeps).toEqual({
         exclude: bundled,
-        include: [nodePtyPackage(item.target)],
+        include: [nodePtyPackage(item.target), "sherpa-onnx-node"],
       })
     }
   } finally {
-    delete process.env.OPENCODE_TEST_ONBOARDING
-    delete process.env.OPENCODE_TARGET
+    delete process.env.OPENRHO_TEST_ONBOARDING
+    delete process.env.OPENRHO_TARGET
 
-    if (previous !== undefined) process.env.OPENCODE_TEST_ONBOARDING = previous
+    if (previous !== undefined) process.env.OPENRHO_TEST_ONBOARDING = previous
 
-    if (previousTarget !== undefined) process.env.OPENCODE_TARGET = previousTarget
+    if (previousTarget !== undefined) process.env.OPENRHO_TARGET = previousTarget
   }
 
   const previousSentry = process.env.SENTRY_AUTH_TOKEN
@@ -61,6 +61,7 @@ test("minifies only builds, previews onboarding only in development, ships sourc
   // Sentry uploads the renderer source maps, then deletes them.
   process.env.SENTRY_AUTH_TOKEN = "test"
   expect((await load("build")).config.renderer?.build?.sourcemap).toBe(true)
+
   if (previousSentry === undefined) delete process.env.SENTRY_AUTH_TOKEN
   else process.env.SENTRY_AUTH_TOKEN = previousSentry
 
@@ -85,13 +86,13 @@ test("bundles one Effect runtime and Drizzle while keeping native dependencies e
     "@lydell/node-pty-win32-x64",
   ])
 
-  const previousTarget = process.env.OPENCODE_TARGET
+  const previousTarget = process.env.OPENRHO_TARGET
   // Build against the opposite architecture to prove cross-packaging resolves the target's native package, not the host's.
   const crossTarget = process.arch === "arm64" ? "windows-x64" : "windows-arm64"
   const crossNodePty = nodePtyPackage(crossTarget)
 
   try {
-    process.env.OPENCODE_TARGET = crossTarget
+    process.env.OPENRHO_TARGET = crossTarget
     const result = await load("build")
 
     if (!result.config.main) throw new Error("Missing main-process build configuration")
@@ -132,8 +133,8 @@ test("bundles one Effect runtime and Drizzle while keeping native dependencies e
     expect(modules.some((id) => id.includes("/node_modules/msgpackr"))).toBe(false)
     expect(chunks.some((chunk) => chunk.code.includes("msgpackr"))).toBe(false)
   } finally {
-    delete process.env.OPENCODE_TARGET
+    delete process.env.OPENRHO_TARGET
 
-    if (previousTarget !== undefined) process.env.OPENCODE_TARGET = previousTarget
+    if (previousTarget !== undefined) process.env.OPENRHO_TARGET = previousTarget
   }
 }, 30_000)

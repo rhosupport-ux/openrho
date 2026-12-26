@@ -54,9 +54,6 @@ export default {
   "mcp.error.status": "Prisijungti nepavyko",
   "mcp.error.actionLabel": "{{name}} išsami informacija",
   "mcp.signIn.open": "Prisijungti prie {{name}}",
-  "mcp.signIn.description":
-    "Atsivers naršyklė, kad galėtumėte prisijungti prie {{name}}. Jei ji negali pasiekti kompiuterio, kuriame veikia OpenRho, žemiau įklijuokite URL, į kurį buvote nukreipti.",
-  "mcp.signIn.waiting": "Laukiama įgaliojimo…",
   "mcp.signIn.failed": "Autorizacija nepavyko: {{error}}",
   "mcp.signIn.expired": "Autorizacija nebegalioja",
   "mcp.signIn.openBrowser": "Atverti naršyklę",

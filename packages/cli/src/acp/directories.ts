@@ -1,15 +1,18 @@
 import { isAbsolute, join, resolve } from "node:path"
 import { isDeepStrictEqual } from "node:util"
-import type { OpenCodeClient } from "@opencode/client/effect"
-import type { Permission } from "@opencode/schema/permission"
-import { AbsolutePath } from "@opencode/schema/schema"
-import type { Session } from "@opencode/schema/session"
-import { FSUtil } from "@opencode/util/fs-util"
+import type { OpenRhoClient } from "@openrho/client/effect"
+import type { Permission } from "@openrho/schema/permission"
+import { AbsolutePath } from "@openrho/schema/schema"
+import type { Session } from "@openrho/schema/session"
+import { FSUtil } from "@openrho/util/fs-util"
+import { earlierId } from "@openrho/util/legacy-name"
 import { Effect, Option, Schema } from "effect"
 import { ACPClient } from "./client"
 import { ACPError } from "./error"
 
-const key = "opencode.acp.additionalDirectories"
+const key = "openrho.acp.additionalDirectories"
+// Where a chat of an earlier release keeps them; nowhere else until the own-name rename has run.
+const before = earlierId(key, "openrho.")
 const decodeStored = Schema.decodeUnknownOption(Schema.Array(Schema.String))
 
 // Permission resources treat `*` and `?` as wildcards.
@@ -35,11 +38,11 @@ export function grant(directories: readonly string[]) {
 }
 
 export function list(session: Pick<Session.Info, "metadata">) {
-  return [...Option.getOrElse(decodeStored(session.metadata?.[key]), () => [])]
+  return [...Option.getOrElse(decodeStored(session.metadata?.[key] ?? (before ? session.metadata?.[before] : undefined)), () => [])]
 }
 
 export const activate = Effect.fnUntraced(function* (
-  client: OpenCodeClient,
+  client: OpenRhoClient,
   session: Session.Info,
   directories: readonly string[],
 ) {
@@ -52,7 +55,7 @@ export const activate = Effect.fnUntraced(function* (
     ...current.filter((rule) => !owned.some((item) => isDeepStrictEqual(item, rule))),
   ]
   const metadata: Session.Metadata = {
-    ...Object.fromEntries(Object.entries(session.metadata ?? {}).filter(([name]) => name !== key)),
+    ...Object.fromEntries(Object.entries(session.metadata ?? {}).filter(([name]) => name !== key && name !== before)),
     ...(directories.length > 0 ? { [key]: [...directories] } : {}),
   }
   const permissionsChanged = !isDeepStrictEqual(permissions, current)

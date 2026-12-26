@@ -1,4 +1,4 @@
-import { sampledChecksum } from "@opencode/util/encode"
+import { sampledChecksum } from "@openrho/util/encode"
 import {
   areOptionsEqual,
   DEFAULT_VIRTUAL_FILE_METRICS,
@@ -35,6 +35,7 @@ import { createDefaultOptions, styleVariables } from "../pierre"
 import { markCommentedDiffLines, markCommentedFileLines } from "../pierre/commented-lines"
 import { fixDiffSelection, findDiffSide, type DiffSelectionSide } from "../pierre/diff-selection"
 import { createFileFind } from "../pierre/file-find"
+import { diffLines, textLines, type FindLine } from "../pierre/find-lines"
 import { applyViewerScheme, getViewerHost, getViewerRoot, observeViewerScheme } from "../pierre/file-runtime"
 import {
   findCodeSelectionSide,
@@ -184,6 +185,10 @@ type ViewerConfig = {
   sideForNode: (node: Node | null) => SelectedLineRange["side"]
   /** Shows a range in Pierre, adjusted to the rows it has drawn. */
   applySelection: (range: SelectedLineRange | null) => void
+  /** Every line of the text while only the rows near the window are drawn; undefined when all of them are. */
+  lines: () => readonly FindLine[] | undefined
+  /** Scrolls a line into a virtualized window. */
+  revealLine: (at: FindLine) => void
   /** Adjusts a range Pierre reports before the machine stores it. */
   normalize?: (range: SelectedLineRange | null) => SelectedLineRange | null | undefined
 }
@@ -214,6 +219,8 @@ function useFileViewer(config: ViewerConfig) {
     wrapper: () => wrapper,
     overlay: () => overlay,
     getRoot,
+    lines: config.lines,
+    reveal: config.revealLine,
   })
 
   // -- selection machine --
@@ -648,6 +655,21 @@ function useViewerRender<I extends RenderTarget, O>(config: ViewerRenderConfig<I
   }
 }
 
+/** Scrolls a row's place into the window; returns false while it cannot be measured yet. */
+function revealPosition(viewer: Viewer, virtualizer: Virtualizer, position?: { top: number; height: number }) {
+  const root = virtualizer.getRoot()
+
+  if (!position || !root) return false
+
+  const top = virtualizer.getOffsetInScrollContainer(viewer.container) + position.top
+  const scrollTop = virtualizer.getScrollTop()
+  const height = root instanceof Document ? window.innerHeight : root.clientHeight
+
+  if (top < scrollTop || top + position.height > scrollTop + height) virtualizer.scrollTo({ top: top - height / 2 })
+
+  return true
+}
+
 function preserve(viewer: Viewer) {
   if (!viewer.container.firstElementChild) return () => {}
 
@@ -957,6 +979,8 @@ function TextViewer<T>(props: TextFileProps<T>) {
 
   const virtuals = createLocalVirtualStrategy(() => viewer.wrapper, virtual)
 
+  const lines = createMemo(() => (virtual() ? textLines(local.file.contents) : undefined))
+
   // Rows that are not drawn yet cannot show a range; the machine keeps it and the ready callback applies it again.
   const applySelection = (range: SelectedLineRange | null) => {
     const current = render.instance()
@@ -1004,6 +1028,14 @@ function TextViewer<T>(props: TextFileProps<T>) {
     lineForNode: findFileLineNumber,
     sideForNode: findCodeSelectionSide,
     applySelection,
+    lines,
+    revealLine: (at) => {
+      const instance = render.instance()
+      const virtualizer = virtuals.get()
+
+      if (instance instanceof VirtualizedFile && virtualizer)
+        revealPosition(viewer, virtualizer, instance.getLinePosition(at.line))
+    },
   })
 
   const options = createMemo(() => ({
@@ -1118,6 +1150,23 @@ function DiffViewer<T>(props: DiffFileProps<T>) {
     sideForNode: diffSelectionSide,
     applySelection,
     normalize: fixSelection,
+    lines: () => {
+      const instance = render.instance()
+
+      if (!(instance instanceof VirtualizedFileDiff) || !instance.fileDiff) return
+
+      return diffLines(
+        instance.fileDiff,
+        options().expandUnchanged ? true : instance["hunksRenderer"].getExpandedHunksMap(),
+      )
+    },
+    revealLine: (at) => {
+      const instance = render.instance()
+      const virtualizer = virtuals.get()
+
+      if (instance instanceof VirtualizedFileDiff && virtualizer)
+        revealPosition(viewer, virtualizer, instance.getLinePosition(at.line, at.side))
+    },
   })
 
   const virtuals = createSharedVirtualStrategy(
@@ -1252,19 +1301,8 @@ function DiffViewer<T>(props: DiffFileProps<T>) {
 
       if (!(instance instanceof VirtualizedFileDiff) || !virtualizer) return true
 
-      const position = instance.getLinePosition(Math.min(range.start, range.end), range.side)
-      const root = virtualizer.getRoot()
-
       // Keep the request until the diff has a layout to measure; the next ready draw retries it.
-      if (!position || !root) return false
-
-      const top = virtualizer.getOffsetInScrollContainer(viewer.container) + position.top
-      const scrollTop = virtualizer.getScrollTop()
-      const height = root instanceof Document ? window.innerHeight : root.clientHeight
-
-      if (top < scrollTop || top + position.height > scrollTop + height) virtualizer.scrollTo({ top: top - height / 2 })
-
-      return true
+      return revealPosition(viewer, virtualizer, instance.getLinePosition(Math.min(range.start, range.end), range.side))
     },
     onRendered: () => local.onRendered?.(),
   })

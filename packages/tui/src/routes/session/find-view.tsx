@@ -361,7 +361,7 @@ export function FindText(props: { part: FindPart; fg: TextRenderable["fg"] }) {
         {(piece) => (
           <Show when={piece.href} fallback={<span style={found(piece.occurrence)}>{piece.text}</span>}>
             {(href) => (
-              <a href={href()} style={{ fg: theme.markdown.link, underline: true, ...found(piece.occurrence) }}>
+              <a href={href()} style={{ fg: props.fg, underline: true, ...found(piece.occurrence) }}>
                 {piece.text}
               </a>
             )}

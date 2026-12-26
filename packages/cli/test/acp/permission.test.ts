@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { AnyRequest, CreateElicitationResponse, RequestPermissionResponse } from "@agentclientprotocol/sdk"
-import type { OpenCodeEventEncoded } from "@opencode/protocol/groups/event"
+import type { OpenRhoEventEncoded } from "@openrho/protocol/groups/event"
 import fs from "node:fs/promises"
 import path from "node:path"
 import { tmpdir } from "../fixture/tmpdir"
@@ -22,6 +22,27 @@ import {
 const allowOnce = () => ({ outcome: { outcome: "selected", optionId: "once" } }) as const
 
 describe("acp permissions over the wire", () => {
+  test("a question about money offers no yes for the chat", async () => {
+    const asked = (kind: string) => ({ metadata: { guard: { findings: [{ kind }] } } })
+    await using acp = await startSession({
+      onPrompt: ({ sessionID, id }) =>
+        turn(
+          sessionID,
+          id,
+          permissionAsked(sessionID, "perm_money", asked("money")),
+          permissionAsked(sessionID, "perm_send", asked("send")),
+        ),
+      permission: allowOnce,
+    })
+
+    await acp.prompt(acp.sessionId, "hello")
+
+    expect(acp.permissions.map((request) => request.options.map((option) => option.optionId))).toEqual([
+      ["once", "reject"],
+      ["once", "always", "reject"],
+    ])
+  })
+
   test("forwards allow-once and allow-always selections to the server", async () => {
     const selections: Record<string, () => RequestPermissionResponse> = {
       call_once: allowOnce,
@@ -112,7 +133,7 @@ describe("acp permissions over the wire", () => {
     ])
   })
 
-  test.each<[string, string, string, (sessionID: string, id: string) => OpenCodeEventEncoded]>([
+  test.each<[string, string, string, (sessionID: string, id: string) => OpenRhoEventEncoded]>([
     ["session/request_permission", "perm", "reject", (sessionID, id) => permissionAsked(sessionID, id)],
     ["elicitation/create", "frm", "cancelled", (sessionID, id) => question(sessionID, id)],
   ])(

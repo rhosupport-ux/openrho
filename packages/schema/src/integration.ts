@@ -29,6 +29,10 @@ export const CommandMethod = Schema.Struct({
   type: Schema.Literal("command"),
   label: Schema.String,
   command: Schema.Array(Schema.String),
+  external: optional(Schema.Literal(true)).annotate({
+    description:
+      "The program signs in and keeps its own credentials. Only a reference is saved, and what it prints is not a key.",
+  }),
 }).annotate({ identifier: "Integration.CommandMethod" })
 
 export interface KeyMethod extends Schema.Schema.Type<typeof KeyMethod> {}
@@ -38,7 +42,7 @@ export const KeyMethod = Schema.Struct({
   form: optional(Form.Fields),
 }).annotate({ identifier: "Integration.KeyMethod" })
 
-/** Saves a reference to credentials managed outside opencode, configured by the form answers. */
+/** Saves a reference to credentials managed outside openrho, configured by the form answers. */
 export interface ExternalMethod extends Schema.Schema.Type<typeof ExternalMethod> {}
 export const ExternalMethod = Schema.Struct({
   id: MethodID,

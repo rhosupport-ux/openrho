@@ -7,12 +7,12 @@ import { RemoteCli } from "./remote-cli"
 
 test("ignores stopped services and registrations that do not match the healthy endpoint", () => {
   const registration = { url: "http://127.0.0.1:1234", password: "secret", version: "2.0.0", pid: 42 }
-  const frame = `OPENCODE_SSH_REGISTRATION_BEGIN\n${JSON.stringify(registration)}\nOPENCODE_SSH_REGISTRATION_END\n`
-  expect(parseRegistration(`OPENCODE_SSH_STATUS=stopped\n${frame}`)).toBeUndefined()
-  expect(parseRegistration(`OPENCODE_SSH_STATUS=http://127.0.0.1:9999\n${frame}`)).toBeUndefined()
+  const frame = `OPENRHO_SSH_REGISTRATION_BEGIN\n${JSON.stringify(registration)}\nOPENRHO_SSH_REGISTRATION_END\n`
+  expect(parseRegistration(`OPENRHO_SSH_STATUS=stopped\n${frame}`)).toBeUndefined()
+  expect(parseRegistration(`OPENRHO_SSH_STATUS=http://127.0.0.1:9999\n${frame}`)).toBeUndefined()
   expect(
     parseRegistration(
-      `OPENCODE_SSH_STATUS=${registration.url}\nOPENCODE_SSH_REGISTRATION_BEGIN\ninvalid\nOPENCODE_SSH_REGISTRATION_END\n`,
+      `OPENRHO_SSH_STATUS=${registration.url}\nOPENRHO_SSH_REGISTRATION_BEGIN\ninvalid\nOPENRHO_SSH_REGISTRATION_END\n`,
     ),
   ).toBeUndefined()
 })
@@ -28,9 +28,13 @@ test("rejects unsafe versions and platforms in remote installation paths", () =>
 
 test("remote installs never reach OpenCode's registry, installer or beta channel", () => {
   const scripts = [
-    RemoteCli.installScript({ version: "2.5.4", source: { type: "download", url: RemoteCli.archiveUrl("linux-arm64", "2.5.4") } }),
+    RemoteCli.installScript({
+      version: "2.5.4",
+      source: { type: "download", url: RemoteCli.archiveUrl("linux-arm64", "2.5.4") },
+    }),
     RemoteCli.installScript({ version: "2.5.4", source: { type: "archive" } }),
   ].join("\n")
+
   expect(scripts).not.toMatch(/npmjs|anomalyco|raw\.githubusercontent|opencode\.ai/)
   expect(scripts).toContain("https://models.rhobear.ai/releases/bin/2.5.4/")
   expect("latestBeta" in RemoteCli).toBe(false)
@@ -65,11 +69,13 @@ test("the remote checksum script refuses a tampered or unlisted archive before i
     await writeFile(path.join(dir, name), "archive bytes")
     const digest = new Bun.CryptoHasher("sha256").update("archive bytes").digest("hex")
     await writeFile(path.join(dir, "SHA256SUMS.txt"), `${digest}  ${name}\n`)
+
     const run = async (stagedBytes: string, sums = `file://${dir}/SHA256SUMS.txt`) => {
       const stage = await mkdtemp(path.join(dir, "stage-"))
       await writeFile(path.join(stage, "archive.tgz"), stagedBytes)
       const script = `set -eu\nstage=${RemoteCli.quote(stage)}\n${RemoteCli.checksumScript(`file://${dir}/${name}`, sums)}`
-      return (await Bun.spawn(["sh", "-c", script], { stdout: "ignore", stderr: "ignore" }).exited)
+
+      return await Bun.spawn(["sh", "-c", script], { stdout: "ignore", stderr: "ignore" }).exited
     }
 
     expect(await run("archive bytes")).toBe(0)
@@ -81,8 +87,10 @@ test("the remote checksum script refuses a tampered or unlisted archive before i
 })
 
 test("the remote install asks for exactly the desktop's version and unpacks the CLI build's layout", () => {
-  expect(RemoteCli.archiveUrl("linux-arm64", "2.5.4")).toBe("https://models.rhobear.ai/releases/bin/2.5.4/openrho-cli-linux-arm64.tar.gz")
-  expect(RemoteCli.installScript({ version: "2.5.4", source: { type: "archive" } })).toContain('--version | awk')
+  expect(RemoteCli.archiveUrl("linux-arm64", "2.5.4")).toBe(
+    "https://models.rhobear.ai/releases/bin/2.5.4/openrho-cli-linux-arm64.tar.gz",
+  )
+  expect(RemoteCli.installScript({ version: "2.5.4", source: { type: "archive" } })).toContain("--version | awk")
   expect(RemoteCli.installScript({ version: "2.5.4", source: { type: "archive" } })).toContain("'2.5.4'")
   expect(RemoteCli.installScript({ version: "2.5.4", source: { type: "archive" } })).toContain("$stage/bin/rho")
 })

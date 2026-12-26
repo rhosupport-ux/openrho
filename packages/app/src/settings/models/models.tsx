@@ -1,21 +1,12 @@
-import { useFilteredList } from "@opencode/ui/hooks"
-import { Switch } from "@opencode/ui/switch"
-import {
-  batch,
-  type Component,
-  createEffect,
-  createSignal,
-  For,
-  type JSX,
-  onCleanup,
-  Show,
-  untrack,
-} from "solid-js"
+import { useFilteredList } from "@openrho/ui/hooks"
+import { Switch } from "@openrho/ui/switch"
+import { batch, type Component, createEffect, createSignal, For, type JSX, onCleanup, Show, untrack } from "solid-js"
 
 import { Schema } from "effect"
 import { Persistence } from "@/runtime/persistence/schema"
 import { useLanguage } from "@/runtime/i18n/language"
 import { isFreeModel, useModels } from "@/providers/models/models"
+import { modelPrice } from "@/providers/models/price"
 import { useServerSDK } from "@/runtime/server/client"
 import { popularProviders } from "@/providers/catalog/providers"
 import { Persist, persisted } from "@/runtime/persistence/storage"
@@ -33,6 +24,12 @@ import {
 } from "./machine"
 import { createModelPaint, modelPaintKey } from "@/providers/models/paint"
 import { TitleModelPreference } from "@/settings/roles/roles"
+import { Select } from "@openrho/ui/select"
+import { Loading } from "@/openrho/kit"
+import { pointWord, tokens } from "@/openrho/box/pills"
+import { pointNow, points, sumUpAt } from "@/openrho/sum-up"
+import { createSumUpSetting } from "@/openrho/sum-up-setting"
+import { useT } from "@/openrho/use-t"
 
 import "@/settings/settings.css"
 
@@ -54,6 +51,16 @@ export const SettingsModels: Component<{
 }> = (props) => {
   const language = useLanguage()
   const models = useModels()
+
+  const priceOf = (item: ModelItem) => {
+    const price = modelPrice(item.cost)
+
+    return price ? language.t("model.price.full", price) : ""
+  }
+
+  const t = useT()
+  const sums = createSumUpSetting()
+  const count = (value: number) => tokens(value, language.intl())
   const serverSdk = useServerSDK()
 
   const [store, setStore] = persisted(
@@ -108,7 +115,20 @@ export const SettingsModels: Component<{
             const key = { providerID: item.provider.id, modelID: item.id }
 
             return (
-              <SettingsRow title={item.name} description="">
+              <SettingsRow title={item.name} description={priceOf(item)}>
+                <Show when={models.visible(key) && sumUpAt(item, sums.settings())}>
+                  <Select
+                    data-action="settings-sum-up"
+                    aria-label={t("openrho.sumUp.title", { name: item.name })}
+                    options={points(item, sums.settings())}
+                    current={pointNow(item, sums.settings())}
+                    placement="bottom-end"
+                    gutter={6}
+                    value={(point) => String(point.at ?? "usual")}
+                    label={(point) => pointWord(t, count, point)}
+                    onSelect={(point) => point && sums.choose(item, point)}
+                  />
+                </Show>
                 <div data-model-paint-key={modelPaintKey(key)}>
                   <Switch
                     checked={models.visible(key)}
@@ -214,6 +234,7 @@ export const SettingsModels: Component<{
           <div class="flex min-w-0 flex-col gap-1">
             <h2 class="settings-tab-title">{language.t("settings.models.title")}</h2>
             <span class="text-11-regular text-v2-text-text-muted">{language.t("settings.models.description")}</span>
+            <span class="text-11-regular text-v2-text-text-muted">{t("openrho.sumUp.explain")}</span>
           </div>
           <div class="settings-tab-header-actions">{props.headerAction}</div>
         </div>
@@ -237,13 +258,8 @@ export const SettingsModels: Component<{
           <TitleModelPreference directory={props.directory} />
         </Show>
         <Show
-          when={!list.grouped.loading}
-          fallback={
-            <div class="settings-models-status">
-              {language.t("common.loading")}
-              {language.t("common.loading.ellipsis")}
-            </div>
-          }
+          when={models.loaded() && !list.grouped.loading}
+          fallback={<Loading rows={6} label={language.t("common.loading") + language.t("common.loading.ellipsis")} />}
         >
           <Show
             when={list.flat().length > 0}

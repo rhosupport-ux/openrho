@@ -54,9 +54,6 @@ export default {
   "mcp.error.status": "Verbinding mislukt",
   "mcp.error.actionLabel": "Details voor {{name}}",
   "mcp.signIn.open": "Aanmelden bij {{name}}",
-  "mcp.signIn.description":
-    "Je browser wordt geopend zodat je je kunt aanmelden bij {{name}}. Als die de machine waarop OpenRho draait niet kan bereiken, plak dan hieronder de URL waarnaar je bent doorgestuurd.",
-  "mcp.signIn.waiting": "Wachten op autorisatie…",
   "mcp.signIn.failed": "Autorisatie mislukt: {{error}}",
   "mcp.signIn.expired": "Autorisatie verlopen",
   "mcp.signIn.openBrowser": "Browser openen",

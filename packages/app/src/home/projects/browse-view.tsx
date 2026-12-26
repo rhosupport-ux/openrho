@@ -1,15 +1,16 @@
-import type { SessionInfo } from "@opencode/client/promise"
-import { Button } from "@opencode/ui/button"
-import { useDialog } from "@opencode/ui/context/dialog"
-import { Dialog, DialogBody, DialogFooter, DialogTitle } from "@opencode/ui/dialog"
-import { Icon } from "@opencode/ui/icon"
-import { displayName } from "@opencode/ui/project-avatar"
-import { SearchHighlight, SearchList } from "@opencode/ui/search-list"
+import type { SessionInfo } from "@openrho/client/promise"
+import { Button } from "@openrho/ui/button"
+import { useDialog } from "@openrho/ui/context/dialog"
+import { Dialog, DialogBody, DialogFooter, DialogTitle } from "@openrho/ui/dialog"
+import { Icon } from "@openrho/ui/icon"
+import { displayName } from "@openrho/ui/project-avatar"
+import { SearchHighlight, SearchList } from "@openrho/ui/search-list"
 import { useQuery } from "@tanstack/solid-query"
 import { createEffect, createMemo, on, onCleanup, Show } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useLanguage } from "@/runtime/i18n/language"
 import { canUseServer } from "@/runtime/server/health-machine"
+import { reach } from "@/runtime/server/reach"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { useGlobal, useServerCtx } from "@/runtime/server/runtime"
 import { sessionLabel } from "@/session/title"
@@ -41,7 +42,11 @@ export default function ProjectBrowserView(props: { initial?: ProjectBrowserTarg
 
       const label = servers.label(conn)
 
-      return (global.serverCtx(server)?.projects.used() ?? [])
+      const context = global.serverCtx(server)
+      // A computer opened through the account's door lists every project it knows, as Home does.
+      const listed = context ? (reach(server).worktrees ? context.projects.used() : context.projects.unique()) : []
+
+      return listed
         .filter((project) =>
           [label, displayName(project), project.worktree].some((value) => value.toLowerCase().includes(match)),
         )

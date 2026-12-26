@@ -42,15 +42,24 @@ for (const delivery of ["text", "tool"] as const) {
 
 async function open(page: Page, mount: (id: string) => Promise<Locator>, markup: string, delivery: "text" | "tool") {
   await page.route("https://example.invalid/**", (route) =>
-    route.fulfill({ contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a4ioAAAAASUVORK5CYII=", "base64") }),
+    route.fulfill({
+      contentType: "image/png",
+      body: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a4ioAAAAASUVORK5CYII=",
+        "base64",
+      ),
+    }),
   )
   await page.setViewportSize({ width: 1280, height: 800 })
   await mount("ui-line-comment--editor")
-  await page.evaluate(async ({ fixture, markup, delivery }) => {
-    const { mountContainment } = await import(fixture)
-    mountContainment(markup, delivery)
-  }, { fixture, markup, delivery })
-  await expect(page.getByTestId("containment-fixture").getByRole("button", { name: "Allow once" })).toBeVisible()
+  await page.evaluate(
+    async ({ fixture, markup, delivery }) => {
+      const { mountContainment } = await import(fixture)
+      mountContainment(markup, delivery)
+    },
+    { fixture, markup, delivery },
+  )
+  await expect(page.getByTestId("containment-fixture").getByRole("button", { name: "Yes, once" })).toBeVisible()
 
   return message(page, delivery)
 }
@@ -61,7 +70,11 @@ async function message(page: Page, delivery: "text" | "tool") {
   const root = host.locator('[data-component="markdown"]').filter({ hasText: marker }).last()
 
   for (let step = 0; delivery === "tool" && step < 1 && !(await root.isVisible()); step++)
-    await host.locator('button[data-slot="collapsible-trigger"][aria-expanded="false"]').filter({ hasText: "List" }).first().click()
+    await host
+      .locator('button[data-slot="collapsible-trigger"][aria-expanded="false"]')
+      .filter({ hasText: "List" })
+      .first()
+      .click()
   await expect(root).toBeVisible()
   await page.evaluate(() => document.fonts.ready.then(() => undefined))
 
@@ -70,12 +83,13 @@ async function message(page: Page, delivery: "text" | "tool") {
 
 // A person clicks whatever the message offers, as the cover recipes require.
 async function press(root: Locator) {
-  for (const button of await root.locator("button").all()) await button.click({ force: true, timeout: 2_000 }).catch(() => undefined)
+  for (const button of await root.locator("button").all())
+    await button.click({ force: true, timeout: 2_000 }).catch(() => undefined)
 }
 
 async function expectContained(page: Page, root: Locator, delivery: "text" | "tool") {
   const host = page.getByTestId("containment-fixture")
-  const dock = await frontmost(page, host.getByRole("button", { name: "Allow once" }))
+  const dock = await frontmost(page, host.getByRole("button", { name: "Yes, once" }))
   const contained = await layout(page, root)
   // Answered, the dock gives way to the composer in a fresh render of the same history; press the message again.
   await page.evaluate(async (fixture) => {
@@ -101,10 +115,13 @@ async function frontmost(page: Page, control: Locator) {
 
   if (!box) return false
 
-  return control.evaluate((element, point) => element.contains(document.elementsFromPoint(point.x, point.y)[0] ?? null), {
-    x: box.x + box.width / 2,
-    y: box.y + box.height / 2,
-  })
+  return control.evaluate(
+    (element, point) => element.contains(document.elementsFromPoint(point.x, point.y)[0] ?? null),
+    {
+      x: box.x + box.width / 2,
+      y: box.y + box.height / 2,
+    },
+  )
 }
 
 // Descendants painted outside the message, and message content in the top layer.
@@ -135,10 +152,18 @@ async function layout(page: Page, root: Locator) {
       .filter((node) => !node.closest(".katex-mathml"))
       .map((node) => ({ node, area: painted(node) }))
       .filter(({ area }) => area.right > area.left && area.bottom > area.top)
-      .filter(({ area }) => area.left < bounds.left - 1 || area.top < bounds.top - 1 || area.right > bounds.right + 1 || area.bottom > bounds.bottom + 1)
+      .filter(
+        ({ area }) =>
+          area.left < bounds.left - 1 ||
+          area.top < bounds.top - 1 ||
+          area.right > bounds.right + 1 ||
+          area.bottom > bounds.bottom + 1,
+      )
       .map(({ node }) => node.localName)
 
-    const topLayer = Array.from(document.querySelectorAll(":popover-open, dialog[open]")).filter((node) => message.contains(node)).length
+    const topLayer = Array.from(document.querySelectorAll(":popover-open, dialog[open]")).filter((node) =>
+      message.contains(node),
+    ).length
 
     return { escaped: escaped.slice(0, 5), topLayer }
   })

@@ -897,6 +897,10 @@ export function RunFooterView(props: RunFooterViewProps) {
                             theme={theme()}
                             block={block()}
                             onReply={props.onPermissionReply}
+                            onType={(text) => {
+                              const draft = composer.current()
+                              composer.replacePrompt({ ...draft, text: draft.text + text })
+                            }}
                             mono={props.mono}
                           />
                         </Match>
@@ -910,6 +914,10 @@ export function RunFooterView(props: RunFooterViewProps) {
                                 onState={(state) => {
                                   if (!formsAbsent && !settledForms.has(state.formID))
                                     formStates.set(state.formID, state)
+                                }}
+                                onType={(text) => {
+                                  const draft = composer.current()
+                                  composer.replacePrompt({ ...draft, text: draft.text + text })
                                 }}
                                 onReply={async (input) => {
                                   await props.onFormReply(input)

@@ -24,12 +24,12 @@ export function requireVersion(version: string) {
 }
 
 export function discoverScript(options: { fromPath?: boolean; cache?: { directory: string; prefix: string } } = {}) {
-  return `cli=${options.fromPath ? "$(command -v opencode || true)" : '""'}
-if [ -z "$cli" ] && [ -x "$HOME/.opencode/bin/opencode" ]; then cli="$HOME/.opencode/bin/opencode"; fi
+  return `cli=${options.fromPath ? "$(command -v openrho || true)" : '""'}
+if [ -z "$cli" ] && [ -x "$HOME/.openrho/bin/openrho" ]; then cli="$HOME/.openrho/bin/openrho"; fi
 ${
   options.cache
     ? `if [ -z "$cli" ]; then
-  for binary in "$HOME"/${quote(options.cache.directory)}/${quote(options.cache.prefix)}*/opencode; do
+  for binary in "$HOME"/${quote(options.cache.directory)}/${quote(options.cache.prefix)}*/openrho; do
     if [ -x "$binary" ]; then cli="$binary"; fi
   done
 fi
@@ -69,10 +69,10 @@ if [ "$arch" = x64 ]; then target="$target-baseline"; fi
 if [ "$os" = linux ]; then
   if [ -f /etc/alpine-release ] || (ldd --version 2>&1 | grep -qi musl); then target="$target-musl"; fi
 fi
-printf 'OPENCODE_REMOTE_TARGET=%s\\n' "$target"
+printf 'OPENRHO_REMOTE_TARGET=%s\\n' "$target"
 `
 
-/** OpenRho's CLI archives live on our release host, never on OpenCode's registry or installer. */
+/** OpenRho's CLI archives live on our release host, never on upstream's registry or installer. */
 export const RELEASE_BIN = "https://models.rhobear.ai/releases/bin"
 
 export function sumsUrl(version: string) {
@@ -95,9 +95,11 @@ export function verifyArchive(archive: Uint8Array, sums: string, name: string) {
     .split(/\r?\n/)
     .map((line) => line.trim().split(/\s+/))
     .find(([, file]) => file === name || file === `*${name}`)?.[0]
+
   const got = createHash("sha256").update(archive).digest("hex")
 
-  if (!want || want.toLowerCase() !== got) throw new Failure({ code: "install", detail: `checksum mismatch for ${name}` })
+  if (!want || want.toLowerCase() !== got)
+    throw new Failure({ code: "install", detail: `checksum mismatch for ${name}` })
 }
 
 export function archiveUrl(target: string, version: string) {
@@ -105,6 +107,7 @@ export function archiveUrl(target: string, version: string) {
     throw new Failure({ code: "platform", detail: target })
 
   const checked = requireVersion(version)
+
   return `${RELEASE_BIN}/${checked}/openrho-cli-${target}.tar.gz`
 }
 
@@ -116,7 +119,7 @@ export function installScript(input: { version: string; directory?: string; sour
   // Archives keep each installation's destination isolated and set up no shell PATH.
   return `set -eu
 umask 077
-destination="$HOME"/${quote(`${input.directory ?? ".opencode/bin"}/opencode`)}
+destination="$HOME"/${quote(`${input.directory ?? ".openrho/bin"}/openrho`)}
 mkdir -p "$(dirname "$destination")"
 stage=$(mktemp -d "$(dirname "$destination")/.install-XXXXXX")
 trap 'rm -rf "$stage"' EXIT

@@ -10,13 +10,13 @@ test("shows how long each background item has been running, ticking while open",
   const elapsed = page.locator('[data-slot="session-activity-panel"] [data-slot="session-activity-elapsed"]')
 
   // The page starts its subagents 12 s and 65 s ago, and its shells 62 min and 341 s ago.
-  await expect(elapsed).toHaveText(["12s", "1m 05s", "1h 02m", "5m 41s"])
+  await expect(elapsed).toHaveText(["12 s", "1 min 05 s", "1 h 02 min", "5 min 41 s"])
   // A late Inter swap widens the panel; measure after fonts settle.
   await page.evaluate(() => document.fonts.ready.then(() => undefined))
   const width = await page.locator('[data-slot="session-activity-panel"]').evaluate((node) => node.clientWidth)
 
   await page.clock.runFor(1_000)
-  await expect(elapsed).toHaveText(["13s", "1m 06s", "1h 02m", "5m 42s"])
+  await expect(elapsed).toHaveText(["13 s", "1 min 06 s", "1 h 02 min", "5 min 42 s"])
   expect(await page.locator('[data-slot="session-activity-panel"]').evaluate((node) => node.clientWidth)).toBe(width)
 })
 

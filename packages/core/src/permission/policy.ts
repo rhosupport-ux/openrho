@@ -1,8 +1,9 @@
 export * as PermissionPolicy from "./policy.js"
 
-import { Machine } from "@opencode/schema/machine"
-import type { Permission } from "@opencode/schema/permission"
-import { Workspace } from "@opencode/schema/workspace"
+import { Machine } from "@openrho/schema/machine"
+import type { Permission } from "@openrho/schema/permission"
+import { Workspace } from "@openrho/schema/workspace"
+import { currentId } from "@openrho/util/legacy-name"
 import { Schema } from "effect"
 import { Wildcard } from "../util/wildcard.js"
 
@@ -16,7 +17,7 @@ export interface EvaluateOptions {
   readonly machineCaseInsensitive?: (machine: string) => boolean | undefined
 }
 
-/** macOS and Windows volumes ignore case by default, so `.OPENCODE/x` opens `.opencode/x`; rules for file paths must match it too. */
+/** macOS and Windows volumes ignore case by default, so `.OPENRHO/x` opens `.openrho/x`; rules for file paths must match it too. */
 export function ignoresCase(action: string, resource?: string, options?: EvaluateOptions) {
   if (!pathActions.some((item) => item === action)) return process.platform === "win32"
   if (resource !== undefined) {
@@ -63,7 +64,8 @@ export const explicitActions = ["artifact_publish"]
 
 function matchesAction(rule: Permission.Rule, action: string) {
   if (rule.effect === "allow" && rule.action !== action && explicitActions.includes(action)) return false
-  return Wildcard.match(action, rule.action)
+  // A rule written or saved under an earlier release's name for a tool still holds: a deny must keep refusing.
+  return Wildcard.match(action, currentId(rule.action, "openrho_") ?? rule.action)
 }
 
 /**

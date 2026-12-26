@@ -4,7 +4,7 @@ import { CurrentSessionTimelineLab } from "../lab/current-session-lab"
 import { SessionTimeline } from "./session-timeline"
 
 export default {
-  title: "OpenCode/Conversation/Error card",
+  title: "OpenRho/Conversation/Error card",
   id: "current-session-error-card",
   component: SessionTimeline,
   parameters: { layout: "fullscreen" },
@@ -68,7 +68,7 @@ const executionErrorsDocument = {
       id: "msg_lab_exec_idle_1",
       type: "idle",
       outcome: "failed",
-      error: { type: "provider.no-route", message: "Model unavailable: opencode/gpt-5.2" },
+      error: { type: "provider.no-route", message: "Model unavailable: openrho/gpt-5.2" },
       time: { created: LAB_TIME + 40_500 },
     },
     {

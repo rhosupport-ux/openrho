@@ -1,5 +1,5 @@
-import type { JobInfo, ModelInfo, SessionMessageInfo } from "@opencode/client"
-import { lastAssistantWithUsage } from "@opencode/client/solid"
+import type { JobInfo, ModelInfo, SessionMessageInfo } from "@openrho/client"
+import { lastAssistantWithUsage } from "@openrho/client/solid"
 import { Locale } from "./locale"
 
 type SessionNode = {

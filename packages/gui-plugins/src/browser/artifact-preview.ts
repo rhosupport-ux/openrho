@@ -1,4 +1,4 @@
-import type { ServerEndpoint } from "@opencode/plugin/gui/main"
+import type { ServerEndpoint } from "@openrho/plugin/gui/main"
 import { artifactAddress, artifactResource, artifactViewPath } from "./artifact-link"
 import type { createPreviews } from "./profile/previews"
 

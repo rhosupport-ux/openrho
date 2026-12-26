@@ -1,4 +1,4 @@
-import { Plugin } from "@opencode/plugin/tui"
+import { Plugin } from "@openrho/plugin/tui"
 import { createMemo, Match, Show, Switch } from "solid-js"
 import { useTerminalDimensions } from "@opentui/solid"
 import { usePlugin } from "../../plugin/context"
@@ -122,7 +122,8 @@ function View(props: { context: Plugin.Context }) {
             </text>
           )}
         </Show>
-        <box flexGrow={1} />
+        {/* One row high before there is a word in it: what stands above is centred and would jump. */}
+        <box flexGrow={1} height={1} />
         <Plugins context={props.context} />
         <Slot path="home.footer.status" />
         <RhoStatus context={props.context} />
@@ -132,7 +133,7 @@ function View(props: { context: Plugin.Context }) {
 }
 
 export default Plugin.define({
-  id: "opencode.home.footer",
+  id: "openrho.home.footer",
   setup(context) {
     // Root takeover: an external plugin replacing home.footer wins (last-
     // enabled) and this builtin shows as suppressed, not silently gone.

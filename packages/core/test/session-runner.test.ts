@@ -1,5 +1,5 @@
-import { profileNode, ProfileReader } from "@opencode/core/rho/profile"
-import type { Profile } from "@opencode/schema/rho-profile"
+import { profileNode, ProfileReader } from "@openrho/core/rho/profile"
+import type { Profile } from "@openrho/schema/rho-profile"
 import { describe, expect, test } from "bun:test"
 import {
   AIError,
@@ -19,75 +19,78 @@ import {
   UnknownProviderError,
   type UserMessage,
   TextPart,
-} from "@opencode/ai/effect"
-import { ChatCompletions, Messages } from "@opencode/ai/apis"
-import { openai } from "@opencode/ai/providers/openai"
-import { TestLLM, compileRequest } from "@opencode/ai/testing"
-import { RequestExecutor } from "@opencode/ai/internal"
-import type { SessionHooks } from "@opencode/plugin/effect/session"
-import { Database } from "@opencode/core/database/database"
-import { makeLocationNode } from "@opencode/util/effect/app-node"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { LayerNodePlatform } from "@opencode/core/effect/app-node-platform"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { Bus } from "@opencode/core/bus"
-import { Event } from "@opencode/schema/event"
-import { App } from "@opencode/core/app"
-import { Permission } from "@opencode/core/permission"
-import { EventTable } from "@opencode/core/event/sql"
-import { Project } from "@opencode/core/project"
-import { ProjectTable } from "@opencode/core/project/sql"
-import { Form } from "@opencode/core/form"
-import { Job } from "@opencode/core/job"
-import { AbsolutePath } from "@opencode/core/schema"
-import { Session } from "@opencode/core/session"
-import { Snapshot } from "@opencode/core/snapshot"
-import { StepFailedError } from "@opencode/core/session/error"
-import { SessionEvent } from "@opencode/core/session/event"
-import { SessionCompaction } from "@opencode/core/session/compaction"
-import { SessionInbox } from "@opencode/core/session/inbox"
-import { SessionMessage } from "@opencode/core/session/message"
-import { SessionModelTransport } from "@opencode/core/session/model-transport"
-import { Money } from "@opencode/schema/money"
-import { SessionProjector } from "@opencode/core/session/projector"
-import { SessionExecution } from "@opencode/core/session/execution"
-import { SessionRunCoordinator } from "@opencode/core/session/run-coordinator"
-import { SessionRunner } from "@opencode/core/session/runner/index"
-import { SessionRunnerLLM } from "@opencode/core/session/runner/llm"
-import { SessionRunnerModel } from "@opencode/core/session/runner/model"
-import { SessionUsage } from "@opencode/core/session/usage"
-import { PluginSupervisor } from "@opencode/core/plugin/supervisor"
-import { Plugin } from "@opencode/core/plugin"
-import { PluginHooks } from "@opencode/core/plugin/hooks"
-import { PluginPromise } from "@opencode/core/plugin/promise"
-import { OptimizePlugin } from "@opencode/core/plugin/optimize"
-import { IdentityPlugin } from "@opencode/core/plugin/identity"
-import { QuestionTool } from "@opencode/core/tool/plugin/question"
-import { Agent } from "@opencode/core/agent"
-import { Config } from "@opencode/core/config"
-import { Document, Info } from "@opencode/schema/config"
-import { ConfigCompaction } from "@opencode/schema/config/compaction"
-import { Tool } from "@opencode/core/tool"
-import type { Info as ToolInfo } from "@opencode/schema/tool"
+} from "@openrho/ai/effect"
+import { ChatCompletions, Messages } from "@openrho/ai/apis"
+import { openai } from "@openrho/ai/providers/openai"
+import { TestLLM, compileRequest } from "@openrho/ai/testing"
+import { RequestExecutor } from "@openrho/ai/internal"
+import type { SessionHooks } from "@openrho/plugin/effect/session"
+import { Database } from "@openrho/core/database/database"
+import { makeLocationNode } from "@openrho/util/effect/app-node"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { LayerNodePlatform } from "@openrho/core/effect/app-node-platform"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { Bus } from "@openrho/core/bus"
+import { Event } from "@openrho/schema/event"
+import { App } from "@openrho/core/app"
+import { Permission } from "@openrho/core/permission"
+import { EventTable } from "@openrho/core/event/sql"
+import { Project } from "@openrho/core/project"
+import { ProjectTable } from "@openrho/core/project/sql"
+import { Form } from "@openrho/core/form"
+import { Job } from "@openrho/core/job"
+import { AbsolutePath } from "@openrho/core/schema"
+import { Session } from "@openrho/core/session"
+import { Snapshot } from "@openrho/core/snapshot"
+import { StepFailedError } from "@openrho/core/session/error"
+import { SessionEvent } from "@openrho/core/session/event"
+import { SessionCompaction } from "@openrho/core/session/compaction"
+import { SessionInbox } from "@openrho/core/session/inbox"
+import { SessionMessage } from "@openrho/core/session/message"
+import { SessionModelTransport } from "@openrho/core/session/model-transport"
+import { Money } from "@openrho/schema/money"
+import { SessionProjector } from "@openrho/core/session/projector"
+import { SessionExecution } from "@openrho/core/session/execution"
+import { SessionRunCoordinator } from "@openrho/core/session/run-coordinator"
+import { SessionRunner } from "@openrho/core/session/runner/index"
+import { SessionRunnerLLM } from "@openrho/core/session/runner/llm"
+import { SessionRunnerModel } from "@openrho/core/session/runner/model"
+import { SessionUsage } from "@openrho/core/session/usage"
+import { PluginSupervisor } from "@openrho/core/plugin/supervisor"
+import { Plugin } from "@openrho/core/plugin"
+import { PluginHooks } from "@openrho/core/plugin/hooks"
+import { PluginPromise } from "@openrho/core/plugin/promise"
+import { OptimizePlugin } from "@openrho/core/plugin/optimize"
+import { IdentityPlugin } from "@openrho/core/plugin/identity"
+import { QuestionTool } from "@openrho/core/tool/plugin/question"
+import { Agent } from "@openrho/core/agent"
+import { Config } from "@openrho/core/config"
+import { Document, Info } from "@openrho/schema/config"
+import { ConfigCompaction } from "@openrho/schema/config/compaction"
+import { Tool } from "@openrho/core/tool"
+import type { Info as ToolInfo } from "@openrho/schema/tool"
 import {
   InstructionStateTable,
   SessionInboxTable,
   SessionMessageTable,
   SessionPartTable,
   SessionTable,
-} from "@opencode/core/session/sql"
-import { InstructionEntry } from "@opencode/core/session/instruction-entry"
-import { SessionStore } from "@opencode/core/session/store"
-import { Instructions } from "@opencode/core/instructions/index"
-import { InstructionBuiltIns } from "@opencode/core/instructions/builtins"
-import { InstructionDiscovery } from "@opencode/core/instruction-discovery"
-import { SkillInstructions } from "@opencode/core/skill/instructions"
-import { ReferenceInstructions } from "@opencode/core/reference/instructions"
-import { McpInstructions } from "@opencode/core/mcp/instructions"
-import { SessionSystemPrompt } from "@opencode/core/session/system-prompt"
-import { ID, Model } from "@opencode/core/model"
-import { Location } from "@opencode/core/location"
-import { Provider } from "@opencode/core/provider"
+} from "@openrho/core/session/sql"
+import { InstructionEntry } from "@openrho/core/session/instruction-entry"
+import { SessionStore } from "@openrho/core/session/store"
+import { Instructions } from "@openrho/core/instructions/index"
+import { InstructionBuiltIns } from "@openrho/core/instructions/builtins"
+import { InstructionDiscovery } from "@openrho/core/instruction-discovery"
+import { SkillInstructions } from "@openrho/core/skill/instructions"
+import { ReferenceInstructions } from "@openrho/core/reference/instructions"
+import { Mcp } from "@openrho/core/mcp/index"
+import { McpInstructions } from "@openrho/core/mcp/instructions"
+import { emptyMcp } from "./fixture/mcp"
+import { RhoChat } from "@openrho/core/rho/chat"
+import { SessionSystemPrompt } from "@openrho/core/session/system-prompt"
+import { ID, Model } from "@openrho/core/model"
+import { Location } from "@openrho/core/location"
+import { Provider } from "@openrho/core/provider"
 import {
   Cause,
   Context,
@@ -108,11 +111,11 @@ import { and, asc, desc, eq, sql } from "drizzle-orm"
 import { TestDatabase } from "./lib/database"
 import { testEffect } from "./lib/effect"
 import { promptLocationNode } from "./fixture/prompt-location"
-import { LocationServiceMap } from "@opencode/core/location-service-map"
+import { LocationServiceMap } from "@openrho/core/location-service-map"
 import { Expected } from "./lib/session-message"
 import { permissionLayer } from "./lib/permission"
 import { agentHost, modelHost, host, noProviders } from "./plugin/host"
-import { CodeModeInstructions } from "@opencode/core/codemode/instructions"
+import { CodeModeInstructions } from "@openrho/core/codemode/instructions"
 
 const emptyCodeMode = `${CodeModeInstructions.render({ total: 0, namespaces: [] })}\n\n`
 type ToolBarrier = {
@@ -162,7 +165,7 @@ const fakeIdentity = identity("fake", "fake-model")
 const replacementIdentity = identity("fake", "replacement")
 const gptIdentity = identity("openai", "gpt-5")
 const replacementModel = testModel("replacement")
-const compactModel = testModel("compact", { context: 4_000, output: 50 })
+const compactModel = testModel("compact", { context: 4_400, output: 50 })
 const fullOutputModel = testModel("full-output", { context: 262_144, output: 262_144 })
 const unknownContextModel = testModel("unknown-context", { context: 0, output: 32_000 })
 const undersizedContextModel = testModel("undersized-context", { context: 1, output: 1_000 })
@@ -253,6 +256,17 @@ const makeRunnerState = (compaction?: SessionRunnerModel.Resolved["compaction"])
     currentModel: model,
     profile: null as Profile | null,
     compaction,
+    sees: true,
+    /** Our connector's Vision: what it was asked, and what it says. Nobody is signed in while this is undefined. */
+    vision: undefined as { readonly asked: Array<Parameters<Mcp.Interface["callTool"]>[0]>; words: string } | undefined,
+    /** How a call would find our connector, when the person has added it; `vision` undefined means not added. */
+    visionState: "ready" as "ready" | "off" | "sign-in" | "away",
+    /** What the rules and the guard say to a look at a picture, and what a person answers when they are asked. */
+    looks: {
+      rules: "allow" as "allow" | "ask" | "deny",
+      answer: "yes" as "yes" | "no",
+      asked: [] as Permission.AssertInput[],
+    },
     modelResolveHook: resolvesModel,
     systemBaseline: "Initial context",
     systemRemoved: false,
@@ -316,7 +330,6 @@ const permissionFail = {
       }),
     }),
 }
-const permission = permissionLayer()
 const transformTools = (registry: Tool.Interface, tools: Readonly<Record<string, ToolInfo>>, options?: Tool.Options) =>
   registry.transform((editor) =>
     Object.entries(tools).forEach(([name, tool]) => editor.add({ ...tool, name, options: options ?? tool.options })),
@@ -383,7 +396,7 @@ const layer = Layer.unwrap(
           Effect.map(() => {
             const selected = session.model?.id === "replacement" ? replacementModel : state.currentModel
             return SessionRunnerModel.resolved(selected, {
-              capabilities: { tools: true, input: ["text", "image"], output: ["text"] },
+              capabilities: { tools: true, input: state.sees ? ["text", "image"] : ["text"], output: ["text"] },
               cost: [],
               limit: modelLimits.get(String(selected.id)) ?? defaultModelLimit,
               variant: session.model?.variant,
@@ -450,6 +463,28 @@ const layer = Layer.unwrap(
       load: () => Effect.succeed(Instructions.empty),
     })
     const mcpInstructions = Layer.mock(McpInstructions.Service, { load: () => Effect.succeed(Instructions.empty) })
+    const mcp = Layer.succeed(
+      Mcp.Service,
+      Mcp.Service.of({
+        ...emptyMcp,
+        accountState: () =>
+          Effect.sync(() =>
+            state.vision === undefined
+              ? undefined
+              : { server: Mcp.ServerName.make("rhobear"), state: state.visionState },
+          ),
+        account: () =>
+          Effect.sync(() =>
+            state.vision !== undefined && state.visionState === "ready" ? Mcp.ServerName.make("rhobear") : undefined,
+          ),
+        callTool: (input) =>
+          Effect.sync(() => {
+            state.vision?.asked.push(input)
+            const description = state.vision?.words ?? ""
+            return { isError: false, structured: { description }, content: [], blocks: [] }
+          }),
+      }),
+    )
     const config = Config.testLayer([
       new Document({
         type: "document",
@@ -477,7 +512,28 @@ const layer = Layer.unwrap(
       Location.node.replace(Location.boundNode({ directory: AbsolutePath.make("/project") })),
       SkillInstructions.node.replace(skillInstructions),
       ReferenceInstructions.node.replace(referenceInstructions),
-      Permission.node.replace(permission),
+      Permission.node.replace(
+        permissionLayer({
+          allows: () => Effect.sync(() => state.looks.rules === "allow"),
+          assertNotDenied: (input) =>
+            Effect.suspend(() =>
+              state.looks.rules === "deny"
+                ? Effect.fail(new Permission.BlockedError({ rules: [], permission: input.action, resources: ["*"] }))
+                : Effect.void,
+            ),
+          assert: (input) =>
+            Effect.suspend((): Effect.Effect<void, Permission.BlockedError> => {
+              if (state.looks.rules === "deny")
+                return Effect.fail(
+                  new Permission.BlockedError({ rules: [], permission: input.action, resources: ["*"] }),
+                )
+              state.looks.asked.push(input)
+
+              return state.looks.answer === "yes" ? Effect.void : Effect.die(new Permission.DeclinedError())
+            }),
+        }),
+      ),
+      Mcp.node.replace(mcp),
       Config.node.replace(config),
       PluginSupervisor.node.replace(Layer.empty),
       Plugin.node.replace(Layer.mock(Plugin.Service, { awaitActivation: Effect.suspend(() => state.activationHook) })),
@@ -1152,7 +1208,8 @@ describe("SessionRunnerLLM", () => {
     yield* s.resume
     yield* Deferred.await(titleFailed)
     yield* Effect.yieldNow
-    expect((yield* s.session.get(sessionID)).title).toBeUndefined()
+    // No model named it, so it is called by the person's first words.
+    expect((yield* s.session.get(sessionID)).title).toBe("First prompt")
 
     const renamed = yield* watchRename(sessionID)
     yield* s.admit("Third prompt")
@@ -2457,6 +2514,34 @@ describe("SessionRunnerLLM", () => {
     ])
   })
 
+  scenario("sends the model our own words in a Code chat", function* (s) {
+    yield* s.runPrompt("Build something")
+
+    const sent = s.requests.at(-1)?.system[0]?.text
+    expect(sent).toStartWith("You are Rho, the AI in OpenRho, an open coding harness made by RHOBEAR.")
+    expect(sent).toContain("# RHOBEAR")
+    expect(sent).toContain("# Stay current")
+    expect(sent).toContain("# Safety")
+  })
+
+  scenario("sends the model our own words in Chat", function* (s) {
+    const agents = yield* Agent.Service
+    // What the agent plugin gives Chat in the app.
+    yield* agents.transform((editor) =>
+      editor.update(RhoChat.agentID, (agent) => {
+        agent.mode = "primary"
+        agent.system = RhoChat.PROMPT
+      }),
+    )
+    yield* s.session.switchAgent({ sessionID, agent: RhoChat.agentID })
+    yield* s.runPrompt("Remind me")
+
+    const sent = s.requests.at(-1)?.system[0]?.text
+    expect(sent).toStartWith("You are Rho, the assistant inside OpenRho, made by RHOBEAR.")
+    expect(sent).toContain("ABOUT RHOBEAR")
+    expect(sent).toContain("STAY CURRENT")
+  })
+
   scenario("includes the effective default agent system before durable context", function* (s) {
     const agent = yield* Agent.Service
     yield* agent.transform((editor) =>
@@ -3422,8 +3507,8 @@ describe("SessionRunnerLLM", () => {
                     type: "compaction.failed",
                     message:
                       response === "invalid text"
-                        ? "Compaction summary did not match the required template"
-                        : "Compaction produced no summary",
+                        ? "The model's summary could not be used. Nothing was removed from the chat."
+                        : "The model sent no summary. Nothing was removed from the chat.",
                   },
                 },
           )
@@ -4335,6 +4420,214 @@ describe("SessionRunnerLLM", () => {
     expect((yield* s.context).some((message) => message.type === "compaction")).toBeTrue()
   })
 
+  const RED = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+  const BLUE = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC"
+  const GREEN = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNg+M8AAAICAQB7CYF4AAAAAElFTkSuQmCC"
+  const door = (s: Scenario, text: string) =>
+    s.session.prompt({ sessionID, text, files: [{ uri: `data:image/png;base64,${RED}` }], resume: false })
+  const visionLines = (s: Scenario) =>
+    s.context.pipe(
+      Effect.map((messages) =>
+        messages.flatMap((message) =>
+          message.type === "synthetic" && message.metadata?.notice === "vision" ? [message.description] : [],
+        ),
+      ),
+    )
+
+  scenario("a model that cannot see gets Vision's words, once, and the person one line", function* (s) {
+    s.sees = false
+    s.vision = { asked: [], words: "A red door." }
+    yield* s.llm.push(TestLLM.text("It is red", "a0"), TestLLM.text("Still red", "a1"))
+    yield* door(s, "What is this?")
+    yield* s.resume
+    // A restart remembers nothing but the chat itself: what Vision would say now must not matter.
+    s.vision.words = "Something else."
+    yield* s.runPrompt("And now?")
+
+    expect(s.vision.asked).toHaveLength(1)
+    expect(s.vision.asked[0]).toMatchObject({
+      server: "rhobear",
+      name: "sight.describe",
+      sessionID,
+      args: { image_base64: RED, focus: "What is this?" },
+    })
+    expect(s.requests).toHaveLength(2)
+    for (const request of s.requests) {
+      expect(JSON.stringify(request.messages)).toContain("A red door.")
+      expect(JSON.stringify(request.messages)).not.toContain(RED)
+    }
+    expect(yield* visionLines(s)).toEqual(["Looked at a picture with RHOBEAR Vision, because this model cannot see"])
+  })
+
+  scenario("a model that sees keeps its picture, and Vision is not asked", function* (s) {
+    s.vision = { asked: [], words: "A red door." }
+    yield* s.llm.push(TestLLM.text("It is red", "a0"))
+    yield* door(s, "What is this?")
+    yield* s.resume
+
+    expect(s.vision.asked).toEqual([])
+    expect(s.requests[0]?.messages.some((message) => message.content.some((part) => part.type === "media"))).toBeTrue()
+    expect(yield* visionLines(s)).toEqual([])
+  })
+
+  scenario("a person is asked once in a chat, about how many pictures, and a yes holds", function* (s) {
+    s.sees = false
+    s.vision = { asked: [], words: "A red door." }
+    s.looks.rules = "ask"
+    yield* s.llm.push(TestLLM.text("Two", "a0"), TestLLM.text("Three", "a1"))
+    yield* s.session.prompt({
+      sessionID,
+      text: "What are these?",
+      files: [{ uri: `data:image/png;base64,${RED}` }, { uri: `data:image/png;base64,${BLUE}` }],
+      resume: false,
+    })
+    yield* s.resume
+    yield* s.session.prompt({
+      sessionID,
+      text: "And this?",
+      files: [{ uri: `data:image/png;base64,${GREEN}` }],
+      resume: false,
+    })
+    yield* s.resume
+
+    expect(s.looks.asked).toHaveLength(1)
+    expect(s.looks.asked[0]).toMatchObject({
+      sessionID,
+      action: "rhobear_sight_describe",
+      metadata: { input: { pictures: 2 } },
+      facts: { connector: { server: "rhobear", tool: "sight.describe" } },
+    })
+    expect(s.looks.asked[0]?.facts?.why).toContain("2 pictures")
+    expect(JSON.stringify(s.looks.asked)).not.toContain(RED)
+    expect(s.vision.asked).toHaveLength(3)
+  })
+
+  scenario("a no gives today's words, sends nothing and is not asked again", function* (s) {
+    s.sees = false
+    s.vision = { asked: [], words: "A red door." }
+    s.looks = { rules: "ask", answer: "no", asked: [] }
+    yield* s.llm.push(TestLLM.text("I cannot see it", "a0"), TestLLM.text("Still not", "a1"))
+    yield* door(s, "What is this?")
+    yield* s.resume
+    yield* s.runPrompt("And now?")
+
+    expect(s.looks.asked).toHaveLength(1)
+    expect(s.vision.asked).toEqual([])
+    expect(userTexts(s.requests[1]).join()).toContain("Pick a model that sees.")
+    expect(userTexts(s.requests[1]).join()).not.toContain("add RHOBEAR Vision")
+  })
+
+  // The second reader's find: one message without a picture bought twelve looks, and nobody was asked.
+  scenario("twelve old pictures in a chat moved to a blind model are one question that says twelve", function* (s) {
+    s.vision = { asked: [], words: "A picture." }
+    s.looks = { rules: "ask", answer: "no", asked: [] }
+    const bytes = Buffer.from(RED, "base64")
+    for (let index = 0; index < 12; index++) {
+      yield* s.llm.push(TestLLM.text("ok", `p${index}`))
+      const data = Buffer.concat([bytes, Buffer.from([index])]).toString("base64")
+      yield* s.session.prompt({
+        sessionID,
+        text: `Picture ${index}`,
+        files: [{ uri: `data:image/png;base64,${data}` }],
+        resume: false,
+      })
+      yield* s.resume
+    }
+    expect(s.looks.asked).toEqual([])
+    s.sees = false
+    yield* s.llm.push(TestLLM.text("fine", "z"), TestLLM.text("fine", "y"))
+    yield* s.runPrompt("Thanks, now rename the file")
+    yield* s.runPrompt("And the other one")
+
+    expect(s.looks.asked).toHaveLength(1)
+    expect(s.looks.asked[0]).toMatchObject({ metadata: { input: { pictures: 12 } } })
+    expect(s.vision.asked).toEqual([])
+    expect(yield* visionLines(s)).toEqual([])
+  })
+
+  scenario("where nobody sits nothing is asked, and only what is allowed goes", function* (s) {
+    s.sees = false
+    s.vision = { asked: [], words: "A red door." }
+    s.looks.rules = "ask"
+    yield* s.llm.push(TestLLM.text("I cannot see it", "a0"), TestLLM.text("Red", "a1"))
+    yield* s.session.prompt({
+      sessionID,
+      text: "Every morning: what is this?",
+      files: [{ uri: `data:image/png;base64,${RED}` }],
+      metadata: { automation: { id: "aut_1", name: "Morning" } },
+      resume: false,
+    })
+    yield* s.resume
+    expect(s.looks.asked).toEqual([])
+    expect(s.vision.asked).toEqual([])
+    expect(userTexts(s.requests[0]).join()).toContain("ERROR: Cannot read")
+
+    s.looks.rules = "allow"
+    yield* s.resume
+    yield* s.runPrompt("Go on")
+    expect(s.vision.asked).toHaveLength(1)
+  })
+
+  scenario("a yes, then Vision is switched off: no later picture goes", function* (s) {
+    s.sees = false
+    s.vision = { asked: [], words: "A red door." }
+    s.looks.rules = "ask"
+    yield* s.llm.push(TestLLM.text("Red", "a0"), TestLLM.text("I cannot see it", "a1"))
+    yield* door(s, "What is this?")
+    yield* s.resume
+    expect(s.vision.asked).toHaveLength(1)
+
+    // Switched off in the Marketplace, as the test below does it: the rules say no from here on.
+    s.looks.rules = "deny"
+    yield* (yield* Agent.Service).transform((editor) =>
+      editor.update(Agent.ID.make("build"), (agent) => {
+        agent.permissions.push({ action: "rhobear_sight_*", resource: "*", effect: "deny" })
+      }),
+    )
+    yield* s.session.prompt({
+      sessionID,
+      text: "And this?",
+      files: [{ uri: `data:image/png;base64,${BLUE}` }],
+      resume: false,
+    })
+    yield* s.resume
+    expect(s.vision.asked).toHaveLength(1)
+  })
+
+  scenario("Vision switched off in the Marketplace is never asked", function* (s) {
+    s.sees = false
+    s.looks.rules = "deny"
+    s.vision = { asked: [], words: "A red door." }
+    yield* (yield* Agent.Service).transform((editor) =>
+      editor.update(Agent.ID.make("build"), (agent) => {
+        agent.permissions.push({ action: "rhobear_sight_*", resource: "*", effect: "deny" })
+      }),
+    )
+    yield* s.llm.push(TestLLM.text("I cannot see it", "a0"))
+    yield* door(s, "What is this?")
+    yield* s.resume
+
+    expect(s.vision.asked).toEqual([])
+    // They have it and switched it off: telling them to add it would be wrong.
+    expect(userTexts(s.requests[0]).join()).toContain("turn RHOBEAR Vision on in the Marketplace")
+    expect(userTexts(s.requests[0]).join()).not.toContain("add RHOBEAR Vision")
+    expect(yield* visionLines(s)).toEqual([])
+  })
+
+  scenario("signed out of RHOBEAR Vision is told to sign in, not to add it", function* (s) {
+    s.sees = false
+    s.vision = { asked: [], words: "A red door." }
+    s.visionState = "sign-in"
+    yield* s.llm.push(TestLLM.text("I cannot see it", "a0"))
+    yield* door(s, "What is this?")
+    yield* s.resume
+
+    expect(s.vision.asked).toEqual([])
+    expect(userTexts(s.requests[0]).join()).toContain("sign in to RHOBEAR Vision")
+    expect(userTexts(s.requests[0]).join()).not.toContain("add RHOBEAR Vision")
+    expect(yield* visionLines(s)).toEqual([])
+  })
+
   scenario("strips media reactively when compaction fails with media-limit", function* (s) {
     const image = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
     s.currentModel = testModel("compact-media-limit", { context: 1_000_000, output: 32_000 })
@@ -4385,8 +4678,8 @@ describe("SessionRunnerLLM", () => {
       TestLLM.failAfter(providerRejected({ message: "prompt too long", classification: "context-overflow" })),
       TestLLM.text("## Objective\n- Overflow summary", "overflow-summary"),
       TestLLM.text("Recovered", "overflow-recovered"),
-      TestLLM.stop(),
-      TestLLM.stop(),
+      TestLLM.text("Done", "done"),
+      TestLLM.text("Done", "done"),
     )
     const first = yield* s.llm.gate()
     const run = yield* s.resume.pipe(Effect.forkChild)
@@ -5187,7 +5480,11 @@ describe("SessionRunnerLLM", () => {
   scenario("promotes queued input after continuation ends", function* (s) {
     yield* s.admit("Start working")
 
-    yield* s.llm.push(TestLLM.toolCall("call-echo", "echo", { text: "hello" }), TestLLM.stop(), TestLLM.stop())
+    yield* s.llm.push(
+      TestLLM.toolCall("call-echo", "echo", { text: "hello" }),
+      TestLLM.text("Done", "done"),
+      TestLLM.text("Done", "done"),
+    )
 
     const first = yield* s.resumePaused
     yield* s.session.prompt({
@@ -5206,7 +5503,7 @@ describe("SessionRunnerLLM", () => {
   scenario("keeps queued input parked when a steer is cancelled during preparation", function* (s) {
     const runner = yield* SessionRunner.Service
     yield* s.admit("A")
-    yield* s.llm.push(TestLLM.stop(), TestLLM.stop(), TestLLM.stop())
+    yield* s.llm.push(TestLLM.text("Done", "done"), TestLLM.text("Done", "done"), TestLLM.text("Done", "done"))
     const stream = yield* s.llm.gate()
     const run = yield* runner.drain({ sessionID }).pipe(Effect.forkChild)
     yield* stream.started
@@ -5230,7 +5527,7 @@ describe("SessionRunnerLLM", () => {
 
     const location = Location.Ref.make({ directory: AbsolutePath.make("/moved") })
     yield* s.admit("A")
-    yield* s.llm.push(TestLLM.stop(), TestLLM.stop())
+    yield* s.llm.push(TestLLM.text("Done", "done"), TestLLM.text("Done", "done"))
     const stream = yield* s.llm.gate()
     const run = yield* runner.drain({ sessionID }).pipe(Effect.forkChild)
     yield* stream.started
@@ -5264,7 +5561,7 @@ describe("SessionRunnerLLM", () => {
   scenario("preserves durable queued input for a later wake after interruption", function* (s) {
     yield* s.admit("Interrupt current work")
 
-    yield* s.llm.push([], TestLLM.stop())
+    yield* s.llm.push([], TestLLM.text("Done", "done"))
     const stream = yield* s.llm.gate()
 
     const run = yield* s.resume.pipe(Effect.forkChild)
@@ -5291,7 +5588,7 @@ describe("SessionRunnerLLM", () => {
   scenario("preserves durable steering input for a later resume after interruption", function* (s) {
     yield* s.admit("Interrupt current work")
 
-    yield* s.llm.push([], TestLLM.stop())
+    yield* s.llm.push([], TestLLM.text("Done", "done"))
     const stream = yield* s.llm.gate()
 
     const run = yield* s.resume.pipe(Effect.forkChild)
@@ -5315,26 +5612,25 @@ describe("SessionRunnerLLM", () => {
     expect(userTexts(s.requests[1])).toEqual(["Interrupt current work", "Steer after interrupt"])
   })
 
-  scenario("promotes queued inputs one at a time in FIFO order", function* (s) {
+  scenario("promotes the prompts waiting in the queue together, in the order they were sent", function* (s) {
     yield* s.admit("Start working")
 
-    yield* s.llm.push(TestLLM.stop(), TestLLM.stop(), TestLLM.stop())
+    yield* s.llm.push(TestLLM.text("Done", "done"), TestLLM.text("Done", "done"))
 
     const first = yield* s.resumePaused
     yield* s.session.prompt({ sessionID, text: "Queue first", delivery: "queue" })
     yield* s.session.prompt({ sessionID, text: "Queue second", delivery: "queue" })
     yield* first.finish
 
-    expect(s.requests).toHaveLength(3)
+    expect(s.requests).toHaveLength(2)
     expect(userTexts(s.requests[0])).toEqual(["Start working"])
-    expect(userTexts(s.requests[1])).toEqual(["Start working", "Queue first"])
-    expect(userTexts(s.requests[2])).toEqual(["Start working", "Queue first", "Queue second"])
+    expect(userTexts(s.requests[1])).toEqual(["Start working", "Queue first", "Queue second"])
   })
 
   scenario("stops a steer-scoped drain before queued input", function* (s) {
     yield* s.session.prompt({ sessionID, text: "Queue for later", delivery: "queue", resume: false })
     yield* s.session.prompt({ sessionID, text: "Steer now", resume: false })
-    yield* s.llm.push(TestLLM.stop())
+    yield* s.llm.push(TestLLM.text("Done", "done"))
 
     const runner = yield* SessionRunner.Service
     yield* runner.drain({ sessionID, promotable: "steer" })
@@ -5392,7 +5688,7 @@ describe("SessionRunnerLLM", () => {
       resume: false,
     })
 
-    yield* s.llm.push(TestLLM.stop(), TestLLM.stop())
+    yield* s.llm.push(TestLLM.text("Done", "done"), TestLLM.text("Done", "done"))
 
     yield* s.resume
 
@@ -5404,16 +5700,21 @@ describe("SessionRunnerLLM", () => {
   scenario("promotes steers before the next queued input", function* (s) {
     yield* s.admit("Start working")
 
-    yield* s.llm.push(TestLLM.stop(), TestLLM.stop(), TestLLM.stop(), TestLLM.stop())
+    yield* s.llm.push(
+      TestLLM.text("Done", "done"),
+      TestLLM.text("Done", "done"),
+      TestLLM.text("Done", "done"),
+      TestLLM.text("Done", "done"),
+    )
     const firstStream = yield* s.llm.gate()
 
     const first = yield* s.resume.pipe(Effect.forkChild)
     yield* firstStream.started
     yield* s.session.prompt({ sessionID, text: "Queue first", delivery: "queue" })
-    yield* s.session.prompt({ sessionID, text: "Queue second", delivery: "queue" })
     const secondStream = yield* s.llm.gate()
     yield* firstStream.release
     yield* secondStream.started
+    yield* s.session.prompt({ sessionID, text: "Queue second", delivery: "queue" })
     yield* s.session.prompt({ sessionID, text: "Steer before next queued input" })
     yield* s.session.prompt({
       sessionID,
@@ -5447,7 +5748,7 @@ describe("SessionRunnerLLM", () => {
     const execution = yield* SessionExecution.Service
     yield* s.admit("Start working")
 
-    yield* s.llm.push(TestLLM.stop(), TestLLM.stop())
+    yield* s.llm.push(TestLLM.text("Done", "done"), TestLLM.text("Done", "done"))
 
     const first = yield* s.resumePaused
     yield* s.session.prompt({ sessionID, text: "First steer" })
@@ -7201,7 +7502,7 @@ describe("SessionRunnerLLM", () => {
           .filter((span) => span.name === "SessionStep.attempt")
           .map((span) => ({
             error: span.attributes.get("error.type"),
-            attempt: span.attributes.get("opencode.retry.attempt"),
+            attempt: span.attributes.get("openrho.retry.attempt"),
           })),
       ).toEqual([
         { error: "Transport", attempt: undefined },
@@ -7776,7 +8077,7 @@ describe("SessionRunnerLLM", () => {
     expect(yield* recordedEventTypes(sessionID)).not.toContain("session.retry.scheduled.1")
   })
 
-  scenario("records OpenCode Console's Go usage limit 429 as a typed step failure without retrying", function* (s) {
+  scenario("records Upstream Console's Go usage limit 429 as a typed step failure without retrying", function* (s) {
     // The exact refusal Console sends a Go subscriber at a limit.
     const body = JSON.stringify({
       type: "error",
@@ -7785,7 +8086,7 @@ describe("SessionRunnerLLM", () => {
     })
     const failure = RequestExecutor.httpFailure({
       message: "Go usage limit exceeded",
-      url: "https://opencode.ai/inference/go/openai/v1/chat/completions",
+      url: "https://example.com/inference/go/openai/v1/chat/completions",
       status: 429,
       responseHeaders: { "retry-after": "3600" },
       responseBody: body,
@@ -7828,7 +8129,7 @@ describe("SessionRunnerLLM", () => {
     expect(yield* s.runPrompt("Call a malformed tool").pipe(Effect.flip)).toBe(failure)
     const assistant = requireAssistant(yield* s.context)
 
-    yield* s.llm.push(TestLLM.stop())
+    yield* s.llm.push(TestLLM.text("Done", "done"))
     yield* s.runPrompt("Continue")
 
     expect(yield* recordedStepSettlementEvents(sessionID, assistant.id)).toMatchObject([

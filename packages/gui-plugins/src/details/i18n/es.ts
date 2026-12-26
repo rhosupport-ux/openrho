@@ -55,9 +55,6 @@ export default {
   "mcp.error.status": "Error de conexión",
   "mcp.error.actionLabel": "Detalles de {{name}}",
   "mcp.signIn.open": "Iniciar sesión en {{name}}",
-  "mcp.signIn.description":
-    "Se abrirá tu navegador para que inicies sesión en {{name}}. Si no puede acceder al equipo que ejecuta OpenRho, pega abajo la URL a la que fue redirigido.",
-  "mcp.signIn.waiting": "Esperando autorización…",
   "mcp.signIn.failed": "Autorización fallida: {{error}}",
   "mcp.signIn.expired": "La autorización caducó",
   "mcp.signIn.openBrowser": "Abrir navegador",

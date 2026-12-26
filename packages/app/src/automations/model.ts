@@ -1,6 +1,6 @@
-import { getFilename } from "@opencode/util/path"
-import { displayName } from "@opencode/ui/project-avatar"
-import { useMutation, useQueryClient } from "@tanstack/solid-query"
+import { getFilename } from "@openrho/util/path"
+import { displayName } from "@openrho/ui/project-avatar"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query"
 import { createEffect, createMemo, startTransition } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -9,7 +9,7 @@ import { sessionLabel } from "@/session/title"
 import { showToast } from "@/shell/notifications/toast"
 import { useLayout } from "@/shell/state/layout"
 import { useTabs } from "@/shell/tabs/tabs"
-import type { AutomationInfo } from "@opencode/client/promise"
+import type { AutomationInfo, AutomationRuns } from "@openrho/client/promise"
 import { compareAutomations, triggerLabel } from "./format"
 import { useAutomationSource, type AutomationEntry } from "./source"
 
@@ -45,9 +45,16 @@ export function createAutomationsController() {
           return session ? sessionLabel(session) : undefined
         }
 
+        const route = layout.route()
+        const currentSession = route.type === "session" ? route.sessionId : undefined
+
         return {
           ...item,
           project,
+          fromThisChat:
+            currentSession !== undefined &&
+            (row.sessionID === currentSession ||
+              (row.action.type === "prompt" && row.action.to.session === currentSession)),
           // An unknown project's ID is a hash; its folder name reads better.
           projectName: project ? displayName(project) : getFilename(row.directory) || row.directory,
           creator: row.sessionID && name(row.sessionID),
@@ -91,9 +98,53 @@ export function createAutomationsController() {
 
   const multiProject = createMemo(() => new Set(entries().map((item) => item.projectName)).size > 1)
 
-  const selected = createMemo(() => filtered().find((item) => item.key === state.key) ?? filtered()[0])
+  // A chat's card opens one by its row id alone; without that the history read is another automation's.
+  const selected = createMemo(
+    () =>
+      filtered().find((item) => item.key === state.key) ??
+      entries().find((item) => item.row.id === state.key) ??
+      filtered()[0],
+  )
+
   // Pin even the default selection: pausing it may reorder the list, but must not move its inspector.
   createEffect(() => set("key", selected()?.key))
+
+  // What the selected automation's runs spent. Reading it also counts the runs whose answers nobody had read yet.
+  const history = useQuery(() => {
+    const entry = selected()
+
+    return {
+      queryKey: [entry?.ctx.sdk.scope ?? "", "automation-runs", entry?.key ?? ""] as const,
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        entry
+          ? entry.ctx.sdk.api.experimental.automation.runs(
+              { automationID: entry.row.id, limit: RUNS_SHOWN },
+              { signal },
+            )
+          : Promise.resolve<AutomationRuns>({ runs: [], unknown: 0, earlier: 0 }),
+      enabled: entry !== undefined,
+      retry: false,
+      // A prompt's answer is counted once its chat goes idle; the page looks again while it is open.
+      refetchInterval: 5_000,
+    }
+  })
+
+  // The newest run's chat still answers, so that run has nothing to count yet. A prompt's row is not `running` then:
+  // the server is done with it once the chat has the prompt.
+  const counting = createMemo(() => {
+    // Reading an answer that is still under way would hide the whole page until it is here.
+    if (history.isPending) return false
+    const run = history.data?.runs[0]
+
+    return !!run?.sessionID && !run.usage && selected()?.ctx.data.session.status(run.sessionID) === "running"
+  })
+
+  createEffect((before: boolean) => {
+    if (before && !counting()) void history.refetch()
+
+    return counting()
+  }, false)
+
   createEffect(() => {
     const entry = selected()
 
@@ -119,11 +170,16 @@ export function createAutomationsController() {
   })
 
   const change = useMutation(() => ({
-    mutationFn: async (input: { entry: AutomationEntry; operation: "pause" | "resume" | "run" | "delete" }) => {
+    mutationFn: async (input: {
+      entry: AutomationEntry
+      operation: "pause" | "resume" | "run" | "stop" | "delete"
+    }) => {
       await input.entry.ctx.sdk.api.experimental.automation[input.operation]({ automationID: input.entry.row.id })
     },
-    onSuccess: (_, { entry }) =>
-      cache.invalidateQueries({ queryKey: [entry.ctx.sdk.scope, "automations"], exact: true }),
+    onSuccess: (_, { entry }) => {
+      void cache.invalidateQueries({ queryKey: [entry.ctx.sdk.scope, "automations"], exact: true })
+      void cache.invalidateQueries({ queryKey: [entry.ctx.sdk.scope, "automation-runs", entry.key], exact: true })
+    },
     onError: (error) => {
       showToast({
         variant: "error",
@@ -153,8 +209,17 @@ export function createAutomationsController() {
     running: (entry: AutomationEntry) =>
       !!entry.row.running ||
       (change.isPending && change.variables?.operation === "run" && change.variables.entry.key === entry.key),
-    update: (entry: AutomationEntry, operation: "pause" | "resume" | "run" | "delete") => {
+    update: (entry: AutomationEntry, operation: "pause" | "resume" | "run" | "stop" | "delete") => {
       if (!change.isPending) change.mutate({ entry, operation })
+    },
+    history: {
+      runs: () => history.data?.runs ?? [],
+      total: () => history.data?.total,
+      unknown: () => history.data?.unknown ?? 0,
+      earlier: () => history.data?.earlier ?? 0,
+      loading: () => history.isPending,
+      counting,
+      failed: () => history.isError,
     },
     openSession(entry: AutomationEntry, sessionId: string) {
       const tab = tabs.addSessionTab({ server: entry.server, sessionId })
@@ -187,6 +252,9 @@ export function createAutomationsController() {
 }
 
 const MAX_FIX_OUTPUT = 2000
+
+/** How many of the newest runs the inspector lists; the total still covers every run. */
+const RUNS_SHOWN = 20
 
 const statuses: AutomationInfo["status"][] = ["active", "paused", "done"]
 

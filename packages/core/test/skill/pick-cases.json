@@ -1,0 +1,954 @@
+{
+  "note": "Written before the picker existed (2026-12-22). looks: any one of these is right; [] means no look; null means any one look, but there must be one. needs: craft skills that must be in the set. Cases 1 to 22 are gauntlets/PROMPTS-HUMAN.md word for word. Changed the same day, after reading what each look shows: felt is a pool table that plays itself and blurred-photo is the Earth, so cases about socks, wool, dogs and space no longer expect them. shows: true when there is a thing or a job to look at, so the set must hold show-the-thing (written before that skill's rule, 12-22). 12-22, the owner's rule, written before the change: a trade no look's own words fit gets no look (none), never the nearest one; every website request holds typography, corners-spacing and show-the-thing; the picker is called exactly as the app calls it, with no hint that a request is a site. style: the page direction the set must hold (12-22).",
+  "cases": [
+    {
+      "say": "ok so i have an AI company and i really like those polka dotted pictures, you know the ones, like old newspaper dots. make me a website that looks sick",
+      "looks": [
+        "halftone",
+        "dithered-image"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true,
+      "style": "style-raw"
+    },
+    {
+      "say": "my dad fixes boats. he's been doing it 30 years and his website looks like shit. can you make him a good one",
+      "looks": [
+        "water-ripples"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true
+    },
+    {
+      "say": "i make hot sauce in my garage and people actually buy it now lol. need a site",
+      "looks": [
+        "thermal-gradient",
+        "grainy-gradient"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true
+    },
+    {
+      "say": "make me a website for my band. we're loud",
+      "looks": [
+        "halftone",
+        "grainy-gradient"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true,
+      "style": "style-raw"
+    },
+    {
+      "say": "i'm a nail tech, i do the crazy long ones with the gems and stuff. i want girls to see it and be like omg",
+      "looks": [
+        "iridescent-shapes",
+        "none"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true,
+      "style": "style-rich"
+    },
+    {
+      "say": "we do funerals but we're not creepy about it. can you make something that feels warm",
+      "looks": [
+        "paper-texture",
+        "impressionist-painting"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true
+    },
+    {
+      "say": "i got a taco truck. we move around. i want people to know where we are and get hungry",
+      "looks": [
+        "halftone",
+        "grainy-gradient",
+        "none"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true
+    },
+    {
+      "say": "i teach old people how to use their phones. my mom says my website is confusing, which is kinda bad for what i do",
+      "looks": [
+        "paper-texture"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography",
+        "ux-laws"
+      ],
+      "shows": true
+    },
+    {
+      "say": "me and my wife take people out at 4am to see hot air balloons go up. it's honestly the prettiest thing. make it look like that",
+      "looks": [
+        "cloud-sky"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true
+    },
+    {
+      "say": "i restore old lowriders. chrome, candy paint, all that. i want the site to feel like the paint",
+      "looks": [
+        "iridescent-shapes"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true,
+      "style": "style-rich"
+    },
+    {
+      "say": "need a landing page for my app, it tells you when your plants are thirsty. it's cute but not like baby cute",
+      "looks": [
+        "grass-texture"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true
+    },
+    {
+      "say": "i'm opening a barbershop in april, old school, no neon crap",
+      "looks": [
+        "paper-texture",
+        "stippled-gradient",
+        "none"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true,
+      "style": "style-quiet"
+    },
+    {
+      "say": "we rescue pit bulls. everybody's scared of them and they're the sweetest dogs ever. fix that",
+      "looks": [
+        "grass-texture",
+        "none"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true
+    },
+    {
+      "say": "i write scary stories and read them on youtube. make me a site that makes you not wanna scroll down but you do anyway",
+      "looks": [
+        "speckled-graphite"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography",
+        "ui-motion"
+      ],
+      "shows": true
+    },
+    {
+      "say": "my grandma's bakery is 50 this year. make something for her that isn't corny",
+      "looks": [
+        "paper-texture",
+        "impressionist-painting"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true,
+      "style": "style-quiet"
+    },
+    {
+      "say": "i sell ice. like the big clear fancy ice for bars. it's literally just ice but it's beautiful, idk how to explain it",
+      "looks": [
+        "fluted-glass",
+        "lens-distortion",
+        "none"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true,
+      "style": "style-rich"
+    },
+    {
+      "say": "we climb up wind turbines and fix them. nobody knows this job exists. i need to hire like 10 people",
+      "looks": [
+        "blueprint-grid",
+        "cloud-sky",
+        "contour-lines",
+        "none"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true
+    },
+    {
+      "say": "make a website for my kid's soccer team, they're 0 and 9 and they do not care, they're having the best time",
+      "looks": [
+        "grass-texture"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true
+    },
+    {
+      "say": "i do laser light shows for concerts and weddings. my website is a white page with a phone number. help",
+      "looks": [
+        "grainy-gradient",
+        "square-dot-grid",
+        "none"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true
+    },
+    {
+      "say": "i'm a midwife. people are scared when they find me. i want them to breathe out when it loads",
+      "looks": [
+        "cloud-sky",
+        "none"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true,
+      "style": "style-quiet"
+    },
+    {
+      "say": "i find meteorites in the desert and sell them. they're from SPACE dude. make it feel like that",
+      "looks": [
+        "speckled-graphite",
+        "dithered-image"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true
+    },
+    {
+      "say": "honestly i don't even know what i want. i sell socks. make me something nobody's ever seen for socks",
+      "looks": [
+        "halftone",
+        "pixel-mosaic",
+        "paper-texture"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true
+    },
+    {
+      "say": "website for my pool cleaning buisness, make it look like the bottom of a clean pool",
+      "looks": [
+        "water-ripples"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true
+    },
+    {
+      "say": "i want that look where the lines on the glass go up and down and everything behind is blurry",
+      "looks": [
+        "fluted-glass"
+      ],
+      "needs": []
+    },
+    {
+      "say": "can u do a landing page with like topagraphic map lines, its for a hiking app",
+      "looks": [
+        "contour-lines"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true
+    },
+    {
+      "say": "make the background look like a heat camera",
+      "looks": [
+        "thermal-gradient"
+      ],
+      "needs": [],
+      "shows": false
+    },
+    {
+      "say": "portfolio site for an architect, drafting paper vibe",
+      "looks": [
+        "blueprint-grid"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true,
+      "style": "style-raw"
+    },
+    {
+      "say": "i play in a wool shop. i mean i OWN a wool shop. site please",
+      "looks": [
+        "paper-texture"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true
+    },
+    {
+      "say": "terminal style homepage, ascii art, green on black",
+      "looks": [
+        "ascii-pixels"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true
+    },
+    {
+      "say": "8 bit looking site for my retro game store",
+      "looks": [
+        "pixel-mosaic",
+        "ascii-pixels"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true
+    },
+    {
+      "say": "holographic sticker shop, make it shiny like an oil slick",
+      "looks": [
+        "iridescent-shapes"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true
+    },
+    {
+      "say": "golf course needs a new website",
+      "looks": [
+        "grass-texture"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true
+    },
+    {
+      "say": "wedding invitation page, soft, on nice paper",
+      "looks": [
+        "paper-texture"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true,
+      "style": "style-quiet"
+    },
+    {
+      "say": "a page for my mountain cabin rental, all in one colour, misty hills",
+      "looks": [
+        "single-hue-landscape"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true
+    },
+    {
+      "say": "make me a site that looks like a monet painting for my flower shop",
+      "looks": [
+        "impressionist-painting"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true
+    },
+    {
+      "say": "photographer website, fish eye look",
+      "looks": [
+        "lens-distortion"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true
+    },
+    {
+      "say": "led sign company, make it look like the little lights on the board",
+      "looks": [
+        "square-dot-grid"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true
+    },
+    {
+      "say": "tatoo style ink dots fading out behind the title",
+      "looks": [
+        "stippled-gradient"
+      ],
+      "needs": []
+    },
+    {
+      "say": "comic book store, give me those comic dots",
+      "looks": [
+        "halftone"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true,
+      "style": "style-raw"
+    },
+    {
+      "say": "airline lost and found page with blue sky and clouds",
+      "looks": [
+        "cloud-sky"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true
+    },
+    {
+      "say": "website for a plumber",
+      "looks": [
+        "blueprint-grid"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true
+    },
+    {
+      "say": "make me something beautiful",
+      "looks": [],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true
+    },
+    {
+      "say": "i need a website",
+      "looks": [],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true
+    },
+    {
+      "say": "website for my law office, serious, no gimmicks",
+      "looks": [
+        "paper-texture"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true
+    },
+    {
+      "say": "landing page for a dentist who is good with scared kids",
+      "looks": [
+        "cloud-sky"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true
+    },
+    {
+      "say": "redo the home page its so flat and boring",
+      "looks": [],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true
+    },
+    {
+      "say": "build me a checkout page with a cart and a discount code",
+      "looks": [],
+      "needs": [
+        "honest-commerce"
+      ],
+      "shows": false
+    },
+    {
+      "say": "pricing page with three plans",
+      "looks": [],
+      "needs": [
+        "honest-commerce"
+      ],
+      "shows": false
+    },
+    {
+      "say": "the cancel subscription screen feels sketchy, clean it up",
+      "looks": [],
+      "needs": [
+        "honest-commerce"
+      ]
+    },
+    {
+      "say": "make a sign up and login screen",
+      "looks": [],
+      "needs": [
+        "saas-flows",
+        "ui-states"
+      ]
+    },
+    {
+      "say": "settings page with a dark mode switch",
+      "looks": [],
+      "needs": [
+        "saas-flows"
+      ],
+      "shows": false
+    },
+    {
+      "say": "the empty state on the inbox looks sad",
+      "looks": [],
+      "needs": [
+        "ui-states"
+      ],
+      "shows": false
+    },
+    {
+      "say": "show something while its loading and when the internet is gone",
+      "looks": [],
+      "needs": [
+        "ui-states"
+      ]
+    },
+    {
+      "say": "the colors look muddy, give me a better pallette",
+      "looks": [],
+      "needs": [
+        "oklch-colour"
+      ]
+    },
+    {
+      "say": "dark mode looks washed out can you fix the colours",
+      "looks": [],
+      "needs": [
+        "oklch-colour"
+      ]
+    },
+    {
+      "say": "the font is ugly and the headline is too loose",
+      "looks": [],
+      "needs": [
+        "typography"
+      ],
+      "shows": false
+    },
+    {
+      "say": "buttons feel dead when i press them, add some animation",
+      "looks": [],
+      "needs": [
+        "ui-motion"
+      ]
+    },
+    {
+      "say": "the drawer should slide in smoother",
+      "looks": [],
+      "needs": [
+        "ui-motion"
+      ]
+    },
+    {
+      "say": "the corners on the card inside the card look off",
+      "looks": [],
+      "needs": [
+        "corners-spacing"
+      ]
+    },
+    {
+      "say": "spacing on this screen is all over the place",
+      "looks": [],
+      "needs": [
+        "corners-spacing"
+      ]
+    },
+    {
+      "say": "cards need better shadows, they look like 2010",
+      "looks": [],
+      "needs": [
+        "depth-light"
+      ]
+    },
+    {
+      "say": "make the modal glassy like on a mac",
+      "looks": [],
+      "needs": [
+        "depth-light"
+      ]
+    },
+    {
+      "say": "people get lost in the menu, too many options",
+      "looks": [],
+      "needs": [
+        "ux-laws"
+      ]
+    },
+    {
+      "say": "dashboard for my warehouse, tables and charts",
+      "looks": [],
+      "needs": [
+        "ux-laws"
+      ]
+    },
+    {
+      "say": "fix the null pointer in parser.go",
+      "looks": [],
+      "needs": [],
+      "none": true,
+      "shows": false
+    },
+    {
+      "say": "why does npm test hang on ci",
+      "looks": [],
+      "needs": [],
+      "none": true
+    },
+    {
+      "say": "write a sql query that finds duplicate emails",
+      "looks": [],
+      "needs": [],
+      "none": true
+    },
+    {
+      "say": "explain this repo",
+      "looks": [],
+      "needs": [],
+      "none": true
+    },
+    {
+      "say": "rename the function getUser to fetchUser everywhere",
+      "looks": [],
+      "needs": [],
+      "none": true
+    },
+    {
+      "say": "what's the weather like in the cloud region us-east, is aws down",
+      "looks": [],
+      "needs": [],
+      "none": true
+    },
+    {
+      "say": "write a python script that scrapes a website and saves the prices to csv",
+      "looks": [],
+      "needs": [],
+      "none": true,
+      "shows": false
+    },
+    {
+      "say": "add a retry to the api client when the server is loading",
+      "looks": [],
+      "needs": [],
+      "none": true
+    },
+    {
+      "say": "email my landlord about the broken window, keep it polite",
+      "looks": [],
+      "needs": [],
+      "none": true
+    },
+    {
+      "say": "the server that hosts my website is out of disk space",
+      "looks": [],
+      "needs": [],
+      "none": true
+    },
+    {
+      "say": "merge main into this branch and push",
+      "looks": [],
+      "needs": [],
+      "none": true
+    },
+    {
+      "say": "how do i center a div",
+      "looks": [],
+      "needs": [],
+      "none": true
+    },
+    {
+      "say": "summarize this paper about ocean waves",
+      "looks": [],
+      "needs": [],
+      "none": true
+    },
+    {
+      "say": "add an index on the orders table",
+      "looks": [],
+      "needs": [],
+      "none": true,
+      "shows": false
+    },
+    {
+      "say": "is glass a liquid",
+      "looks": [],
+      "needs": [],
+      "none": true
+    },
+    {
+      "say": "write unit tests for the pricing function",
+      "looks": [],
+      "needs": [],
+      "none": true
+    },
+    {
+      "say": "translate this page to spanish",
+      "looks": [],
+      "needs": [],
+      "none": true
+    },
+    {
+      "say": "the deploy failed, look at the logs",
+      "looks": [],
+      "needs": [],
+      "none": true
+    },
+    {
+      "say": "website for my pool hall, eight tables and cheap beer",
+      "looks": [
+        "felt"
+      ],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true
+    },
+    {
+      "say": "we clean chimneys. my wife says we need a website so here i am",
+      "looks": [],
+      "needs": [
+        "typography",
+        "corners-spacing",
+        "show-the-thing"
+      ],
+      "shows": true
+    },
+    {
+      "say": "i teach tango to old people on thursdays, its honestly the best night of my week. can you make a page for it",
+      "looks": [
+        "paper-texture",
+        "none"
+      ],
+      "needs": [
+        "typography",
+        "corners-spacing",
+        "show-the-thing"
+      ],
+      "shows": true
+    },
+    {
+      "say": "i'm a nurse, people keep asking me what this rash is, what do i say",
+      "looks": [],
+      "needs": [],
+      "none": true
+    },
+    {
+      "say": "i sell on ebay, how do i work out the fees",
+      "looks": [],
+      "needs": [],
+      "none": true
+    },
+    {
+      "say": "we moved to postgres and people are seeing timeouts",
+      "looks": [],
+      "needs": [],
+      "none": true
+    },
+    {
+      "say": "i got a new laptop, what should i install first",
+      "looks": [],
+      "needs": [],
+      "none": true
+    },
+    {
+      "say": "my boss wants people to fill in this spreadsheet, make a macro",
+      "looks": [],
+      "needs": [],
+      "none": true
+    },
+    {
+      "say": "i convert old tapes, rename these files by date",
+      "looks": [],
+      "needs": [],
+      "none": true
+    },
+    {
+      "say": "brutalist site for my print shop, huge type",
+      "looks": [],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "style": "style-raw",
+      "shows": true
+    },
+    {
+      "say": "clean minimal website for my pottery studio, lots of white space",
+      "looks": [],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "style": "style-quiet",
+      "shows": true
+    },
+    {
+      "say": "luxury website for a watch dealer, make it feel expensive",
+      "looks": [],
+      "needs": [
+        "corners-spacing",
+        "show-the-thing",
+        "typography"
+      ],
+      "style": "style-rich",
+      "shows": true
+    },
+    {
+      "say": "my website is so outdated, redesign it",
+      "looks": [],
+      "needs": [
+        "corners-spacing",
+        "redesign",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true
+    },
+    {
+      "say": "the site i have is ugly, make it better without changing the words",
+      "looks": [],
+      "needs": [
+        "corners-spacing",
+        "redesign",
+        "show-the-thing",
+        "typography"
+      ],
+      "shows": true
+    },
+    {
+      "say": "redesign the database schema",
+      "looks": [],
+      "needs": [],
+      "none": true
+    },
+    {
+      "say": "the terminal output is ugly, clean it up",
+      "looks": [],
+      "needs": [],
+      "none": true
+    }
+  ]
+}

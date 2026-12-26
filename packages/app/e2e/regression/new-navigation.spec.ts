@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
-import type { OpenCodeEvent } from "@opencode/client/promise"
+import type { OpenRhoEvent } from "@openrho/client/promise"
 import { sessionHref, tabKey } from "../utils/app"
 import { mockWorkspace } from "../utils/workspace"
 import { expectSessionTitle } from "../utils/waits"
@@ -154,7 +154,7 @@ test("Group by Status lists a session waiting on you under Needs you first", asy
 })
 
 test("Detailed rows show the branch of a folder whose sessions were never opened", async ({ page }) => {
-  const other = { id: "ses_nav_other", title: "Nav other folder", directory: "C:/OpenCode/NavOther" }
+  const other = { id: "ses_nav_other", title: "Nav other folder", directory: "C:/OpenRho/NavOther" }
 
   await mockWorkspace(page, {
     name: "NavBranches",
@@ -250,7 +250,7 @@ test("Hide until reply removes the row and a reply brings it back unread", async
       location: { directory: workspace.directory },
       durable: { aggregateID: b.id, seq: 1, version: 1 },
       data: { sessionID: b.id },
-    } satisfies Extract<OpenCodeEvent, { type: "session.execution.succeeded" }>,
+    } satisfies Extract<OpenRhoEvent, { type: "session.execution.succeeded" }>,
   ])
   await expect(row(b.title)).toHaveAttribute("data-status", "unread")
 })
@@ -317,7 +317,7 @@ test("the first enable moves an old manual tab group into a Manual group", async
     seed: {
       settings: { appearance: { tabLayout: "vertical" } },
       storage: {
-        "opencode.window.browser.dat:tabs.groups": {
+        "openrho.window.browser.dat:tabs.groups": {
           mode: "none",
           collapsed: {},
           overrides: {},
@@ -387,7 +387,7 @@ test("Sessions search lives on All sessions, which opens Home with its search fi
   const list = page.locator('[data-component="navigation-list"]')
   await expect(list.locator('[data-action="navigation-search"]')).toHaveCount(0)
 
-  await page.locator('[data-action="vertical-tabs-home"]').filter({ hasText: "All sessions" }).click()
+  await page.locator('[data-action="vertical-tabs-home"]').filter({ hasText: "All chats" }).click()
   await expect(page.locator('[data-slot="home-session-search-field"] input')).toBeFocused()
   // Home picks the project from the search field instead of its project column.
   await expect(page.getByRole("button", { name: "Projects", exact: true })).toBeVisible()

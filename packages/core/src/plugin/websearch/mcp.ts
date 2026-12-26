@@ -1,6 +1,6 @@
 export * as WebSearchMcp from "./mcp.js"
 
-import { isRecord } from "@opencode/util/record"
+import { isRecord } from "@openrho/util/record"
 import { Duration, Effect, Option, Schema, Scope } from "effect"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { collectBoundedResponseBody } from "../../tool/http-body.js"
@@ -18,11 +18,18 @@ export class ToolError extends Schema.TaggedError<ToolError>()("WebSearchMcp.Too
   message: Schema.String,
 }) {}
 
-const ToolStatus = Schema.Struct({
+export const ToolStatus = Schema.Struct({
   isError: Schema.Boolean.pipe(Schema.optional),
   content: Schema.Array(Schema.Struct({ text: Schema.String.pipe(Schema.optional) })).pipe(Schema.optional),
 })
 const decodeToolStatus = Schema.decodeUnknownEffect(ToolStatus)
+
+/** What the tool said went wrong, in its own words. */
+export const toolError = (status: typeof ToolStatus.Type, tool: string) =>
+  new ToolError({
+    message:
+      status.content?.flatMap((item) => (item.text ? [item.text] : [])).join("\n") || `${tool} returned an error`,
+  })
 
 // A server may send notifications and requests ahead of the response on the same stream; only a message with an id
 // and no method answers the call.
@@ -109,10 +116,6 @@ export const call = <F extends Schema.Struct.Fields, R extends Schema.Struct.Fie
     if (!extracted) return undefined
     if ("error" in extracted) return yield* Effect.fail(extracted.error)
     const status = yield* decodeToolStatus(extracted.result)
-    if (status.isError)
-      return yield* new ToolError({
-        message:
-          status.content?.flatMap((item) => (item.text ? [item.text] : [])).join("\n") || `${tool} returned an error`,
-      })
+    if (status.isError) return yield* toolError(status, tool)
     return yield* Schema.decodeUnknownEffect(schema.output)(extracted.result)
   }).pipe(withTimeout(tool))

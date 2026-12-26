@@ -8,6 +8,7 @@ import type {
   Prompt,
   SkillPart,
   SessionPart,
+  SecretPart,
 } from "./state"
 
 export type ComposerFilePart = FileAttachmentPart
@@ -19,6 +20,8 @@ export type ComposerSkillPart = SkillPart
 export type ComposerSessionPart = SessionPart
 
 export type ComposerAttachmentMentionPart = AttachmentMentionPart
+
+export type ComposerSecretPart = SecretPart
 
 export type ComposerAttachment = ImageAttachmentPart | PathAttachmentPart
 

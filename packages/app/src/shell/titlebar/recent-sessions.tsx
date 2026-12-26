@@ -1,17 +1,17 @@
-import { isSessionNotFoundError, type SessionInfo } from "@opencode/client/promise"
+import { isSessionNotFoundError, type SessionInfo } from "@openrho/client/promise"
 import { Accessibility, Feedback, PointerActivationConstraints } from "@dnd-kit/dom"
 import { RestrictToVerticalAxis } from "@dnd-kit/abstract/modifiers"
 import { DragDropProvider, PointerSensor } from "@dnd-kit/solid"
 import { isSortable, useSortable } from "@dnd-kit/solid/sortable"
 import { Key } from "@solid-primitives/keyed"
 import { useQueryClient } from "@tanstack/solid-query"
-import { Button } from "@opencode/ui/button"
-import { useDialog, useDialogLayer } from "@opencode/ui/context/dialog"
-import { Dialog, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
-import { Loader } from "@opencode/ui/loader"
-import { Icon } from "@opencode/ui/icon"
-import { Menu } from "@opencode/ui/menu"
-import { displayName } from "@opencode/ui/project-avatar"
+import { Button } from "@openrho/ui/button"
+import { useDialog, useDialogLayer } from "@openrho/ui/context/dialog"
+import { Dialog, DialogFooter, DialogHeader, DialogTitleGroup } from "@openrho/ui/dialog"
+import { Loader } from "@openrho/ui/loader"
+import { Icon } from "@openrho/ui/icon"
+import { Menu } from "@openrho/ui/menu"
+import { displayName } from "@openrho/ui/project-avatar"
 import { Schema } from "effect"
 import { batch, createEffect, createMemo, onCleanup, Show, startTransition, untrack, type JSX } from "solid-js"
 import { createStore, produce, reconcile } from "solid-js/store"
@@ -23,6 +23,7 @@ import { rawTime } from "@/runtime/server/data"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { useGlobal, type ServerCtx } from "@/runtime/server/runtime"
 import { createSessionExporter } from "@/session/commands/export-session"
+import { useCopySessionChat } from "@/session/commands/copy-chat-session"
 import { sessionTreeIDs } from "@/session/requests/session-request-tree"
 import { useSessionTitleRegenerator } from "@/session/commands/regenerate-title"
 import { SessionCopyMenu } from "@/session/session-copy-menu"
@@ -1342,6 +1343,8 @@ export function RecentSessionTab(props: RecentSessionTabProps & { dragging?: boo
 
   const exporter = createSessionExporter()
 
+  const copySessionChat = useCopySessionChat()
+
   const exportTarget = () => ({ server: server(), sessionID: item().session.id })
 
   const menu = (rename: () => void) => (
@@ -1390,6 +1393,7 @@ export function RecentSessionTab(props: RecentSessionTabProps & { dragging?: boo
       </Show>
       <Menu.Separator />
       <SessionCopyMenu server={server()} session={item().session} />
+      <Menu.Item onSelect={() => void copySessionChat(exportTarget())}>{language.t("common.copyChat")}</Menu.Item>
       <Menu.Item disabled={exporter.exporting(exportTarget())} onSelect={() => exporter.export(exportTarget())}>
         {language.t("common.export")}…
       </Menu.Item>

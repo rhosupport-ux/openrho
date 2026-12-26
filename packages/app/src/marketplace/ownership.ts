@@ -8,12 +8,14 @@ export type RuntimeEntry = { name: string; integrationID?: string }
 export function createOwnership() {
   const owned = new Set<string>()
   const key = (scope: string, name: string) => JSON.stringify([scope, name])
+
   return {
     claim: (scope: string, name: string) => void owned.add(key(scope, name)),
     release: (scope: string, name: string) => void owned.delete(key(scope, name)),
     /** Forgets every claim in this scope whose entry is no longer listed. */
     observe(scope: string, entries: RuntimeEntry[]) {
       const present = new Set(entries.map((entry) => key(scope, entry.name)))
+
       for (const item of owned) if (JSON.parse(item)[0] === scope && !present.has(item)) owned.delete(item)
     },
     /** `hosted` is the credential ID the runtime derives for Marketplace's own hosted endpoint; any other ID is not ours. */

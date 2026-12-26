@@ -54,9 +54,6 @@ export default {
   "mcp.error.status": "Falha na conexão",
   "mcp.error.actionLabel": "Detalhes de {{name}}",
   "mcp.signIn.open": "Fazer login em {{name}}",
-  "mcp.signIn.description":
-    "O navegador será aberto para você fazer login em {{name}}. Se ele não conseguir acessar a máquina que executa o OpenRho, cole abaixo a URL para a qual foi redirecionado.",
-  "mcp.signIn.waiting": "Aguardando autorização…",
   "mcp.signIn.failed": "Falha na autorização: {{error}}",
   "mcp.signIn.expired": "A autorização expirou",
   "mcp.signIn.openBrowser": "Abrir navegador",

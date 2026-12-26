@@ -2,45 +2,45 @@ import { describe, expect, test } from "bun:test"
 import fs from "fs/promises"
 import path from "path"
 import { DateTime, Effect, Layer } from "effect"
-import { Agent } from "@opencode/core/agent"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { Config } from "@opencode/core/config"
-import { Flag } from "@opencode/core/flag"
-import { Database } from "@opencode/core/database/database"
-import { Bus } from "@opencode/core/bus"
-import { FSUtil } from "@opencode/util/fs-util"
-import { Global } from "@opencode/util/global"
-import { Image } from "@opencode/core/image"
-import { Location } from "@opencode/core/location"
-import { FileAccess } from "@opencode/core/file-access"
-import { InstructionDiscovery } from "@opencode/core/instruction-discovery"
-import { Environment } from "@opencode/core/environment/index"
-import { Machines } from "@opencode/core/machine/machines"
-import { Model } from "@opencode/core/model"
-import { AbsolutePath } from "@opencode/core/schema"
-import { Workspace } from "@opencode/core/workspace"
-import { Permission } from "@opencode/core/permission"
-import { Project } from "@opencode/core/project"
-import { Provider } from "@opencode/core/provider"
-import { ReadTool } from "@opencode/core/tool/plugin/read"
-import { ReadToolFileSystem } from "@opencode/core/tool/read-filesystem"
-import { SessionEvent } from "@opencode/core/session/event"
-import { SessionExecution } from "@opencode/core/session/execution"
-import { SessionHistory } from "@opencode/core/session/history"
-import { SessionInstructions } from "@opencode/core/session/instructions"
-import { SessionMessage } from "@opencode/core/session/message"
-import { SessionProjector } from "@opencode/core/session/projector"
-import { SessionStore } from "@opencode/core/session/store"
-import { Session } from "@opencode/core/session"
-import { Skill } from "@opencode/core/skill"
-import { toLLMMessages } from "@opencode/core/session/runner/to-llm-message"
-import { PluginHooks } from "@opencode/core/plugin/hooks"
-import { Tool } from "@opencode/core/tool"
+import { Agent } from "@openrho/core/agent"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { Config } from "@openrho/core/config"
+import { Flag } from "@openrho/core/flag"
+import { Database } from "@openrho/core/database/database"
+import { Bus } from "@openrho/core/bus"
+import { FSUtil } from "@openrho/util/fs-util"
+import { Global } from "@openrho/util/global"
+import { Image } from "@openrho/core/image"
+import { Location } from "@openrho/core/location"
+import { FileAccess } from "@openrho/core/file-access"
+import { InstructionDiscovery } from "@openrho/core/instruction-discovery"
+import { Environment } from "@openrho/core/environment/index"
+import { Machines } from "@openrho/core/machine/machines"
+import { Model } from "@openrho/core/model"
+import { AbsolutePath } from "@openrho/core/schema"
+import { Workspace } from "@openrho/core/workspace"
+import { Permission } from "@openrho/core/permission"
+import { Project } from "@openrho/core/project"
+import { Provider } from "@openrho/core/provider"
+import { ReadTool } from "@openrho/core/tool/plugin/read"
+import { ReadToolFileSystem } from "@openrho/core/tool/read-filesystem"
+import { SessionEvent } from "@openrho/core/session/event"
+import { SessionExecution } from "@openrho/core/session/execution"
+import { SessionHistory } from "@openrho/core/session/history"
+import { SessionInstructions } from "@openrho/core/session/instructions"
+import { SessionMessage } from "@openrho/core/session/message"
+import { SessionProjector } from "@openrho/core/session/projector"
+import { SessionStore } from "@openrho/core/session/store"
+import { Session } from "@openrho/core/session"
+import { Skill } from "@openrho/core/skill"
+import { toLLMMessages } from "@openrho/core/session/runner/to-llm-message"
+import { PluginHooks } from "@openrho/core/plugin/hooks"
+import { Tool } from "@openrho/core/tool"
 import { location, tempLocationLayer } from "./fixture/location"
 import { makeWorker } from "./fixture/machine-worker"
 import { withTempDir } from "./fixture/tmpdir"
-import { makeLocationNode } from "@opencode/util/effect/app-node"
+import { makeLocationNode } from "@openrho/util/effect/app-node"
 import { testEffect } from "./lib/effect"
 import { permissionLayer } from "./lib/permission"
 import { globalProjectNode } from "./lib/project"
@@ -562,37 +562,37 @@ describe("SessionInstructions", () => {
       })
       yield* worker.restore
       const machine = yield* machines.get(id)
-      yield* machine.files.write("/home/worker/code/opencode/AGENTS.md", bytes("opencode-root"))
-      yield* machine.files.write("/home/worker/code/opencode/packages/app/CLAUDE.md", bytes("app-claude"))
-      yield* machine.files.write("/home/worker/code/opencode/packages/app/src/foo.tsx", bytes("export const x = 1\n"))
+      yield* machine.files.write("/home/worker/code/openrho/AGENTS.md", bytes("openrho-root"))
+      yield* machine.files.write("/home/worker/code/openrho/packages/app/CLAUDE.md", bytes("app-claude"))
+      yield* machine.files.write("/home/worker/code/openrho/packages/app/src/foo.tsx", bytes("export const x = 1\n"))
 
       const session = yield* Session.Service
       const registry = yield* Tool.Service
 
-      // Without a cwd on pro, walks all ancestors on pro and injects both app/CLAUDE.md and opencode/AGENTS.md.
+      // Without a cwd on pro, walks all ancestors on pro and injects both app/CLAUDE.md and openrho/AGENTS.md.
       const s1 = (yield* session.create({ location: Location.Ref.make({ directory: locationService.directory }) })).id
-      yield* executeTool(registry, readCall(s1, "call-pro", "pro:~/code/opencode/packages/app/src/foo.tsx"))
+      yield* executeTool(registry, readCall(s1, "call-pro", "pro:~/code/openrho/packages/app/src/foo.tsx"))
       const injected1 = yield* synthetics(s1)
       expect(injected1).toHaveLength(1)
       expect(injected1[0]!.text).toBe(
         [
-          "Instructions from: pro:/home/worker/code/opencode/packages/app/CLAUDE.md\napp-claude",
-          "Instructions from: pro:/home/worker/code/opencode/AGENTS.md\nopencode-root",
+          "Instructions from: pro:/home/worker/code/openrho/packages/app/CLAUDE.md\napp-claude",
+          "Instructions from: pro:/home/worker/code/openrho/AGENTS.md\nopenrho-root",
         ].join("\n\n"),
       )
 
-      // With CurrentWorkingDirectory set to pro:/home/worker/code/opencode, stops exclusive of that cwd.
+      // With CurrentWorkingDirectory set to pro:/home/worker/code/openrho, stops exclusive of that cwd.
       const s2 = (yield* session.create({ location: Location.Ref.make({ directory: locationService.directory }) })).id
       yield* executeTool(registry, readCall(s2, "call-pro-cwd", "packages/app/src/foo.tsx")).pipe(
         Effect.provideService(Environment.CurrentWorkingDirectory, {
-          absolute: AbsolutePath.make("/home/worker/code/opencode"),
+          absolute: AbsolutePath.make("/home/worker/code/openrho"),
           environment: machine,
         }),
       )
       const injected2 = yield* synthetics(s2)
       expect(injected2).toHaveLength(1)
       expect(injected2[0]!.text).toBe(
-        "Instructions from: pro:/home/worker/code/opencode/packages/app/CLAUDE.md\napp-claude",
+        "Instructions from: pro:/home/worker/code/openrho/packages/app/CLAUDE.md\napp-claude",
       )
     }),
   )

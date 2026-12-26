@@ -1,7 +1,7 @@
-import { Mcp } from "@opencode/schema/mcp"
-import { Location } from "@opencode/schema/location"
-import { PtyTicket } from "@opencode/schema/pty-ticket"
-import { Session } from "@opencode/schema/session"
+import { Mcp } from "@openrho/schema/mcp"
+import { Location } from "@openrho/schema/location"
+import { PtyTicket } from "@openrho/schema/pty-ticket"
+import { Session } from "@openrho/schema/session"
 import { Context, Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, HttpApiSchema, OpenApi } from "effect/http-api"
 import { ForbiddenError, LocationNotFoundError, McpServerNotFoundError, SessionNotFoundError } from "../errors.js"
@@ -70,6 +70,45 @@ export const makeMcpGroup = <LocationId extends HttpApiMiddleware.AnyId, Locatio
             identifier: "experimental.mcp.remove",
             summary: "Remove MCP server",
             description: "Stop an MCP server and remove it from the runtime set until restart.",
+          }),
+        ),
+    )
+    .add(
+      HttpApiEndpoint.put("mcp.may", "/api/experimental/mcp/:server/may", {
+        params: { server: Schema.String },
+        query: LocationQuery,
+        payload: Schema.Struct({ may: Mcp.Choice }),
+        success: HttpApiSchema.NoContent,
+        error: McpServerNotFoundError,
+      })
+        .annotateMerge(locationQueryOpenApi)
+        .annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.mcp.may",
+            summary: "Choose what an MCP server may do",
+            description:
+              "Let a connector work unasked, have it asked before each use, or let no agent use it. Every earlier yes about it is taken back. Sending and deleting are asked either way.",
+          }),
+        ),
+    )
+    .add(
+      HttpApiEndpoint.post("mcp.probe", "/api/experimental/mcp-probe", {
+        query: LocationQuery,
+        payload: Schema.Struct({ config: Mcp.ServerConfig }),
+        success: Schema.Union([
+          Schema.Struct({ type: Schema.Literal("works"), tools: Schema.Array(Schema.String) }),
+          Schema.Struct({ type: Schema.Literal("sign-in") }),
+          Schema.Struct({ type: Schema.Literal("failed"), message: Schema.String }),
+        ]).annotate({ identifier: "Mcp.Probed" }),
+        error: ForbiddenError,
+      })
+        .annotateMerge(locationQueryOpenApi)
+        .annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.mcp.probe",
+            summary: "Try an MCP server",
+            description:
+              "Connect once to a server that is not added and answer with its tools. Nothing is kept. Only for the computer itself, never a paired device: a command given here runs.",
           }),
         ),
     )
@@ -159,6 +198,69 @@ export const makeMcpGroup = <LocationId extends HttpApiMiddleware.AnyId, Locatio
             summary: "Call MCP tool from an MCP App",
             description:
               "Call a tool of an MCP server for its MCP App's view shown in a Session, asking for permission as the model's call of the tool would. Only tools the server lets its app call run; a failed call returns a result with isError. Requires the mcp_apps flag. Experimental: may change without compatibility guarantees.",
+          }),
+        ),
+    )
+    .add(
+      HttpApiEndpoint.post("mcp.app.connections", "/api/experimental/mcp/:server/app/connections", {
+        params: { server: Schema.String },
+        query: LocationQuery,
+        payload: Schema.Struct({
+          apps: Schema.Array(Schema.String).annotateKey({ description: "The apps' names at the connector." }),
+          start: Schema.Boolean.annotateKey({
+            description: "Start a connection for these apps. Only for the person's own click; false only looks.",
+          }),
+        }),
+        success: Location.response(Schema.Array(Mcp.AppConnection)),
+        error: [McpServerNotFoundError, ForbiddenError],
+      })
+        .annotateMerge(locationQueryOpenApi)
+        .annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.mcp.app.connections",
+            summary: "Check a person's app connections",
+            description:
+              "Look whether a person's apps are connected at a connector, which changes nothing there; an app the connector does not speak of is left out. With start, begin connecting them and answer the page where the person says yes. It calls no other tool. Experimental: may change without compatibility guarantees.",
+          }),
+        ),
+    )
+    .add(
+      HttpApiEndpoint.get("mcp.chat.list", "/api/experimental/chat-connectors", {
+        query: Schema.Struct({ ...LocationQuery.fields, sessionID: Schema.optional(Session.ID) }),
+        success: Location.response(
+          Schema.Struct({
+            connectors: Schema.Array(Mcp.ChatConnector),
+            most: Schema.Finite.annotateKey({
+              description: "Above this many tokens the chat finds the tools instead of naming them.",
+            }),
+            finding: Schema.Finite.annotateKey({ description: "What finding them adds to every step instead." }),
+          }),
+        ),
+      })
+        .annotateMerge(locationQueryOpenApi)
+        .annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.mcp.chat.list",
+            summary: "List a chat's connectors",
+            description:
+              "The person's connectors as a chat of the Chat side has them, and what each adds to every step. Without a session, as a new chat has them. Experimental: may change without compatibility guarantees.",
+          }),
+        ),
+    )
+    .add(
+      HttpApiEndpoint.post("mcp.chat.set", "/api/experimental/chat-connectors", {
+        query: LocationQuery,
+        payload: Schema.Struct({ sessionID: Session.ID, server: Schema.String, on: Schema.Boolean }),
+        success: HttpApiSchema.NoContent,
+        error: SessionNotFoundError,
+      })
+        .annotateMerge(locationQueryOpenApi)
+        .annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.mcp.chat.set",
+            summary: "Turn a connector on or off in a chat",
+            description:
+              "For one chat of the Chat side only. Experimental: may change without compatibility guarantees.",
           }),
         ),
     )

@@ -13,7 +13,7 @@ for (const reducedMotion of [false, true]) {
     const scroll = page.locator('[data-slot="session-timeline-scroll"]')
     const viewport = scroll.locator(".scroll-view__viewport")
     const thumb = page.locator('[data-slot="session-timeline-visible"] .scroll-view__thumb')
-    const toggle = page.getByRole("button", { name: "Toggle review", exact: true })
+    const toggle = page.getByRole("button", { name: "Toggle side panel", exact: true })
     await expect(thumb).toHaveCount(1)
     await scroll.hover()
     await expect(thumb).toHaveAttribute("data-visible", "true")

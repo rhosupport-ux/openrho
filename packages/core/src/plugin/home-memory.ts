@@ -1,11 +1,11 @@
 export * as HomeMemoryPlugin from "./home-memory.js"
 
-import { define, type Context } from "@opencode/plugin/effect/plugin"
-import { AbsolutePath } from "@opencode/schema/schema"
-import { SessionID } from "@opencode/schema/session-id"
-import type { SessionMessage } from "@opencode/schema/session-message"
-import { FSUtil } from "@opencode/util/fs-util"
-import { Global } from "@opencode/util/global"
+import { define, type Context } from "@openrho/plugin/effect/plugin"
+import { AbsolutePath } from "@openrho/schema/schema"
+import { SessionID } from "@openrho/schema/session-id"
+import type { SessionMessage } from "@openrho/schema/session-message"
+import { FSUtil } from "@openrho/util/fs-util"
+import { Global } from "@openrho/util/global"
 import { Cause, Clock, DateTime, Effect, Option, Schema, Semaphore } from "effect"
 import path from "path"
 import { Environment } from "../environment/index.js"
@@ -69,7 +69,7 @@ ${transcripts}
 </conversations>`
 
 export const Plugin = define({
-  id: "opencode.home-memory",
+  id: "openrho.home-memory",
   effect: Effect.fn("HomeMemoryPlugin")(function* (ctx) {
     if (!(yield* Flag.enabled("home_memory"))) return
     const environment = yield* Effect.serviceOption(Environment.Service)

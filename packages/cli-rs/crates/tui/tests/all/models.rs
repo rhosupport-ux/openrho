@@ -6,20 +6,20 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use opencode_api::client::Client;
-use opencode_api::transport::{BoxFuture, Request, Response, Transport};
-use opencode_local::model_pref::Model;
-use opencode_parity::fixtures_dir;
-use opencode_store::{Data, Options as StoreOptions};
-use opencode_tui::dialogs::model;
-use opencode_tui::dialogs::{agent, variant};
-use opencode_tui::local::{Files, Local};
-use opencode_tui::{Deps, Route};
-use opencode_ui::dialog::{DialogKeymap, Dialogs, route_keys};
-use opencode_ui::keymap::{Keybinds, Options};
-use opencode_ui::select;
-use opencode_ui::theme::{Catalog, Theme, ThemeMode};
-use opencode_ui::toast::Toasts;
+use openrho_api::client::Client;
+use openrho_api::transport::{BoxFuture, Request, Response, Transport};
+use openrho_local::model_pref::Model;
+use openrho_parity::fixtures_dir;
+use openrho_store::{Data, Options as StoreOptions};
+use openrho_tui::dialogs::model;
+use openrho_tui::dialogs::{agent, variant};
+use openrho_tui::local::{Files, Local};
+use openrho_tui::{Deps, Route};
+use openrho_ui::dialog::{DialogKeymap, Dialogs, route_keys};
+use openrho_ui::keymap::{Keybinds, Options};
+use openrho_ui::select;
+use openrho_ui::theme::{Catalog, Theme, ThemeMode};
+use openrho_ui::toast::Toasts;
 use opentui::prelude::*;
 use opentui::testing::TestApp;
 use serde_json::{Value, json};
@@ -98,7 +98,7 @@ fn shift_resets(value: &mut Value) {
     match value {
         Value::Object(fields) => fields.iter_mut().for_each(|(key, field)| match field.as_i64() {
             Some(at) if key == "resetsAt" => {
-                *field = json!(at - i64::from(opencode_util::time::Zone::Local.offset(at)) * 1000)
+                *field = json!(at - i64::from(openrho_util::time::Zone::Local.offset(at)) * 1000)
             }
             _ => shift_resets(field),
         }),
@@ -113,12 +113,12 @@ fn preferences() -> Value {
 }
 
 fn theme() -> Theme {
-    Catalog::default().load("opencode", ThemeMode::Dark).unwrap().theme
+    Catalog::default().load("openrho", ThemeMode::Dark).unwrap().theme
 }
 
 /// A temporary state directory holding the fixture's `model.json`.
-fn state() -> opencode_util::temp::TempDir {
-    let dir = opencode_util::temp::tempdir().unwrap();
+fn state() -> openrho_util::temp::TempDir {
+    let dir = openrho_util::temp::tempdir().unwrap();
     std::fs::write(dir.path().join("model.json"), preferences().to_string()).unwrap();
     dir
 }
@@ -128,7 +128,7 @@ struct Kit {
     local: Rc<Local>,
     data: Data,
     fixture: Arc<Server>,
-    _state: opencode_util::temp::TempDir,
+    _state: openrho_util::temp::TempDir,
 }
 
 fn kit(width: u16, height: u16) -> Kit {
@@ -141,7 +141,7 @@ fn kit_with(width: u16, height: u16, fixture: Arc<Server>) -> Kit {
     route_keys(&app, keymap.clone());
     let toasts = Toasts::new(&app, theme(), &app.root());
     let dialogs = Dialogs::new(&app, keymap, theme());
-    let client = Client::with_transport("http://opencode.local", fixture.clone()).unwrap();
+    let client = Client::with_transport("http://openrho.local", fixture.clone()).unwrap();
     let state = state();
     let data = support::store(&app, client, StoreOptions { directory: "/project".into(), ..StoreOptions::default() });
     let local = Local::new(
@@ -185,7 +185,7 @@ fn a_connection_reads_the_catalogs_again_after_the_server_answered_before_its_pr
     assert!(kit.local.current().is_none());
 
     fixture.models_empty.store(false, std::sync::atomic::Ordering::SeqCst);
-    kit.local.sync(&opencode_store::Changes::everything(&kit.data));
+    kit.local.sync(&openrho_store::Changes::everything(&kit.data));
     let loaded = kit.app.wait_until(WAIT, || !kit.local.models(|models| models.is_empty()));
     assert!(loaded, "the catalogs were not read again: {:?}", fixture.seen());
     let reads =
@@ -236,13 +236,13 @@ struct Models {
     harness: Harness,
     fixture: Arc<Server>,
     state: PathBuf,
-    _home: opencode_util::temp::TempDir,
+    _home: openrho_util::temp::TempDir,
 }
 
 deref_harness!(Models);
 
 fn mount() -> Models {
-    let home = opencode_util::temp::tempdir().unwrap();
+    let home = openrho_util::temp::tempdir().unwrap();
     let paths = support::home_paths(home.path());
     std::fs::create_dir_all(&paths.state).unwrap();
     std::fs::write(paths.state.join("model.json"), preferences().to_string()).unwrap();
@@ -392,10 +392,10 @@ fn a_reload_that_read_the_file_before_a_pending_write_keeps_the_change() {
     let local = h.tui.local.clone();
     // Holding the lock keeps the variant's write from landing.
     let file = h.state.join("model.json");
-    let lock = opencode_local::lock::acquire(
+    let lock = openrho_local::lock::acquire(
         &h.state.join("locks"),
         &file.to_string_lossy(),
-        &opencode_local::lock::Options::default(),
+        &openrho_local::lock::Options::default(),
     )
     .unwrap();
     h.app.press("ctrl+t");
@@ -417,7 +417,7 @@ fn a_reload_that_read_the_file_before_a_pending_write_keeps_the_change() {
 
 #[test]
 fn a_session_switched_to_a_hidden_agent_reports_it_as_current_without_listing_it() {
-    use opencode_api::memory::{Memory, Route as MemoryRoute};
+    use openrho_api::memory::{Memory, Route as MemoryRoute};
     let dir = "/project";
     let location = json!({ "directory": dir, "project": { "id": "p", "directory": dir, "canonical": dir } });
     let list = |data: Value| json!({ "location": location, "data": data });
@@ -505,7 +505,7 @@ fn model_json_is_shared_with_the_typescript_client() {
 
 #[test]
 fn lists_every_provider_of_the_integration_just_connected() {
-    let dir = "/tmp/opencode/app";
+    let dir = "/tmp/openrho/app";
     let fake = support::Fake::new(move |seen| match (seen.method.as_str(), seen.path.as_str()) {
         ("GET", "/api/location") => (200, support::location(dir)),
         ("GET", "/api/session") => (200, json!({ "data": [], "cursor": {} })),
@@ -514,9 +514,9 @@ fn lists_every_provider_of_the_integration_just_connected() {
             support::list(
                 dir,
                 json!([{
-                    "id": "opencode",
-                    "name": "OpenCode",
-                    "methods": [{ "type": "oauth", "id": "oauth", "label": "OpenCode account" }],
+                    "id": "openrho",
+                    "name": "OpenRho",
+                    "methods": [{ "type": "oauth", "id": "oauth", "label": "OpenRho account" }],
                     "connections": [{ "type": "credential", "id": "cred_1", "label": "Personal", "method": "oauth" }],
                 }]),
             ),
@@ -527,12 +527,12 @@ fn lists_every_provider_of_the_integration_just_connected() {
                 dir,
                 json!([
                     {
-                        "id": "opencode", "name": "Personal / OpenCode", "integrationID": "opencode",
-                        "activation": "enabled", "package": "opencode",
+                        "id": "openrho", "name": "Personal / OpenRho", "integrationID": "openrho",
+                        "activation": "enabled", "package": "openrho",
                     },
                     {
-                        "id": "opencode-go", "name": "OpenCode Go", "integrationID": "opencode",
-                        "activation": "enabled", "package": "opencode",
+                        "id": "opencode-go", "name": "Upstream Go", "integrationID": "openrho",
+                        "activation": "enabled", "package": "openrho",
                     },
                     { "id": "ollama", "name": "Ollama", "activation": "enabled", "package": "openai-compatible" },
                 ]),
@@ -543,7 +543,7 @@ fn lists_every_provider_of_the_integration_just_connected() {
             support::list(
                 dir,
                 json!([
-                    support::model("opencode", "zen", "Zen Model"),
+                    support::model("openrho", "zen", "Zen Model"),
                     support::model("opencode-go", "go", "Go Model"),
                     support::model("ollama", "local", "Local Model"),
                 ]),
@@ -551,7 +551,7 @@ fn lists_every_provider_of_the_integration_just_connected() {
         ),
         _ => support::base(seen, dir),
     });
-    let home = opencode_util::temp::tempdir().unwrap();
+    let home = openrho_util::temp::tempdir().unwrap();
     let deps = Deps {
         directory: dir.into(),
         roots: support::roots(support::home_paths(home.path()), "test"),
@@ -561,7 +561,7 @@ fn lists_every_provider_of_the_integration_just_connected() {
     let h = support::mount(100, 34, deps);
     let local = h.tui.local.clone();
     assert!(h.app.wait_until(WAIT, || local.ready() && local.catalog_ready() && local.connected()));
-    model::show(&local, Some("opencode".into()));
+    model::show(&local, Some("openrho".into()));
     let screen = h.wait_for("Search models");
     assert!(screen.contains("Zen Model"), "{screen}");
     assert!(screen.contains("Go Model"), "{screen}");
@@ -570,9 +570,9 @@ fn lists_every_provider_of_the_integration_just_connected() {
 
 #[test]
 fn lists_models_of_a_provider_declared_only_in_config() {
-    let dir = "/tmp/opencode/app";
+    let dir = "/tmp/openrho/app";
     let free = support::merge(
-        support::model("opencode", "free", "Free Model"),
+        support::model("openrho", "free", "Free Model"),
         json!({ "cost": [{ "input": 0, "output": 0, "cache": { "read": 0, "write": 0 } }] }),
     );
     let local_model = support::model("ollama", "local", "Local Model");
@@ -596,7 +596,7 @@ fn lists_models_of_a_provider_declared_only_in_config() {
             support::list(
                 dir,
                 json!([
-                    { "id": "opencode", "name": "OpenCode", "activation": "auto", "package": "opencode" },
+                    { "id": "openrho", "name": "OpenRho", "activation": "auto", "package": "openrho" },
                     { "id": "ollama", "name": "Ollama", "activation": "enabled", "package": "openai-compatible" },
                 ]),
             ),
@@ -604,7 +604,7 @@ fn lists_models_of_a_provider_declared_only_in_config() {
         ("GET", "/api/model") => (200, support::list(dir, json!([free.clone(), local_model.clone()]))),
         _ => support::base(seen, dir),
     });
-    let home = opencode_util::temp::tempdir().unwrap();
+    let home = openrho_util::temp::tempdir().unwrap();
     let deps = Deps {
         directory: dir.into(),
         roots: support::roots(support::home_paths(home.path()), "test"),
@@ -647,10 +647,10 @@ fn search_ties_keep_the_servers_newest_first_order() {
 
 #[test]
 fn free_model_search_ties_keep_the_servers_order() {
-    let provider = json!({ "id": "opencode", "name": "OpenCode", "activation": "auto", "package": "opencode" });
+    let provider = json!({ "id": "openrho", "name": "OpenRho", "activation": "auto", "package": "openrho" });
     let free = json!({ "cost": [{ "input": 0, "output": 0, "cache": { "read": 0, "write": 0 } }] });
     let models = ["Pickle 3", "Pickle 2", "Pickle 1", "Grok"]
-        .map(|name| support::merge(support::model("opencode", name, name), free.clone()));
+        .map(|name| support::merge(support::model("openrho", name, name), free.clone()));
     let (h, _home) = picker(provider, json!(models));
     h.wait_for("Free models");
     h.app.type_text("pickle");
@@ -693,10 +693,10 @@ fn the_detail_line_lists_the_facts_of_each_model() {
     let (h, _home) = serve(providers, models.clone());
     for info in models.as_array().unwrap() {
         let value = Model::new(info["providerID"].as_str().unwrap(), info["id"].as_str().unwrap());
-        let date = opencode_util::time::Date::from_days(info["time"]["released"].as_i64().unwrap() / 86_400_000);
-        let month = format!("{} {}", opencode_util::time::MONTHS[date.month as usize - 1], date.year);
+        let date = openrho_util::time::Date::from_days(info["time"]["released"].as_i64().unwrap() / 86_400_000);
+        let month = format!("{} {}", openrho_util::time::MONTHS[date.month as usize - 1], date.year);
         // The catalog's models have a 1K context, no price unless free, and no status tag.
-        let free = (value.provider_id == "opencode").then_some("Free");
+        let free = (value.provider_id == "openrho").then_some("Free");
         let facts = ["1K context"].into_iter().chain(free).chain([month.as_str()]).collect::<Vec<_>>().join(" · ");
         let listed = model::options(&h.tui.local, info["name"].as_str().unwrap());
         let row = listed.iter().find(|row| row.value == value).unwrap();
@@ -803,7 +803,7 @@ fn models_of(models: &Value) -> Vec<Model> {
 /// family, so a model's versions are those whose titles differ only in their version numbers.
 fn corpus_catalog() -> (Value, Value) {
     const PROVIDERS: &[(&str, &str)] = &[
-        ("opencode", "OpenCode"),
+        ("openrho", "OpenRho"),
         ("openai", "OpenAI"),
         ("anthropic", "Anthropic"),
         ("github-copilot", "GitHub Copilot"),
@@ -811,7 +811,7 @@ fn corpus_catalog() -> (Value, Value) {
         ("digitalocean", "DigitalOcean"),
     ];
     const MODELS: &[(&str, &str, &str, &str)] = &[
-        ("opencode", "big-pickle", "Big Pickle", "2025-10-17"),
+        ("openrho", "big-pickle", "Big Pickle", "2025-10-17"),
         ("openai", "gpt-6.2-sol", "GPT-6.2 Sol", "2026-11-17"),
         ("openai", "gpt-6.2-astra", "GPT-6.2 Astra", "2026-11-17"),
         ("openai", "gpt-6.1-terra", "GPT-6.1 Terra", "2026-10-26"),
@@ -836,9 +836,9 @@ fn corpus_catalog() -> (Value, Value) {
     let models: Vec<Value> = models
         .iter()
         .map(|&(provider, id, name, date)| {
-            let released = opencode_util::time::Date::parse(date).unwrap().days() * 86_400_000;
+            let released = openrho_util::time::Date::parse(date).unwrap().days() * 86_400_000;
             let mut extra = json!({ "time": { "released": released }, "family": provider });
-            if provider == "opencode" {
+            if provider == "openrho" {
                 extra["cost"] = json!([{ "input": 0, "output": 0, "cache": { "read": 0, "write": 0 } }]);
             }
             if id == "gpt-6-astra" {
@@ -854,7 +854,7 @@ fn corpus_catalog() -> (Value, Value) {
     (json!(providers), json!(models))
 }
 /// Opens the model picker on a server with one provider and `models` in server order. The directory is the home.
-fn picker(provider: Value, models: Value) -> (support::Harness, opencode_util::temp::TempDir) {
+fn picker(provider: Value, models: Value) -> (support::Harness, openrho_util::temp::TempDir) {
     let (h, home) = serve(json!([provider]), models);
     model::show(&h.tui.local, None);
     h.wait_for("esc");
@@ -862,8 +862,8 @@ fn picker(provider: Value, models: Value) -> (support::Harness, opencode_util::t
 }
 
 /// Mounts the TUI on a server with `providers` and `models` in server order. The directory is the home.
-fn serve(providers: Value, models: Value) -> (support::Harness, opencode_util::temp::TempDir) {
-    let dir = "/tmp/opencode/app";
+fn serve(providers: Value, models: Value) -> (support::Harness, openrho_util::temp::TempDir) {
+    let dir = "/tmp/openrho/app";
     let fake = support::Fake::new(move |seen| match (seen.method.as_str(), seen.path.as_str()) {
         ("GET", "/api/location") => (200, support::location(dir)),
         ("GET", "/api/session") => (200, json!({ "data": [], "cursor": {} })),
@@ -871,7 +871,7 @@ fn serve(providers: Value, models: Value) -> (support::Harness, opencode_util::t
         ("GET", "/api/model") => (200, support::list(dir, models.clone())),
         _ => support::base(seen, dir),
     });
-    let home = opencode_util::temp::tempdir().unwrap();
+    let home = openrho_util::temp::tempdir().unwrap();
     let deps = Deps {
         directory: dir.into(),
         roots: support::roots(support::home_paths(home.path()), "test"),
@@ -887,9 +887,9 @@ fn serve(providers: Value, models: Value) -> (support::Harness, opencode_util::t
 }
 #[test]
 fn opens_the_free_models_list_without_a_connection_or_a_configured_provider() {
-    let dir = "/tmp/opencode/app";
+    let dir = "/tmp/openrho/app";
     let free = support::merge(
-        support::model("opencode", "free", "Free Model"),
+        support::model("openrho", "free", "Free Model"),
         json!({ "cost": [{ "input": 0, "output": 0, "cache": { "read": 0, "write": 0 } }] }),
     );
     let fake = support::Fake::new(move |seen| match (seen.method.as_str(), seen.path.as_str()) {
@@ -899,13 +899,13 @@ fn opens_the_free_models_list_without_a_connection_or_a_configured_provider() {
             200,
             support::list(
                 dir,
-                json!([{ "id": "opencode", "name": "OpenCode", "activation": "auto", "package": "opencode" }]),
+                json!([{ "id": "openrho", "name": "OpenRho", "activation": "auto", "package": "openrho" }]),
             ),
         ),
         ("GET", "/api/model") => (200, support::list(dir, json!([free.clone()]))),
         _ => support::base(seen, dir),
     });
-    let home = opencode_util::temp::tempdir().unwrap();
+    let home = openrho_util::temp::tempdir().unwrap();
     let deps = Deps {
         directory: dir.into(),
         roots: support::roots(support::home_paths(home.path()), "test"),
@@ -931,6 +931,6 @@ fn assert_no_writes(fixture: &Server) {
 }
 
 fn run(script: &Path, args: &[&str]) -> Value {
-    let cache = std::env::temp_dir().join("opencode-rs-e16-bun-cache");
+    let cache = std::env::temp_dir().join("openrho-rs-e16-bun-cache");
     support::bun_json(Command::new("bun").arg(script).args(args).env("BUN_RUNTIME_TRANSPILER_CACHE_PATH", cache), None)
 }

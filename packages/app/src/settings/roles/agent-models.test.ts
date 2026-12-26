@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import type { ConfigEntry } from "@opencode/client/promise"
+import type { ConfigEntry } from "@openrho/client/promise"
 import { createRoot, createSignal } from "solid-js"
 import { createAgentModelSelection, extractGlobalAgentModels, parseAgentModelRef } from "./agent-models"
 
@@ -48,7 +48,7 @@ describe("agent model selection", () => {
       document({
         general: { description: "Custom general description" },
       }),
-      directory("/project/.opencode"),
+      directory("/project/.openrho"),
       document({
         explore: { model: { providerID: "project", model: "ignored" } },
         projectOnly: { mode: "subagent", description: "Should not appear globally" },

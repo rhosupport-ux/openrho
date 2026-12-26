@@ -1,22 +1,35 @@
-import { For, Show, createEffect, createMemo, createRenderEffect, createSignal, on, onCleanup, type Accessor, type JSX } from "solid-js"
+import {
+  For,
+  Show,
+  createEffect,
+  createMemo,
+  createRenderEffect,
+  createSignal,
+  on,
+  onCleanup,
+  type Accessor,
+  type JSX,
+} from "solid-js"
 import { createStore } from "solid-js/store"
 import { createMediaQuery } from "@solid-primitives/media"
 import { createEventListener } from "@solid-primitives/event-listener"
 import { createResizeObserver } from "@solid-primitives/resize-observer"
-import { Tabs } from "@opencode/ui/tabs"
-import { IconButton } from "@opencode/ui/icon-button"
-import { Icon } from "@opencode/ui/icon"
-import { ResizeHandle } from "@opencode/ui/resize-handle"
+import { Tabs } from "@openrho/ui/tabs"
+import { IconButton } from "@openrho/ui/icon-button"
+import { Icon } from "@openrho/ui/icon"
+import { ResizeHandle } from "@openrho/ui/resize-handle"
 import { OpenRhoSmallMark } from "@/openrho/brand"
-import { Keybind } from "@opencode/ui/keybind"
-import { Tooltip } from "@opencode/ui/tooltip"
-import { Menu } from "@opencode/ui/menu"
+import { useOpenRhoFrame } from "@/openrho/frame"
+import { SideChoices } from "@/openrho/side/choices"
+import { Keybind } from "@openrho/ui/keybind"
+import { Tooltip } from "@openrho/ui/tooltip"
+import { Menu } from "@openrho/ui/menu"
 import {
   type MountedSession,
   type SessionScreen,
   type PanelSidebar,
   type SessionPanelMenuItem,
-} from "@opencode/plugin/gui"
+} from "@openrho/plugin/gui"
 import { useCommand } from "@/shell/commands/command"
 import { guardClosingFocus, setPanelResizing } from "@/shell/panel-motion"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -423,7 +436,7 @@ export function PaneTabs(props: {
             />
           </Show>
           {props.end}
-          <Show when={props.actions && props.present()}>
+          <Show when={props.actions && props.present() && props.toggle}>
             <div class="size-7 shrink-0">{props.toggle}</div>
           </Show>
         </div>
@@ -446,7 +459,9 @@ export function PaneTabs(props: {
                 <div class="relative pt-2 flex-1 min-h-0 overflow-hidden">
                   <div class="h-full px-6 pb-42 -mt-4 flex flex-col items-center justify-center text-center gap-6">
                     <OpenRhoSmallMark class="size-12 opacity-30" />
-                    <div class="text-14-regular text-text-weak max-w-56">{language.t("session.files.selectToOpen")}</div>
+                    <div class="text-14-regular text-text-weak max-w-56">
+                      {language.t("session.files.selectToOpen")}
+                    </div>
                   </div>
                 </div>
               }
@@ -615,25 +630,25 @@ function AddMenu(props: {
 }
 
 /** The flat launcher card stack shown in the empty 0-tab side panel. */
-function Launchers(props: {
-  items: readonly SessionPanelMenuEntry[]
-  onChoose: (key: string) => void
-}): JSX.Element {
+function Launchers(props: { items: readonly SessionPanelMenuEntry[]; onChoose: (key: string) => void }): JSX.Element {
+  const openrho = useOpenRhoFrame()
   const keys = createMemo(() => props.items.map((entry) => entry.key), [], { equals: same })
   const byKey = createMemo(() => new Map(props.items.map((entry) => [entry.key, entry.item])))
 
   return (
-    <div data-scrollable class="flex-1 min-h-0 overflow-y-auto px-6">
-      <div class="mx-auto flex max-w-[560px] flex-col gap-3 pt-12 pb-10">
-        <For each={keys()}>
-          {(key) => (
-            <Show when={byKey().get(key)}>
-              {(item) => <LauncherRow item={item()} onChoose={() => props.onChoose(key)} />}
-            </Show>
-          )}
-        </For>
+    <Show when={!openrho()} fallback={<SideChoices items={props.items} onChoose={props.onChoose} />}>
+      <div data-scrollable class="flex-1 min-h-0 overflow-y-auto px-6">
+        <div class="mx-auto flex max-w-[560px] flex-col gap-3 pt-12 pb-10">
+          <For each={keys()}>
+            {(key) => (
+              <Show when={byKey().get(key)}>
+                {(item) => <LauncherRow item={item()} onChoose={() => props.onChoose(key)} />}
+              </Show>
+            )}
+          </For>
+        </div>
       </div>
-    </div>
+    </Show>
   )
 }
 
@@ -652,9 +667,7 @@ function LauncherRow(props: { item: SessionPanelMenuItem; onChoose: () => void }
       }}
     >
       <span class="flex min-w-0 items-center gap-2 text-[13px] font-[440] leading-[var(--line-height-compact)] tracking-[-0.04px]">
-        <Show when={props.item.icon}>
-          {(icon) => <Icon name={icon()} class="text-v2-icon-icon-muted" />}
-        </Show>
+        <Show when={props.item.icon}>{(icon) => <Icon name={icon()} class="text-v2-icon-icon-muted" />}</Show>
         <span class="shrink-0 text-v2-text-text-base">{props.item.title}</span>
         <Show when={props.item.description}>
           {(description) => <span class="truncate text-v2-text-text-muted">{description()}</span>}

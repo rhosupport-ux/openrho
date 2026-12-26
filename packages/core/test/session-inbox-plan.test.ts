@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test"
-import { Location } from "@opencode/core/location"
-import { Project } from "@opencode/core/project"
-import { AbsolutePath } from "@opencode/core/schema"
-import { SessionInbox } from "@opencode/core/session/inbox"
-import { SessionMessage } from "@opencode/core/session/message"
-import { SessionRunner } from "@opencode/core/session/runner/index"
+import { Location } from "@openrho/core/location"
+import { Project } from "@openrho/core/project"
+import { AbsolutePath } from "@openrho/core/schema"
+import { SessionInbox } from "@openrho/core/session/inbox"
+import { SessionMessage } from "@openrho/core/session/message"
+import { SessionSchema } from "@openrho/core/session/schema"
+import { SessionRunner } from "@openrho/core/session/runner/index"
 
 const prompt = (name: string, delivery: SessionInbox.Delivery) =>
   ({ id: SessionMessage.ID.make(`msg_${name}`), type: "user", delivery }) as const
@@ -75,9 +76,22 @@ describe("SessionInbox.plan", () => {
     })
   })
 
-  test("an input boundary promotes exactly one queued prompt", () => {
-    const pending = [prompt("q1", "queue"), synthetic("q2", "queue")]
-    expect(SessionInbox.plan(pending, "input")).toEqual({ _tag: "Promote", items: [prompt("q1", "queue")] })
+  test("an input boundary promotes the queued prompts in a row, up to a control", () => {
+    const [q1, q2, q3] = [prompt("q1", "queue"), synthetic("q2", "queue"), prompt("q3", "queue")]
+    const together = { _tag: "Promote", items: [q1, q2, q3] } as const
+    expect(SessionInbox.plan([q1, q2, q3], "input")).toEqual(together)
+    expect(SessionInbox.plan([q1, q2, q3, compaction("c", "queue"), prompt("q4", "queue")], "input")).toEqual(together)
+  })
+
+  test("another chat's words never share a turn with the person's", () => {
+    const from = SessionSchema.ID.make("ses_other")
+    const [l1, l2] = [
+      { ...prompt("l1", "queue"), from },
+      { ...prompt("l2", "queue"), from },
+    ]
+    const [q1, q2] = [prompt("q1", "queue"), prompt("q2", "queue")]
+    expect(SessionInbox.plan([l1, l2, q1, q2], "input")).toEqual({ _tag: "Promote", items: [l1, l2] })
+    expect(SessionInbox.plan([q1, q2, l1, l2], "input")).toEqual({ _tag: "Promote", items: [q1, q2] })
   })
 
   test("queued prompts stay parked under steer and control reach", () => {

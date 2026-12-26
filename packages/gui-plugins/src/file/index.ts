@@ -1,5 +1,5 @@
-import { builtinCatalog } from "@opencode/plugin/gui/builtin"
-import { Plugin, Store } from "@opencode/plugin/gui"
+import { builtinCatalog } from "@openrho/plugin/gui/builtin"
+import { Plugin, Store } from "@openrho/plugin/gui"
 import { OpenAppPreferences } from "./apps"
 import en from "./i18n/en"
 

@@ -214,6 +214,7 @@ export const dict = {
   "ui.tool.shell.timeout": "Времето за изпълнение на командата изтече",
   "ui.tool.shell.cancelled": "Командата е отменена",
   "ui.message.thought": "Мисъл",
+  "ui.message.thoughtFor": "Мисъл · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "Превключено към {{model}}",
   "ui.sessionTurn.retry.attemptLabel": "Опит {{attempt}}",
   "ui.sessionTurn.retry.attemptRetrying": "Опит {{attempt}} - {{line}}",

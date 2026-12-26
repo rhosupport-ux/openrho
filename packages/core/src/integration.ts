@@ -1,6 +1,6 @@
 export * as Integration from "./integration.js"
 
-import { makeLocationNode } from "@opencode/util/effect/app-node"
+import { makeLocationNode } from "@openrho/util/effect/app-node"
 import {
   Cause,
   Clock,
@@ -18,12 +18,12 @@ import {
   SynchronizedRef,
   Types,
 } from "effect"
-import { Integration } from "@opencode/schema/integration"
+import { Integration } from "@openrho/schema/integration"
 import { Credential } from "./credential.js"
 import { State } from "./state.js"
 import { Bus } from "./bus.js"
 import { IntegrationConnection } from "./integration/connection.js"
-import { AppProcess } from "@opencode/util/process"
+import { AppProcess } from "@openrho/util/process"
 import { ChildProcess } from "effect/process"
 import { Form } from "./form.js"
 
@@ -91,6 +91,8 @@ export interface OAuthImplementation {
   readonly refresh?: (credential: Credential.OAuth) => Effect.Effect<Credential.OAuth, unknown>
   /** Signs the credential out remotely before it is removed; a failure is logged and removal continues. */
   readonly revoke?: (credential: Credential.OAuth) => Effect.Effect<void, unknown>
+  /** Kept for sign-ins already saved, and offered for no new one (RHO). */
+  readonly retired?: boolean
   /** A failed `revoke` fails the removal and keeps the credential, for a sign-out that must be confirmed (RHO). */
   readonly revokeRequired?: boolean
   /**
@@ -100,6 +102,11 @@ export interface OAuthImplementation {
   readonly persist?: (credential: Credential.OAuth, save: Effect.Effect<void, unknown>) => Effect.Effect<void, unknown>
   /** The other saved credentials a confirmed required sign-out also ended (the same session); they go with it. */
   readonly retires?: (removed: Credential.OAuth, other: Credential.OAuth) => boolean
+  /**
+   * Whether a saved credential belongs to the account that just signed in. Signing in again renews that one in place of
+   * adding a second row; every other account stays. Without it, every sign-in adds a row.
+   */
+  readonly same?: (saved: Credential.OAuth, renewed: Credential.OAuth) => boolean
   readonly label?: (credential: Credential.OAuth) => string | undefined
 }
 
@@ -163,7 +170,7 @@ export class AttemptNotFoundError extends Schema.TaggedError<AttemptNotFoundErro
 
 export type Error = CodeRequiredError | AuthorizationError | AttemptNotFoundError
 
-export { Event } from "@opencode/schema/integration"
+export { Event } from "@openrho/schema/integration"
 
 export const Ref = Integration.Ref
 export type Ref = Integration.Ref
@@ -275,10 +282,11 @@ export interface Interface extends State.Transformable<Editor> {
   }
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/Integration") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/Integration") {}
 
 const attemptLifetime = Duration.toMillis(Duration.minutes(10))
-const terminalRetention = Duration.toMillis(Duration.minutes(1))
+// A window hidden behind the browser may ask only once a minute, and must still hear how the sign-in ended.
+const terminalRetention = Duration.toMillis(Duration.minutes(10))
 const scrubInterval = Duration.seconds(30)
 
 type AttemptTime = { created: number; expires: number }
@@ -355,7 +363,9 @@ const layer = Layer.effect(
             update: (implementation, options) => {
               const current = ensure(implementation.integrationID)
               const index = current.methods.findIndex((method) => sameMethod(method, implementation.method))
-              if (index === -1 && options?.first) current.methods.unshift(implementation.method)
+              if ("retired" in implementation && implementation.retired) {
+                if (index !== -1) current.methods.splice(index, 1)
+              } else if (index === -1 && options?.first) current.methods.unshift(implementation.method)
               else if (index === -1) current.methods.push(implementation.method)
               else current.methods[index] = implementation.method
               if ("authorize" in implementation) {
@@ -391,16 +401,40 @@ const layer = Layer.effect(
       return entries
     }
 
-    const createCredential = Effect.fnUntraced(function* (input: Parameters<Credential.Interface["create"]>[0]) {
+    const integrationName = (integrationID: ID) =>
+      state.get().integrations.get(integrationID)?.ref.name ?? integrationID
+
+    // `name` is what the sign-in calls the account, such as its address. Two rows never share a given name; `replaces`
+    // are rows about to go, whose names are free again.
+    const createCredential = Effect.fnUntraced(function* (
+      input: Parameters<Credential.Interface["create"]>[0],
+      options?: { readonly name?: string; readonly replaces?: readonly Credential.Info[] },
+    ) {
       if (input.label !== undefined) return yield* credentials.create(input)
-      const name = state.get().integrations.get(input.integrationID)?.ref.name ?? input.integrationID
-      const labels = new Set((yield* credentials.list(input.integrationID)).map((credential) => credential.label))
+      const name = options?.name ?? integrationName(input.integrationID)
+      const labels = new Set(
+        (yield* credentials.list(input.integrationID))
+          .filter((credential) => !options?.replaces?.some((row) => row.id === credential.id))
+          .map((credential) => credential.label),
+      )
       const label =
         Array.from({ length: labels.size + 1 }, (_, index) => (index === 0 ? name : `${name} ${index + 1}`)).find(
           (candidate) => !labels.has(candidate),
         ) ?? name
       return yield* credentials.create({ ...input, label })
     })
+
+    // The name a person gave a row, as opposed to one that came from the integration or the account. An address with a
+    // number behind it came from createCredential; "OpenAI 2" may be the person's own.
+    const givenName = (row: Credential.Info, integration: string, addresses: readonly (string | undefined)[]) =>
+      row.label === integration ||
+      addresses.some(
+        (name) =>
+          name !== undefined &&
+          (row.label === name || (/^ \d+$/.test(row.label.slice(name.length)) && row.label.startsWith(name))),
+      )
+        ? undefined
+        : row.label
 
     // The shared sign-ins an integration's methods offer; see OAuthImplementation.identity.
     const sharedSignIns = (entry: Entry | undefined) =>
@@ -409,7 +443,7 @@ const layer = Layer.effect(
       )
 
     // The method that made a credential: its own integration's, or the shared sign-in whose credentials live there.
-    const implementationFor = (integrationID: ID, methodID: MethodID) =>
+    const implementationFor = (integrationID: ID, methodID: MethodID): OAuthImplementation | undefined =>
       state.get().integrations.get(integrationID)?.implementations.get(methodID) ??
       Array.from(state.get().integrations.values())
         .flatMap((entry) => Array.from(entry.implementations.values()))
@@ -438,6 +472,10 @@ const layer = Layer.effect(
         label: item.label,
         method: item.value.type,
       })
+      const own = (item: Credential.Info) =>
+        item.value.type === "oauth" && implementationFor(item.integrationID, item.value.methodID)?.retired
+          ? { ...credential(item), experimental: { retired: true as const } }
+          : credential(item)
       const credentials = [
         ...shared.flatMap((group) =>
           group.saved
@@ -451,7 +489,7 @@ const layer = Layer.effect(
             })
             .toReversed(),
         ),
-        ...saved.map(credential).toReversed(),
+        ...saved.map(own).toReversed(),
       ]
       const env = (entry?.methods ?? [])
         .filter((method) => method.type === "env")
@@ -543,13 +581,31 @@ const layer = Layer.effect(
             ?.implementations.get(attempt.methodID)
           const save = Effect.gen(function* () {
             const shared = implementation?.identity?.integrationID
-            // A shared sign-in has one account: signing in again replaces it.
-            const previous = shared ? yield* credentials.list(shared) : []
-            const created = yield* createCredential({
-              integrationID: shared ?? attempt.integrationID,
-              label: attempt.label ?? implementation?.label?.(exit.value),
-              value: exit.value,
-            })
+            const integrationID = shared ?? attempt.integrationID
+            const same = implementation?.same
+            const name = implementation?.label?.(exit.value)
+            // A shared sign-in has one account: signing in again replaces it. Elsewhere only the same account's row goes.
+            const previous =
+              shared || same
+                ? (yield* credentials.list(integrationID)).filter(
+                    (row) => shared || (row.value.type === "oauth" && same?.(row.value, exit.value)),
+                  )
+                : []
+            const kept = shared
+              ? undefined
+              : previous
+                  .map((row) =>
+                    givenName(row, integrationName(integrationID), [
+                      name,
+                      // Another account may answer: the new row never carries the old one's address.
+                      row.value.type === "oauth" ? implementation?.label?.(row.value) : undefined,
+                    ]),
+                  )
+                  .find((label) => label)
+            const created = yield* createCredential(
+              { integrationID, label: attempt.label ?? kept, value: exit.value },
+              { name, replaces: previous },
+            )
             yield* Effect.forEach(
               previous.filter((credential) => credential.id !== created.id),
               (credential) => credentials.remove(credential.id),
@@ -557,7 +613,9 @@ const layer = Layer.effect(
             )
           })
           return yield* implementation?.persist
-            ? implementation.persist(exit.value, save).pipe(Effect.mapError((cause) => new AuthorizationError({ cause })))
+            ? implementation
+                .persist(exit.value, save)
+                .pipe(Effect.mapError((cause) => new AuthorizationError({ cause })))
             : save
         }).pipe(Effect.exit)
         // Persisting attempts cannot be cancelled, expired, or claimed again.
@@ -566,13 +624,16 @@ const layer = Layer.effect(
       }).pipe(Effect.ensuring(close(attempt.scope)))
     }, Effect.uninterruptible)
 
-    const settleCommand = Effect.fnUntraced(function* (attemptID: AttemptID, exit: Exit.Exit<string, unknown>) {
+    const settleCommand = Effect.fnUntraced(function* (
+      attemptID: AttemptID,
+      exit: Exit.Exit<Credential.Value, unknown>,
+    ) {
       const attempt = yield* claim(commandAttempts, attemptID, exit)
       if (!attempt || Exit.isFailure(exit)) return
       const persistence = yield* createCredential({
         integrationID: attempt.integrationID,
         label: attempt.label,
-        value: Credential.Key.make({ type: "key", key: exit.value }),
+        value: exit.value,
       }).pipe(Effect.asVoid, Effect.exit)
       yield* record(commandAttempts, attemptID, attempt, persistence)
       yield* close(attempt.scope)
@@ -660,6 +721,9 @@ const layer = Layer.effect(
       const method = state.get().integrations.get(input.integrationID)?.implementations.get(input.methodID)
       if (!method) {
         return yield* Effect.die(new Error(`OAuth method not found: ${input.integrationID}/${input.methodID}`))
+      }
+      if (method.retired) {
+        return yield* new AuthorizationError({ cause: new Error("This way of signing in has ended. Sign in the new way.") })
       }
       const answer = input.answer ?? {}
       const invalid = answerError(method.method.form, answer)
@@ -757,9 +821,10 @@ const layer = Layer.effect(
           const attempt = (yield* SynchronizedRef.get(commandAttempts)).get(attemptID)
           return yield* Effect.fail(new Error(attempt?.message?.trim() || `Authentication command exited ${exitCode}`))
         }
+        if (method.external) return Credential.External.make({ type: "external", methodID: method.id })
         const credential = (yield* Fiber.join(stdout)).buffer.toString("utf8").trim()
         if (!credential) return yield* Effect.fail(new Error("Authentication command returned no credential"))
-        return credential
+        return Credential.Key.make({ type: "key", key: credential })
       }).pipe(
         Scope.provide(attemptScope),
         Effect.exit,
@@ -854,9 +919,19 @@ const layer = Layer.effect(
         activate: Effect.fn("Integration.connection.activate")((credentialID) => credentials.activate(credentialID)),
         remove: Effect.fn("Integration.connection.remove")(function* (credentialID) {
           const credential = yield* credentials.get(credentialID)
+          // A sealed sign-in whose key store is locked cannot be ended at the provider: deleting it would leave it
+          // valid there. A sealed API key has nothing to revoke, so `locked` is false for it and it is removed.
+          if (!credential && (yield* credentials.locked(credentialID)))
+            return yield* Effect.die(
+              new Error(
+                "This sign-in is sealed and your computer's password store is not open. Unlock it, then remove it.",
+              ),
+            )
           const value = credential?.value
           const implementation =
-            credential && value?.type === "oauth" ? implementationFor(credential.integrationID, value.methodID) : undefined
+            credential && value?.type === "oauth"
+              ? implementationFor(credential.integrationID, value.methodID)
+              : undefined
           const revoke = implementation?.revoke
           if (credential && value?.type === "oauth" && revoke && implementation.revokeRequired) {
             yield* revoke(value).pipe(Effect.orDie)

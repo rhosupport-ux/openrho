@@ -189,8 +189,8 @@ function nextFiles(
   if (previous.status === "debouncing" || previous.status === "loading")
     effects.push({ type: "file.abort", attempt: previous.attempt })
 
-  // Only paths are searched: an empty query lists recent files, and a space means prose or a session title.
-  if (!query.trim() || /\s/.test(query)) return IDLE_FILES
+  // Only paths are searched: an empty query lists the folder itself, and a space means prose or a session title.
+  if (/\s/.test(query)) return IDLE_FILES
   const attempt = ++issued.value
   effects.push({ type: "file.debounce", attempt, delayMs: MENTION_FILE_DEBOUNCE_MS })
 

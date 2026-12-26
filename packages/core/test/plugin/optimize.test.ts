@@ -1,16 +1,16 @@
 import { describe, expect } from "bun:test"
-import { SystemPart } from "@opencode/ai/effect"
-import { Agent } from "@opencode/core/agent"
-import { Plugin } from "@opencode/core/plugin"
-import { PluginHooks } from "@opencode/core/plugin/hooks"
-import { PluginHost } from "@opencode/core/plugin/host"
-import { IdentityPlugin } from "@opencode/core/plugin/identity"
-import { OptimizePlugin } from "@opencode/core/plugin/optimize"
-import { Session } from "@opencode/core/session"
-import { SessionSystemPrompt } from "@opencode/core/session/system-prompt"
-import type { SessionHooks } from "@opencode/plugin/effect/session"
-import { Model } from "@opencode/schema/model"
-import { Provider } from "@opencode/core/provider"
+import { SystemPart } from "@openrho/ai/effect"
+import { Agent } from "@openrho/core/agent"
+import { Plugin } from "@openrho/core/plugin"
+import { PluginHooks } from "@openrho/core/plugin/hooks"
+import { PluginHost } from "@openrho/core/plugin/host"
+import { IdentityPlugin } from "@openrho/core/plugin/identity"
+import { OptimizePlugin } from "@openrho/core/plugin/optimize"
+import { Session } from "@openrho/core/session"
+import { SessionSystemPrompt } from "@openrho/core/session/system-prompt"
+import type { SessionHooks } from "@openrho/plugin/effect/session"
+import { Model } from "@openrho/schema/model"
+import { Provider } from "@openrho/core/provider"
 import { Effect } from "effect"
 import { testEffect } from "../lib/effect"
 import { PluginTestLayer } from "./fixture"
@@ -24,6 +24,11 @@ import PROMPT_ANTHROPIC from "../../src/plugin/system-prompt/anthropic.txt"
 const it = testEffect(PluginTestLayer)
 const fallback = SessionSystemPrompt.make([])
 const appended = `${fallback}\n\n${SessionSystemPrompt.render(PROMPT_ANTHROPIC, [])}`
+// What a model is sent: a prompt of its own has our four sections behind it, ours and what is added to it stand as written.
+const sent = (prompt: string, tools: string[]) =>
+  [PROMPT_GPT, PROMPT_GPT_6_2, PROMPT_ASTRA, PROMPT_TRINITY].includes(prompt)
+    ? SessionSystemPrompt.replace(prompt, tools)
+    : SessionSystemPrompt.render(prompt, tools)
 const makeHost = Effect.gen(function* () {
   const agents = yield* Agent.Service
   const plugins = yield* Plugin.Service
@@ -45,6 +50,16 @@ const context = (id: string, system = fallback): SessionHooks["context"] => ({
   ),
   options: {},
 })
+
+const OURS = ["# When something is missing", "# RHOBEAR", "# Stay current", "# Safety"]
+// The headings of ours as they stand in a prompt, each as often as it stands there.
+const ours = (text = "") => text.split("\n").filter((line) => OURS.includes(line))
+
+// Who the model is, and that it never claims a test it did not see: every model gets these two, too.
+const LINES = [
+  "You are Rho, the AI in OpenRho, an open coding harness made by RHOBEAR. Don't introduce yourself.",
+  "Never say that code works or tests passed unless you saw it",
+]
 
 describe("OptimizePlugin", () => {
   it.effect("selects model-lab prompts through session context hooks", () =>
@@ -122,9 +137,7 @@ describe("OptimizePlugin", () => {
             .pipe(
               Effect.tap(() =>
                 Effect.sync(() =>
-                  expect(event.system.map((part) => part.text)).toEqual([
-                    SessionSystemPrompt.render(expected, Object.keys(event.tools)),
-                  ]),
+                  expect(event.system.map((part) => part.text)).toEqual([sent(expected, Object.keys(event.tools))]),
                 ),
               ),
             )
@@ -150,10 +163,10 @@ describe("OptimizePlugin", () => {
       yield* hooks.trigger("session", "context", event)
 
       expect(event.system.map((part) => part.text)).toEqual([
-        SessionSystemPrompt.render(PROMPT_GPT, Object.keys(event.tools)),
+        sent(PROMPT_GPT, Object.keys(event.tools)),
         "Project instructions",
       ])
-      expect(event.system[0]?.text).not.toContain("${OPENCODE_TOOL_GUIDANCE}")
+      expect(event.system[0]?.text).not.toContain("${OPENRHO_TOOL_GUIDANCE}")
       expect(Object.keys(event.tools).sort()).toEqual(["edit", "glob", "grep", "patch", "read", "shell", "write"])
     }),
   )
@@ -212,6 +225,45 @@ describe("OptimizePlugin", () => {
     }),
   )
 
+  // One model of each family: whichever words a model has of its own, ours come with them, and once.
+  it.effect("gives every family of model our four sections and two lines exactly once", () =>
+    Effect.gen(function* () {
+      const hooks = yield* PluginHooks.Service
+      const pluginHost = yield* makeHost
+      yield* Effect.forEach(OptimizePlugin.Plugins, (plugin) => plugin.effect(pluginHost), {
+        discard: true,
+      })
+      const ids = [
+        "claude-sonnet-4",
+        "gpt-5",
+        "gpt-6.2-sol",
+        "gpt-6-astra",
+        "gpt-oss-120b",
+        "trinity-large",
+        "muse-spark-1.2",
+        "qwen3.8-27b",
+      ]
+
+      yield* Effect.forEach(
+        ids,
+        (id) => {
+          const event = context(id)
+          return hooks.trigger("session", "context", event).pipe(
+            Effect.tap(() =>
+              Effect.sync(() => {
+                expect([id, ours(event.system[0]?.text)]).toEqual([id, OURS])
+                const times = LINES.map((line) => (event.system[0]?.text ?? "").split(line).length - 1)
+                expect([id, times]).toEqual([id, [1, 1]])
+                expect([id, ours(OptimizePlugin.apply(fallback, id, Object.keys(event.tools)))]).toEqual([id, OURS])
+              }),
+            ),
+          )
+        },
+        { discard: true },
+      )
+    }),
+  )
+
   it.effect("preserves tools and an explicit agent system prompt by default", () =>
     Effect.gen(function* () {
       const agents = yield* Agent.Service
@@ -246,7 +298,7 @@ describe("OptimizePlugin", () => {
       yield* hooks.trigger("session", "context", trinity)
 
       expect(gemini.system[0]?.text).toBe(fallback)
-      expect(trinity.system[0]?.text).toBe(SessionSystemPrompt.render(PROMPT_TRINITY, Object.keys(trinity.tools)))
+      expect(trinity.system[0]?.text).toBe(sent(PROMPT_TRINITY, Object.keys(trinity.tools)))
     }),
   )
 
@@ -281,7 +333,7 @@ describe("OptimizePlugin", () => {
           Effect.gen(function* () {
             const event = context(id)
             yield* hooks.trigger("session", "context", event)
-            expect(event.system[0]?.text).toBe(SessionSystemPrompt.render(prompt, Object.keys(event.tools)))
+            expect(event.system[0]?.text).toBe(sent(prompt, Object.keys(event.tools)))
             expect(Object.keys(event.tools).sort()).toEqual(["edit", "glob", "grep", "patch", "read", "shell", "write"])
           }),
         { discard: true },
@@ -325,7 +377,7 @@ describe("OptimizePlugin", () => {
       yield* hooks.trigger("session", "compaction", unknown)
       expect(listCalls).toBe(2)
       expect(unknown.system.map((part) => part.text)).toEqual([
-        SessionSystemPrompt.render(PROMPT_GPT, Object.keys(unknown.tools)),
+        sent(PROMPT_GPT, Object.keys(unknown.tools)),
         IdentityPlugin.identity({ name: "unknown-gpt-5", ref: unknown.model }),
       ])
     }),

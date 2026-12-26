@@ -17,6 +17,9 @@ export default {
   "sheet.openFailed": "This sheet could not be opened",
   "sheet.paintFailed": "This part of the sheet could not be shown",
   "sheet.tabs": "Sheets",
+  "point.placeholder": "What should change here?",
+  "point.add": "Add",
+  "point.send": "Send",
   "problem.compound": "This file is password-protected or saved in an older Office format.",
   "problem.format": "This file is not a valid Office document.",
 }

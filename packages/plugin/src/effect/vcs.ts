@@ -1,6 +1,6 @@
-import type { VcsApi } from "@opencode/client/effect/api"
-import type { FileDiff } from "@opencode/schema/file-diff"
-import type { Vcs } from "@opencode/schema/vcs"
+import type { VcsApi } from "@openrho/client/effect/api"
+import type { FileDiff } from "@openrho/schema/file-diff"
+import type { Vcs } from "@openrho/schema/vcs"
 import type { Effect } from "effect"
 import type { Transform } from "./registration.js"
 
@@ -29,13 +29,15 @@ export interface VcsDefinition {
   readonly name: string
   readonly init?: (input: VcsScope) => Effect.Effect<void, unknown>
   readonly info: (input: VcsScope) => Effect.Effect<Vcs.Info, unknown>
+  /** How far HEAD stands from its base and its upstream; providers that cannot count leave it out. */
+  readonly counts?: (input: VcsScope) => Effect.Effect<Vcs.Counts | null, unknown>
   readonly base?: (input: VcsScope) => Effect.Effect<Vcs.Base | null, unknown>
   readonly branches: (input: VcsBranchesInput) => Effect.Effect<Vcs.BranchList, unknown>
   readonly status: (input: VcsScope) => Effect.Effect<readonly Vcs.FileStatus[], unknown>
   readonly diff: (input: VcsDiffInput) => Effect.Effect<readonly FileDiff.Info[], unknown>
 }
 
-export interface VcsDomain extends Omit<VcsApi<unknown>, "init"> {
+export interface VcsDomain extends Omit<VcsApi<unknown>, "init" | "pullRequest" | "pushed" | "openPullRequest"> {
   readonly transform: Transform<VcsEditor>
   readonly reload: () => Effect.Effect<void>
 }

@@ -4,13 +4,14 @@ import { contenderPool, spawnServiceContender } from "../service-contender.js"
 import { defaultEnsureTiming, ensureTiming, type EnsureTiming } from "../service-timing.js"
 import { matchesVersion } from "../service-version.js"
 import { PtyHandoff } from "../pty-handoff.js"
-import { decide, fallback, headers, probeResult, same } from "../service-probe.js"
+import { RestartNote } from "../restart-note.js"
+import { decide, fallback, headers, ownerExists, probeResult, same } from "../service-probe.js"
 
 export * from "../service.js"
 export { fallback, headers }
 export { notOlderThan, older } from "../service-version.js"
 
-// Find, start, and stop the local opencode background service.
+// Find, start, and stop the local openrho background service.
 //
 // The registration file is the complete discovery contract. This module is
 // intentionally implemented with Node APIs so Promise clients do not need
@@ -32,6 +33,10 @@ export async function ensure(options: EnsureOptions = {}): Promise<Endpoint> {
   const pool = contenderPool(timing)
   let timeouts: { readonly info: Info; readonly count: number } | undefined
   let announced = false
+  // A registered service whose start failed is replaced once before the failure is the caller's.
+  let retried = false
+  // A service that is still starting, or running but too busy to answer yet, is alive: the deadline does not end it.
+  let starting = false
 
   const announce = (reason: "missing" | "version-mismatch", previousVersion?: string) => {
     if (announced) return
@@ -39,7 +44,7 @@ export async function ensure(options: EnsureOptions = {}): Promise<Endpoint> {
     options.onStart?.(reason, previousVersion)
   }
   const spawnContender = async () => {
-    const [command, ...args] = options.command ?? ["opencode", "serve", "--service"]
+    const [command, ...args] = options.command ?? ["openrho", "serve", "--service"]
     if (command === undefined) throw new Error("Missing service command")
     try {
       return spawnServiceContender(command, args, await PtyHandoff.environment(options.file ?? fallback(), options.env))
@@ -50,15 +55,16 @@ export async function ensure(options: EnsureOptions = {}): Promise<Endpoint> {
 
   try {
     while (true) {
-      if (Date.now() >= deadline)
+      if (Date.now() >= deadline && !starting && (!pool.alive() || pool.failure() !== undefined))
         throw pool.failure() ?? new Error("Timed out waiting for the background service to start")
       const registration = await registered(options.file, timing.requestTimeout)
+      starting = registration.service?.state === "waiting" || registration.busy
       if (registration.timedOut && registration.info !== undefined) {
         timeouts = {
           info: registration.info,
           count: timeouts !== undefined && same(timeouts.info, registration.info) ? timeouts.count + 1 : 1,
         }
-        if (timeouts.count >= 3) {
+        if (timeouts.count >= (registration.busy ? timing.unansweredBusy : timing.unanswered)) {
           announce("missing")
           console.warn("Background service is unresponsive; recovery cannot preserve persistent terminals")
           await PtyHandoff.clear(options.file ?? fallback())
@@ -73,7 +79,14 @@ export async function ensure(options: EnsureOptions = {}): Promise<Endpoint> {
         pool.serviceAnswered()
         const service = registration.service
         const decision = decide(service, options)
-        if (decision._tag === "fail") throw decision.error
+        if (decision._tag === "fail") {
+          if (service.state !== "failed" || retried) throw decision.error
+          // A service whose start failed keeps its registration, so every later start would meet the same failure.
+          retried = true
+          announce("missing")
+          await stop({ file: options.file }).catch(() => undefined)
+          pool.evict(service.info.pid)
+        }
         if (decision._tag === "reuse") {
           await PtyHandoff.complete(options.file ?? fallback(), service.info)
           return service.endpoint
@@ -82,13 +95,14 @@ export async function ensure(options: EnsureOptions = {}): Promise<Endpoint> {
           announce("version-mismatch", service.version)
           if (service.state !== "ready")
             console.warn("Background service is not ready; replacement cannot preserve persistent terminals")
-          await stop({ file: options.file, pty: decision.pty }).catch(() => undefined)
+          await stop({ file: options.file, pty: decision.pty, restarting: true }).catch(() => undefined)
           pool.evict(service.info.pid)
         }
       } else {
         const failed = pool.reap()
         if (failed !== undefined) throw failed
-        if (pool.shouldRecruit(registration.info !== undefined)) {
+        // A second service would only fight the busy one for its port.
+        if (!registration.busy && pool.shouldRecruit(ownerExists(registration.info))) {
           announce("missing")
           pool.add(await spawnContender())
         }
@@ -103,6 +117,10 @@ export async function ensure(options: EnsureOptions = {}): Promise<Endpoint> {
 /** Stop the registered local service. */
 export async function stop(options: StopOptions = {}) {
   const info = await read(options.file)
+  // First of all, since what the old service saves from here on is no sign that a chat was at work. Without the note the
+  // chats that are at work wait for their person, which is no reason to keep the old service.
+  if (options.restarting && info !== undefined)
+    await RestartNote.leave(options.file ?? fallback()).catch(() => undefined)
   // Terminal handoff is best-effort; it must never keep the old service running.
   await (
     options.pty === "handoff" && info !== undefined
@@ -124,7 +142,7 @@ async function read(file?: string) {
 
 async function registered(file?: string, timeout?: number) {
   const info = await read(file)
-  if (info === undefined) return { info: undefined, service: undefined, timedOut: false }
+  if (info === undefined) return { info: undefined, service: undefined, timedOut: false, busy: false }
   return { info, ...(await probeResult(info, timeout)) }
 }
 

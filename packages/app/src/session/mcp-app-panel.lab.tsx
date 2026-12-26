@@ -1,16 +1,16 @@
-import type { SessionMessageAssistantTool, SessionMessageInfo } from "@opencode/client/promise"
-import type { McpAppSource } from "@opencode/session-ui/context"
-import type { SessionDocument } from "@opencode/session-ui/document"
-import { CURRENT_SESSION_ID, LAB_MODEL, LAB_TIME, editThenTestDocument } from "@opencode/session-ui/lab"
-import { McpAppPanel } from "@opencode/session-ui/tools/mcp-app-panel"
-import { McpAppPanelContent } from "@opencode/session-ui/tools/mcp-app-view"
-import { Icon } from "@opencode/ui/icon"
-import { IconButton } from "@opencode/ui/icon-button"
+import type { SessionMessageAssistantTool, SessionMessageInfo } from "@openrho/client/promise"
+import type { McpAppSource } from "@openrho/session-ui/context"
+import type { SessionDocument } from "@openrho/session-ui/document"
+import { CURRENT_SESSION_ID, LAB_MODEL, LAB_TIME, editThenTestDocument } from "@openrho/session-ui/lab"
+import { McpAppPanel } from "@openrho/session-ui/tools/mcp-app-panel"
+import { McpAppPanelContent } from "@openrho/session-ui/tools/mcp-app-view"
+import { Icon } from "@openrho/ui/icon"
+import { IconButton } from "@openrho/ui/icon-button"
 import { createSignal, For, onCleanup, Show } from "solid-js"
 import { SessionPreview } from "./lab-model"
 
 export default {
-  title: "OpenCode/Session/MCP App side panel",
+  title: "OpenRho/Session/MCP App side panel",
   id: "app-mcp-app-side-panel",
   component: SessionPreview,
   parameters: { layout: "fullscreen" },
@@ -254,7 +254,7 @@ function Story() {
   return (
     <SessionPreview
       title="Plan the team offsite"
-      description="opencode · mcp-app-side-panel"
+      description="openrho · mcp-app-side-panel"
       document={document}
       flags={{ mcp_apps: true }}
       mcpApp={source}

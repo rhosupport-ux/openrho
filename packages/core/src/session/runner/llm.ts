@@ -1,11 +1,12 @@
 export * as SessionRunnerLLM from "./llm.js"
 
-import { Message } from "@opencode/ai/effect"
+import { Message } from "@openrho/ai/effect"
 import { and, desc, eq, inArray, sql } from "drizzle-orm"
 import { Cause, Effect, Exit, FiberMap, Layer } from "effect"
 import { Database } from "../../database/database.js"
 import { Bus } from "../../bus.js"
 import { CodeModeAgents } from "../../codemode/agents.js"
+import type { Agent } from "../../agent.js"
 import { ServerHandoff } from "../../codemode/handoff-signal.js"
 import { Environment } from "../../environment/index.js"
 import { Flag } from "../../flag.js"
@@ -16,6 +17,7 @@ import { InstructionState } from "../instruction-state.js"
 import { SessionCompaction } from "../compaction.js"
 import { CodeModeRepl } from "../../codemode/repl.js"
 import { SessionContext } from "../context.js"
+import { RhoChat } from "../../rho/chat.js"
 import { SessionEvent } from "../event.js"
 import { SessionInbox } from "../inbox.js"
 import { SessionBackground } from "../background.js"
@@ -29,11 +31,17 @@ import { SessionStore } from "../store.js"
 import { SessionMessageTable } from "../sql.js"
 import { SessionTitle } from "../title.js"
 import { MediaLimit } from "../media-limit.js"
+import { SessionPictureCleanup } from "../picture-cleanup.js"
 import { ThinkingSignature } from "../thinking-signature.js"
 import { toSessionError } from "../to-session-error.js"
 import { DrainResult, reach, Service, type Interface, type Position } from "./index.js"
 import { Snapshot } from "../../snapshot.js"
-import { makeLocationNode } from "@opencode/util/effect/app-node"
+import { makeLocationNode } from "@openrho/util/effect/app-node"
+import { KeyedMutex } from "../../effect/keyed-mutex.js"
+import { Mcp } from "../../mcp/index.js"
+import { Permission } from "../../permission.js"
+import { McpTool } from "../../tool/mcp.js"
+import { SessionPictureWords } from "../picture-words.js"
 import { aiClient } from "../../effect/app-node-platform.js"
 import { StepFailedError } from "../error.js"
 import { SessionRunnerRetry } from "./retry.js"
@@ -74,6 +82,90 @@ const layer = Layer.effect(
     const repl = yield* CodeModeRepl.Service
     const mediaLimits = yield* MediaLimit.Service
     const signatures = yield* ThinkingSignature.Service
+    const mcp = yield* Mcp.Service
+    const permission = yield* Permission.Service
+    const vision = SessionPictureWords.make()
+    // What the person said to the question about this chat's pictures. The rules come first and may change any time.
+    const looks = new Map<SessionSchema.ID, boolean>()
+    const asking = KeyedMutex.makeUnsafe<SessionSchema.ID>()
+    /**
+     * Whether pictures of this chat may go to Vision: asked as for any other call of its tool, once in a chat. Where
+     * nobody sits, as in a helper's chat or a timer's run, only what is allowed already goes; nothing waits.
+     */
+    const mayLook = Effect.fnUntraced(function* (input: {
+      readonly session: SessionSchema.Info
+      readonly agent: Agent.ID
+      readonly someone: boolean
+      readonly focus: string
+      readonly pictures: number
+    }) {
+      const server = yield* mcp.account()
+      if (server === undefined) return false
+      const sessionID = input.session.id
+      const tool = (yield* mcp.tools()).find((item) => item.server === server && item.name === SessionPictureWords.TOOL)
+      const request: Permission.AssertInput = {
+        sessionID,
+        agent: input.agent,
+        action: McpTool.name(server, SessionPictureWords.TOOL),
+        resources: ["*"],
+        save: ["*"],
+        metadata: { input: { pictures: input.pictures, ...(input.focus ? { focus: input.focus } : {}) } },
+        facts: {
+          connector: tool ? McpTool.connectorFacts(tool) : { server, tool: SessionPictureWords.TOOL },
+          why: SessionPictureWords.why(input.pictures),
+        },
+      }
+      if (yield* permission.allows(request).pipe(Effect.catch(() => Effect.succeed(false)))) return true
+      if (!input.someone) return false
+      // Switched off since: a yes from before does not hold against it, and nothing is asked.
+      if (
+        !(yield* permission.assertNotDenied(request).pipe(
+          Effect.as(true),
+          Effect.catch(() => Effect.succeed(false)),
+        ))
+      )
+        return false
+      const said = looks.get(sessionID)
+      if (said !== undefined) return said
+
+      return yield* permission.assert(request).pipe(
+        Effect.as(true),
+        // A standing yes is the rules' to keep: remembered here too, it would outlive the person taking it back.
+        Effect.tap(() =>
+          permission.allows(request).pipe(
+            Effect.catch(() => Effect.succeed(false)),
+            Effect.map((standing) => (standing ? undefined : looks.set(sessionID, true))),
+          ),
+        ),
+        // A no with words is an error, a plain no ends the tool that asked as a defect. Here it ends nothing: today's words.
+        Effect.catchTag("Permission.CorrectedError", () => Effect.sync(() => (looks.set(sessionID, false), false))),
+        Effect.catch(() => Effect.succeed(false)),
+        Effect.catchDefect((defect) => {
+          if (!(defect instanceof Permission.DeclinedError)) return Effect.die(defect)
+          // An engine that stopped is no answer of the person's.
+          if (!defect.ended) looks.set(sessionID, false)
+
+          return Effect.succeed(false)
+        }),
+      )
+    })
+    // The words Vision already gave for this chat's pictures. They stand in the chat, on the line that told the person.
+    const pictureWords = Effect.fnUntraced(function* (sessionID: SessionSchema.ID) {
+      return SessionPictureWords.recall(
+        (yield* db
+          .select({ data: SessionMessageTable.data })
+          .from(SessionMessageTable)
+          .where(
+            and(
+              eq(SessionMessageTable.session_id, sessionID),
+              eq(SessionMessageTable.type, "synthetic"),
+              sql`json_extract(${SessionMessageTable.data}, '$.metadata.notice') = ${SessionPictureWords.NOTICE}`,
+            ),
+          )
+          .all()
+          .pipe(Effect.orDie)).map((row) => row.data),
+      )
+    })
     // Title generation starts once input is visible and must not delay model execution.
     const titles = yield* FiberMap.make<SessionSchema.ID, void, never>()
 
@@ -222,7 +314,7 @@ const layer = Layer.effect(
                   )
                   // A control admitted during context preparation owns this boundary.
                   if (promoted === undefined) return undefined
-                  if (promoted > 0 && !selected.session.parentID && SessionTitle.isUntitled(selected.session))
+                  if (promoted > 0 && !selected.session.parentID && (yield* title.due(selected.session)))
                     yield* FiberMap.run(titles, sessionID, title.generate(sessionID), {
                       onlyIfMissing: true,
                     })
@@ -271,6 +363,9 @@ const layer = Layer.effect(
       return loaded
     })
 
+    // One try per run: a clean-up that failed is not tried again before each of its steps.
+    const picturesFailed = new Map<SessionSchema.ID, number>()
+
     /** Owns logical Step policy; each attempt owns its streaming, tools, and durable settlement. */
     const runStep = Effect.fn("SessionRunner.runStep")(function* (
       first: SessionContext.Loaded,
@@ -287,6 +382,8 @@ const layer = Layer.effect(
       let recoverSignature = true
       let recoverContinuation = true
       let retryAttempt: number | undefined
+      // A media trim already answers the maker's limit for this retry; a clean-up can wait for the next step.
+      let trimmedMedia = false
       while (true) {
         // Reuse boundary preparation once; retries refresh context without delivering more input.
         const loaded =
@@ -296,10 +393,35 @@ const layer = Layer.effect(
           ))
         initial = undefined
         const estimate = SessionCompaction.estimatePrompt(loaded)
-        const compacted = yield* compaction.compact({ reason: "auto", context: loaded, estimate })
-        if (compacted.status === "failed") return yield* new StepFailedError({ error: compacted.error })
+        // A maker's learned picture limit is lower than the house's 20, so it decides when the clean-up starts.
+        const pictureAt = SessionPictureCleanup.threshold(
+          mediaLimits.bounds(sessionID, loaded.model)?.counts?.image?.trigger,
+        )
+        const pictures = SessionPictureCleanup.count(loaded.messages)
+        const cleanPictures =
+          pictures >= (picturesFailed.get(sessionID) ?? 0) &&
+          !trimmedMedia &&
+          loaded.model.capabilities.input.includes("image") &&
+          SessionPictureCleanup.due(pictures, pictureAt)
+        trimmedMedia = false
+        const compacted = yield* compaction.compact({
+          reason: "auto",
+          context: loaded,
+          estimate,
+          ...(cleanPictures ? { pictures: { at: pictureAt } } : {}),
+        })
+        if (compacted.status === "failed") {
+          // A clean-up is protection, not the turn's work: a failure leaves the request to media bounding and the
+          // maker's own retry rather than ending the turn.
+          if (!cleanPictures) return yield* new StepFailedError({ error: compacted.error })
+          picturesFailed.set(sessionID, pictures + SessionPictureCleanup.RETRY_AFTER)
+          yield* Effect.logWarning("picture clean-up failed", { sessionID, error: compacted.error })
+        }
         if (compacted.status === "completed") {
-          mediaLimits.clearSession(sessionID)
+          picturesFailed.delete(sessionID)
+          // A picture clean-up keeps the maker's learned picture limit: it is a property of the maker, not of how
+          // long this chat is, and the next cycle must still start at 16 when the maker said 16.
+          if (!cleanPictures) mediaLimits.clearSession(sessionID)
           assistantMessageID = SessionMessage.ID.create()
           continue
         }
@@ -311,6 +433,47 @@ const layer = Layer.effect(
           tools: loaded.tools,
           initial: loaded.initial,
           messages: loaded.messages,
+        })
+        // Our own connector and no other: whoever else names a tool like this gets no picture.
+        const look: SessionPictureWords.Look = (args) =>
+          Effect.gen(function* () {
+            const server = yield* mcp.account()
+            if (server === undefined) return undefined
+            return yield* mcp.callTool({ server, name: SessionPictureWords.TOOL, args, sessionID })
+          })
+        const blind = !loaded.model.capabilities.input.some((item) => item.startsWith("image"))
+        const account = blind ? yield* mcp.accountState() : undefined
+        // Where Vision is for this chat, so a picture's way out says to add, turn on, sign in, or check what they have.
+        const visionHere: SessionPictureWords.Here =
+          account === undefined
+            ? "absent"
+            : Permission.Policy.isActionDenied(
+                  Permission.Policy.fromRules(loaded.agent.info.permissions, loaded.session.permissions ?? []),
+                  McpTool.name(account.server, SessionPictureWords.TOOL),
+                )
+              ? "off"
+              : account.state === "ready"
+                ? "there"
+                : account.state
+        const describePicture = Effect.fnUntraced(function* (picture: SessionModelRequest.PictureAsk) {
+          const may = asking.withLock(sessionID)(
+            mayLook({
+              session: loaded.session,
+              agent: loaded.agent.id,
+              someone: loaded.session.parentID === undefined && SessionPictureWords.personAsked(loaded.messages),
+              focus: picture.focus,
+              pictures: picture.pictures,
+            }),
+          )
+          const words = yield* vision.wordsFor({ ...picture, sessionID }, yield* pictureWords(sessionID), look, may)
+          if (words?.fresh)
+            yield* bus.publish(SessionEvent.Synthetic, {
+              sessionID,
+              text: SessionPictureWords.TOLD,
+              description: SessionPictureWords.LINE,
+              metadata: SessionPictureWords.kept(SessionPictureWords.key(picture.data), words.description),
+            })
+          return words?.description
         })
         const prepared = yield* context.request
           .primary({
@@ -326,6 +489,9 @@ const layer = Layer.effect(
             toolChoice: stepLimitReached ? "none" : undefined,
             webSocket: "session",
             inputTokens: estimate,
+            // A model that cannot see gets words from our Vision, once per picture; the person sees one short line.
+            describePicture,
+            vision: visionHere,
           })
           .pipe(
             // The hook event holds every message from before images are bounded, screenshots included, and is a separate
@@ -387,9 +553,11 @@ const layer = Layer.effect(
                   const detail = [failure.message, failure.reason.body]
                     .filter((v): v is string => Boolean(v))
                     .join("\n")
-                  return mediaLimits.recordCountFailure(sessionID, loaded.model, detail, media.counts)
+                  trimmedMedia = mediaLimits.recordCountFailure(sessionID, loaded.model, detail, media.counts)
+                  return trimmedMedia
                 }
-                return mediaLimits.recordPayloadFailure(sessionID, loaded.model, media.bytes)
+                trimmedMedia = mediaLimits.recordPayloadFailure(sessionID, loaded.model, media.bytes)
+                return trimmedMedia
               }),
             recoverSignature: Effect.sync(() => {
               if (!recoverSignature) return false
@@ -401,6 +569,18 @@ const layer = Layer.effect(
         retryAttempt = undefined
         const completed = yield* SessionStep.Outcome.$match(outcome, {
           Completed: Effect.fnUntraced(function* (outcome) {
+            if (
+              !outcome.needsContinuation &&
+              loaded.agent.id === RhoChat.agentID &&
+              RhoChat.madeUp(yield* store.context(sessionID))
+            ) {
+              yield* bus.publish(SessionEvent.Synthetic, {
+                sessionID,
+                text: RhoChat.CORRECT,
+                metadata: { notice: RhoChat.NOTICE },
+              })
+              return true
+            }
             // The Session is about to go idle, which leaves the background summary time to finish.
             if (!outcome.needsContinuation)
               yield* compaction.precompute(
@@ -546,6 +726,8 @@ export const node = makeLocationNode({
     Flag.node,
     LocationLifecycle.node,
     Environments.node,
+    Mcp.node,
+    Permission.node,
     aiClient,
     SessionContext.node,
     SessionModelTransport.node,

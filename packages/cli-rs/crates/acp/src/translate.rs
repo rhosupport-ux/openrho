@@ -5,13 +5,13 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use indexmap::{Equivalent, IndexMap};
-use opencode_api::de::Raw;
-use opencode_api::generated::{
+use openrho_api::de::Raw;
+use openrho_api::generated::{
     FormInfo, PermissionAskedData, SessionCreatedData, SessionID, SessionInboxCancelled, SessionInboxDelivered,
     SessionInboxEnqueuedData, SessionInboxItem, SessionMessageAssistantFinish, SessionStructuredError, TokenUsageInfo,
     V2Event,
 };
-use opencode_util::json_object;
+use openrho_util::json_object;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
@@ -22,7 +22,7 @@ use crate::error::Failure;
 use crate::tools::{self, DiffSource, Part};
 use crate::update::{Chunk, Content, Id, Input, Kind, Meta, Update};
 
-const RETRY_META: &str = "opencode/retry";
+const RETRY_META: &str = "openrho/retry";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StartKind {
@@ -123,7 +123,7 @@ pub struct TurnState {
     pub execution_error: Option<SessionStructuredError>,
 }
 
-/// A scheduled retry, as `_meta["opencode/retry"]` shows it.
+/// A scheduled retry, as `_meta["openrho/retry"]` shows it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Retry {
@@ -457,7 +457,7 @@ fn session_event<'a>(
             let data = &scheduled.data;
             let retry = Retry {
                 attempt: data.attempt,
-                next_retry_at: opencode_util::time::iso(data.at),
+                next_retry_at: openrho_util::time::iso(data.at),
                 error: forwarded(incoming).clone(),
             };
             state.retries.insert(session_id.to_owned(), retry.clone());

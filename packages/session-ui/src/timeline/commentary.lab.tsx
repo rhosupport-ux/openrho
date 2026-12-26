@@ -1,4 +1,4 @@
-import type { SessionMessageAssistant } from "@opencode/client/promise"
+import type { SessionMessageAssistant } from "@openrho/client/promise"
 import type { SessionDocument } from "../document"
 import { CURRENT_SESSION_ID, LAB_MODEL, LAB_TIME } from "../lab/current-session-fixtures"
 import { labTool } from "../lab/current-session-scenarios"
@@ -7,7 +7,7 @@ import { timelinePresets, type TimelinePlacement } from "./detail"
 import { SessionTimeline } from "./session-timeline"
 
 export default {
-  title: "OpenCode/Conversation/Commentary",
+  title: "OpenRho/Conversation/Commentary",
   id: "current-session-commentary",
   component: SessionTimeline,
   parameters: { layout: "fullscreen" },

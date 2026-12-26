@@ -9,6 +9,7 @@ import { Shutdown } from "../lifecycle/shutdown"
 const LEVELS = { debug: "Debug", info: "Info", warn: "Warn", error: "Error" } as const
 
 import { DesktopCli } from "../service/desktop-cli"
+import { getKeepServiceRunning } from "../service/keep-running"
 import { DesktopStorage } from "../storage"
 import type { PluginHost } from "./host"
 import { createDriver, loadedHost } from "./machine"
@@ -25,7 +26,7 @@ export interface Interface {
   readonly configure: (window: number, servers: readonly PluginEndpoint[]) => void
 }
 
-export class Service extends Context.Service<Service, Interface>()("opencode/desktop/Plugins") {}
+export class Service extends Context.Service<Service, Interface>()("openrho/desktop/Plugins") {}
 
 export const layer = Layer.effect(
   Service,
@@ -59,6 +60,7 @@ export const layer = Layer.effect(
             servers,
             appState: lifecycle.state,
             restart: lifecycle.restart,
+            keepsService: getKeepServiceRunning,
             log: (message, data) => runFork(Effect.logError(message, data)),
             write: (level, message, data) => runFork(Effect.logWithLevel(LEVELS[level])(message, data)),
           })

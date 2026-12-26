@@ -216,6 +216,7 @@ export const dict = {
   "ui.tool.shell.timeout": "A parancs túllépte az időkorlátot",
   "ui.tool.shell.cancelled": "A parancs megszakítva",
   "ui.message.thought": "Gondolat",
+  "ui.message.thoughtFor": "Gondolat · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "Váltás erre a modellre: {{model}}",
   "ui.sessionTurn.retry.attemptLabel": "Kísérlet {{attempt}}",
   "ui.sessionTurn.retry.attemptRetrying": "{{attempt}} – {{line}} kísérlet",

@@ -1,7 +1,7 @@
 export * as MachineTools from "./machine.js"
 
-import type { Context } from "@opencode/plugin/effect/plugin"
-import { ToolFailure } from "@opencode/ai/effect"
+import type { Context } from "@openrho/plugin/effect/plugin"
+import { ToolFailure } from "@openrho/ai/effect"
 import { randomUUID } from "node:crypto"
 import { Effect, Exit, Schema, Stream } from "effect"
 import { Environment } from "../../environment/index.js"
@@ -41,7 +41,7 @@ const UnforwardInput = Schema.Struct({
 const UnforwardOutput = Schema.Struct({ removed: Schema.Boolean })
 
 export const Plugin = {
-  id: "opencode.tool.machine",
+  id: "openrho.tool.machine",
   effect: Effect.fn("MachineTools.Plugin")(function* (ctx: Context) {
     const environment = yield* Environment.Service
     const machines = yield* Machines.Service
@@ -83,9 +83,10 @@ export const Plugin = {
           output: { from: source.resource, to: target.resource },
           content: `${move ? "Moved" : "Copied"} ${source.resource} to ${target.resource}.`,
         }
-        // Two paired workers transfer directly; a workspace sandbox is not a machine on this home, so a transfer with
-        // one streams through the server instead.
+        // Two paired workers transfer directly, where they have a relay to meet on; a workspace sandbox is not a machine
+        // on this home. Any other transfer streams through the server instead.
         if (
+          machines.linkable() &&
           source.machine !== undefined &&
           target.machine !== undefined &&
           !Workspace.isID(source.machine) &&
@@ -143,7 +144,7 @@ export const Plugin = {
           if (move) yield* source.environment.files.remove(source.absolute)
           return
         }
-        const temporary = target.environment.path.join(directory, `.opencode-copy-${randomUUID()}.tmp`)
+        const temporary = target.environment.path.join(directory, `.openrho-copy-${randomUUID()}.tmp`)
         let created = false
         let moved = false
         const writeChunk = (bytes: Uint8Array) =>
@@ -203,7 +204,7 @@ export const Plugin = {
         editor.add({
           name: "copy",
           description:
-            "Copy one file between two machines, or between a machine and this server. A path names a machine (`gpu:~/data.bin`) or this server (`/tmp/data.bin`, `local:~/data.bin`); two machines transfer directly, while a transfer with this server streams through the server. Only single files, not directories.",
+            "Copy one file between two machines, or between a machine and this server. A path names a machine (`gpu:~/data.bin`) or this server (`/tmp/data.bin`, `local:~/data.bin`); two machines transfer directly where a relay is named for them, and any other transfer streams through this server. Only single files, not directories.",
           input: FileInput,
           output: FileOutput,
           options: { namespace: "machine", codemode: true },
@@ -212,7 +213,7 @@ export const Plugin = {
         editor.add({
           name: "move",
           description:
-            "Move one file between two machines, or between a machine and this server. A path names a machine (`gpu:~/data.bin`) or this server (`/tmp/data.bin`, `local:~/data.bin`); two machines transfer directly, while a transfer with this server streams through the server. The source is removed once the copy is written. Only single files, not directories.",
+            "Move one file between two machines, or between a machine and this server. A path names a machine (`gpu:~/data.bin`) or this server (`/tmp/data.bin`, `local:~/data.bin`); two machines transfer directly where a relay is named for them, and any other transfer streams through this server. The source is removed once the copy is written. Only single files, not directories.",
           input: FileInput,
           output: FileOutput,
           options: { namespace: "machine", codemode: true },
@@ -229,6 +230,11 @@ export const Plugin = {
             Effect.gen(function* () {
               const from = `${input.from.machine}:${input.from.port}`
               const to = `${input.to.machine}:${input.to.port}`
+              if (!machines.linkable())
+                return yield* new ToolFailure({
+                  message:
+                    "Two machines can only reach each other over a relay server of the user's own, and none is named. They can name one in the setting experimental.machine_relays and restart the server.",
+                })
               yield* permission.assert({
                 action: "machine_forward",
                 resources: [`${from} ${to}`],
@@ -240,7 +246,13 @@ export const Plugin = {
                 { machine: Environment.ID.make(input.to.machine), port: input.to.port },
               )
               return { output: { id }, content: `Forwarding ${from} to ${to} (${id}).` }
-            }).pipe(Effect.mapError((error) => new ToolFailure({ message: "Unable to forward the port", error }))),
+            }).pipe(
+              Effect.mapError((error) =>
+                error instanceof ToolFailure
+                  ? error
+                  : new ToolFailure({ message: "Unable to forward the port", error }),
+              ),
+            ),
         })
         editor.add({
           name: "unforward",

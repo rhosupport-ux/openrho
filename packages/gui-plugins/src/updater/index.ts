@@ -1,7 +1,7 @@
-import { builtinCatalog } from "@opencode/plugin/gui/builtin"
+import { builtinCatalog } from "@openrho/plugin/gui/builtin"
 import { Schema } from "effect"
-import { Plugin, Store } from "@opencode/plugin/gui"
-import { BuiltinStore } from "@opencode/plugin/gui/builtin"
+import { Plugin, Store } from "@openrho/plugin/gui"
+import { BuiltinStore } from "@openrho/plugin/gui/builtin"
 import en from "./i18n/en"
 
 const ReleaseNotes = Schema.Struct({ enabled: Schema.Boolean })

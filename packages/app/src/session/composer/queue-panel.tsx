@@ -5,13 +5,13 @@ import { AutoScroller, Feedback, PointerActivationConstraints } from "@dnd-kit/d
 import { RestrictToVerticalAxis } from "@dnd-kit/abstract/modifiers"
 import { RestrictToElement } from "@dnd-kit/dom/modifiers"
 import { arrayMove } from "@/runtime/array-move"
-import { Button } from "@opencode/ui/button"
-import { Icon } from "@opencode/ui/icon"
-import { IconButton } from "@opencode/ui/icon-button"
-import { Loader } from "@opencode/ui/loader"
-import { Keybind } from "@opencode/ui/keybind"
-import { Tooltip } from "@opencode/ui/tooltip"
-import { prefersReducedMotion } from "@opencode/ui/motion"
+import { Button } from "@openrho/ui/button"
+import { Icon } from "@openrho/ui/icon"
+import { IconButton } from "@openrho/ui/icon-button"
+import { Loader } from "@openrho/ui/loader"
+import { Keybind } from "@openrho/ui/keybind"
+import { Tooltip } from "@openrho/ui/tooltip"
+import { prefersReducedMotion } from "@openrho/ui/motion"
 import { useLanguage } from "@/runtime/i18n/language"
 import { formatKeybind } from "@/shell/commands/command"
 import type { SessionQueueView } from "./queue"
@@ -77,12 +77,12 @@ export function SessionQueuePanel(props: { queue: SessionQueueView; hidden?: boo
     )
   }
 
+  // Not deferred: the queue can load between the first draw and this effect's first run, which would swallow it.
   createEffect(
     on(
       () => [props.queue.rows(), props.queue.moved?.() ?? NO_MOVES, !!props.hidden] as const,
       ([rows, moved, hidden]) =>
         dispatch({ type: "sync", rows, moved, hidden, stagger: queueStagger(), reducedMotion: prefersReducedMotion() }),
-      { defer: true },
     ),
   )
   onCleanup(() => dispatch(DISPOSED_QUEUE_PANEL_EVENT))

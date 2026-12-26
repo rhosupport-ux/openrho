@@ -1,11 +1,12 @@
 import { createServer } from "node:http"
 import electron from "electron"
-import type { BuiltinMainStorage } from "@opencode/plugin/gui/builtin"
-import type { Embeds } from "@opencode/plugin/gui/main"
-import type { Browser as BrowserRpc } from "@opencode/plugin-browser/rpc"
+import type { BuiltinMainStorage } from "@openrho/plugin/gui/builtin"
+import type { Embeds } from "@openrho/plugin/gui/main"
+import type { Browser as BrowserRpc } from "@openrho/plugin-browser/rpc"
 import type { PageEnd } from "./page-log"
 import type { TabActivity } from "./policy"
 import type { Profile } from "./profile"
+import { createTestPasswords } from "./passwords/test-store"
 
 // The Electron main process of `electron-crash.test.ts`, bundled and run by the pinned Electron. It opens pane pages
 // on a private-looking address, ends their renderers for real (a forced crash, then a kill), fails one load, and ends
@@ -25,7 +26,7 @@ const server = createServer((_request, response) => {
 type Line = { level: string; message: string; data: object }
 
 void electron.app.whenReady().then(async () => {
-  const { Browser } = await import("@opencode/plugin-browser/rpc")
+  const { Browser } = await import("@openrho/plugin-browser/rpc")
   const { createBrowserPage } = await import("./chromium")
   const { createBrowserPane } = await import("./pane")
   const { createHandlePath } = await import("./disk")
@@ -171,6 +172,7 @@ void electron.app.whenReady().then(async () => {
   } as unknown as Profile
 
   const pane = createBrowserPane({
+    passwords: createTestPasswords().store,
     toolbar: false,
     windows: { get: (id) => (id === win.id ? win : undefined), list: () => [win], focused: () => win, on: () => () => undefined },
     t: (key) => key,

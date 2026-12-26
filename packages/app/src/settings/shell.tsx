@@ -1,4 +1,4 @@
-import { useDialog } from "@opencode/ui/context/dialog"
+import { useDialog } from "@openrho/ui/context/dialog"
 import { createEffect, createMemo, For, on, onCleanup, onMount, Show, Switch, Match, type Accessor } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -14,70 +14,95 @@ import { SettingsAppearance } from "./appearance/appearance"
 import { experimentalSettingsAvailable, SettingsExperimental } from "./experimental/experimental"
 import { SettingsKeybinds } from "./keybinds/keybinds"
 import { SettingsNotifications } from "./notifications/notifications"
+import { SettingsVoice } from "./voice/voice"
 import { SettingsProviders } from "./providers/providers"
 import { SettingsModels } from "./models/models"
 import { SettingsRoles } from "./roles/roles"
 import { SettingsSecrets } from "./secrets/secrets"
+import { GuardSettings } from "@/openrho/guard/allowed"
 import { SettingsServerGeneral, SettingsServerList } from "./servers/servers"
 import { SettingsServerSwitcher } from "./servers/switcher"
 import { SettingsServerUnavailable } from "./servers/unavailable"
 import { useSettingsServers, useSettingsServersLoaded } from "./servers/inventory"
 import { serverPagesConnection } from "./servers/machine"
 import { SettingsWorkspaces } from "./workspaces/workspaces"
+import { SettingsMemoryDisk } from "./memory-disk/memory-disk"
 import { useWorkspacesPrefetch } from "./workspaces/queries"
 import { SettingsProjects } from "./workspaces/projects"
-import { SettingsExtensions } from "./providers/extensions"
 import { SettingsAbout } from "./about/about"
+import { SettingsMeet } from "./meet/meet"
 import { SettingsServerDataScope } from "./server-scope"
 import { SettingsNavigation, SettingsPanel, type SettingsNavGroup } from "./navigation"
 import { SettingsProjectGeneral } from "./workspaces/project"
-import { ProjectSettingsExtensions } from "./workspaces/project-extensions"
+import { ProjectLanguageServers } from "./workspaces/project-language-servers"
 import { useSettings } from "./model"
 import { createEnvSecretsEnabled } from "@/secrets/enabled"
 import { useSettingsSurface } from "./surface"
+import { reach } from "@/runtime/server/reach"
 import { settingsViewRedirect } from "./route"
 import { pageIcons, pageLabels } from "./pages"
 import { PluginSettingsPages } from "@/runtime/plugin/settings-page-view"
+import { useOpenRhoFrame } from "@/openrho/frame"
 import "@/settings/settings.css"
 
 const rootClientTabs = [
   { value: "general", icon: pageIcons.general, label: "settings.tab.preferences" },
-  { value: "appearance", icon: pageIcons.appearance, label: "settings.general.section.appearance" },
+  { value: "appearance", icon: pageIcons.appearance, label: "openrho.look" },
   { value: "notifications", icon: pageIcons.notifications, label: "settings.tab.notifications" },
   { value: "shortcuts", icon: pageIcons.shortcuts, label: "settings.tab.shortcuts" },
+  { value: "voice", icon: pageIcons.voice, label: "settings.tab.voice" },
+  { value: "memory-disk", icon: pageIcons["memory-disk"], label: "openrho.memoryDisk.title" },
 ] as const
 
 const serverTabs = [
+  { value: "guard", icon: pageIcons.guard, label: "openrho.guard.tab" },
   { value: "providers", icon: pageIcons.providers, label: "settings.providers.title" },
   { value: "models", icon: pageIcons.models, label: "settings.models.title" },
   { value: "roles", icon: pageIcons.roles, label: "settings.roles.title" },
   { value: "secrets", icon: pageIcons.secrets, label: "settings.tab.secrets" },
-  { value: "extensions", icon: pageIcons.extensions, label: "settings.tab.extensions" },
   { value: "projects", icon: pageIcons.projects, label: "settings.tab.projects" },
   { value: "workspaces", icon: pageIcons.workspaces, label: "settings.tab.workspaces" },
 ] as const
 
 // The heading of each per-server page, which its unreachable state keeps.
 const serverPages = {
+  guard: { title: "openrho.guard.tab", description: "openrho.guard.tab.text" },
   providers: { title: "settings.providers.title", description: "settings.providers.description" },
   models: { title: "settings.models.title", description: "settings.models.description" },
   roles: { title: "settings.roles.title", description: "settings.roles.description" },
   secrets: { title: "settings.secrets.title", description: "settings.secrets.description" },
-  extensions: { title: "settings.tab.extensions", description: "settings.extensions.description" },
   projects: { title: "settings.projects.title", description: "settings.projects.description" },
   workspaces: { title: "settings.tab.workspaces", description: "settings.workspaces.description" },
 } as const
+
+const OPENRHO_FIRST = [
+  "general",
+  "appearance",
+  "voice",
+  "notifications",
+  "shortcuts",
+  "guard",
+  "projects",
+  "workspaces",
+  "secrets",
+  "experimental",
+  "about",
+  "meet",
+]
 
 const experimentalTab = [
   { value: "experimental", icon: pageIcons.experimental, label: "settings.tab.experimental" },
 ] as const
 
-const aboutTab = [{ value: "about", icon: pageIcons.about, label: "settings.tab.about" }] as const
+const aboutTab = [
+  { value: "about", icon: pageIcons.about, label: "settings.tab.about" },
+  { value: "meet", icon: pageIcons.meet, label: "openrho.meet" },
+] as const
 
 const nestedProjectTabs = [
   { value: "general", icon: pageIcons.projects, label: "settings.general.section.general" },
   { value: "workspaces", icon: pageIcons.workspaces, label: "settings.tab.workspaces" },
-  { value: "extensions", icon: pageIcons.extensions, label: "settings.tab.extensions" },
+  { value: "languages", icon: pageIcons.languages, label: pageLabels.languages },
 ] as const
 
 export function SettingsScreen() {
@@ -180,6 +205,7 @@ function RootSettings() {
   const settings = useSettings()
   const surface = useSettingsSurface()
   const inventory = useSettingsServers()
+  const openrho = useOpenRhoFrame()
 
   const [state, setState] = createStore<{ worktreeFilterReset: number; modelProvider: string | undefined }>({
     worktreeFilterReset: 0,
@@ -221,18 +247,35 @@ function RootSettings() {
     surface.plugins
       .pages()
       .filter((item) => include(item.value))
-      .map((item) => ({ value: item.value.id, icon: item.value.icon ?? pageIcons.extensions, label: item.value.title }))
+      .map((item) => ({ value: item.value.id, icon: item.value.icon ?? "extensions", label: item.value.title }))
 
   const visibleServerTabs = createMemo(() =>
     serverTabs.filter(
       (item) =>
-        (item.value !== "roles" || settings.general.modelRoles()) && (item.value !== "secrets" || envSecrets()),
+        // A computer opened through the account's door keeps no settings here: its pages would read refused routes.
+        reach(surface.server()?.key ?? "").settings &&
+        (item.value !== "roles" || settings.general.modelRoles()) &&
+        (item.value !== "secrets" || envSecrets()),
     ),
   )
 
-  const groups = createMemo<SettingsNavGroup[]>(() =>
-    [
-      { items: rootClientTabs.map((item) => ({ ...item, label: language.t(item.label) })) },
+  // OpenRho's own order, words only: what a person sets first, then the parts that also stand on pages of their own.
+  const openrhoGroups = (groups: SettingsNavGroup[]): SettingsNavGroup[] => {
+    const items = groups.flatMap((group) => group.items).map((item) => ({ ...item, icon: undefined }))
+    const first = OPENRHO_FIRST.flatMap((value) => items.filter((item) => item.value === value))
+
+    return [{ items: first }, { items: items.filter((item) => !first.includes(item)) }]
+  }
+
+  const groups = createMemo<SettingsNavGroup[]>(() => {
+    const all: SettingsNavGroup[] = [
+      {
+        items: rootClientTabs.flatMap((item) =>
+          item.value !== "voice" || (platform.platform === "desktop" && platform.voice)
+            ? [{ ...item, label: language.t(item.label) }]
+            : [],
+        ),
+      },
       {
         items: [
           ...visibleServerTabs().map((item) => ({
@@ -259,8 +302,10 @@ function RootSettings() {
           ...aboutTab.map((item) => ({ ...item, label: language.t(item.label) })),
         ],
       },
-    ].filter((group) => group.items.length > 0),
-  )
+    ]
+
+    return (openrho() ? openrhoGroups(all) : all).filter((group) => group.items.length > 0)
+  })
 
   const change = (value: string) => {
     if (value === "workspaces") setState("worktreeFilterReset", (current) => current + 1)
@@ -288,12 +333,45 @@ function RootSettings() {
       <SettingsPanel value="shortcuts">
         <SettingsKeybinds active={surface.view().tab === "shortcuts"} />
       </SettingsPanel>
+      <SettingsPanel value="voice">
+        <SettingsVoice />
+      </SettingsPanel>
+      {/* The page asks an engine, so it stands on the server Settings has selected, like that server's own pages. */}
+      <SettingsPanel value="memory-disk">
+        <Show
+          when={reachable()}
+          keyed
+          fallback={
+            <Show when={surface.server()}>
+              {(entry) => (
+                <SettingsServerUnavailable
+                  entry={entry()}
+                  title={language.t("openrho.memoryDisk.title")}
+                  description={language.t("openrho.memoryDisk.lead")}
+                  headerAction={<SettingsServerSwitcher />}
+                  onManage={() => surface.openServers(entry().key)}
+                  onServerChange={selectServer}
+                />
+              )}
+            </Show>
+          }
+        >
+          {(server) => (
+            <SettingsServerDataScope server={server}>
+              <SettingsMemoryDisk />
+            </SettingsServerDataScope>
+          )}
+        </Show>
+      </SettingsPanel>
       <PluginSettingsPages />
       <SettingsPanel value="experimental">
         <SettingsExperimental />
       </SettingsPanel>
       <SettingsPanel value="about" class="settings-about">
         <SettingsAbout active={surface.view().tab === "about"} />
+      </SettingsPanel>
+      <SettingsPanel value="meet">
+        <SettingsMeet />
       </SettingsPanel>
       <Show
         when={reachable()}
@@ -346,16 +424,11 @@ function RootSettings() {
                 <SettingsRoles directory={activeDirectory()} headerAction={<SettingsServerSwitcher />} />
               </SettingsPanel>
             </Show>
+            <SettingsPanel value="guard">
+              <GuardSettings headerAction={<SettingsServerSwitcher />} />
+            </SettingsPanel>
             <SettingsPanel value="secrets">
               <SettingsSecrets headerAction={<SettingsServerSwitcher />} />
-            </SettingsPanel>
-            <SettingsPanel value="extensions">
-              <SettingsExtensions
-                directory={activeDirectory()}
-                subtab={surface.view().subtab}
-                headerAction={<SettingsServerSwitcher />}
-                onSubtab={(value) => surface.subtab(value)}
-              />
             </SettingsPanel>
             <SettingsPanel value="projects">
               <SettingsProjects
@@ -439,8 +512,8 @@ function ProjectSettings(props: { server: ServerConnection.Any; project: LocalPr
           <SettingsPanel value="workspaces">
             <SettingsWorkspaces projectID={props.project.id} activeDirectory={activeDirectory()} />
           </SettingsPanel>
-          <SettingsPanel value="extensions">
-            <ProjectSettingsExtensions subtab={surface.view().subtab} onSubtab={(value) => surface.subtab(value)} />
+          <SettingsPanel value="languages">
+            <ProjectLanguageServers />
           </SettingsPanel>
         </SettingsNavigation>
       </LocationProvider>

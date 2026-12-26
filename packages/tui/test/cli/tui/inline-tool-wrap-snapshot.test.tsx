@@ -31,25 +31,25 @@ const tools: readonly ToolFixture[] = [
   {
     icon: "✱",
     label:
-      'Grep "OPENCODE.*DB|database|sqlite|drizzle|dev.*db|data.*dir|xdg|APPDATA" in packages/opencode/src (151 matches)',
+      'Grep "UPSTREAM.*DB|database|sqlite|drizzle|dev.*db|data.*dir|xdg|APPDATA" in packages/upstream/src (151 matches)',
   },
   {
     icon: "✱",
-    label: 'Glob "**/*db*" in packages/opencode (6 matches)',
+    label: 'Glob "**/*db*" in packages/upstream (6 matches)',
   },
   {
     icon: "→",
-    label: "Read packages/opencode/src/storage/db.ts [offset=1, limit=130]",
+    label: "Read packages/upstream/src/storage/db.ts [offset=1, limit=130]",
   },
   {
     icon: "→",
-    label: "Read packages/opencode/src/index.ts [offset=1, limit=100]",
+    label: "Read packages/upstream/src/index.ts [offset=1, limit=100]",
     error: "No LSP server available for this file type.",
   },
   {
     icon: "✱",
     label:
-      'Grep "export const OPENCODE_DB|OPENCODE_DB|OPENCODE_DEV|Global\\.Path\\.data|data =" in packages/opencode/src (115 matches)',
+      'Grep "export const UPSTREAM_DB|UPSTREAM_DB|UPSTREAM_DEV|Global\\.Path\\.data|data =" in packages/upstream/src (115 matches)',
   },
 ] as const
 
@@ -119,7 +119,7 @@ async function renderFrame(component: () => JSX.Element, options: { width: numbe
   testSetup = await testRender(
     () => (
       <TestTuiContexts>
-        <ConfigProvider config={createTuiResolvedConfig({ theme: { name: "opencode", mode: "dark" } })}>
+        <ConfigProvider config={createTuiResolvedConfig({ theme: { name: "openrho", mode: "dark" } })}>
           <ThemeProvider mode="dark" source={emptyThemeSource}>
             {component()}
           </ThemeProvider>

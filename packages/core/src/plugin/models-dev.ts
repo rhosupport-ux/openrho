@@ -1,6 +1,7 @@
-import { define } from "@opencode/plugin/effect/plugin"
-import { Integration } from "@opencode/schema/integration"
-import { Provider } from "@opencode/schema/provider"
+import { define } from "@openrho/plugin/effect/plugin"
+import { Event } from "@openrho/schema/config"
+import { Integration } from "@openrho/schema/integration"
+import { Provider } from "@openrho/schema/provider"
 import { Effect, Stream } from "effect"
 import { Bus } from "../bus.js"
 import { Flag } from "../flag.js"
@@ -20,9 +21,11 @@ const BEDROCK_PROFILE_ONLY_IDS = [
   "anthropic.claude-opus-4-7",
   "anthropic.claude-opus-4-8",
   "anthropic.claude-opus-5",
+  "anthropic.claude-opus-5-6",
   "anthropic.claude-sonnet-4-5-20250929-v1:0",
   "anthropic.claude-sonnet-5",
   "anthropic.claude-sonnet-5-5",
+  "anthropic.claude-sonnet-5-6",
   "deepseek.r1-v1:0",
   "meta.llama4-maverick-17b-instruct-v1:0",
   "meta.llama4-scout-17b-instruct-v1:0",
@@ -32,7 +35,7 @@ const BEDROCK_PROFILE_ONLY_IDS = [
 ]
 
 export const ModelsDevPlugin = define({
-  id: "opencode.models.dev",
+  id: "openrho.models.dev",
   effect: Effect.fn(function* (ctx) {
     const modelsDev = yield* ModelsDev.Service
     const bus = yield* Bus.Service
@@ -83,6 +86,11 @@ export const ModelsDevPlugin = define({
     yield* flags.changes().pipe(
       Stream.filter((keys) => keys.has("model_speeds") || keys.has("model_promotions")),
       Stream.runForEach(() => get.pipe(Effect.flatMap(apply))),
+      Effect.forkScoped({ startImmediately: true }),
+    )
+    // The person's switch for the list may have just been flipped.
+    yield* bus.subscribe(Event.Updated).pipe(
+      Stream.runForEach(() => modelsDev.refresh()),
       Effect.forkScoped({ startImmediately: true }),
     )
     // A refresh that landed between the initial read and the subscription above published

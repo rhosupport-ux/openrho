@@ -17,6 +17,13 @@ bun install
 bun run --cwd packages/desktop dev
 ```
 
+## What it sends
+
+A newer [list of models](docs/model-list.md) is asked from models.rhobear.ai at start and once a day; nothing about you
+is sent, and Settings turns it off.
+
 ## License
 
 MIT. Built on OpenCode by Anomaly Innovations, Inc., under the MIT License. See [LICENSE](./LICENSE).
+
+The MIT License covers the code. The RHOBEAR and OpenRho names and logos are not part of it: please give your own version its own name and mark.

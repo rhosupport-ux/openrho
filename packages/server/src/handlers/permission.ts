@@ -1,12 +1,12 @@
-import { Instance } from "@opencode/core/instance/service"
-import { Location } from "@opencode/core/location"
-import { Permission } from "@opencode/core/permission"
-import { PermissionSaved } from "@opencode/core/permission/saved"
-import { Session } from "@opencode/core/session"
+import { Instance } from "@openrho/core/instance/service"
+import { Location } from "@openrho/core/location"
+import { Permission } from "@openrho/core/permission"
+import { PermissionSaved } from "@openrho/core/permission/saved"
+import { Session } from "@openrho/core/session"
 import { Effect } from "effect"
 import { HttpApiBuilder, HttpApiSchema } from "effect/http-api"
 import { Api } from "../api"
-import { ConflictError, PermissionNotFoundError, PermissionSavedNotFoundError } from "@opencode/protocol/errors"
+import { ConflictError, PermissionNotFoundError, PermissionSavedNotFoundError } from "@openrho/protocol/errors"
 import { locationErrors, response, sessionInfo } from "../location"
 import { missingSession } from "./session-error"
 
@@ -70,6 +70,9 @@ export const PermissionHandler = HttpApiBuilder.group(Api, "server.permission", 
         "session.permission.list",
         Effect.fnUntraced(function* (ctx) {
           const session = yield* sessionInfo(sessions, ctx.params.sessionID)
+          // Requests live in memory, so a Session without live capabilities has none pending, and asking must not boot
+          // its Location.
+          if (instances.live && !(yield* instances.live(session))) return { data: [] }
           const requests = yield* Permission.Service.use((permission) =>
             permission.forSession(ctx.params.sessionID),
           ).pipe(instances.provide(session), locationErrors)
@@ -88,7 +91,12 @@ export const PermissionHandler = HttpApiBuilder.group(Api, "server.permission", 
         Effect.fnUntraced(function* (ctx) {
           const owned = yield* requireOwnedRequest(ctx.params.sessionID, ctx.params.requestID)
           yield* owned.permission
-            .reply({ requestID: ctx.params.requestID, reply: ctx.payload.decision, message: ctx.payload.message })
+            .reply({
+              requestID: ctx.params.requestID,
+              reply: ctx.payload.decision,
+              message: ctx.payload.message,
+              answer: { scope: ctx.payload.scope, level: ctx.payload.level },
+            })
             .pipe(Effect.catchTag("Permission.NotFoundError", () => missingRequest(ctx.params.requestID)))
           return HttpApiSchema.NoContent.make()
         }),

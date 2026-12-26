@@ -1,84 +1,319 @@
-.voice-call-action {
-  display: flex;
-  justify-content: flex-end;
-  padding-block-start: 4px;
-}
-/* Home is the bottom-right corner, above the composer; a drag offsets it with a transform. */
-.voice-panel {
+/* A live talk: the orb over every screen, and the card it opens into. */
+.or-talk {
   position: fixed;
-  right: 16px;
-  bottom: 168px;
+  right: 20px;
+  bottom: 138px;
   z-index: 50;
-  width: min(340px, calc(100vw - 32px));
-  padding: 6px 6px 6px 12px;
-  border-radius: 10px;
-  background: var(--v2-background-bg-layer-01);
-  box-shadow: var(--v2-elevation-floating);
-  font-size: 13px;
-  line-height: var(--line-height-compact);
-  cursor: grab;
   touch-action: none;
   user-select: none;
 }
-.voice-panel:active {
+.or-talk[data-size="float"] {
+  background: none;
+}
+.or-talk[data-size="card"] {
+  width: min(320px, calc(100vw - 32px));
+  box-sizing: border-box;
+  display: grid;
+  gap: var(--rb-space-3);
+  padding: var(--rb-space-4);
+  border: 1px solid var(--rb-glass-edge);
+  border-radius: var(--rb-radius-l);
+  background: var(--rb-ground);
+  box-shadow: var(--rb-shadow);
+  cursor: grab;
+}
+.or-talk:active {
   cursor: grabbing;
 }
-.voice-controls {
+.or-talk-head {
+  display: grid;
+  justify-items: center;
+  gap: var(--rb-space-2);
+  min-width: 0;
+  text-align: center;
+}
+.or-talk-head small {
+  max-width: 100%;
+  color: var(--rb-muted);
+}
+.or-talk-word {
+  font-size: var(--rb-size-l, 1.25rem);
+}
+.or-talk-looking {
   display: flex;
   align-items: center;
-  gap: 4px;
-  min-height: 28px;
+  gap: var(--rb-space-2);
+  max-width: min(260px, 100%);
+  padding: 4px 10px;
+  border: 1px solid var(--rb-glass-edge);
+  border-radius: 999px;
+  background: var(--rb-ground);
+  color: var(--rb-muted);
+  font: inherit;
+  font-size: var(--rb-size-s, 0.8rem);
+  cursor: pointer;
 }
-.voice-title {
-  flex: 1;
-  min-width: 0;
-  margin-inline-start: 4px;
+.or-talk-orb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--rb-ink);
+  cursor: grab;
+}
+/* A box of its own, so it can grow under the hand. */
+.or-talk-hand {
+  display: grid;
+}
+.or-talk-orb:focus-visible,
+.or-talk-bar button:focus-visible span {
+  box-shadow: var(--rb-focus);
+}
+/* Our dotted orb in ink, red while muted; End is the only other colour on the card. */
+.or-talk-orb {
+  --rb-orb-ink: var(--rb-ink);
+  --rb-orb-ball: var(--rb-ink);
+}
+/* By the microphone, not the word: muted while it talks, the word is Speaking. */
+.or-talk[data-muted] .or-talk-hand {
+  --rb-orb-ink: var(--rb-red);
+  --rb-orb-ball: var(--rb-red);
+}
+/* The dots are 0.63 of the canvas and nothing is drawn above or under them, so the box is shorter than the canvas. */
+.or-talk[data-size="card"] .or-talk-orb {
+  place-content: center;
+  width: 192px;
+  height: 132px;
+}
+.or-talk[data-size="float"] .or-talk-orb {
+  width: 72px;
+  height: 72px;
+  background: var(--rb-ground);
+  box-shadow: var(--rb-shadow);
+}
+/* It speaks up on its own: a ring round it, so it is never taken for an answer. It needs no motion. */
+/* The ring is round the drawing, not the button: with motion off the orb's own word stands beside it in the button. */
+.or-talk[data-state="barging"] .or-talk-orb canvas {
+  border-radius: 50%;
+  outline: 3px solid var(--rb-orb-ball);
+  outline-offset: 1px;
+}
+.or-talk[data-state="barging"][data-size="card"] .or-talk-orb canvas {
+  outline-offset: -30px;
+}
+.or-talk-off {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--rb-ink);
+  color: var(--rb-ground);
+}
+/* The card says it with the red orb, the word and the button; the corner sign is for the small float. */
+.or-talk[data-size="card"] .or-talk-off {
+  display: none;
+}
+.or-talk .dictation-status {
+  position: static;
+  margin: 0;
+  box-shadow: none;
+}
+.or-talk-wave {
+  height: 72px;
+}
+/* The picture the person showed: small, with a cross to take it away. */
+.or-talk-pic {
+  position: relative;
+  justify-self: start;
+}
+.or-talk-pic img {
+  display: block;
+  width: 56px;
+  height: 56px;
+  border: 1px solid var(--rb-glass-edge);
+  border-radius: var(--rb-radius-s);
+  object-fit: cover;
+}
+.or-talk-pic-x {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--rb-ink);
+  color: var(--rb-ground);
+  cursor: pointer;
+}
+.or-talk[data-drag="on"] {
+  outline: 2px dashed var(--rb-ink);
+  outline-offset: 4px;
+}
+.or-talk-said {
+  text-align: center;
+  max-height: 6em;
+  min-height: 3em;
+  margin: 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  color: var(--rb-ink);
+  font-size: var(--rb-size-m);
+  line-height: 1.5;
+}
+.or-talk-said[data-who="me"] {
+  color: var(--rb-muted);
+}
+.or-talk-beside {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--rb-space-2);
+}
+.or-talk-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  align-items: center;
+  gap: var(--rb-space-2);
+}
+.or-talk-bar > button:not(.rb-btn) {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--rb-ink);
+  font: inherit;
+  cursor: pointer;
+}
+.or-talk-bar > button:disabled {
+  opacity: 0.55;
+}
+.or-talk-bar > button > span {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--rb-press);
+}
+.or-talk-bar > [data-kind="mute"][aria-pressed="true"] > span {
+  background: var(--rb-ink);
+  color: var(--rb-ground);
+}
+.or-talk-bar > [data-kind="hold"][aria-pressed="true"] > span {
+  background: var(--rb-ink);
+  color: var(--rb-ground);
+}
+.or-talk-bar > [data-kind="end"] > span {
+  background: var(--rb-red);
+  color: var(--rb-on-accent);
+}
+.or-talk-first.rb-app {
+  background: none;
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+}
+.or-talk-why {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--rb-space-3) 14px;
+}
+.or-talk-why .or-words > * {
+  display: block;
+}
+.or-talk-why small {
+  color: var(--rb-muted);
+  line-height: 1.45;
+}
+.or-talk-go {
+  justify-content: flex-end;
+}
+
+/* Which window the talk may see, and the strip that stands while it sees one. */
+.or-sight {
+  position: fixed;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  box-sizing: border-box;
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 96px);
+  overflow: auto;
+  display: grid;
+  gap: var(--rb-space-3);
+  padding: var(--rb-space-4);
+  border: 1px solid var(--rb-glass-edge);
+  border-radius: var(--rb-radius-l);
+  background: var(--rb-ground);
+  box-shadow: var(--rb-shadow);
+}
+.or-sight h2,
+.or-sight p {
+  margin: 0;
+}
+.or-sight blockquote {
+  margin: 0;
+  max-height: 40vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.or-sight-front {
+  display: grid;
+  gap: var(--rb-space-2);
+  justify-items: center;
+}
+.or-sight-front img {
+  max-height: 40vh;
+  border: 1px solid var(--rb-glass-edge);
+  border-radius: var(--rb-radius-s);
+}
+.or-sight-answers {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--rb-space-3);
+}
+.or-sight ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: var(--rb-space-3);
+}
+.or-sight li button {
+  width: 100%;
+  display: grid;
+  gap: var(--rb-space-2);
+  text-align: start;
+  cursor: pointer;
+}
+.or-sight img {
+  width: 100%;
+  aspect-ratio: 8 / 5;
+  object-fit: contain;
+}
+.or-sight li span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--v2-text-text-base);
 }
-.voice-level {
-  width: 32px;
-  height: 4px;
-  flex-shrink: 0;
-  appearance: none;
-  border: 0;
-  border-radius: 2px;
-  overflow: hidden;
-  background: var(--v2-background-bg-layer-03);
-}
-.voice-level::-webkit-meter-bar {
-  border: 0;
-  background: var(--v2-background-bg-layer-03);
-}
-.voice-level::-webkit-meter-optimum-value {
-  background: var(--v2-icon-icon-accent);
-}
-.voice-status,
-.voice-caption {
-  margin-block: 4px 2px;
-  padding-inline-end: 6px;
-  overflow-wrap: anywhere;
-  color: var(--v2-text-text-base);
-}
-.voice-status {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.voice-latest {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-}
-.voice-captions {
-  max-height: 160px;
-  overflow-y: auto;
-  cursor: auto;
-  touch-action: pan-y;
-}
-.voice-caption span {
-  color: var(--v2-text-text-faint);
+/* It takes the focus so Escape says no; its buttons show where the keys are. */
+.or-sight:focus-visible {
+  outline: none;
 }

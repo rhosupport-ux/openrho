@@ -4,6 +4,8 @@ import type { SessionRequestModel } from "../requests/model"
 export function createSessionComposerRegionController(input: {
   state: SessionRequestModel
   parentID: Accessor<string | undefined>
+  /** The name of the computer the chat runs on, when that is not this one. */
+  computer: Accessor<string | undefined>
   centered: Accessor<boolean>
   onResponseSubmit: () => void
   openParent: () => void
@@ -20,6 +22,7 @@ export function createSessionComposerRegionController(input: {
     setPromptRef: input.setPromptRef,
     setDockRef: input.setDockRef,
     parentID: input.parentID,
+    computer: input.computer,
     child: () => !!input.parentID(),
     showComposer: () => !input.state.blocked() || !!input.parentID(),
   }

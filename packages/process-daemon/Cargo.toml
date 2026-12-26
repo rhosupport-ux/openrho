@@ -1,11 +1,11 @@
 [package]
-name = "opencode-pty"
+name = "openrho-pty"
 version = "0.6.0"
 edition = "2024"
 rust-version = "1.90"
-description = "Persistent PTY service for OpenCode"
+description = "Persistent PTY service for OpenRho"
 license = "MIT"
-repository = "https://github.com/anomalyco/opencode"
+repository = "https://github.com/rhobear75/rho"
 links = "ghostty-vt"
 
 [dependencies]

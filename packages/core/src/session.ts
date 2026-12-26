@@ -1,16 +1,16 @@
 export * as Session from "./session.js"
 export * from "./session/schema.js"
 
-import { AI } from "@opencode/ai/effect"
-import { DateTime, Effect, Layer, Context, Option, Stream } from "effect"
-import { ListAnchor, ListCursor, ListFilter } from "@opencode/schema/session"
+import { AI } from "@openrho/ai/effect"
+import { DateTime, Effect, Fiber, Layer, Context, Option, Stream } from "effect"
+import { ListAnchor, ListCursor, ListFilter } from "@openrho/schema/session"
 import { and, desc, eq } from "drizzle-orm"
 import { Project } from "./project.js"
-import { Model } from "@opencode/schema/model"
+import { Model } from "@openrho/schema/model"
 import { Location } from "./location.js"
 import type { FileSystem } from "./filesystem.js"
 import { SessionMessage } from "./session/message.js"
-import { PromptInput } from "@opencode/schema/prompt-input"
+import { PromptInput } from "@openrho/schema/prompt-input"
 import { Bus } from "./bus.js"
 import { Instance } from "./instance/service.js"
 import { Plugin } from "./plugin/service.js"
@@ -21,8 +21,8 @@ import { SessionMessageTable } from "./session/sql.js"
 import { SessionBlob } from "./session/blob.js"
 import { SessionSchema } from "./session/schema.js"
 import { RelativePath } from "./schema.js"
-import { Agent } from "@opencode/schema/agent"
-import type { Permission } from "@opencode/schema/permission"
+import { Agent } from "@openrho/schema/agent"
+import type { Permission } from "@openrho/schema/permission"
 import { App } from "./app.js"
 import { Slug } from "./util/slug.js"
 import path from "path"
@@ -45,8 +45,8 @@ import {
   SkillNotFoundError,
   SyntheticConflictError,
 } from "./session/error.js"
-import { Node } from "@opencode/util/effect/app-node"
-import { LayerNode } from "@opencode/util/effect/layer-node"
+import { Node } from "@openrho/util/effect/app-node"
+import { LayerNode } from "@openrho/util/effect/layer-node"
 import { CodeModeRepl } from "./codemode/repl.js"
 import { SessionEvent } from "./session/event.js"
 import { SessionInbox } from "./session/inbox.js"
@@ -65,9 +65,11 @@ import { Snapshot } from "./snapshot.js"
 import { Session } from "./session/session.js"
 import { SessionDiff, TurnRangeError } from "./session/diff.js"
 import { LocationServiceMap } from "./location-service-map.js"
-import { FSUtil } from "@opencode/util/fs-util"
-import type { EventLog } from "@opencode/schema/event-log"
-import type { FileDiff } from "@opencode/schema/file-diff"
+import { FSUtil } from "@openrho/util/fs-util"
+import { Global } from "@openrho/util/global"
+import { RhoChat } from "./rho/chat.js"
+import type { EventLog } from "@openrho/schema/event-log"
+import type { FileDiff } from "@openrho/schema/file-diff"
 import { Job } from "./job.js"
 import type { Command } from "./command.js"
 import type { Environment } from "./environment/index.js"
@@ -90,6 +92,7 @@ export const ListInput = SessionStore.ListInput
 export type ListInput = SessionStore.ListInput
 
 const DefaultListLimit = 50
+const REMOVE_WAIT = "5 seconds"
 
 type CreateBaseInput = {
   id?: SessionSchema.ID
@@ -151,7 +154,11 @@ export interface Interface {
     readonly variables?: SessionEnvironment.Variables
   }) => Effect.Effect<SessionEnvironment.Variables | undefined, NotFoundError>
   readonly view: (input: { sessionID: SessionSchema.ID; idle: number }) => Effect.Effect<void, NotFoundError>
-  readonly remove: (sessionID: SessionSchema.ID) => Effect.Effect<void, NotFoundError>
+  /** Refused while it works on another computer, except for the move that holds it here. */
+  readonly remove: (
+    sessionID: SessionSchema.ID,
+    options?: { readonly move?: string },
+  ) => Effect.Effect<void, NotFoundError | ClosedError>
   readonly messages: (
     input: SessionStore.MessagesInput,
   ) => Effect.Effect<SessionMessage.Info[], NotFoundError | MessageDecodeError>
@@ -159,11 +166,11 @@ export interface Interface {
     sessionID: SessionSchema.ID
     messageID: SessionMessage.ID
   }) => Effect.Effect<SessionMessage.Info | undefined>
-  /** Experimental: {@link Interface.messages} with files stored in `blob` left as `media:` refs when the session's location enables `experimental.media_blob`. */
+  /** Experimental: {@link Interface.messages} with files stored in `blob` left as `media:` refs when the session's location is loaded and enables `experimental.media_blob`. */
   readonly messagesWithRefs: (
     input: SessionStore.MessagesInput,
   ) => Effect.Effect<SessionMessage.MediaInfo[], NotFoundError | MessageDecodeError>
-  /** Experimental: {@link Interface.message} with files stored in `blob` left as `media:` refs when the session's location enables `experimental.media_blob`. */
+  /** Experimental: {@link Interface.message} with files stored in `blob` left as `media:` refs when the session's location is loaded and enables `experimental.media_blob`. */
   readonly messageWithRefs: (input: {
     sessionID: SessionSchema.ID
     messageID: SessionMessage.ID
@@ -187,7 +194,7 @@ export interface Interface {
    * unhandled compaction barriers.
    */
   readonly inbox: (sessionID: SessionSchema.ID) => Effect.Effect<SessionInbox.Info[], NotFoundError>
-  /** Experimental: {@link Interface.inbox} with files stored in `blob` left as `media:` refs when the session's location enables `experimental.media_blob`. */
+  /** Experimental: {@link Interface.inbox} with files stored in `blob` left as `media:` refs when the session's location is loaded and enables `experimental.media_blob`. */
   readonly inboxWithRefs: (sessionID: SessionSchema.ID) => Effect.Effect<SessionInbox.MediaInfo[], NotFoundError>
   readonly cancelInbox: (input: InboxItemRef) => Effect.Effect<void, NotFoundError | InboxConflictError>
   readonly steerInbox: (input: InboxItemRef) => Effect.Effect<void, NotFoundError | InboxConflictError>
@@ -204,11 +211,19 @@ export interface Interface {
     after?: number
     follow?: boolean
   }) => Stream.Stream<SessionEvent.DurableEvent | EventLog.Synced, NotFoundError>
-  readonly switchAgent: (input: { sessionID: SessionSchema.ID; agent: Agent.ID }) => Effect.Effect<void, NotFoundError>
-  readonly switchModel: (input: { sessionID: SessionSchema.ID; model: Model.Ref }) => Effect.Effect<void, NotFoundError>
+  readonly switchAgent: (input: {
+    sessionID: SessionSchema.ID
+    agent: Agent.ID
+  }) => Effect.Effect<void, NotFoundError | ClosedError>
+  readonly switchModel: (input: {
+    sessionID: SessionSchema.ID
+    model: Model.Ref
+  }) => Effect.Effect<void, NotFoundError | ClosedError>
   readonly rename: (input: { sessionID: SessionSchema.ID; title: string }) => Effect.Effect<void, NotFoundError>
   readonly archive: (sessionID: SessionSchema.ID) => Effect.Effect<void, NotFoundError>
   readonly unarchive: (sessionID: SessionSchema.ID) => Effect.Effect<void, NotFoundError>
+  /** The Sessions that follow this one's words, see `SessionLetter`. */
+  readonly followers: (sessionID: SessionSchema.ID) => Effect.Effect<SessionSchema.Info[]>
   readonly setMetadata: (input: {
     sessionID: SessionSchema.ID
     metadata: SessionSchema.Metadata
@@ -281,7 +296,7 @@ export interface Interface {
   }
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/Session") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/Session") {}
 
 const layer = Layer.effect(
   Service,
@@ -302,7 +317,15 @@ const layer = Layer.effect(
     const environments = yield* SessionEnvironment.Service
     const locations = yield* LocationServiceMap.Service
     const sessions = yield* Session.make()
+    const global = yield* Global.Service
+    const fs = yield* FSUtil.Service
     const mediaBlob = (session: SessionSchema.Info) => SessionBlob.enabledFor(instances, session)
+    // Reading a chat must not boot its Location: a client reads every recent chat as it opens. Until something else
+    // has booted it, its media comes inline, which every client can read.
+    const mediaRefs = Effect.fnUntraced(function* (session: SessionSchema.Info) {
+      if (instances.live && !(yield* instances.live(session))) return false
+      return yield* mediaBlob(session)
+    })
     const isDurableSessionEvent = (item: Bus.LogItem): item is SessionEvent.DurableEvent =>
       Object.hasOwn(SessionEvent.Durable.cases, item.type)
 
@@ -316,6 +339,9 @@ const layer = Layer.effect(
         const location = parent?.location ?? (input.location && LocationServiceMap.canonical(input.location))
         if (location === undefined)
           return yield* Effect.die(new Error("Session.create requires either location or an existing parentID"))
+        // Each chat on the Chat side starts in an empty folder of its own, which nobody else has made yet.
+        if (input.agent === RhoChat.agentID && RhoChat.ownFolder(global.home, location.directory))
+          yield* fs.ensureDir(location.directory).pipe(Effect.orDie)
         const project = yield* projects.resolve(location.directory)
         const projected = yield* bus
           .publish(
@@ -422,12 +448,26 @@ const layer = Layer.effect(
         return yield* environments.get(input.sessionID)
       }),
       view: (input) => sessions.operations.view(input.sessionID, input),
-      remove: Effect.fn("Session.remove")(function* (sessionID) {
+      remove: Effect.fn("Session.remove")(function* (sessionID, options) {
         yield* result.get(sessionID)
-        yield* execution.interrupt(sessionID)
-        yield* execution.awaitIdle(sessionID)
-        yield* jobs.cancelSession(sessionID)
-        yield* transport.close(sessionID)
+        const away = yield* store.away(sessionID)
+        if (away && !away.over && away.move !== options?.move) return yield* new ClosedError({ sessionID, to: away.to })
+        // A run that cannot end (a tool that does not die, a connection that never closes) never keeps its session.
+        const settling = yield* Effect.forkDetach(
+          execution
+            .interrupt(sessionID)
+            .pipe(
+              Effect.andThen(execution.awaitIdle(sessionID)),
+              Effect.andThen(jobs.cancelSession(sessionID)),
+              Effect.andThen(transport.close(sessionID)),
+            ),
+        )
+        const settled = yield* Fiber.await(settling).pipe(Effect.timeoutOption(REMOVE_WAIT))
+        if (Option.isNone(settled)) {
+          yield* Effect.logWarning("session removed while its run had not ended", { sessionID })
+          // Its commands do not wait for that run: nothing would ever show or stop them again.
+          yield* jobs.cancelSession(sessionID)
+        }
         const children = yield* store.list({ parentID: sessionID })
         // Delete the parent before its children: an interrupted child settles through the report
         // path, and a report admitted just before the parent's deletion wakes an execution whose
@@ -435,7 +475,7 @@ const layer = Layer.effect(
         yield* environments.clear(sessionID)
         yield* bus.publish(SessionEvent.Deleted, { sessionID })
         yield* bus.remove(sessionID)
-        yield* Effect.forEach(children, (child) => result.remove(child.id), { concurrency: 1, discard: true })
+        yield* Effect.forEach(children, (child) => result.remove(child.id, options), { concurrency: 1, discard: true })
       }),
       list: Effect.fn("Session.list")(function* (input = {}) {
         const filter =
@@ -470,13 +510,13 @@ const layer = Layer.effect(
       message: (input) => sessions.operations.message(input.sessionID, input.messageID),
       messagesWithRefs: Effect.fn("Session.messagesWithRefs")(function* (input) {
         const session = yield* result.get(input.sessionID)
-        if (!(yield* mediaBlob(session))) return yield* store.messages(input)
+        if (!(yield* mediaRefs(session))) return yield* store.messages(input)
         return yield* store.messagesWithRefs(input)
       }),
       messageWithRefs: Effect.fn("Session.messageWithRefs")(function* (input) {
         const session = yield* result.get(input.sessionID).pipe(Effect.option)
         if (Option.isNone(session)) return undefined
-        if (!(yield* mediaBlob(session.value))) return yield* result.message(input)
+        if (!(yield* mediaRefs(session.value))) return yield* result.message(input)
         const stored = yield* store.messageWithRefs(input.messageID)
         return stored?.sessionID === input.sessionID ? stored.message : undefined
       }),
@@ -498,7 +538,7 @@ const layer = Layer.effect(
       inbox: sessions.operations.inbox,
       inboxWithRefs: Effect.fn("Session.inboxWithRefs")(function* (sessionID) {
         const session = yield* result.get(sessionID)
-        if (!(yield* mediaBlob(session))) return yield* result.inbox(sessionID)
+        if (!(yield* mediaRefs(session))) return yield* result.inbox(sessionID)
         return yield* SessionInbox.listWithRefs(db, sessionID)
       }),
       cancelInbox: (input) => sessions.operations.cancelInbox(input.sessionID, input.inboxID),
@@ -539,6 +579,7 @@ const layer = Layer.effect(
       rename: (input) => sessions.operations.rename(input.sessionID, input),
       archive: sessions.operations.archive,
       unarchive: sessions.operations.unarchive,
+      followers: store.followers,
       setMetadata: (input) => sessions.operations.setMetadata(input.sessionID, input),
       setPermissions: (input) => sessions.operations.setPermissions(input.sessionID, input),
       cwd: Effect.fn("Session.cwd")(function* (sessionID) {
@@ -626,6 +667,7 @@ export const node: LayerNode.Provider<Service, never, typeof Node.tags.values.gl
     SessionProjector.node,
     LocationServiceMap.node,
     FSUtil.node,
+    Global.node,
     App.node,
   ],
 })

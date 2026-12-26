@@ -12,10 +12,11 @@ import {
   UnknownProviderError,
   type StreamOptions,
   type Usage,
-} from "@opencode/ai/effect"
-import type { SessionCompactionResult } from "@opencode/plugin/effect/session"
-import type { SessionError } from "@opencode/schema/session-error"
-import { makeLocationNode } from "@opencode/util/effect/app-node"
+} from "@openrho/ai/effect"
+import type { SessionCompactionResult } from "@openrho/plugin/effect/session"
+import { ConfigCompaction } from "@openrho/schema/config/compaction"
+import type { SessionError } from "@openrho/schema/session-error"
+import { makeLocationNode } from "@openrho/util/effect/app-node"
 import { Cause, Clock, Context, DateTime, Effect, Exit, Fiber, Layer, Result, Scope, Stream } from "effect"
 import { Agent } from "../agent.js"
 import { Bus } from "../bus.js"
@@ -24,6 +25,7 @@ import { aiClient } from "../effect/app-node-platform.js"
 import { Flag } from "../flag.js"
 import { Job } from "../job.js"
 import { Model } from "../model.js"
+import { ModelRetry } from "../model-retry.js"
 import { State } from "../state.js"
 import { Token } from "../util/token.js"
 import { SessionCompactionBackground } from "./compaction-background.js"
@@ -33,6 +35,8 @@ import { SessionEvent } from "./event.js"
 import { SessionHistory } from "./history.js"
 import type { SessionMessage } from "./message.js"
 import { SessionModelRequest } from "./model-request.js"
+import { SessionPictureCleanup } from "./picture-cleanup.js"
+import { SessionPictureWords } from "./picture-words.js"
 import { SessionRunnerModel } from "./runner/model.js"
 import { SessionRunnerRetry } from "./runner/retry.js"
 import { toLLMMessages } from "./runner/to-llm-message.js"
@@ -43,8 +47,10 @@ import { SessionUsage } from "./usage.js"
 
 export type Settings = {
   auto: boolean
-  /** Room kept free below the model's limits before compacting: a share such as "20%", or tokens. Unset keeps 15%, and at least 16k, free. */
+  /** Room kept free below the model's limits before compacting: a share such as "20%", or tokens. Unset keeps 15%, from 16k to 40k, free. */
   buffer?: number | string
+  /** Tokens at which one model's chats are compacted, by "provider/model". Comes before `buffer`. */
+  at?: Readonly<Record<string, number>>
   /** Tokens of recent conversation kept verbatim beside the summary. */
   keep: number
   /** Summarize in the background as the context nears the threshold, so automatic compaction can swap it in. */
@@ -59,8 +65,17 @@ export type Editor = {
 export type Estimate = { readonly measured: number; readonly estimated: number }
 
 export type Trigger =
-  /** `overflow`: the provider just rejected this context as too long. `estimate` is `estimatePrompt(context)`. */
-  | { readonly reason: "auto" | "overflow"; readonly context: SessionContext.Loaded; readonly estimate?: Estimate }
+  /**
+   * `overflow`: the provider just rejected this context as too long. `estimate` is `estimatePrompt(context)`.
+   * `pictures.at`: this chat carries at least that many pictures, so clean up before the request goes out. It
+   * bypasses the token ceiling, and its `at` is the maker's learned lower limit when there is one.
+   */
+  | {
+      readonly reason: "auto" | "overflow"
+      readonly context: SessionContext.Loaded
+      readonly estimate?: Estimate
+      readonly pictures?: { readonly at: number }
+    }
   /** `inputID` is the `/compact` inbox item, whose message shows the outcome. */
   | { readonly reason: "manual"; readonly context: SessionContext.Loaded; readonly inputID: SessionMessage.ID }
 
@@ -82,7 +97,7 @@ export interface Interface extends State.Transformable<Editor> {
   ) => Effect.Effect<void, E>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/SessionCompaction") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/SessionCompaction") {}
 
 /**
  * A summary fills `text`, and references the messages it keeps verbatim with `metadata.keepID`; history
@@ -125,14 +140,7 @@ type Precomputed = {
 const NOTHING_TO_COMPACT: Failure = { error: { type: "compaction.unavailable", message: "Nothing to compact yet" } }
 /** After each "too long" rejection, the next attempt aims at this share of the first rejected request's size. */
 const SHRINK_STEPS = [0.85, 0.7, 0.5, 0.35]
-// The least of the window kept free for the last reply before compaction and for the summary itself.
-const RESERVE_MIN = 16_000
-/**
- * Share of the window kept free before automatic compaction. Above `RESERVE_MIN`, the margin between it and
- * `summaryRoom` absorbs a large step past the trigger, so the whole conversation still goes out unchanged and reuses
- * the cache. Single steps grew by up to ~22k tokens at p99 in real sessions.
- */
-const RESERVE_SHARE = 0.15
+const RESERVE_MIN = ConfigCompaction.RESERVE_MIN
 /** A common window size, assumed for the compaction request when the model's window is unknown. */
 const UNKNOWN_WINDOW = 200_000
 /** A summary gets at least this much output, or the room left if less, even when the estimate margin leaves less. */
@@ -253,6 +261,11 @@ export const buildPrompt = (update: boolean, legacy = false, jobs = false) => {
 const NUDGE =
   "The previous response did not fill in the required summary template. Do not call tools. Return the summary as text using the exact section headings from the template."
 
+/** Added when a summary replaces old pictures with one line each. */
+const PICTURE_RULES = `Pictures:
+- Every picture older than the newest ${SessionPictureCleanup.KEEP_PICTURES} is written as one line beginning "[Picture:". Keep those lines, with the picture's file name or where it came from and what was said about it, under "## Relevant Files" or "## Important Context".
+- The newest ${SessionPictureCleanup.KEEP_PICTURES} pictures are attached. Mention them only when the conversation needs them.`
+
 /** Summaries written with the previous template carry this catch-all heading. */
 const LEGACY_HEADING = "## Additional Context"
 
@@ -278,7 +291,7 @@ export const layer = Layer.effect(
       initial: () => ({ auto: true, keep: 15_000, background: true }),
       editor: (settings) => ({
         configure: (update) => {
-          Object.assign(settings, update)
+          Object.assign(settings, update, update.at && { at: { ...settings.at, ...update.at } })
         },
       }),
     })
@@ -286,7 +299,7 @@ export const layer = Layer.effect(
     /** The model that writes the summary, and the request size it aims for. */
     const selectModel = Effect.fnUntraced(function* (
       context: SessionContext.Loaded,
-      buffer: Settings["buffer"],
+      settings: Settings,
       native: boolean,
     ) {
       const agent = native ? undefined : yield* agents.get(Agent.ID.make("compaction"))
@@ -299,29 +312,41 @@ export const layer = Layer.effect(
             })
             .pipe(Effect.orElseSucceed(() => undefined)))) ??
         context.model
-      const ceiling = calculateCeiling(model.limit, buffer)
+      const ceiling = calculateCeiling(model.limit, settings, model.ref)
       // An unknown window never triggers auto compaction, but the compaction request still needs a size to aim for.
       const cap = Number.isFinite(ceiling)
         ? ceiling
-        : calculateCeiling({ ...model.limit, context: UNKNOWN_WINDOW }, buffer)
+        : calculateCeiling({ ...model.limit, context: UNKNOWN_WINDOW }, settings, model.ref)
       return { context: model === context.model ? context : { ...context, model }, cap }
     })
 
     const compact = Effect.fn("SessionCompaction.compact")(function* (trigger: Trigger): Effect.fn.Return<Outcome> {
       const settings = state.get()
       const context = trigger.context
+      const pictures = trigger.reason === "manual" ? undefined : trigger.pictures
 
-      // Only the user compacts when automatic compaction is off, overflow included.
+      // Only the user compacts when automatic compaction is off, overflow and picture clean-ups included.
       if (trigger.reason !== "manual" && !settings.auto) return { status: "skipped" }
       if (
         trigger.reason === "auto" &&
-        !due(context, calculateCeiling(context.model.limit, settings.buffer), trigger.estimate)
+        pictures === undefined &&
+        !due(context, ceilingFor(context, settings), trigger.estimate)
       )
         return { status: "skipped" }
+      // The count decides, not the caller: after a clean-up the chat carries two pictures, and one more message must
+      // not clean it up again.
+      if (pictures !== undefined) {
+        const count = SessionPictureCleanup.count(context.messages)
+        if (count <= SessionPictureCleanup.KEEP_PICTURES || count < pictures.at) return { status: "skipped" }
+      }
       const held = precomputed.get(context.session.id)
       precomputed.delete(context.session.id)
-      const native = context.model.compaction?.type === "native"
-      const model = yield* selectModel(context, settings.buffer, native)
+      // A picture clean-up writes its own summary, so a held background summary is stopped rather than left running.
+      if (held && pictures !== undefined) yield* Fiber.interrupt(held.fiber)
+      // A provider's native compaction keeps its own window; a picture clean-up always writes our summary so every
+      // older picture can become a line of words and the newest two can travel beside it.
+      const native = pictures === undefined && context.model.compaction?.type === "native"
+      const model = yield* selectModel(context, settings, native)
       // The provider just rejected this context, so the estimate ran low; the first attempt already aims below it.
       const budget =
         trigger.reason === "overflow"
@@ -333,12 +358,12 @@ export const layer = Layer.effect(
       // opens here, before any wait, so a background summary still being written shows as a running compaction.
       if (trigger.reason !== "manual")
         yield* bus.publish(SessionEvent.Compaction.Started, { sessionID: context.session.id, reason: "auto" })
-      const swapped = held ? yield* usePrecomputed(selected, held, budget, native) : undefined
+      const swapped = held && pictures === undefined ? yield* usePrecomputed(selected, held, budget, native) : undefined
       const compaction = swapped
         ? Effect.succeed(swapped)
         : native
           ? compactNatively(selected, budget, settings.keep)
-          : summarize(selected, budget, settings.keep)
+          : summarize(selected, budget, pictures === undefined ? settings.keep : 0, undefined, pictures !== undefined)
       return yield* compaction.pipe(
         Effect.matchEffect({
           // A window replays only on the model it is stamped with. One a hook supplied for a summary was not written by
@@ -367,9 +392,16 @@ export const layer = Layer.effect(
       if (!settings.background || !settings.auto) return
       const context = yield* load
       if (context.model.compaction?.type === "native") return
+      // A picture-heavy context is cleaned up before its next request; a background summary of it would only carry
+      // the pictures to the maker again.
+      if (
+        context.model.capabilities.input.includes("image") &&
+        SessionPictureCleanup.count(context.messages) >= SessionPictureCleanup.CLEAN_AT
+      )
+        return
       // An unknown window has an infinite ceiling, which this never reaches. Past the ceiling it still starts: at the
       // end of a turn, the next prompt then swaps it in instead of waiting for a summary.
-      const ceiling = calculateCeiling(context.model.limit, settings.buffer)
+      const ceiling = ceilingFor(context, settings)
       const estimate = given ?? estimatePrompt(context)
       const first = context.messages.find((message) => hasMeasuredPrompt(message, context.model.ref))
       const cycleStart = first?.type === "assistant" && first.tokens ? promptTokens(first.tokens) : 0
@@ -404,7 +436,7 @@ export const layer = Layer.effect(
       const age = (yield* Clock.currentTimeMillis) - DateTime.toEpochMillis(anchor.time.created)
       if (age > cacheLifetime(context.model.cache?.ttl) - CACHE_MARGIN) return
 
-      const model = yield* selectModel(context, settings.buffer, false)
+      const model = yield* selectModel(context, settings, false)
       const usage: SessionUsage.Recorded[] = []
       const fiber = yield* summarize({ reason: "auto", context: model.context }, model.cap, settings.keep, {
         messages: context.messages.slice(0, anchorIndex),
@@ -468,6 +500,23 @@ export const layer = Layer.effect(
       return { ...exit.value, metadata: { keepID: held.keepID, ...exit.value.metadata } }
     })
 
+    /**
+     * The point this chat is summed up at. A chosen point can lie below what is left right after a summary (instructions,
+     * tools, the summary and the kept text), or so little under it that a few steps reach it again: another summary could
+     * not help, so such a chat goes on to the usual point.
+     */
+    const ceilingFor = (context: SessionContext.Loaded, settings: Settings) => {
+      const ceiling = calculateCeiling(context.model.limit, settings, context.model.ref)
+      const summed = context.messages.findLastIndex(
+        (message) => message.type === "compaction" && message.status === "completed",
+      )
+      if (summed < 0) return ceiling
+      const first = context.messages.slice(summed + 1).find((message) => hasMeasuredPrompt(message, context.model.ref))
+      if (first?.type !== "assistant" || !first.tokens || promptTokens(first.tokens) + settings.keep < ceiling)
+        return ceiling
+      return Math.max(ceiling, calculateCeiling(context.model.limit, { ...settings, at: {} }, context.model.ref))
+    }
+
     const due = (context: SessionContext.Loaded, ceiling: number, estimate?: Estimate) => {
       const messages = context.messages
       // A compaction just completed; let the runner rebuild the request from it first.
@@ -504,6 +553,7 @@ export const layer = Layer.effect(
       budget: number,
       keep: number,
       background?: Background,
+      pictures?: boolean,
     ): Effect.fn.Return<Result, Failure> {
       const context = trigger.context
       const messages = background?.messages ?? context.messages
@@ -513,14 +563,21 @@ export const layer = Layer.effect(
       const keepID = background ? undefined : split.keepID
 
       const previous = previousCompaction(messages)
-      const prompt = buildPrompt(
-        previous !== undefined,
-        previous?.summary.includes(LEGACY_HEADING) ?? false,
-        yield* flags.enabled("compaction_jobs"),
-      )
+      const prompt = [
+        buildPrompt(
+          previous !== undefined,
+          previous?.summary.includes(LEGACY_HEADING) ?? false,
+          yield* flags.enabled("compaction_jobs"),
+        ),
+        ...(pictures ? [PICTURE_RULES] : []),
+      ].join("\n\n")
       const headings = SUMMARY_TEMPLATE.split("\n").filter((line) => line.startsWith("##"))
       const filled = (text: string) => text.split("\n").some((line) => headings.includes(line.trim()))
-      const prepared = yield* prepare(context, messages, budget)
+      const base = yield* prepare(context, messages, budget)
+      // The summary reads words for every old picture and the newest two as pictures; the same newest two travel in
+      // the checkpoint's metadata so later requests carry them as pictures again.
+      const cleaned = pictures ? SessionPictureCleanup.clean(base.request.messages) : undefined
+      const prepared = cleaned ? { ...base, request: { ...base.request, messages: cleaned.messages } } : base
       // Size the unchanged request with the number that decided to compact: the last response's count plus an
       // estimate of what came after it. Characters overstate a conversation whose old reasoning the provider drops.
       // A hook can still make this request larger than that count; the provider then rejects it and it is resent as
@@ -550,8 +607,8 @@ export const layer = Layer.effect(
             error: {
               type: "compaction.failed",
               message: retry.text.trim()
-                ? "Compaction summary did not match the required template"
-                : "Compaction produced no summary",
+                ? "The model's summary could not be used. Nothing was removed from the chat."
+                : "The model sent no summary. Nothing was removed from the chat.",
             },
           })
         })
@@ -580,9 +637,20 @@ export const layer = Layer.effect(
         },
         background,
       )
-      if (!keepID) return result
+      const metadata = {
+        ...(keepID ? { keepID } : {}),
+        ...(cleaned
+          ? {
+              [SessionPictureCleanup.CLEANUP]: true,
+              [SessionPictureCleanup.PICTURES]: cleaned.pictures,
+              [SessionPictureCleanup.PICTURE_WORDS]: cleaned.words,
+            }
+          : {}),
+        ...result.metadata,
+      }
+      if (Object.keys(metadata).length === 0) return result
       // A compaction hook may choose its own kept range.
-      return { ...result, metadata: { keepID, ...result.metadata } }
+      return { ...result, metadata }
     })
 
     /**
@@ -737,7 +805,7 @@ export const layer = Layer.effect(
           agent: context.agent.id,
           model: context.model.ref,
           hook: prepared.retry,
-          retry: cause.isRetryable,
+          retry: ModelRetry.isRetryable(cause),
         })
         if (!decision.retry) return yield* Effect.fail<Failure>({ error })
         yield* Effect.sleep(decision.delay)
@@ -956,7 +1024,10 @@ export const layer = Layer.effect(
           sessionID,
           reason,
           inputID: trigger.reason === "manual" ? trigger.inputID : undefined,
-          error: outcome.error,
+          error:
+            trigger.reason !== "manual" && trigger.pictures !== undefined && outcome.error.type === "compaction.failed"
+              ? { ...outcome.error, type: SessionPictureCleanup.FAILED }
+              : outcome.error,
           ...usage,
         })
         return { status: "failed", error: outcome.error }
@@ -1176,6 +1247,7 @@ export const recentUserMessages = (
       model.capabilities,
       model.model.provider,
       model.model.api.name,
+      SessionPictureWords.recall(messages),
     ),
   )
   return sendable.slice(oldestToDrop(sendable, estimateMessage, keep))
@@ -1199,6 +1271,7 @@ export const estimatePrompt = (context: SessionContext.Loaded): Estimate => {
       context.model.capabilities,
       context.model.model.provider,
       context.model.model.api.name,
+      SessionPictureWords.recall(context.messages),
     ),
   )
   // The anchor's usage covers its own output, but not its local tool results, which the provider never saw.
@@ -1217,20 +1290,7 @@ export const estimatePrompt = (context: SessionContext.Loaded): Estimate => {
   }
 }
 
-/**
- * The largest request the model takes while leaving room for its reply: `RESERVE_SHARE` of the window, or
- * `RESERVE_MIN` when that is more. A summary request that must be shrunk is aimed at the same size. A window too small
- * to give up `RESERVE_MIN` keeps `RESERVE_SHARE`.
- */
-export const calculateCeiling = (limit: SessionContext.Loaded["model"]["limit"], buffer: Settings["buffer"]) => {
-  // With no window at all, only a provider rejection can limit the request.
-  const window = inputWindow(limit)
-  if (window <= 0) return Number.POSITIVE_INFINITY
-  const tokens = typeof buffer === "string" ? Math.round((window * Number.parseFloat(buffer)) / 100) : buffer
-  // A buffer that leaves no room, such as one set for a larger model, is ignored.
-  if (tokens !== undefined && tokens < window) return window - tokens
-  return window - Math.max(Math.floor(window * RESERVE_SHARE), window >= 2 * RESERVE_MIN ? RESERVE_MIN : 0)
-}
+export const calculateCeiling = ConfigCompaction.ceiling
 
 /**
  * The largest summary request that leaves `RESERVE_MIN` of the window for the summary, or less when the request
@@ -1239,13 +1299,7 @@ export const calculateCeiling = (limit: SessionContext.Loaded["model"]["limit"],
 const summaryRoom = (limit: SessionContext.Loaded["model"]["limit"], output = RESERVE_MIN) =>
   Math.max(0, inputWindow(limit) - Math.min(RESERVE_MIN, output))
 
-/**
- * The largest prompt the model takes, or 0 when unknown. Unknown limits are reported as 0, and an unknown input limit
- * falls back to the context window. The context window also holds the reply, so an input limit above it, as some
- * catalogs and config overrides report, cannot be used in full.
- */
-export const inputWindow = (limit: SessionContext.Loaded["model"]["limit"]) =>
-  limit.input && limit.context ? Math.min(limit.input, limit.context) : limit.input || limit.context
+export const inputWindow = ConfigCompaction.inputWindow
 
 /**
  * Another provider's count may describe a native window this model cannot replay. History then holds the original

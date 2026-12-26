@@ -7,9 +7,9 @@ import { test } from "node:test"
 import { createRequire } from "node:module"
 
 process.env.PLAYWRIGHT_MODULE ??= createRequire(new URL("../packages/app/package.json", import.meta.url)).resolve("@playwright/test")
-const qaUrl = new URL("../.opencode/skills/background-design/qa.mjs", import.meta.url)
+const qaUrl = new URL("../.openrho/skills/background-design/qa.mjs", import.meta.url)
 const fixtures = new URL("./fixtures/background-qa/", import.meta.url)
-const skills = new URL("../.opencode/skills/", import.meta.url)
+const skills = new URL("../.openrho/skills/", import.meta.url)
 const fail = (report) => report.checks.filter((c) => c.status === "fail").map((c) => c.id)
 
 async function fixture(name) {

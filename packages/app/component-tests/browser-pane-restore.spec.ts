@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test"
 import { expect, sourceURL, test } from "../../lab/playwright/test"
 import type { ParentProps } from "solid-js"
-import type { Command } from "@opencode/plugin/gui"
+import type { Command } from "@openrho/plugin/gui"
 import type { Item } from "../src/runtime/plugin/host"
 
 const source = (path: string) => sourceURL(new URL(path, import.meta.url))
@@ -176,7 +176,7 @@ test.beforeEach(async ({ mount, page }) => {
           }),
           {
             id: "review.toggle",
-            title: "Toggle review",
+            title: "Toggle side panel",
             keybind: "mod+shift+r",
             onSelect: props.review,
           },

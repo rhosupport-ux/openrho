@@ -37,7 +37,8 @@ async function setup(opts: { notary?: string; macho?: boolean; runtime?: boolean
     await chmod(path.join(bin, name), 0o755)
   }
   await stub("security", `case "$1" in find-identity) echo '  1) ABCDEF0123 "Developer ID Application: Test (TEAM)"';; esac`)
-  await stub("codesign", `case "$1" in -dvv) printf '%s\\n' "Authority=Developer ID Application: Test (TEAM)" ${opts.runtime === false ? "" : '"CodeDirectory v=20500 flags=0x10000(runtime)"'} ${opts.timestamp === false ? "" : '"Timestamp=Dec 20, 2026 at 10:20:15"'} >&2;; esac`)
+  // Like the real tool it writes more after the Authority line; a reader that stops there must not break the check.
+  await stub("codesign", `case "$1" in -dvv) echo "Authority=Developer ID Application: Test (TEAM)" >&2; sleep 0.05; printf '%s\\n' "TeamIdentifier=TEAM" ${opts.runtime === false ? "" : '"CodeDirectory v=20500 flags=0x10000(runtime)"'} ${opts.timestamp === false ? "" : '"Timestamp=Dec 20, 2026 at 10:20:15"'} >&2;; esac`)
   await stub("ditto", `shift 3; cp "$1" "$2" 2>/dev/null || touch "$2"`)
   await stub("xcrun", `case "$1" in notarytool) echo "${opts.notary ?? "status: Accepted"}";; esac`)
   await stub("spctl", `echo "rejected (the code is valid but does not seem to be an app)" >&2; exit 3`)

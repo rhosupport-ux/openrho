@@ -18,9 +18,12 @@ export type GroupBy = (typeof GROUP_BYS)[number]
 export const groupBysFor = (servers: number) =>
   servers > 1 ? [...GROUP_BYS] : GROUP_BYS.filter((value) => value !== "server")
 
-/** The grouping the list uses. Server with one server reads as None, and the saved choice returns with a second server. */
-export const effectiveGroupBy = (groupBy: GroupBy, servers: number): GroupBy =>
-  groupBy === "server" && servers < 2 ? "none" : groupBy
+/**
+ * The grouping a list uses. A server is the computer its chats run on: with one computer, Group by Server reads as
+ * None, and the saved choice returns with a second computer.
+ */
+export const effectiveGroupBy = (groupBy: GroupBy, computers: number): GroupBy =>
+  groupBy === "server" && computers < 2 ? "none" : groupBy
 
 /** Compact is the one-line `TabNavItem`; Detailed renders `DEFAULT_ROW_LAYOUT`; Custom renders `rowLayout`. */
 export const ROW_DETAILS = ["compact", "detailed", "custom"] as const

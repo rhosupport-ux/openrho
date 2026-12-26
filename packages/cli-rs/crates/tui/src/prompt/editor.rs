@@ -2,18 +2,18 @@
 
 use futures_util::FutureExt;
 use futures_util::future::BoxFuture;
-use opencode_api::generated::{
+use openrho_api::generated::{
     ExperimentalSessionWaitInput, MessageListInput, MessageListInputOrder, SessionBackgroundInput,
     SessionInboxDelivery, SessionInboxListInput, SessionInfo, SessionInterruptInput,
     SessionMessageAssistantContentItem, SessionMessageID, SessionMessageUser, SessionRevertClearInput,
     SessionRevertCommitInput, SessionRevertStageInput,
 };
-use opencode_local::cli_config::Permissions;
-use opencode_local::jsonl::empty_prompt;
-use opencode_plugin::{abi, slot};
-use opencode_store::SessionStatus;
-use opencode_store::location::Location;
-use opencode_ui::motion::{ScannerOptions, ScannerStyle, Spinner, SpinnerColor, scanner_colors, scanner_frames};
+use openrho_local::cli_config::Permissions;
+use openrho_local::jsonl::empty_prompt;
+use openrho_plugin::{abi, slot};
+use openrho_store::SessionStatus;
+use openrho_store::location::Location;
+use openrho_ui::motion::{ScannerOptions, ScannerStyle, Spinner, SpinnerColor, scanner_colors, scanner_frames};
 use opentui::input::Keymap;
 use std::cell::OnceCell;
 use std::path::PathBuf;
@@ -229,7 +229,7 @@ fn commit_take_back(tui: &Tui, session: SessionID, id: SessionMessageID, prompt:
     );
 }
 
-fn interrupt_error(tui: &Tui, error: &opencode_api::error::Error) {
+fn interrupt_error(tui: &Tui, error: &openrho_api::error::Error) {
     tui.toasts.show(ToastOptions::new(Variant::Error, error.tui_message()).duration(Duration::from_millis(5000)));
 }
 
@@ -280,7 +280,7 @@ pub struct Inner {
     footer_row: View,
     location_box: View,
     location_width: Cell<u16>,
-    footer_slots: RefCell<(Option<opencode_plugin::SlotInput>, Vec<opencode_plugin::SlotMount>)>,
+    footer_slots: RefCell<(Option<openrho_plugin::SlotInput>, Vec<openrho_plugin::SlotMount>)>,
     hovered: Cell<bool>,
     running: View,
     /// The session ran at the last refresh; the keymap conditions read it, as they must not lock the store.
@@ -472,7 +472,7 @@ pub fn mount(tui: &Tui, session: Option<&SessionID>) -> Prompt {
         .child(&edge);
     let running = View::new(app).margin_edge(Edge::Left, 1).shrink(0.0).visible(false);
     let footer = Text::new(app, "").truncate(true).wrap(WrapMode::None);
-    let staging = super::r#move::Move::new(app, opencode_ui::motion::enabled(tui.config().info.animations));
+    let staging = super::r#move::Move::new(app, openrho_ui::motion::enabled(tui.config().info.animations));
     let editor_file = Text::new(app, "").truncate(true).wrap(WrapMode::None).shrink(1.0);
     let location_box = View::new(app)
         .row()
@@ -582,7 +582,7 @@ pub fn mount(tui: &Tui, session: Option<&SessionID>) -> Prompt {
     let settings = tui.settings.subscribe(bind!(inner, |inner, tui| {
         let cursor = crate::features::system_commands::cursor(&tui.config());
         inner.textarea.cursor_style(cursor.0, cursor.1);
-        inner.staging.set_animations(opencode_ui::motion::enabled(tui.config().info.animations));
+        inner.staging.set_animations(openrho_ui::motion::enabled(tui.config().info.animations));
         inner.relayout(tui, &abi::Changed::everything());
     }));
     inner.layers.borrow_mut().push(settings);
@@ -721,7 +721,7 @@ impl Inner {
     }
 
     pub(crate) fn text_end(&self) -> u32 {
-        opencode_ui::prompt_input::end(&self.textarea)
+        openrho_ui::prompt_input::end(&self.textarea)
     }
 
     pub(crate) fn shown(&self) -> bool {
@@ -846,7 +846,7 @@ impl Inner {
             (Some(catalog), Some(selection)) => {
                 let (model, provider) = catalog.labels(selection.model.as_ref());
                 Display {
-                    agent: Some(opencode_ui::tool_info::titlecase(selection.agent.id.as_str())),
+                    agent: Some(openrho_ui::tool_info::titlecase(selection.agent.id.as_str())),
                     auto: tui.config().permissions == Permissions::Autoaccept,
                     model,
                     provider,
@@ -861,7 +861,7 @@ impl Inner {
         };
         // Tinting produces an opaque border, even when the source token has alpha.
         let border =
-            opencode_ui::theme::tint(theme.border.base, highlight, if display.agent.is_some() { 1.0 } else { 0.0 });
+            openrho_ui::theme::tint(theme.border.base, highlight, if display.agent.is_some() { 1.0 } else { 0.0 });
         self.frame.border_color(border);
         self.bottom.border_color(border);
         self.metadata.set(&theme, mode, &display, highlight, self.app.size().0);
@@ -886,8 +886,8 @@ impl Inner {
         } else if !self.shows_location() {
             Vec::new()
         } else {
-            let home = opencode_local::paths::home();
-            let directory = opencode_ui::path::abbreviate_home(&self.location(tui).directory, &home);
+            let home = openrho_local::paths::home();
+            let directory = openrho_ui::path::abbreviate_home(&self.location(tui).directory, &home);
             let branch = catalog.as_ref().and_then(|catalog| catalog.branch.as_ref());
             let label = match branch {
                 Some(branch) => format!("{directory}:{branch}"),
@@ -905,7 +905,7 @@ impl Inner {
             .filter(|_| state != LabelState::None)
             .map(|selection| {
                 let width = (self.app.size().0 / 3).clamp(12, 48) as usize;
-                opencode_ui::select::truncate_middle(&selection.label(), width)
+                openrho_ui::select::truncate_middle(&selection.label(), width)
             })
             .unwrap_or_default();
         let color = if state == LabelState::Pending { theme.accent().step(500) } else { theme.text.muted };
@@ -945,7 +945,7 @@ impl Inner {
             }
             return;
         }
-        let animations = opencode_ui::motion::enabled(tui.config().info.animations);
+        let animations = openrho_ui::motion::enabled(tui.config().info.animations);
         let color = if animations { scanner_colors(&scanner(color)) } else { SpinnerColor::from(theme.text.muted) };
         if let Some(spinner) = spinner.as_ref() {
             spinner.set_animations(animations);
@@ -970,13 +970,13 @@ impl Inner {
     }
 
     fn mount_footer(&self, tui: &Tui) {
-        let input = opencode_plugin::SlotInput {
+        let input = openrho_plugin::SlotInput {
             session_id: self.session.as_ref().map(|session| session.0.clone()),
-            prompt: Some(opencode_plugin::slot::PromptFooter {
+            prompt: Some(openrho_plugin::slot::PromptFooter {
                 shell: self.mode.get() == Mode::Shell,
                 show_details: self.interrupt.get() == 0 || self.app.size().0 >= 80,
             }),
-            ..opencode_plugin::SlotInput::default()
+            ..openrho_plugin::SlotInput::default()
         };
         let mut slots = self.footer_slots.borrow_mut();
         if slots.0.as_ref() == Some(&input) {
@@ -1085,7 +1085,7 @@ fn connect_location(inner: &Rc<Inner>) {
     inner.footer.on_hover(bind!(inner, |prompt, _, hovered| {
         prompt.hovered.set(hovered);
         if let Some(tui) = prompt.tui.upgrade() {
-            prompt.footer.mouse_pointer(opencode_ui::click_pointer(prompt.shows_location()));
+            prompt.footer.mouse_pointer(openrho_ui::click_pointer(prompt.shows_location()));
             prompt.refresh(&tui);
         }
     }));

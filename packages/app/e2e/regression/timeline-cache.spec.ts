@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
-import type { OpenCodeEvent, SessionMessageInfo } from "@opencode/client/promise"
-import { timelinePresets } from "@opencode/session-ui/timeline/detail"
+import type { OpenRhoEvent, SessionMessageInfo } from "@openrho/client/promise"
+import { timelinePresets } from "@openrho/session-ui/timeline/detail"
 import { expected, messages } from "../utils/markdown-sessions"
 import { expectPath, holdRoute, seed, sessionHref, type SeedInput } from "../utils/app"
 import type { MockServerConfig } from "../utils/mock-server"
@@ -66,10 +66,10 @@ for (const width of [1440, 390]) {
       const reveal = await page.evaluate(() => window.__coldReveal)
       expect(reveal).toMatchObject({ pending: 0, clipped: [], tables: 1, codeBlocks: 4 })
       expect(Math.abs(reveal?.bottomError ?? Infinity)).toBeLessThanOrEqual(1)
-      // The gap above the composer is part of the tail: the status lane, then the activity pill and its gap.
+      // The gap above the composer is part of the tail: OpenRho's 48px status lane, then the activity pill and its gap.
       const spacer = page.locator('[data-timeline-row="bottom-spacer"]')
       await expect(spacer).toBeVisible()
-      expect(await spacer.evaluate((element) => element.getBoundingClientRect().height)).toBe(92)
+      expect(await spacer.evaluate((element) => element.getBoundingClientRect().height)).toBe(104)
     } finally {
       release.resolve()
     }
@@ -173,8 +173,8 @@ test("reloads a transcript only after inline file links have their final styling
 })
 
 test("keeps verified inline paths across a workspace tab switch", async ({ page }) => {
-  const directory = "C:/OpenCode/InlinePaths"
-  const other = "C:/OpenCode/OtherInlinePaths"
+  const directory = "C:/OpenRho/InlinePaths"
+  const other = "C:/OpenRho/OtherInlinePaths"
   const sourceID = "ses_inline_source"
   const targetID = "ses_inline_target"
   const queries: { query: string; directory: string }[] = []
@@ -368,7 +368,7 @@ test("focuses Find in the selected cached timeline", async ({ page }) => {
 })
 
 test("keeps the old workspace's shell on its own Location while destination history is loading", async ({ page }) => {
-  const destination = "C:/OpenCode/OtherProject"
+  const destination = "C:/OpenRho/OtherProject"
   const requested = Promise.withResolvers<void>()
   const release = Promise.withResolvers<void>()
   const reads: string[] = []
@@ -631,7 +631,7 @@ function part(page: Page, sessionID: string) {
   return page.locator(`[data-timeline-part-id="answer_${sessionID}:text:0"]`)
 }
 
-function textEnded(sessionID: string, directory: string): OpenCodeEvent {
+function textEnded(sessionID: string, directory: string): OpenRhoEvent {
   return {
     id: `evt_text_${sessionID}`,
     created: 4,
@@ -642,7 +642,7 @@ function textEnded(sessionID: string, directory: string): OpenCodeEvent {
   }
 }
 
-// OpenRho's sidebar lists the chats OpenCode's titlebar showed as tabs.
+// OpenRho's sidebar lists the chats upstream's titlebar showed as tabs.
 const tab = chatRow
 
 // The source and target sessions open as titlebar tabs of one expanded project.

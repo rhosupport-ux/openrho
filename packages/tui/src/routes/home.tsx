@@ -1,3 +1,4 @@
+import { useRhoLook } from "../component/rho-look"
 import { Prompt, type PromptRef } from "../component/prompt"
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show, untrack } from "solid-js"
 import type { OptimizedBuffer } from "@opentui/core"
@@ -18,6 +19,9 @@ import { useExit } from "../context/exit"
 import { FadeInText } from "../component/fade-in-text"
 import { orbPalette, orbTier, supportsBraille, type HomeWatermarkRenderable } from "../component/home-watermark"
 import { useConfig } from "../config"
+import { useTuiPaths } from "../context/runtime"
+import { truncateFilePath } from "../ui/file-path"
+import { placeLine } from "../util/path-format"
 
 const hints = [
   ["/", "commands"],
@@ -48,7 +52,8 @@ export function Home() {
   const watermark = createMemo(() =>
     braille && config.orb_watermark !== false ? orbTier(pane().width, pane().height) : undefined,
   )
-  const palette = createMemo(() => orbPalette(theme.background.base, theme.text.base, theme.hue.accent[500]))
+  const look = useRhoLook()
+  const palette = createMemo(() => orbPalette(theme.background.base, theme.text.base, look.orb))
   const renderer = useRenderer()
   let orb: HomeWatermarkRenderable | undefined
   const clearAround = (buffer: OptimizedBuffer) => orb?.clearAround(buffer)
@@ -59,6 +64,13 @@ export function Home() {
   const currentLocation = () => route.location ?? data.location.default()
   const forms = createMemo(() => data.session.form.list("global", currentLocation()) ?? [])
   let sent = false
+  const paths = useTuiPaths()
+  const place = createMemo(() => {
+    const at = location.ref ?? data.location.default()
+    if (!at) return
+    const line = placeLine(at.directory, paths.home, data.location.vcs.info(at)?.branch.current)
+    return truncateFilePath(line, Math.max(1, pane().width - 4))
+  })
 
   // Track only the route location and (when absent) the default location; location.set
   // reads other signals internally and tracking them would re-assert the route location
@@ -129,6 +141,19 @@ export function Home() {
         >
           <Logo />
         </box>
+        <Show when={place()}>
+          {(line) => (
+            <text
+              id="home.place"
+              flexShrink={0}
+              fg={theme.text.muted}
+              bg={watermark() ? theme.background.base : undefined}
+              wrapMode="none"
+            >
+              {line()}
+            </text>
+          )}
+        </Show>
         <box height={1} flexShrink={0} />
         <UpdateNotification width={logoWidth()} />
         <box width="100%" maxWidth={75} zIndex={1000} paddingTop={1} flexShrink={0} position="relative">

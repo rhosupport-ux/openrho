@@ -19,7 +19,7 @@ body:
       required: false
 
   - type: input
-    id: opencode-version
+    id: openrho-version
     attributes:
       label: OpenRho version
       description: What version of OpenRho are you using?

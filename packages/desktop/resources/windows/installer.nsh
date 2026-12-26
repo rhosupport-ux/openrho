@@ -1,10 +1,18 @@
 ; electron-builder names a one-click per-user install directory after the package name, which every
-; channel shares, so OpenCode, OpenCode Beta and OpenCode Dev all installed into one "@opencodedesktop"
+; channel shares, so OpenRho, OpenRho Beta and OpenRho Dev all installed into one "@openrhodesktop"
 ; directory and each channel's installer and uninstaller replaced or deleted the others' files.
 ; Each channel now installs into a directory named after its app ID, like its data directory.
 ; Only the installer moves, and NSIS rejects a variable that the uninstaller build never sets.
 !ifndef BUILD_UNINSTALLER
   Var /GLOBAL sharedInstallDir
+!endif
+
+; Rho, the orb, is this program started with --orb and has its own entry in the Start menu. A preview channel's entry
+; carries its name, so it does not take the place of OpenRho's.
+!if "${PRODUCT_NAME}" == "OpenRho"
+  !define ORB_SHORTCUT "Rho"
+!else
+  !define ORB_SHORTCUT "Rho (${PRODUCT_NAME})"
 !endif
 
 !macro customInit
@@ -31,6 +39,7 @@
   nsExec::ExecToLog '"$SYSDIR\icacls.exe" "$INSTDIR" /grant "*S-1-15-2-2:(OI)(CI)(RX)"'
   Pop $0
   !insertmacro leaveSharedInstall
+  CreateShortCut "$SMPROGRAMS\${ORB_SHORTCUT}.lnk" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "--orb" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" 0
 !macroend
 
 ; Removes this channel's files from the shared directory, and the directory with the files every
@@ -53,9 +62,131 @@
   ${EndIf}
 !macroend
 
+; An update runs the old uninstaller with --updated and must leave the running background service and its program
+; alone. Only a person removing the app gets here past isUpdated.
 !macro customUnInstall
   ${IfNot} ${isUpdated}
     !insertmacro removeStagedUpdates $INSTDIR
+    ; The program of the background service lies in a folder other programs of ours may use too
+    ; (src/main/service/engine-place.ts). It goes with the last of them; a copy in the app's own data always goes.
+    !insertmacro leaveEngine
+    ; The orb's entry in the Start menu, and its own "Start with Windows" (src/main/service/orb-login.ts).
+    Delete "$SMPROGRAMS\${ORB_SHORTCUT}.lnk"
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${APP_ID}.orb"
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "${APP_ID}.orb"
+    ; "Start with Windows" (src/main/service/phone.ts), and the switch Task Manager keeps beside it.
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${APP_ID}"
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "${APP_ID}"
+    !insertmacro removeServiceProgram "$APPDATA\${APP_ID}\cli"
+    ; The updater's copy of this installer, and an update it has downloaded.
+    !ifdef APP_INSTALLER_STORE_FILE
+      Delete "$LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}"
+      ${StdUtils.GetParentPath} $R8 "$LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}"
+      ${If} $R8 != ""
+        RMDir /r "$R8\pending"
+        RMDir $R8
+      ${EndIf}
+    !endif
+  ${EndIf}
+!macroend
+
+; Takes this app out of the engine folder's list of users, and removes the folder when no other installed program is left.
+; users\<app id>.path holds a program's path as UTF-16 without a mark in front; one whose program is gone does not count.
+!macro leaveEngine
+  ${StdUtils.GetParentPath} $R8 $INSTDIR
+  StrCpy $R8 "$R8\ai.rhobear.engine"
+  Delete "$R8\users\${APP_ID}.json"
+  Delete "$R8\users\${APP_ID}.path"
+  StrCpy $2 ""
+  FindFirst $R9 $R7 "$R8\users\*.path"
+  ${DoWhile} $R7 != ""
+    ClearErrors
+    FileOpen $3 "$R8\users\$R7" r
+    ${IfNot} ${Errors}
+      FileReadUTF16LE $3 $4
+      FileClose $3
+      ${If} $4 != ""
+      ${AndIf} ${FileExists} "$4"
+        StrCpy $2 "used"
+      ${EndIf}
+    ${EndIf}
+    FindNext $R9 $R7
+  ${Loop}
+  FindClose $R9
+  ${If} $2 == ""
+    ; No other installed program of ours is left: the command in the terminal goes with the folder.
+    !insertmacro removeCommandPath "$R8\bin"
+    !insertmacro removeServiceProgram "$R8"
+  ${EndIf}
+!macroend
+
+; The app puts the folder of the rho.cmd command link on the person's own PATH (src/main/service/command-link.ts).
+; The uninstaller takes it out again. PowerShell does the whole read and write: NSIS strings stop at 1,024 signs, and a
+; long PATH must never be cut. Entries such as %USERPROFILE%\bin stay as written. The PATH stays inside PowerShell;
+; only the short folder name crosses over.
+!macro removeCommandPath FOLDER
+  InitPluginsDir
+  FileOpen $0 "$PLUGINSDIR\openrho-command-path.ps1" w
+  FileWrite $0 "$$folder = $$env:OPENRHO_COMMAND_FOLDER$\r$\n"
+  FileWrite $0 "if (-not $$folder) { exit 0 }$\r$\n"
+  FileWrite $0 "$$ErrorActionPreference = 'Stop'$\r$\n"
+  FileWrite $0 "$$key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $$true)$\r$\n"
+  FileWrite $0 "$$path = $$key.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)$\r$\n"
+  FileWrite $0 "if (-not $$path) { exit 0 }$\r$\n"
+  FileWrite $0 "$$keep = @($$path -split ';' | Where-Object { $$_ -eq '' -or [Environment]::ExpandEnvironmentVariables($$_).TrimEnd('\','/') -ne $$folder.TrimEnd('\','/') })$\r$\n"
+  FileWrite $0 "$$next = $$keep -join ';'$\r$\n"
+  FileWrite $0 "if ($$next -eq $$path) { exit 0 }$\r$\n"
+  FileWrite $0 "if ($$next) { $$key.SetValue('Path', $$next, [Microsoft.Win32.RegistryValueKind]::ExpandString) } else { $$key.DeleteValue('Path', $$false) }$\r$\n"
+  FileWrite $0 "[Environment]::SetEnvironmentVariable('OPENRHO_PATH_CHANGED', $$null, 'User')$\r$\n"
+  FileClose $0
+  System::Call 'kernel32::SetEnvironmentVariable(t "OPENRHO_COMMAND_FOLDER", t "${FOLDER}")'
+  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\openrho-command-path.ps1"'
+  Pop $0
+!macroend
+
+; The background service outlives the app, and Windows does not delete a running program: stop it, then remove it. A
+; stopped process can hold its file a moment longer, so this tries for up to 10 s.
+!macro removeServiceProgram DIR
+  StrCpy $1 0
+  ${DoWhile} ${FileExists} "${DIR}\*.*"
+    !insertmacro stopProcessesIn "${DIR}"
+    RMDir /r "${DIR}"
+    IntOp $1 $1 + 1
+    ${If} $1 >= 50
+      ${ExitDo}
+    ${EndIf}
+    Sleep 200
+  ${Loop}
+!macroend
+
+; Stops every process whose program lies under DIR.
+!macro stopProcessesIn DIR
+  System::Call "kernel32::CreateToolhelp32Snapshot(i 2, i 0) p .R0"
+  ${If} $R0 <> -1
+    ; PROCESSENTRY32W for the 32-bit uninstaller: nine 4-byte fields, then WCHAR szExeFile[260].
+    System::Alloc 556
+    Pop $R1
+    System::Call "*$R1(i 556)"
+    StrLen $R6 "${DIR}\"
+    System::Call "kernel32::Process32FirstW(p R0, p R1) i .R2"
+    ${DoWhile} $R2 != 0
+      System::Call "*$R1(i, i, i .R3)"
+      ; PROCESS_QUERY_LIMITED_INFORMATION and PROCESS_TERMINATE.
+      System::Call "kernel32::OpenProcess(i 0x1001, i 0, i R3) p .R4"
+      ${If} $R4 != 0
+        StrCpy $R5 ""
+        System::Call "kernel32::QueryFullProcessImageNameW(p R4, i 0, w .R5, *i ${NSIS_MAX_STRLEN}) i .R7"
+        StrCpy $R5 $R5 $R6
+        ${If} $R7 != 0
+        ${AndIf} $R5 == "${DIR}\"
+          System::Call "kernel32::TerminateProcess(p R4, i 1)"
+        ${EndIf}
+        System::Call "kernel32::CloseHandle(p R4)"
+      ${EndIf}
+      System::Call "kernel32::Process32NextW(p R0, p R1) i .R2"
+    ${Loop}
+    System::Free $R1
+    System::Call "kernel32::CloseHandle(p R0)"
   ${EndIf}
 !macroend
 
@@ -137,7 +268,8 @@
       !ifmacrodef setInstallStatus
         !insertmacro setInstallStatus "$(appClosing)"
       !endif
-    ${ElseIf} $1 >= 2000
+    ${ElseIf} $1 >= 8000
+      ; A stopped program can stay in the list for some seconds on a slow computer. 2 s asked people for nothing.
       ${If} ${Cmd} `MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(appCannotBeClosed)" /SD IDCANCEL IDCANCEL`
         Quit
       ${EndIf}

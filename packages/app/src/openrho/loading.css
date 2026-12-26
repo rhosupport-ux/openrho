@@ -1,0 +1,99 @@
+/* Grey shapes while a place loads: the chat list's timing (home/sessions/view.css), for every list and page.
+   Nothing shows for 250 ms, the shapes arrive over 200 ms, leave over 150 ms, and one light sweeps across them in
+   the reading direction every 1.8 s. The times live in loading.ts; only the animation and transitions are here. */
+
+[data-component="loading-shapes"],
+[data-component="chat-shapes"] {
+  opacity: 0;
+  transition: opacity 150ms cubic-bezier(0.4, 0, 1, 1);
+}
+
+[data-component="loading-shapes"][data-visible],
+[data-component="chat-shapes"][data-visible] {
+  opacity: 1;
+  transition: opacity 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  @starting-style {
+    opacity: 0;
+  }
+}
+
+/* One mask across the whole block: a band of light crosses it left to right once in 1.8 s. */
+[data-component="loading-shapes"] .or-sk-sweep,
+[data-component="chat-shapes"] .or-chat-shapes {
+  mask-image: linear-gradient(90deg, rgb(0 0 0 / 0.55) 35%, #000 50%, rgb(0 0 0 / 0.55) 65%);
+  mask-size: 300% 100%;
+  animation: or-loading-sweep 1.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+[data-component="loading-shapes"]:dir(rtl) .or-sk-sweep,
+[data-component="chat-shapes"]:dir(rtl) .or-chat-shapes {
+  animation-direction: reverse;
+}
+
+@keyframes or-loading-sweep {
+  from {
+    mask-position: 100% 0;
+  }
+
+  to {
+    mask-position: 0% 0;
+  }
+}
+
+/* An opened chat before its first message: a message at the right, three lines of an answer at the left, twice.
+   It covers the chat area, so the messages that come take its place without moving anything. */
+[data-component="chat-shapes"] {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+}
+
+.or-chat-shapes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rb-space-6);
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: var(--rb-space-6);
+}
+
+.or-chat-shape-ask {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.or-chat-shape-ask .or-sk {
+  width: min(46%, 280px);
+  height: 36px;
+  border-radius: var(--rb-radius-m);
+}
+
+.or-chat-shape-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-inline-end: 10%;
+}
+
+.or-chat-shape-answer .or-sk {
+  height: 12px;
+  border-radius: 6px;
+}
+
+/* Reduced motion: the shapes stand still and do not fade; they still wait, so a fast answer never flashes. The setting
+   writes this attribute, from the system's wish or from the person's own. */
+:root[data-motion="reduce"] [data-component="loading-shapes"],
+:root[data-motion="reduce"] [data-component="loading-shapes"][data-visible],
+:root[data-motion="reduce"] [data-component="chat-shapes"],
+:root[data-motion="reduce"] [data-component="chat-shapes"][data-visible] {
+  transition: none;
+}
+
+:root[data-motion="reduce"] [data-component="loading-shapes"] .or-sk-sweep,
+:root[data-motion="reduce"] [data-component="chat-shapes"] .or-chat-shapes {
+  animation: none;
+}

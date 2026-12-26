@@ -1,9 +1,9 @@
-import { Badge } from "@opencode/ui/badge"
-import { Icon } from "@opencode/ui/icon"
-import { IconButton } from "@opencode/ui/icon-button"
-import { SegmentedControl, SegmentedControlItem } from "@opencode/ui/segmented-control"
-import { checksum } from "@opencode/util/encode"
-import { formatExecuteOutput } from "@opencode/util/execute-output"
+import { Badge } from "@openrho/ui/badge"
+import { Icon } from "@openrho/ui/icon"
+import { IconButton } from "@openrho/ui/icon-button"
+import { SegmentedControl, SegmentedControlItem } from "@openrho/ui/segmented-control"
+import { checksum } from "@openrho/util/encode"
+import { formatExecuteOutput } from "@openrho/util/execute-output"
 import { For, Index, Match, Show, Switch, createMemo, createSignal, type JSX } from "solid-js"
 import { File } from "../components/file"
 import { CurrentSessionProviders } from "../lab/current-session-lab"
@@ -15,7 +15,7 @@ import "./execute-details-variants.css"
 /* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof -- the sketches lay out whatever JSON a script returned, so they walk values of any shape */
 
 export default {
-  title: "OpenCode/Work/Execute details variants",
+  title: "OpenRho/Work/Execute details variants",
   id: "current-execute-details-variants",
   parameters: {
     layout: "fullscreen",
@@ -34,7 +34,7 @@ type Run = { code: string; output: string; error?: string; calls: Call[] }
 
 type Scenario = "text" | "logs-only" | "array" | "object-logs" | "error"
 
-const wd = "/Users/dev/.local/share/opencode/worktree/012780/connected-location"
+const wd = "/Users/dev/.local/share/openrho/worktree/012780/connected-location"
 
 const file = wd + "/packages/tui/src/component/use-connected.tsx"
 

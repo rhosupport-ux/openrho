@@ -2,7 +2,7 @@ import { createStore, produce, reconcile } from "solid-js/store"
 import { Predicate, Schema, SchemaGetter } from "effect"
 import { batch, createEffect, createMemo, createSignal, onCleanup, onMount, untrack, type Accessor } from "solid-js"
 import { useLocation } from "@solidjs/router"
-import { createSimpleContext } from "@opencode/ui/context"
+import { createSimpleContext } from "@openrho/ui/context"
 import { makeEventListener } from "@solid-primitives/event-listener"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { usePlatform } from "@/runtime/platform/platform"
@@ -75,6 +75,7 @@ export type TabRegions = {
 export type LayoutRoute =
   | { type: "home" }
   | { type: "automations" }
+  | { type: "terminals" }
   | { type: "settings" }
   | { type: "connect" }
   | { type: "components" }
@@ -88,6 +89,8 @@ export const currentRoute = (pathname: string, search: string): LayoutRoute => {
   if (parts.length === 0) return { type: "home" }
 
   if (parts[0] === "automations") return { type: "automations" }
+
+  if (parts[0] === "terminals") return { type: "terminals" }
 
   if (parts[0] === "settings") return { type: "settings" }
 

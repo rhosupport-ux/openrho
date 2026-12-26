@@ -2,7 +2,9 @@ import { expect, test } from "bun:test"
 import { createHandoffController, handoffPrompt, type HandoffJob, type HandoffModel } from "./handoff"
 
 const job = { folder: "/work/site", branch: "fix/login", commit: "abc1234", summary: "Finish login tests" }
+
 const rho = { providerID: "rhobear", id: "rho", name: "Rho", enabled: true }
+
 const other = { ...rho, id: "other" }
 
 function fixture() {
@@ -16,46 +18,86 @@ function fixture() {
   const events: unknown[][] = []
   const accepted = new Set<string>()
   const sessions = new Set(["original"])
+
   const flow = createHandoffController<string, string, HandoffModel>(() => {
     next++
+
     return { sessionID: "session-" + next, promptID: "prompt-" + next }
   })
+
   const getApi = () => {
     const client = endpoint
+
     return {
       list: async () => {
         events.push(["list", client])
+
         if (listError) throw Error("catalog unavailable")
+
         return catalog
       },
       create: async (id: string, draft: HandoffJob, model: HandoffModel) => {
         events.push(["create", client, id, draft.folder, model.id])
         sessions.add(id)
+
         if (pause) await pause
+
         if (createError) throw Error("lost create response")
+
         return id
       },
       prompt: async (sessionID: string, id: string, text: string) => {
         events.push(["prompt", client, sessionID, id, text])
         accepted.add(sessionID + ":" + id)
+
         if (promptError) throw Error("lost prompt response")
       },
     }
   }
+
   const finish = {
-    add: (id: string) => { events.push(["tab", id]); return id },
-    remember: (tab: string, id: string) => { expect(tab).toBe(id); events.push(["route", id]) },
-    close: () => { events.push(["close"]); flow.dismiss() },
-    select: (tab: string) => { events.push(["select", tab]) },
+    add: (id: string) => {
+      events.push(["tab", id])
+
+      return id
+    },
+    remember: (tab: string, id: string) => {
+      expect(tab).toBe(id)
+      events.push(["route", id])
+    },
+    close: () => {
+      events.push(["close"])
+      flow.dismiss()
+    },
+    select: (tab: string) => {
+      events.push(["select", tab])
+    },
   }
+
   return {
-    flow, events, accepted, sessions, start: (draft = job, model = rho) => flow.start(draft, model, getApi, finish),
-    reconnect: () => { endpoint = "new" },
-    setCatalog: (value: HandoffModel[]) => { catalog = value },
-    failList: (value: boolean) => { listError = value },
-    failCreate: (value: boolean) => { createError = value },
-    failPrompt: (value: boolean) => { promptError = value },
-    hold: (value: Promise<void>) => { pause = value },
+    flow,
+    events,
+    accepted,
+    sessions,
+    start: (draft = job, model = rho) => flow.start(draft, model, getApi, finish),
+    reconnect: () => {
+      endpoint = "new"
+    },
+    setCatalog: (value: HandoffModel[]) => {
+      catalog = value
+    },
+    failList: (value: boolean) => {
+      listError = value
+    },
+    failCreate: (value: boolean) => {
+      createError = value
+    },
+    failPrompt: (value: boolean) => {
+      promptError = value
+    },
+    hold: (value: Promise<void>) => {
+      pause = value
+    },
   }
 }
 
@@ -64,9 +106,13 @@ test("approval creates and prompts only a separate session, then routes and sele
   expect(f.events).toEqual([])
   expect(await f.start()).toMatchObject({ kind: "started" })
   expect(f.events).toEqual([
-    ["list", "old"], ["create", "old", "session-1", job.folder, rho.id],
+    ["list", "old"],
+    ["create", "old", "session-1", job.folder, rho.id],
     ["prompt", "old", "session-1", "prompt-1", handoffPrompt(job)],
-    ["tab", "session-1"], ["route", "session-1"], ["close"], ["select", "session-1"],
+    ["tab", "session-1"],
+    ["route", "session-1"],
+    ["close"],
+    ["select", "session-1"],
   ])
   expect([...f.sessions]).toEqual(["original", "session-1"])
   expect(f.flow.pending()).toBeUndefined()
@@ -124,7 +170,11 @@ test("lost prompt response survives dismissal; retries same prompt even if catal
 test("dismiss while submitting blocks a second open/start and uses new transport for the next request", async () => {
   const f = fixture()
   let release!: () => void
-  f.hold(new Promise<void>((resolve) => { release = resolve }))
+  f.hold(
+    new Promise<void>((resolve) => {
+      release = resolve
+    }),
+  )
   expect(f.flow.open()).toBe(true)
   const running = f.start()
   await Promise.resolve()

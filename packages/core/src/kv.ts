@@ -3,7 +3,7 @@ export * as KV from "./kv.js"
 import { and, asc, eq, gt, gte, lt } from "drizzle-orm"
 import { Context, Effect, Layer, Schema } from "effect"
 import { Database } from "./database/database.js"
-import { makeGlobalNode } from "@opencode/util/effect/app-node"
+import { makeGlobalNode } from "@openrho/util/effect/app-node"
 import { KVTable } from "./kv/sql.js"
 
 export type Value = Schema.Json
@@ -31,7 +31,7 @@ export interface Interface {
   readonly scan: (options: ScanOptions) => Effect.Effect<ScanResult>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/KV") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/KV") {}
 
 /** Every entry under `prefix`, following `scan`'s pages in key order. */
 export const scanAll = Effect.fn("KV.scanAll")(function* (kv: Interface, prefix: string, limit?: number) {
@@ -43,6 +43,23 @@ export const scanAll = Effect.fn("KV.scanAll")(function* (kv: Interface, prefix:
     if (page.next === undefined) return entries
     after = page.next
   }
+})
+
+type Client = Database.Interface["db"]
+
+/** Writes `value` only where the key has no entry yet, in one step, so it never replaces what another process wrote. */
+export const create = Effect.fn("KV.create")(function* (db: Client, key: string, value: Value) {
+  yield* db.insert(KVTable).values({ key, value }).onConflictDoNothing().run().pipe(Effect.orDie)
+})
+
+/** Writes `value` only where the key still has an entry, in one step, so it never brings a removed one back. */
+export const replace = Effect.fn("KV.replace")(function* (db: Client, key: string, value: Value) {
+  yield* db
+    .update(KVTable)
+    .set({ value, time_updated: Date.now() })
+    .where(eq(KVTable.key, key))
+    .run()
+    .pipe(Effect.orDie)
 })
 
 const layer = Layer.effect(

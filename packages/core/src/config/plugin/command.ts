@@ -1,9 +1,9 @@
 export * as ConfigCommandPlugin from "./command.js"
 
-import { define } from "@opencode/plugin/effect/plugin"
-import type { Entry } from "@opencode/schema/config"
-import { ConfigCommand } from "@opencode/schema/config/command"
-import { AppProcess } from "@opencode/util/process"
+import { define } from "@openrho/plugin/effect/plugin"
+import type { Entry } from "@openrho/schema/config"
+import { ConfigCommand } from "@openrho/schema/config/command"
+import { AppProcess } from "@openrho/util/process"
 import path from "path"
 import { Effect, Result, SchemaIssue, SchemaParser } from "effect"
 import { ChildProcess } from "effect/process"
@@ -14,15 +14,16 @@ import { Location } from "../../location.js"
 import { Session } from "../../session.js"
 import { SubagentJob } from "../../session/subagent-job.js"
 import { ShellSelect } from "../../shell/select.js"
-import { FSUtil } from "@opencode/util/fs-util"
+import { FSUtil } from "@openrho/util/fs-util"
 import { ConfigMarkdown } from "../markdown.js"
+import { GuardFolder } from "../../guard/folder.js"
 import { ConfigEntryObserver } from "./entry-observer.js"
 
 const decodeCommand = SchemaParser.decodeUnknownResult(ConfigCommand.Info)
 const formatIssue = SchemaIssue.makeFormatterDefault()
 
 export const Plugin = define({
-  id: "opencode.config.command",
+  id: "openrho.config.command",
   effect: Effect.fn(function* (ctx) {
     const config = yield* Config.Service
     const fs = yield* FSUtil.Service
@@ -30,7 +31,16 @@ export const Plugin = define({
       if (entry.type === "document") return [{ commands: entry.info.commands }]
       if (entry.type !== "directory") return []
       const commands = yield* loadDirectory(fs, entry.path)
-      return [{ commands: Object.fromEntries(commands.map((command) => [command.name, command.info])) }]
+      // One that runs something as it is read, in a folder nobody said yes to, is not there.
+      const may = commands.filter(
+        (command) =>
+          !entry.starts ||
+          !GuardFolder.RUNS.test(command.info.template) ||
+          sourceDirectories.some((source) =>
+            entry.starts!.includes(path.join(entry.path, source, `${command.name}.md`)),
+          ),
+      )
+      return [{ commands: Object.fromEntries(may.map((command) => [command.name, command.info])) }]
     })
     const location = yield* Location.Service
     const processes = yield* AppProcess.Service

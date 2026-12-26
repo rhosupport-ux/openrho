@@ -215,6 +215,7 @@ export const dict = {
   "ui.tool.shell.timeout": "Муҳлати фармон гузашт",
   "ui.tool.shell.cancelled": "Фармон бекор карда шуд",
   "ui.message.thought": "Андеша",
+  "ui.message.thoughtFor": "Андеша · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "Ба {{model}} гузашт",
   "ui.sessionTurn.retry.attemptLabel": "Кӯшиши {{attempt}}",
   "ui.sessionTurn.retry.attemptRetrying": "Кӯшиши {{attempt}} - {{line}}",

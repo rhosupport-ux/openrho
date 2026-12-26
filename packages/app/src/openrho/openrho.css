@@ -73,7 +73,7 @@
   flex-direction: column;
   background: var(--rb-ground);
 }
-/* Settings is OpenCode's screen, which the frame hosts as it is: it keeps OpenCode's root type, not the shell's. */
+/* Settings is OpenRho's screen, which the frame hosts as it is: it keeps OpenRho's root type, not the shell's. */
 [data-component="openrho-shell"] .settings-screen {
   font-family: var(--rb-font);
   font-size: var(--rb-size-m);
@@ -97,12 +97,84 @@
   background: var(--rb-press);
 }
 [data-component="openrho-sidebar"] .rb-btn.rb-primary {
-  background: var(--rb-fill);
-  color: var(--rb-on-accent);
   text-align: center;
 }
-[data-component="openrho-sidebar"] .rb-btn.rb-primary:hover {
-  background: var(--rb-fill-hover);
+/* A narrow window: the side bar waits outside the edge where reading starts, and a button in the page's header brings it out. */
+[data-component="openrho-shell"][data-narrow] {
+  /* The system's own window buttons stay in their corner in every language: macOS left, Windows right. */
+  --openrho-lead: max(var(--rb-space-2), var(--openrho-mac-controls, 0px));
+  --openrho-tail: var(--openrho-window-controls, 0px);
+  --openrho-drawer-top: min(var(--openrho-window-controls, 0px), 44px);
+  overflow: hidden;
+  padding-top: env(safe-area-inset-top, 0px);
+}
+[data-component="openrho-shell"][data-narrow]:dir(rtl) {
+  --openrho-lead: max(var(--rb-space-2), var(--openrho-window-controls, 0px));
+  --openrho-tail: var(--openrho-mac-controls, 0px);
+  --openrho-drawer-top: min(max(var(--openrho-window-controls, 0px), var(--openrho-mac-controls, 0px)), 44px);
+}
+[data-component="openrho-shell"][data-narrow] > [data-component="openrho-sidebar"] {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  z-index: 40;
+  width: min(320px, calc(100vw - var(--rb-space-8)));
+  padding-top: calc(var(--rb-space-2) + var(--openrho-drawer-top) + env(safe-area-inset-top, 0px));
+  padding-bottom: calc(var(--rb-space-4) + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-100%);
+  visibility: hidden;
+  transition:
+    transform var(--rb-dur) var(--rb-ease),
+    visibility 0s var(--rb-dur);
+}
+[data-component="openrho-shell"][data-narrow]:dir(rtl):not([data-drawer]) > [data-component="openrho-sidebar"] {
+  transform: translateX(100%);
+}
+[data-component="openrho-shell"][data-narrow][data-drawer] > [data-component="openrho-sidebar"] {
+  transform: none;
+  visibility: visible;
+  box-shadow: var(--rb-shadow);
+  transition: transform var(--rb-dur) var(--rb-ease);
+}
+.openrho-menu {
+  position: absolute;
+  z-index: 20;
+  top: calc(env(safe-area-inset-top, 0px) + (var(--rb-head-h) - var(--rb-tap)) / 2);
+  inset-inline-start: var(--openrho-lead);
+  width: var(--rb-tap);
+  height: var(--rb-tap);
+  app-region: no-drag;
+}
+[data-component="openrho-shell"][data-narrow] > main .rb-chat-status {
+  padding-inline: calc(var(--openrho-lead) + var(--rb-tap) + var(--rb-space-1))
+    calc(var(--rb-space-6) + var(--openrho-tail));
+}
+/* The title needs the room; model and folder stand under the box and in the list. */
+[data-component="openrho-shell"][data-narrow] > main .rb-chat-status > small {
+  display: none;
+}
+.openrho-shade {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  border: 0;
+  background: var(--rb-scrim);
+  cursor: default;
+  app-region: no-drag;
+  animation: openrho-shade var(--rb-dur) var(--rb-ease);
+}
+@keyframes openrho-shade {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-component="openrho-shell"][data-narrow] > [data-component="openrho-sidebar"] {
+    transition: none;
+  }
+  .openrho-shade {
+    animation: none;
+  }
 }
 .openrho-side-top {
   height: var(--rb-space-8);
@@ -113,7 +185,11 @@
   flex: none;
 }
 .openrho-side-top.openrho-mac-inset {
-  padding-left: calc(var(--rb-space-8) + var(--rb-space-7));
+  /* From the window's edge; the side bar's own padding is part of the way. */
+  padding-left: max(
+    calc(var(--rb-space-8) + var(--rb-space-7)),
+    calc(var(--openrho-mac-controls, 0px) - var(--rb-space-3))
+  );
 }
 .openrho-side-top .openrho-lockup {
   margin-inline-end: auto;
@@ -128,47 +204,310 @@
   margin: var(--rb-space-1) 0 var(--rb-space-3);
   flex: none;
 }
+/* Chat beside Work: the width of the bar, under the lockup. */
+.openrho-sides {
+  margin: 0 0 var(--rb-space-2);
+  flex: none;
+}
 .openrho-chats-label {
   padding: 0 var(--rb-space-3) var(--rb-space-1);
   flex: none;
+}
+.openrho-chats-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--rb-space-2);
+  padding: 0 var(--rb-space-3) var(--rb-space-1);
+  flex: none;
+}
+.openrho-chats-head .openrho-chats-label {
+  padding: 0;
+}
+.openrho-chats-head .or-sel {
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 24px;
+  max-width: 140px;
+  padding-inline: var(--rb-space-3) var(--rb-space-6);
+  font-size: var(--rb-size-xs);
+}
+.openrho-chats-heading {
+  padding: var(--rb-space-2) var(--rb-space-3) var(--rb-space-1);
 }
 .openrho-chats {
   flex: 1;
   min-height: 0;
   overflow: auto;
 }
+.openrho-chat-row {
+  position: relative;
+}
+.openrho-chat-row[data-inside] {
+  margin-left: var(--rb-space-4);
+}
+.openrho-started-in-mark {
+  display: inline-block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-inline-end: 4px;
+  vertical-align: -2px;
+  color: var(--started-in-light, currentColor);
+}
+[data-color-scheme="dark"] .openrho-started-in-mark {
+  color: var(--started-in-dark, currentColor);
+}
+.openrho-chat-doing {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--rb-space-1);
+  vertical-align: bottom;
+}
+.openrho-chat-about .or-pull-sign {
+  align-items: center;
+  gap: 3px;
+  margin-inline-start: 4px;
+  vertical-align: -2px;
+}
+.openrho-chats .or-pull-sign[data-sign="conflict"] {
+  color: var(--rb-red);
+}
+.openrho-chats .openrho-chat-row .rb-thread-row {
+  padding: 4px 10px;
+  margin: 0 0 3px;
+  gap: 0;
+  line-height: 18px;
+}
+/* A chat's own quiet color is a small dot before its name, lighter or deeper, the same in the list and above the chat.
+   The row itself is gray like every other row. */
+:is(.openrho-chat-row .rb-thread-top strong, .openrho-chat-title)::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-inline-end: 7px;
+  border-radius: 50%;
+  vertical-align: 1px;
+  background: oklch(var(--chat-light, 0.72) 0.1 var(--chat-hue));
+}
+:is(.openrho-chat-row, .openrho-chat-title)[data-deep] {
+  --chat-light: 0.54;
+}
+.openrho-chats .rb-thread-row small {
+  color: var(--rb-picked-muted);
+}
+.openrho-chats .rb-thread-row[aria-current="true"] small {
+  color: var(--rb-ink);
+}
+.openrho-chat-dots {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  opacity: 0;
+  background: transparent;
+}
+.openrho-chat-row:hover .openrho-chat-dots,
+.openrho-chat-row:focus-within .openrho-chat-dots,
+.openrho-chat-dots[aria-expanded="true"] {
+  opacity: 1;
+}
+@media (hover: none) {
+  .openrho-chat-dots {
+    opacity: 1;
+  }
+}
+.openrho-chat-row:is(:hover, :focus-within) small {
+  padding-right: 36px;
+}
+/* A chat with nothing to say under its name is one line: the dots stand in it, and its state makes room for them. */
+.openrho-chat-row:has(.openrho-chat-about > span:only-child:empty) {
+  .openrho-chat-dots {
+    top: 0;
+    bottom: 3px;
+    height: auto;
+    min-height: 0;
+  }
+  &:is(:hover, :focus-within, :has(.openrho-chat-dots[aria-expanded="true"])) .rb-thread-top {
+    padding-inline-end: 32px;
+  }
+  @media (hover: none) {
+    .rb-thread-top {
+      padding-inline-end: 32px;
+    }
+  }
+}
+.openrho-chosen {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: var(--rb-space-1) var(--rb-space-2);
+  padding: 0 var(--rb-space-1) var(--rb-space-2);
+  flex: none;
+}
+.openrho-chosen b {
+  padding-left: var(--rb-space-2);
+  font-size: var(--rb-size-s);
+}
+.openrho-chosen-end {
+  justify-self: end;
+}
+.openrho-chosen-delete:not(:disabled) {
+  color: var(--rb-red);
+}
+.openrho-tick {
+  display: grid;
+  place-items: center;
+  align-self: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--rb-muted);
+  color: transparent;
+}
+.openrho-tick svg {
+  width: 12px;
+  height: 12px;
+}
+[aria-pressed="true"] .openrho-tick {
+  background: var(--rb-fill);
+  box-shadow: none;
+  color: var(--rb-on-accent);
+}
+.openrho-away,
+.openrho-away-back {
+  display: flex;
+  align-items: center;
+  gap: var(--rb-space-2);
+  width: 100%;
+  border: 0;
+  border-radius: var(--rb-radius-s);
+  background: none;
+  color: var(--rb-muted);
+  font: inherit;
+  font-size: var(--rb-size-s);
+  font-weight: var(--rb-weight-strong);
+  text-align: left;
+  cursor: pointer;
+  flex: none;
+}
+.openrho-away {
+  justify-content: space-between;
+  padding: 10px;
+}
+.openrho-away-back {
+  padding: 0 var(--rb-space-2) var(--rb-space-2);
+  color: var(--rb-ink);
+}
+.openrho-away:hover {
+  background: var(--rb-press);
+}
+.openrho-away-back svg {
+  width: 16px;
+  height: 16px;
+}
 .openrho-empty {
   padding: var(--rb-space-2) var(--rb-space-3);
 }
-.openrho-places {
-  border-top: 1px solid var(--rb-line);
-  padding-top: var(--rb-space-2);
-  display: flex;
-  flex-direction: column;
-  gap: var(--rb-space-1);
+/* Zoomed in, or in a low window, the side bar scrolls as a whole: the chats keep five rows, the account stays in sight. */
+@media (max-height: 640px) {
+  [data-component="openrho-sidebar"] {
+    overflow-y: auto;
+  }
+  .openrho-chats {
+    flex: 1 0 calc(5 * var(--rb-size-xxl));
+  }
+  .openrho-account {
+    position: sticky;
+    /* Over the side bar's own padding, so nothing shows under it. */
+    bottom: calc(-1 * var(--rb-space-4));
+    margin-bottom: calc(-1 * var(--rb-space-4));
+    padding-bottom: var(--rb-space-4);
+    z-index: 1;
+    background: var(--rb-ground-2);
+  }
+}
+.openrho-delete-others {
+  padding: 0 var(--rb-space-4) var(--rb-space-2);
+}
+
+/* A long reason gives way before the chat's name does. */
+.openrho-chats .rb-thread-top > strong {
+  min-width: 50%;
+}
+.openrho-chats .rb-chat-state {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+/* What waits for the person is never cut. */
+.openrho-chats .rb-chat-state[data-state="needs-you"] {
   flex: none;
 }
-.openrho-places .rb-nv {
-  width: 100%;
-  padding: var(--rb-space-2) var(--rb-space-3);
-  font-size: var(--rb-size-m);
+.openrho-chats .rb-thread-top:has(.rb-chat-state[data-state="needs-you"]) > strong {
+  min-width: 0;
 }
-.openrho-places .rb-ic {
-  width: var(--rb-space-6);
-  height: var(--rb-space-6);
+.openrho-chats .rb-chat-state > span:not([aria-hidden], .openrho-state-symbol) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The hand-drawn symbol stands where the dot was; colour where the person must act (line 112) and, in violet, where an agent works. */
+.rb-chat-state::before {
+  content: none;
+}
+.rb-chat-state[data-state] {
+  color: var(--rb-muted);
+}
+.rb-chat-state[data-state="needs-you"] {
+  color: var(--rb-amber);
+}
+.rb-chat-state[data-state="works"] {
+  color: var(--rb-work);
+  --rb-shimmer-base: var(--rb-work);
+}
+.rb-chat-state[data-state="broke-off"] {
+  color: var(--rb-red);
+}
+/* On the gray of a row these words need more ink to read as well as on the plain ground. */
+.openrho-chats .rb-chat-state[data-state] {
+  color: var(--rb-picked-muted);
+}
+.openrho-chats [aria-current="true"] .rb-chat-state[data-state] {
+  color: var(--rb-ink);
+}
+.openrho-chats .rb-thread-row .rb-chat-state[data-state="needs-you"] {
+  color: color-mix(in oklab, var(--rb-amber) 65%, var(--rb-ink));
+}
+.openrho-chats .rb-thread-row .rb-chat-state[data-state="works"] {
+  color: color-mix(in oklab, var(--rb-work) 65%, var(--rb-ink));
+  --rb-shimmer-base: color-mix(in oklab, var(--rb-work) 65%, var(--rb-ink));
+}
+.openrho-chats .rb-thread-row .rb-chat-state[data-state="broke-off"] {
+  color: color-mix(in oklab, var(--rb-red) 65%, var(--rb-ink));
+}
+/* The words keep the title's line, not the lower edge of the symbol. */
+.rb-chat-state > :not(.openrho-state-symbol) {
+  align-self: baseline;
+}
+.openrho-state-symbol {
+  display: inline-flex;
+  flex: none;
 }
 
 /* The chat strip (builds-2): title, agent on machine, state, account. It moves the window where the OS frame is hidden. */
 [data-component="openrho-chat-top"] {
   height: var(--rb-head-h);
-  padding: 0 var(--rb-space-6);
+  padding: 0 calc(var(--rb-space-6) + var(--openrho-window-controls, 0px)) 0 var(--rb-space-6);
   border: 0;
   gap: var(--rb-space-3);
   flex: none;
   app-region: drag;
 }
 [data-component="openrho-chat-top"] .openrho-chat-title {
-  margin: 0;
+  /* The dot stands a little out, so the name keeps the room it had. */
+  margin: 0 0 0 -6px;
   font-size: var(--rb-size-m);
   font-weight: var(--rb-weight-strong);
 }
@@ -188,7 +527,7 @@
   width: var(--rb-tap);
   height: var(--rb-tap);
 }
-/* OpenCode's session panel sits flush in the page: no inset, card edge or shadow. */
+/* OpenRho's session panel sits flush in the page: no inset, card edge or shadow. */
 [data-component="openrho-shell"] {
   --shell-inline-inset: 0px;
   --shell-top-inset: 0px;
@@ -208,6 +547,13 @@
   box-shadow: var(--rb-shadow);
   backdrop-filter: var(--rb-blur);
   font-family: inherit;
+}
+/* A question's own button is the house's, like every other one that goes on (packages/ui button.css draws it). */
+[data-component="openrho-shell"]
+  [data-component="session-question-dock"]
+  [data-component="button-v2"]:is([data-variant="submit"], [data-variant="contrast"]) {
+  border-radius: var(--rb-radius-pill);
+  text-shadow: none;
 }
 [data-component="openrho-shell"] [data-component="composer-editor"] {
   font-size: var(--rb-size-m);
@@ -258,24 +604,20 @@
   ~ span:not(:last-child) {
   display: none;
 }
-[data-component="openrho-shell"] [data-action="composer-submit"] {
-  width: auto;
-  height: var(--rb-tap);
-  padding: 0 var(--rb-space-4);
-  border-radius: var(--rb-radius-pill);
-  background: var(--rb-fill);
-  color: var(--rb-on-accent);
+[data-component="openrho-shell"]
+  [data-component="composer"]
+  :is([data-action="composer-attach"], [data-action="composer-dictate"]) {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: var(--rb-ink);
 }
-[data-component="openrho-shell"] [data-action="composer-submit"]:disabled {
-  opacity: 0.55;
-}
-[data-component="openrho-shell"] [data-action="composer-submit"] > :is(svg, [data-component="icon-svg"]) {
-  display: none;
-}
-[data-component="openrho-shell"] [data-action="composer-submit"]::after {
-  content: attr(aria-label);
-  font-size: var(--rb-size-m);
-  font-weight: var(--rb-weight-strong);
+[data-component="openrho-shell"]
+  [data-component="composer"]
+  :is([data-action="composer-attach"], [data-action="composer-dictate"])
+  svg {
+  width: 20px;
+  height: 20px;
 }
 [data-component="openrho-agent-picker"] {
   position: relative;
@@ -344,14 +686,33 @@
   color: var(--rb-muted);
 }
 
-/* The thread (builds-2): the person's words in a violet bubble; the reply in plain text in a 800px column. */
+/* The thread (builds-2): the person's words in a bubble of their own; the reply in plain text in a 800px column. */
 [data-component="openrho-shell"] [data-slot="user-message-text"] {
-  --user-message-bubble: var(--rb-fill);
-  background: var(--rb-fill);
-  color: var(--rb-on-accent);
+  --user-message-bubble: var(--rb-own);
+  background: var(--rb-own);
+  color: var(--rb-own-ink);
   border-radius: var(--rb-radius-m);
   padding: var(--rb-space-3) var(--rb-space-4);
   font-size: var(--rb-size-m);
+}
+/* Another chat's words are not the person's: a plain bubble. */
+[data-component="openrho-shell"] [data-from-chat] [data-slot="user-message-text"] {
+  --user-message-bubble: var(--rb-ground-2);
+  background: var(--rb-ground-2);
+  color: var(--rb-ink);
+}
+[data-component="openrho-shell"]
+  [data-slot="user-message-text"]
+  :is([data-highlight="file"], [data-highlight="agent"], [data-slot="user-message-mention-prefix"]) {
+  color: inherit;
+  font-weight: 600;
+}
+/* What the person pointed at, in the bubble's own words' color: muted grey cannot be read on the filled bubble. */
+[data-component="openrho-shell"]
+  [data-slot="user-message-text"]
+  :is([data-slot="user-message-quote"], [data-slot="user-message-quote-icon"]) {
+  border-color: currentColor;
+  color: inherit;
 }
 [data-component="openrho-shell"] [data-slot="user-message-meta-wrap"] {
   display: none;
@@ -387,6 +748,11 @@
   padding-top: var(--rb-space-9);
   text-align: center;
 }
+[data-component="openrho-hero"] img {
+  width: 128px;
+  height: 128px;
+  object-fit: contain;
+}
 [data-component="openrho-hero"] h1 {
   margin: 0;
   font-size: var(--rb-size-xxl);
@@ -406,71 +772,223 @@
   > div:first-child {
   order: 2;
 }
-[data-component="openrho-shell"] .composer-variant-default {
-  display: none;
-}
 .openrho-meter {
   border-top: 1px solid var(--rb-line);
-  margin-top: var(--rb-space-2);
-  padding: var(--rb-space-3) var(--rb-space-3) var(--rb-space-1);
+  padding: var(--rb-space-3);
   display: flex;
-  flex-direction: column;
-  gap: var(--rb-space-1);
+  align-items: baseline;
+  gap: var(--rb-space-2);
   flex: none;
+  font-size: var(--rb-size-s);
 }
 .openrho-meter b {
-  font-size: var(--rb-size-m);
+  font-size: 15px;
   font-weight: var(--rb-weight-strong);
-}
-.openrho-meter small {
-  font-size: var(--rb-size-s);
-  color: var(--rb-muted);
 }
 .openrho-meter .rb-link {
+  margin-inline-start: auto;
   padding: 0;
-  font-size: var(--rb-size-s);
+  border: 0;
+  background: none;
+  font: inherit;
   color: var(--rb-accent);
-  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
 }
 
-/* Steps (builds-2): each a solid card; the reply in a 800px column; thinking as a quiet line. */
+/* A turn's steps: one quiet line each, its target in ink. What was asked, the reply and a card share both edges. */
 [data-component="openrho-shell"] [data-slot="session-turn-message-container"] {
-  max-width: var(--rb-width-text);
+  max-width: none;
 }
-[data-component="openrho-tool"] {
-  margin-block: var(--rb-space-2);
+[data-component="openrho-steps"],
+[data-slot="openrho-steps-list"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--rb-space-1);
+}
+[data-slot="openrho-steps-list"] {
+  padding-inline-start: var(--rb-space-4);
+  border-inline-start: 2px solid var(--rb-line);
+}
+[data-slot="openrho-steps-fold"] {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: var(--rb-space-1);
+  min-height: var(--rb-space-7);
+  font-size: var(--rb-size-s);
+  color: var(--rb-muted);
+}
+[data-slot="openrho-steps-fold"]:hover,
+[data-component="openrho-tool"] > summary:hover {
+  color: var(--rb-ink);
+}
+[data-slot="openrho-steps-fold"] svg,
+[data-slot="openrho-working-line"] > svg {
+  transition: rotate var(--rb-dur-fast);
+}
+[data-slot="openrho-steps-fold"][aria-expanded="true"] svg,
+[data-slot="openrho-working-line"][aria-expanded="true"] > svg {
+  rotate: 180deg;
 }
 [data-component="openrho-tool"] > summary {
-  min-height: var(--rb-space-9);
-  padding: var(--rb-space-3) var(--rb-space-4);
-  gap: var(--rb-space-4);
+  display: flex;
+  align-items: center;
+  gap: var(--rb-space-2);
+  min-height: var(--rb-space-6);
+  font-size: var(--rb-size-s);
+  color: var(--rb-muted);
+  cursor: pointer;
+  list-style: none;
 }
-[data-component="openrho-tool"] .rb-ic {
-  width: var(--rb-space-7);
-  height: var(--rb-space-7);
+[data-slot="openrho-step-words"] {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-[data-component="openrho-tool"] .rb-tool-copy strong {
+[data-slot="openrho-step-words"] b {
+  font-weight: var(--rb-weight-strong);
+  color: var(--rb-ink);
+}
+[data-component="openrho-tool"] > summary > small {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--rb-space-1);
+  margin-inline-start: auto;
+  font-size: var(--rb-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+[data-slot="openrho-step-detail"] {
+  padding-block: var(--rb-space-1) var(--rb-space-3);
+  padding-inline-start: var(--rb-space-6);
+}
+
+/* The working line: what happens now, last in the chat and in view while the chat follows. */
+[data-component="openrho-working"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--rb-space-2);
+  padding-block: var(--rb-space-1);
+}
+/* As high as its orb: with the paddings that is the 48px the timeline keeps free, so nothing moves when it comes. */
+[data-slot="openrho-working-line"] {
+  display: flex;
+  align-items: center;
+  justify-self: start;
+  max-width: 100%;
   font-size: var(--rb-size-m);
+  color: var(--rb-ink);
+  text-align: start;
+}
+[data-slot="openrho-working-orb"] {
+  display: inline-flex;
+  flex: none;
+  margin-inline-end: var(--rb-space-2);
+}
+[data-slot="openrho-working-line"] > :is(.openrho-step-sign, .openrho-tool-mark) {
+  display: inline-flex;
+  flex: none;
+  margin-inline-end: var(--rb-space-2);
+}
+.openrho-tool-mark {
+  display: inline-flex;
+  flex: none;
+}
+[data-slot="openrho-working-words"] {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: var(--rb-weight-strong);
 }
-[data-component="openrho-tool"] .rb-tool-copy small {
+[data-slot="openrho-working-words"].rb-shimmer,
+.rb-chat-state .rb-chat-wait {
+  font-variant-numeric: tabular-nums;
+}
+.rb-chat-state:not([data-state="works"]) .rb-shimmer {
+  --rb-shimmer-base: var(--rb-muted);
+}
+[data-slot="openrho-working-numbers"] {
+  flex: none;
+  font-size: var(--rb-size-s);
+  font-variant-numeric: tabular-nums;
+  color: var(--rb-muted);
+}
+[data-slot="openrho-working-line"] > svg {
+  flex: none;
+  margin-inline-start: var(--rb-space-1);
+  color: var(--rb-muted);
+}
+[data-component="openrho-working"][data-tone="quiet"] [data-slot="openrho-working-words"] {
+  color: var(--rb-amber);
+}
+[data-component="openrho-working"][data-tone="lost"] [data-slot="openrho-working-words"] {
+  color: var(--rb-red);
+}
+[data-slot="openrho-working-thought"] {
+  max-height: 190px;
+  overflow: auto;
+  padding-inline-start: var(--rb-space-4);
+  border-inline-start: 2px solid var(--rb-line);
   font-size: var(--rb-size-s);
   color: var(--rb-muted);
 }
-[data-component="openrho-tool"] .rb-chat-state {
-  margin-inline-start: auto;
+[data-slot="openrho-working-thought"] [data-component="markdown"] {
+  font-size: inherit;
+  color: inherit;
+}
+[data-slot="openrho-working-offer"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--rb-space-2);
+  padding-inline-start: 36px;
   font-size: var(--rb-size-s);
-  font-weight: var(--rb-weight-strong);
+  color: var(--rb-muted);
 }
 [data-component="openrho-shell"] [data-component="reasoning-part"] [data-slot="basic-tool-tool-title"] {
+  font-size: var(--rb-size-s);
   font-weight: var(--rb-weight);
   color: var(--rb-muted);
-  font-size: var(--rb-size-m);
+}
+/* The sign that something opens is the same chevron as everywhere. */
+[data-component="openrho-shell"] [data-component="reasoning-part"] [data-slot="collapsible-arrow-icon"] svg {
+  display: none;
+}
+[data-component="openrho-shell"] [data-component="reasoning-part"] [data-slot="collapsible-arrow-icon"]::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  rotate: 45deg;
+  translate: 0 -2px;
+}
+[data-component="openrho-shell"]
+  [data-component="reasoning-part"]
+  [data-slot="collapsible-trigger"]
+  [data-slot="collapsible-arrow-icon"] {
+  transform: none;
+}
+[data-component="openrho-shell"]
+  [data-component="reasoning-part"]
+  [data-slot="collapsible-trigger"][aria-expanded="true"]
+  [data-slot="collapsible-arrow-icon"] {
+  transform: scaleY(-1);
+}
+/* At this size the row's own line is too short for the tail of a "g". */
+[data-component="openrho-shell"]
+  [data-component="reasoning-part"]
+  :is([data-slot="basic-tool-tool-title"], [data-component="text-shimmer"], [data-slot="text-shimmer-char"]) {
+  line-height: 1.4;
 }
 [data-component="openrho-chat-top"] .openrho-acct {
   margin-inline-start: auto;
 }
-/* The chat's own tools, OpenCode's header controls (context usage, Session details), as one small group. */
+/* The chat's own tools, OpenRho's header controls (context usage, Session details), as one small group. */
 .openrho-chat-tools,
 .openrho-chat-tools > div {
   display: flex;
@@ -501,21 +1019,159 @@
 [data-component="openrho-shell"] [data-kind="session-error-card"] svg {
   color: var(--rb-amber);
 }
-[data-component="openrho-chat-top"] .openrho-chat-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-[data-component="openrho-chat-top"] :is(small, .rb-chat-state) { flex: none; white-space: nowrap; }
+[data-component="openrho-chat-top"] .openrho-chat-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-component="openrho-chat-top"] :is(small, .rb-chat-state) {
+  flex: none;
+  white-space: nowrap;
+}
+/* A narrow top line keeps the sign of what the agent asks about and drops its words; "Just go" always says it. */
+[data-component="openrho-chat-top"] {
+  container: openrho-chat-top / inline-size;
+}
+@container openrho-chat-top (max-width: 620px) {
+  .or-guard-sign:not([data-mode="go"]) {
+    padding: 0 8px;
+  }
+  .or-guard-sign:not([data-mode="go"]) span {
+    display: none;
+  }
+}
+/* In a narrow window the agent and machine give way first, then the title, and never the tools at the end. */
+[data-component="openrho-chat-top"] .or-place-chip {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+.or-place-card {
+  max-width: min(420px, calc(100vw - 16px));
+}
+.or-place-path {
+  margin: 0;
+  padding: var(--rb-space-2) var(--rb-space-3);
+  font-size: var(--rb-size-s);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+[data-component="openrho-chat-top"] small.rb-muted {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+}
 
-[data-component="openrho-credit"] { padding: var(--rb-space-4) var(--rb-space-5); }
-[data-component="openrho-credit"] .rb-ic { width: var(--rb-space-7); height: var(--rb-space-7); align-self: flex-start; }
-[data-component="openrho-credit"] p { margin: var(--rb-space-1) 0 0; font-size: var(--rb-size-m); color: var(--rb-ink); }
-[data-component="openrho-credit"] strong { font-size: var(--rb-size-m); }
-[data-component="openrho-credit"] .rb-chat-actions { display: flex; gap: var(--rb-space-2); }
-[data-component="openrho-credit"] .rb-btn { border: 0; font: inherit; cursor: pointer; }
-[data-component="openrho-credit"] { align-self: stretch; width: 100%; box-sizing: border-box; }
+[data-component="openrho-credit"] {
+  padding: var(--rb-space-4) var(--rb-space-5);
+}
+[data-component="openrho-credit"] .rb-ic {
+  width: var(--rb-space-7);
+  height: var(--rb-space-7);
+  align-self: flex-start;
+}
+[data-component="openrho-credit"] p {
+  margin: var(--rb-space-1) 0 0;
+  font-size: var(--rb-size-m);
+  color: var(--rb-ink);
+}
+[data-component="openrho-credit"] strong {
+  font-size: var(--rb-size-m);
+}
+[data-component="openrho-credit"] .rb-chat-actions {
+  display: flex;
+  gap: var(--rb-space-2);
+}
+[data-component="openrho-credit"] .rb-btn {
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+[data-component="openrho-credit"] {
+  align-self: stretch;
+  width: 100%;
+  box-sizing: border-box;
+}
 
 /* The foot of the side bar: the account and Settings, on every screen. */
+/* The Update button: under New chat, there only while a newer OpenRho can be installed. */
+[data-component="openrho-sidebar"] .openrho-update {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--rb-space-3);
+  padding: var(--rb-space-2) var(--rb-space-4);
+  margin-bottom: var(--rb-space-3);
+  border-radius: var(--rb-radius-m);
+  flex: none;
+}
+.openrho-update svg {
+  flex: none;
+}
+.openrho-update b,
+.openrho-update small {
+  display: block;
+  color: inherit;
+}
+.openrho-update b {
+  font-size: var(--rb-size-s);
+}
+.openrho-update small {
+  font-size: var(--rb-size-xs);
+  line-height: 1.3;
+}
+[data-component="openrho-sidebar"] .openrho-update:is([data-kind="wait"], [data-kind="failed"]),
+.openrho-update-pill:is([data-kind="wait"], [data-kind="failed"]) {
+  background: var(--rb-press);
+  color: var(--rb-ink);
+}
+.openrho-update[data-kind="failed"] svg {
+  color: var(--rb-red);
+}
+.openrho-update-pill {
+  flex: none;
+  min-height: 28px;
+  padding: 0 var(--rb-space-3);
+  margin-inline-end: var(--rb-space-3);
+  border: 0;
+  border-radius: var(--rb-radius-pill);
+  font-family: var(--rb-font);
+  font-size: var(--rb-size-s);
+  font-weight: var(--rb-weight-strong);
+  cursor: pointer;
+  app-region: no-drag;
+}
+.openrho-updating {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--rb-space-3);
+  text-align: center;
+}
+.openrho-updating h1 {
+  margin-top: var(--rb-space-3);
+  font-size: var(--rb-size-xl);
+}
+.openrho-updating p {
+  color: var(--rb-muted);
+}
+.openrho-item {
+  justify-content: space-between;
+  margin-top: var(--rb-space-2);
+  flex: none;
+}
+.openrho-item b {
+  color: var(--rb-accent);
+}
+.openrho-item small {
+  font-weight: var(--rb-weight);
+}
 .openrho-account {
   border-top: 1px solid var(--rb-line);
-  margin-top: var(--rb-space-2);
   padding-top: var(--rb-space-2);
   display: flex;
   align-items: center;
@@ -562,6 +1218,79 @@
   text-align: start;
 }
 
+/* The words ask for a readable width, so on a narrow window the buttons go under them. */
+.openrho-refused > .rb-grow {
+  flex-basis: 16rem;
+}
+
+/* Running out of memory: what is left on the left, and the ways out beside it, under the words on a narrow window. */
+.openrho-memory {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--rb-space-3);
+  font-size: var(--rb-size-m);
+  text-align: start;
+}
+
+.openrho-memory-words {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex-basis: 16rem;
+}
+
+.openrho-memory-ways {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--rb-space-2);
+  margin-inline-start: auto;
+}
+
+/* One card over the list of chats for all that were cut off when OpenRho stopped. */
+.openrho-cut-off {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--rb-space-1);
+  font-size: var(--rb-size-m);
+  text-align: start;
+}
+
+.openrho-cut-off small {
+  color: var(--rb-muted);
+  font-size: var(--rb-size-s);
+}
+
+.openrho-cut-off-foot {
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.openrho-cut-off .openrho-cut-off-chat {
+  max-width: 100%;
+  overflow: hidden;
+  color: inherit;
+  font: inherit;
+  font-size: var(--rb-size-m);
+  text-align: start;
+  text-decoration: underline;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* The offer to write the project's notes: the same card, with what it writes on a line below the words. */
+.openrho-notes > .rb-grow small {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--rb-size-s);
+  color: var(--rb-muted);
+}
+
 /* Paste a key: the field and its button on one line, then whose key it is, then what came of it. */
 [data-component="openrho-paste-key"] {
   width: 100%;
@@ -603,4 +1332,114 @@
 .openrho-key-dialog {
   padding: 0 var(--rb-space-2) var(--rb-space-3);
   background: transparent;
+}
+
+/* The buying dialog: the same inset as the key dialog, its rows apart. */
+.openrho-buy {
+  display: grid;
+  gap: var(--rb-space-3);
+  padding: 0 var(--rb-space-3) var(--rb-space-3);
+  background: transparent;
+}
+/* A folded thought says that it opens without being pointed at. */
+[data-component="openrho-shell"] [data-component="reasoning-part"] [data-slot="collapsible-arrow"] {
+  opacity: 1;
+}
+/* The fixed first question and the real sample for someone who only wants to look. */
+.openrho-first-ask {
+  position: relative;
+  width: min(var(--rb-width-text), 100%);
+  margin-top: var(--rb-space-4);
+  padding: var(--rb-card-pad);
+  display: flex;
+  align-items: center;
+  gap: var(--rb-space-3);
+  border: 0;
+  border-radius: var(--rb-radius-m);
+  background: var(--rb-card);
+  color: var(--rb-ink);
+  font: inherit;
+  font-weight: var(--rb-weight-strong);
+  text-align: start;
+  cursor: pointer;
+}
+.openrho-first-ask:hover {
+  background: var(--rb-press);
+}
+.openrho-first-ask span {
+  flex: 1;
+}
+.openrho-first-ask svg {
+  flex: none;
+  color: var(--rb-muted);
+}
+.openrho-look {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--rb-ground);
+  color: var(--rb-ink);
+  font-family: var(--font-family-sans);
+}
+.openrho-look > main {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: var(--rb-width-text);
+  margin: 0 auto;
+  padding: var(--rb-space-5) var(--rb-gutter);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--rb-space-4);
+}
+.openrho-look-tag {
+  align-self: center;
+  padding: var(--rb-space-2) var(--rb-space-4);
+  border-radius: var(--rb-radius-pill);
+  background: var(--rb-card);
+  color: var(--rb-muted);
+  font-size: var(--rb-size-s);
+  text-align: center;
+}
+.openrho-look-mine {
+  align-self: end;
+  max-width: var(--rb-width-form);
+  padding: var(--rb-space-3) var(--rb-space-4);
+  border-radius: var(--rb-radius-m);
+  background: var(--rb-picked);
+}
+.openrho-look main > img {
+  width: 100%;
+  border-radius: var(--rb-radius-m);
+}
+.openrho-look-answer {
+  padding: var(--rb-card-pad);
+  display: flex;
+  flex-direction: column;
+  gap: var(--rb-space-3);
+  border-radius: var(--rb-radius-m);
+  background: var(--rb-card);
+}
+.openrho-look-answer p {
+  margin: 0;
+}
+.openrho-look-answer div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--rb-space-4);
+  color: var(--rb-accent);
+  font-size: var(--rb-size-s);
+}
+.openrho-look > footer {
+  flex: none;
+  padding: var(--rb-space-4) var(--rb-gutter);
+  display: flex;
+  justify-content: center;
+}
+.openrho-look > footer .rb-btn {
+  width: min(var(--rb-width-form), 100%);
+  min-height: var(--rb-head-h);
+  border-radius: var(--rb-radius-pill);
 }

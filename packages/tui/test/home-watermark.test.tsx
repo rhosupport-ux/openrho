@@ -155,6 +155,29 @@ test("reduced motion keeps the orb still and leaves the prompt above it", async 
   expect(setup.captureCharFrame()).toContain("/ commands")
 })
 
+test.each([24, 25])("nothing jumps when the folder's branch comes in, at %s rows", async (height) => {
+  using _terminal = simulateBrailleTerminal()
+  const known = Promise.withResolvers<void>()
+  await using setup = await createAppFixture({
+    width: 80,
+    height,
+    config: { animations: false },
+    async fetch(url) {
+      if (url.pathname === "/api/location" || url.pathname === "/api/vcs") await known.promise
+      return undefined
+    },
+  })
+  const rows = (screen: string) => {
+    const lines = screen.split("\n")
+    return [lines.findIndex((line) => line.includes("█▄▀▀")), lines.findIndex((line) => line.includes("┌"))]
+  }
+  const before = await setup.waitForFrame((screen) => screen.includes("█▄▀▀") && screen.includes("/ commands"))
+  expect(before).not.toContain("· main")
+  known.resolve()
+  const after = await setup.waitForFrame((screen) => screen.split("· main").length > 3)
+  expect(rows(after)).toEqual(rows(before))
+})
+
 test("destroys the animated layer when opening an existing session", async () => {
   const session = {
     id: "ses_orb_fixture",

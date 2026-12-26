@@ -41,6 +41,7 @@ export const dict = {
   "ui.tool.shell.timeout": "El comando agotó el tiempo de espera",
   "ui.tool.shell.cancelled": "Comando cancelado",
   "ui.message.thought": "Razonamiento",
+  "ui.message.thoughtFor": "Razonamiento · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "Se cambió a {{model}}",
   "ui.sessionReview.title": "Cambios de la sesión",
   "ui.sessionReview.title.git": "Cambios de Git",

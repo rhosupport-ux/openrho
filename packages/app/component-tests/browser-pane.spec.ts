@@ -203,6 +203,21 @@ test("moves the native page when a fixed-size pane changes position", async ({ p
   await expect(native).toHaveAttribute("data-layout-calls", String(calls + 1))
 })
 
+test("steps aside for a marked surface drawn beside its panel, and comes back after it", async ({ page }) => {
+  const native = page.getByTestId("native-Alpha")
+  await expect(native).toHaveAttribute("data-visible", "true")
+  await page.locator("#browser-panel").evaluate((pane) => {
+    const surface = document.createElement("section")
+    surface.id = "panel-over-chat"
+    surface.dataset.floatingOverlay = ""
+    surface.style.cssText = "position:fixed; inset:0; z-index:100"
+    pane.after(surface)
+  })
+  await expect(native).toHaveAttribute("data-visible", "false")
+  await page.evaluate(() => document.querySelector("#panel-over-chat")?.remove())
+  await expect(native).toHaveAttribute("data-visible", "true")
+})
+
 test("reconnects the observation spine after its panel reattaches", async ({ page }) => {
   const native = page.getByTestId("native-Alpha")
   const x = Number(await native.getAttribute("data-x"))
@@ -1087,7 +1102,7 @@ test(
     await scenario.selectOption("default")
     await picker.click()
     await root.getByRole("button", { name: "Pick element", exact: true }).click()
-    await editor.getByRole("button", { name: "Add to session", exact: true }).click()
+    await editor.getByRole("button", { name: "Add to chat", exact: true }).click()
     await expect(overlay).toHaveCount(0)
     await expect(comments).toHaveText(["button.primary @e7:", "button.primary @e7:"])
     expect(JSON.parse(await root.getByTestId("fixture-comment-metadata").innerText())).toEqual(
@@ -2299,7 +2314,7 @@ test("the options menu lists everyday actions first and the rest under More tool
     "100%",
     "",
     "Copy link",
-    "Add page to session",
+    "Add page to chat",
     "More tools",
     "Browser settings",
   ])
@@ -2316,7 +2331,7 @@ test("the options menu lists everyday actions first and the rest under More tool
   await expect(root.getByText("Visits:", { exact: true })).toBeVisible()
   await expect(root.getByText("Main history: 0", { exact: true })).toBeVisible()
   // Neither has a button in the bar.
-  await expect(root.getByRole("button", { name: "Add page to session", exact: true })).toHaveCount(0)
+  await expect(root.getByRole("button", { name: "Add page to chat", exact: true })).toHaveCount(0)
   await expect(root.getByRole("button", { name: "Toggle browser toolbar", exact: true })).toHaveCount(0)
 })
 
@@ -2334,5 +2349,5 @@ function commentTool(root: Locator) {
 
 async function addPage(page: Page, root: Locator) {
   await root.getByRole("button", { name: "Browser options", exact: true }).click()
-  await page.getByRole("menuitem", { name: "Add page to session", exact: true }).click()
+  await page.getByRole("menuitem", { name: "Add page to chat", exact: true }).click()
 }

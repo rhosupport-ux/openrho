@@ -1,7 +1,7 @@
-import { Button } from "@opencode/ui/button"
-import { useDialog } from "@opencode/ui/context/dialog"
+import { Button } from "@openrho/ui/button"
+import { useDialog } from "@openrho/ui/context/dialog"
 import { onMount } from "solid-js"
-import type { IntegrationInfo } from "@opencode/client/promise"
+import type { IntegrationInfo } from "@openrho/client/promise"
 import type { ServerConnection } from "@/runtime/server/registry"
 import { DialogLabRuntime, LAB_DIRECTORY, LAB_LOCKED_SERVER } from "@/lab/dialog-runtime"
 import { DialogConnectProvider, useProviderConnectController } from "./dialog"
@@ -92,15 +92,15 @@ export const ChooseMethod = {
   render: renderConnection("opencode"),
 }
 
-/** OpenCode through a remote server: pick "Use an API key instead" to see the note on a form. */
+/** OpenRho through a remote server: pick "Use an API key instead" to see the note on a form. */
 export const ConsoleRemote = { render: renderConnection("opencode", { servers: [REMOTE_SERVER] }) }
 
 // Console with only its browser sign-in, so the page starts on the device code.
 const consoleAccountOnly: IntegrationInfo[] = [
   {
     id: "opencode",
-    name: "OpenCode Console",
-    methods: [{ type: "oauth", id: "console", label: "OpenCode Console account" }],
+    name: "Upstream Console",
+    methods: [{ type: "oauth", id: "console", label: "Upstream Console account" }],
     connections: [],
   },
 ]
@@ -126,6 +126,46 @@ export const ClaudeAgentNotInstalled = {
 export const ClaudeAgentNotSignedIn = {
   render: renderConnection("claude-agent", {
     integrations: claudeWithProblem("Claude Code is not logged in. Run `claude auth login` in a terminal."),
+  }),
+}
+
+/** RHOBEAR's emailed link: asks for the address, sends the link, then waits for the person to open it. */
+export const EmailLink = {
+  render: renderConnection("rhobear", {
+    integrations: [
+      {
+        id: "rhobear",
+        name: "RHOBEAR",
+        methods: [
+          {
+            type: "oauth",
+            id: "email",
+            label: "Email me a sign-in link",
+            form: [{ type: "string", key: "email", title: "Account email", required: true }],
+          },
+        ],
+        connections: [],
+      },
+    ],
+  }),
+}
+
+/** RHOBEAR's own sign-in: each way in wears its maker's mark. */
+export const RhobearWays = {
+  render: renderConnection("rhobear", {
+    integrations: [
+      {
+        id: "rhobear",
+        name: "RHOBEAR",
+        methods: [
+          { type: "oauth", id: "apple", label: "Sign in with Apple" },
+          { type: "oauth", id: "google", label: "Sign in with Google" },
+          { type: "oauth", id: "github", label: "Sign in with GitHub" },
+          { type: "oauth", id: "email", label: "Email me a sign-in link" },
+        ],
+        connections: [],
+      },
+    ],
   }),
 }
 

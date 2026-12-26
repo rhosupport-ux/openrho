@@ -1,3 +1,21 @@
+[data-slot="user-message-from"] {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 0 4px auto;
+  overflow: hidden;
+  color: var(--v2-text-text-faint);
+  font-size: 12px;
+  line-height: 16px;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
 [data-component="user-message"] {
   font-family: var(--font-family-sans);
   font-size: var(--font-size-base);
@@ -645,13 +663,39 @@
     flex: none;
   }
 
+  /* The row is made for small icons; the bar brings its own height once it is open. */
+  [data-slot="text-part-listen"] {
+    --rb-tap: 28px;
+    display: inline-flex;
+    flex: none;
+  }
+
+  /* The part's own sheet, which no layer holds, pulls the shut button 18px to the left: here that is over Copy, and a
+     press on Copy read the answer aloud. Inside a layer only an important rule wins over it. */
+  [data-slot="text-part-listen"] .rb-listen-bar[data-state="closed"] {
+    margin-inline-start: 0 !important;
+    --rb-tap: 20px;
+  }
+
+  [data-slot="text-part-listen"] .rb-listen-bar[data-state="closed"] svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  [data-slot="text-part-copy-wrapper"]:has(.rb-listen-bar:not([data-state="closed"])) {
+    height: 28px;
+  }
+
   :root[data-motion="reduce"] & [data-slot="text-part-copy-wrapper"] {
     transition: none;
   }
 
   @media (hover: hover) {
     &:not(:hover, :focus-within) {
-      [data-slot="text-part-copy-wrapper"]:not([data-keep-copy-visible]),
+      /* A thumb the person gave stays in sight, and so does an open Listen bar. */
+      [data-slot="text-part-copy-wrapper"]:not([data-keep-copy-visible]):not(:has([data-voted])):not(
+          :has(.rb-listen-bar:not([data-state="closed"]))
+        ),
       [data-slot="text-part-copy-wrapper"][data-keep-copy-visible] [data-slot="text-part-meta"] {
         opacity: 0;
         pointer-events: none;
@@ -703,6 +747,34 @@
       &:first-child {
         margin-top: 0;
       }
+    }
+  }
+}
+
+[data-slot="thought-footer"] {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--v2-text-text-muted);
+
+  &:not(:first-child) {
+    margin-top: 8px;
+  }
+
+  &:empty {
+    display: none;
+  }
+
+  [data-slot="thought-copy"] {
+    min-height: 24px;
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    white-space: nowrap;
+
+    &:hover {
+      color: var(--v2-text-text-base);
     }
   }
 }
@@ -788,16 +860,83 @@
 
   /* In the side panel: the view fills it and stays put while the timeline scrolls. */
   &[data-fill] {
+    display: flex;
+    flex-direction: column;
     height: 100%;
     padding-top: 0;
+
+    [data-slot="mcp-app-place"],
+    [data-slot="mcp-app-away"] {
+      flex: 1;
+      min-height: 0;
+    }
   }
 }
 
-/* Above the view rather than over it: the pointer is inside the view's frame, so a hover-only action never shows. */
+/* Above the view rather than over it: once open, the pointer is inside the view's frame. */
 [data-slot="mcp-app-bar"] {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
   margin-bottom: 4px;
+  font-size: 13px;
+  line-height: var(--line-height-compact);
+  color: var(--v2-text-text-muted);
+}
+
+[data-slot="mcp-app-letter"] {
+  flex-shrink: 0;
+  width: 18px;
+  border-radius: 4px;
+  background: var(--v2-background-bg-layer-02);
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+
+[data-slot="mcp-app-from"] {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-slot="mcp-app-hand"] {
+  flex-shrink: 0;
+  color: var(--v2-text-text-faint);
+
+  &[data-open] {
+    color: var(--v2-text-text-base);
+  }
+}
+
+[data-slot="mcp-app-place"] {
+  position: relative;
+
+  /* Ours and around the frame, so a panel can neither draw nor hide it. */
+  &[data-open] {
+    border-radius: 6px;
+    outline: 2px solid var(--v2-border-border-focus, currentColor);
+    outline-offset: 1px;
+  }
+}
+
+/* Over the frame until the person clicks it (mcp-app-keyboard.ts); the panel shows through. */
+[data-slot="mcp-app-cover"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px dashed var(--v2-border-border-focus, currentColor);
+    outline-offset: 1px;
+  }
 }
 
 [data-slot="mcp-app-moved"] {
@@ -832,23 +971,56 @@
   color: var(--v2-text-text-muted);
 }
 
+[data-slot="mcp-app-ask"] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 0.5px solid var(--v2-border-border-base);
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: var(--line-height-compact);
+  color: var(--v2-text-text-muted);
+
+  strong {
+    font-weight: 500;
+    color: var(--v2-text-text-base);
+  }
+}
+
+[data-slot="mcp-app-answers"] {
+  display: flex;
+  gap: 8px;
+}
+
 [data-slot="mcp-app-error"] {
   color: var(--v2-text-text-faint);
+}
+
+/* Where a panel was, while the person has another one open for keys. As high and as framed as the panel. */
+[data-slot="mcp-app-away"] {
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  border: 0.5px solid var(--v2-border-border-base);
+  border-radius: 6px;
+  color: var(--v2-text-text-muted);
+  font-size: 13px;
+  line-height: var(--line-height-compact);
+  text-align: center;
 }
 
 [data-slot="mcp-app-frame"] {
   display: block;
   box-sizing: border-box;
   width: 100%;
-  border: none;
+  /* A real border: an inset box-shadow does not paint over the frame's content. */
+  border: 0.5px solid var(--v2-border-border-base);
   border-radius: 6px;
   background: transparent;
   color-scheme: normal;
-
-  /* A real border: an inset box-shadow does not paint over the frame's content. */
-  &[data-border] {
-    border: 0.5px solid var(--v2-border-border-base);
-  }
 }
 
 [data-slot="tool-result-image"] {
@@ -1376,7 +1548,7 @@
     /* The file wrapper sets Pierre's defaults inline, so override them on the shadow host below that wrapper. */
     diffs-container {
       --diffs-min-number-column-width: var(--execute-details-number-width, 1ch);
-      --opencode-diffs-number-inset: 12px;
+      --openrho-diffs-number-inset: 12px;
       --diffs-gap-block: 4px;
       /* Wrapped blocks never scroll sideways; Pierre would otherwise subtract a scrollbar track from the bottom gap. */
       --diffs-scrollbar-gutter-override: 0px;
@@ -1384,7 +1556,7 @@
   }
 
   [data-tone="danger"] {
-    --opencode-diffs-fg: var(--v2-state-fg-danger);
+    --openrho-diffs-fg: var(--v2-state-fg-danger);
   }
 }
 
@@ -2297,6 +2469,12 @@
     > [data-component="collapsible"].tool-collapsible
     > [data-slot="collapsible-trigger"] {
     height: calc(var(--line-height-compact) + 12px);
+  }
+
+  /* The stuck file header stops right below a title of this height; any lower and the code shows between the two. */
+  :is([data-component="edit-tool"], [data-component="write-tool"], [data-component="apply-patch-tool"])
+    > [data-component="collapsible"].tool-collapsible {
+    --sticky-accordion-offset: calc(var(--line-height-compact) + 12px);
   }
 
   /* An open group's header stands as far above its first item as blocks stand apart. */

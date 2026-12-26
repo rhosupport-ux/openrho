@@ -1,13 +1,12 @@
-import { Icon } from "@opencode/ui/icon"
-import { IconButton } from "@opencode/ui/icon-button"
-import { Menu } from "@opencode/ui/menu"
-import { ProviderIcon } from "@opencode/ui/provider-icon"
+import { Icon } from "@openrho/ui/icon"
+import { IconButton } from "@openrho/ui/icon-button"
+import { Menu } from "@openrho/ui/menu"
+import { useTheme } from "@openrho/ui/theme/context"
 import type { JSX } from "solid-js"
-import { createMemo, For, Match, Show, Switch } from "solid-js"
-import { providerIconID } from "@/providers/provider-icon"
+import { createMemo, For, Show } from "solid-js"
+import { providerIconID, providerMarks } from "@/providers/provider-icon"
 import { useLanguage } from "@/runtime/i18n/language"
 import { splitFreeModels } from "@/providers/models/picker-sections"
-import customManagedProvider from "@/providers/custom-managed-provider.svg"
 import "@/settings/settings.css"
 
 type ModelProvider = { id: string; canonical?: string; name: string }
@@ -16,22 +15,29 @@ type ModelItem = { provider: ModelProvider; cost?: { input: number } }
 
 type ModelGroup<T> = { category: string; items: T[] }
 
-function CustomManagedProviderIcon(props: { class?: string }) {
-  return <img data-component="custom-managed-provider-icon" src={customManagedProvider} alt="" class={props.class} />
-}
-
+/** A provider's own mark where its maker lets us show it, else its letter. */
 export function ProviderModelIcon(props: { provider: ModelProvider; class?: string }) {
-  const icon = () => providerIconID(props.provider)
+  const theme = useTheme()
+  const mark = () => providerMarks.get(providerIconID(props.provider) ?? "")
 
   return (
-    <Switch>
-      <Match when={icon()} keyed>
-        {(id) => <ProviderIcon id={id} width={16} height={16} class={props.class} />}
-      </Match>
-      <Match when={true}>
-        <CustomManagedProviderIcon class={`size-4 ${props.class ?? ""}`} />
-      </Match>
-    </Switch>
+    <Show
+      when={mark()}
+      fallback={
+        <span data-component="provider-letter" class={`size-4 ${props.class ?? ""}`} aria-hidden="true">
+          {[...props.provider.name][0]?.toUpperCase()}
+        </span>
+      }
+    >
+      {(files) => (
+        <img
+          data-component="provider-mark"
+          src={theme.mode() === "dark" ? files().night : files().light}
+          alt=""
+          class={`size-4 object-contain ${props.class ?? ""}`}
+        />
+      )}
+    </Show>
   )
 }
 

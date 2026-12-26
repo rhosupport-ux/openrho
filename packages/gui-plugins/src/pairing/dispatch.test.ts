@@ -19,7 +19,7 @@ describe("createDispatch", () => {
         ran.push(effect.type)
 
         // `dialogs.open` or a client call that throws before it returns a promise.
-        if (effect.type === "read-remote" || effect.type === "open-dialog") throw new Error("Ipc is gone")
+        if (effect.type === "read-screen" || effect.type === "open-dialog") throw new Error("Ipc is gone")
       },
       failed: pairingEffectFailed,
     })
@@ -29,22 +29,22 @@ describe("createDispatch", () => {
     await flush()
 
     // The read that threw counts as a failed read, which waits and tries again.
-    expect(box.state.remote).toMatchObject({ status: "loading", step: "waiting", failures: 1 })
+    expect(box.state.screen).toMatchObject({ status: "loading", step: "waiting", failures: 1 })
 
     dispatch({ type: "dialog.opened" })
     await flush()
 
     // The dialog that never opened reads as closed, so Pair device opens it again.
     expect(box.state.dialog).toEqual({ status: "closed" })
-    expect(ran).toEqual(["read-remote", "read-screen", "abort", "wait", "open-dialog"])
+    expect(ran).toEqual(["read-screen", "abort", "wait", "open-dialog"])
 
     dispatch({ type: "dialog.opened" })
 
-    expect(box.state.dialog).toEqual({ status: "turning-on" })
+    expect(box.state.dialog).toEqual({ status: "choose" })
 
     dispatch({ type: "disposed" })
 
-    expect(box.state.remote).toEqual({ status: "disposed" })
+    expect(box.state.main).toEqual({ status: "disposed" })
   })
 
   test("an event an effect dispatches synchronously applies after the current one", () => {

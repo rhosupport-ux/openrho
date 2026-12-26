@@ -16,6 +16,8 @@ const MIN_SWATCH_CONTRAST = 3.2
 
 const SIGNATURE_OVERRIDES = new Map<string, Readonly<Record<ResolvedMode, readonly [HexColor, HexColor]>>>([
   ["oc-2", { dark: ["#e4e5e9", "#3b5cf6"], light: ["#034cff", "#171717"] }],
+  // The theme file is the Violet look; Black is what a person gets.
+  ["openrho", { dark: ["#c6c8cd", "#a9a3ff"], light: ["#1d1d1f", "#5234b8"] }],
   ["gruvbox", { dark: ["#fabd2f", "#fb4934"], light: ["#b57614", "#9d0006"] }],
   ["monokai", { dark: ["#a6e22e", "#f92672"], light: ["#5e8b00", "#d91c5c"] }],
   ["zenburn", { dark: ["#cc9393", "#7f9f7f"], light: ["#9c4f4f", "#476b47"] }],
@@ -143,7 +145,9 @@ export function resolveThemeSwatch(theme: DesktopTheme, mode: ResolvedMode): The
 
 export const BUNDLED_THEME_SWATCHES = {
   openrho: {
+    // SAFETY: our own bundled theme file.
     dark: resolveThemeSwatch(openrhoThemeJson as DesktopTheme, "dark"),
+    // SAFETY: our own bundled theme file.
     light: resolveThemeSwatch(openrhoThemeJson as DesktopTheme, "light"),
   },
   alabaster: {
@@ -177,6 +181,10 @@ export const BUNDLED_THEME_SWATCHES = {
   "catppuccin-macchiato": {
     dark: { sidebar: "#24273a", stage: "#2e3145", surface: "#363a4e", primary: "#8aadf4", accent: "#f5bde6" },
     light: { sidebar: "#dfe1e6", stage: "#eff1f5", surface: "#d7d9de", primary: "#697cf1", accent: "#d20f39" },
+  },
+  clear: {
+    dark: { sidebar: "#000000", stage: "#161616", surface: "#161616", primary: "#66b8ff", accent: "#8ccaff" },
+    light: { sidebar: "#efefef", stage: "#ffffff", surface: "#e7e7e7", primary: "#0057a8", accent: "#00488c" },
   },
   cobalt2: {
     dark: { sidebar: "#193549", stage: "#223e52", surface: "#29455a", primary: "#268af4", accent: "#2affdf" },
@@ -217,6 +225,10 @@ export const BUNDLED_THEME_SWATCHES = {
   github: {
     dark: { sidebar: "#0d1117", stage: "#1a1e25", surface: "#252930", primary: "#58a6ff", accent: "#39c5cf" },
     light: { sidebar: "#edeff2", stage: "#ffffff", surface: "#e5e7ea", primary: "#0969da", accent: "#1b7c83" },
+  },
+  graphite: {
+    dark: { sidebar: "#262626", stage: "#313131", surface: "#313131", primary: "#dedede", accent: "#e8e8e8" },
+    light: { sidebar: "#e0e0e0", stage: "#f0f0f0", surface: "#d8d8d8", primary: "#3d3d3d", accent: "#2e2e2e" },
   },
   gruvbox: {
     dark: { sidebar: "#2a2824", stage: "#34322e", surface: "#3d3b36", primary: "#fabd2f", accent: "#fb4934" },
@@ -285,6 +297,10 @@ export const BUNDLED_THEME_SWATCHES = {
   palenight: {
     dark: { sidebar: "#292d3e", stage: "#323648", surface: "#3a3e50", primary: "#82aaff", accent: "#89ddff" },
     light: { sidebar: "#e8eaf1", stage: "#f8faff", surface: "#e0e2e9", primary: "#4976eb", accent: "#139aad" },
+  },
+  pink: {
+    dark: { sidebar: "#121212", stage: "#1d1d1d", surface: "#1d1d1d", primary: "#be3778", accent: "#fb9dc2" },
+    light: { sidebar: "#f1e3e8", stage: "#fff4f8", surface: "#e9dbe0", primary: "#bc3577", accent: "#a71f65" },
   },
   poimandres: {
     dark: { sidebar: "#1b1e28", stage: "#272a35", surface: "#31343f", primary: "#5de4c7", accent: "#add7ff" },

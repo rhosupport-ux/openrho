@@ -4,6 +4,7 @@ import { HttpEffect, HttpRouter, HttpServer, HttpServerRequest } from "effect/ht
 import { tmpdirScoped } from "../../core/test/fixture/tmpdir"
 import { it } from "../../core/test/lib/effect"
 import { ServerAuth } from "../src/auth"
+import { Panels } from "../src/handlers/rhobear"
 import { ServerProcess } from "../src/process"
 import { createRoutes } from "../src/routes"
 
@@ -15,7 +16,7 @@ const session = `Basic ${btoa(`opencode:${token}`)}`
 const cookie = `${ServerAuth.sessionCookieName("127.0.0.1:4096")}=${token}`
 
 const routes = Effect.fnUntraced(function* (content: string) {
-  const tmp = yield* tmpdirScoped("opencode-remote-access-")
+  const tmp = yield* tmpdirScoped("openrho-remote-access-")
   const context = yield* Layer.build(
     createRoutes({
       password: "secret",
@@ -35,7 +36,10 @@ const routes = Effect.fnUntraced(function* (content: string) {
         ),
         HttpEffect.toWebHandlerWith(context),
       )
-  return (path: string, init: { method?: string; authorization?: string; cookie?: string; peer?: string } = {}) =>
+  return (
+    path: string,
+    init: { method?: string; authorization?: string; cookie?: string; peer?: string; body?: unknown } = {},
+  ) =>
     Effect.promise(async () => {
       const response = await handler(init.peer ?? "127.0.0.1")(
         new Request(new URL(path, "http://127.0.0.1:4096"), {
@@ -44,7 +48,9 @@ const routes = Effect.fnUntraced(function* (content: string) {
             host: "127.0.0.1:4096",
             ...(init.authorization ? { authorization: init.authorization } : {}),
             ...(init.cookie ? { cookie: init.cookie } : {}),
+            ...(init.body === undefined ? {} : { "content-type": "application/json" }),
           },
+          ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
         }),
       )
       return { status: response.status, body: await response.json() }
@@ -69,6 +75,27 @@ it.live("experimental.server.pair deny refuses pairing, paired devices and other
   }),
 )
 
+it.live("the policy refuses to let a phone reach the whole computer, and still lets a person end it", () =>
+  Effect.gen(function* () {
+    const switched: boolean[] = []
+    // Stands in for the account: the route must not reach the machine's real RHOBEAR sign-in.
+    const panels = {
+      setRemote: async (enabled: boolean) => {
+        switched.push(enabled)
+        return null
+      },
+    } as unknown as Context.Service.Shape<typeof Panels>
+    const request = yield* routes(deny).pipe(Effect.provideService(Panels, panels))
+    const set = (enabled: boolean) =>
+      request("/api/experimental/rhobear/remote", { method: "PUT", authorization: password, body: { enabled } })
+
+    expect(yield* set(true)).toMatchObject({ status: 403, body: { _tag: "ForbiddenError", message } })
+    expect(switched).toEqual([])
+    expect((yield* set(false)).status).toBe(200)
+    expect(switched).toEqual([false])
+  }),
+)
+
 it.live("remote access works without the policy", () =>
   Effect.gen(function* () {
     const request = yield* routes("{}")
@@ -81,7 +108,7 @@ it.live("remote access works without the policy", () =>
 
 it.live("the server process reports the policy so the CLI skips the remote access tunnel", () =>
   Effect.gen(function* () {
-    const tmp = yield* tmpdirScoped("opencode-remote-access-")
+    const tmp = yield* tmpdirScoped("openrho-remote-access-")
     const server = yield* ServerProcess.start<never, never>({
       hostname: "127.0.0.1",
       port: 0,

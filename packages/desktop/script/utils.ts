@@ -6,7 +6,7 @@ import { Option, Schema } from "effect"
 const CLI_VERSION = "dev"
 
 // rho: packages/cli names its executable after `cliName` in packages/util/src/brand.ts. Desktop does not depend on
-// @opencode/util, so it repeats the name, like src/main/service/service-launch.ts.
+// @openrho/util, so it repeats the name, like src/main/service/service-launch.ts.
 const cliName = "rho"
 
 const Manifest = Schema.fromJsonString(Schema.Struct({ version: Schema.NonEmptyString }))
@@ -14,7 +14,7 @@ const Manifest = Schema.fromJsonString(Schema.Struct({ version: Schema.NonEmptyS
 export type Channel = "dev" | "beta" | "prod"
 
 export function resolveChannel(): Channel {
-  const raw = process.env.OPENCODE_CHANNEL
+  const raw = process.env.OPENRHO_CHANNEL
 
   if (raw === "dev" || raw === "beta" || raw === "prod") return raw
 
@@ -26,37 +26,37 @@ export function resolveChannel(): Channel {
 export const CLI_BINARIES: Array<{ target: string; package: string; os: string; cpu: string }> = [
   {
     target: "darwin-arm64",
-    package: "@opencode/cli-darwin-arm64",
+    package: "@openrho/cli-darwin-arm64",
     os: "darwin",
     cpu: "arm64",
   },
   {
     target: "darwin-x64",
-    package: "@opencode/cli-darwin-x64-baseline",
+    package: "@openrho/cli-darwin-x64-baseline",
     os: "darwin",
     cpu: "x64",
   },
   {
     target: "windows-arm64",
-    package: "@opencode/cli-windows-arm64",
+    package: "@openrho/cli-windows-arm64",
     os: "win32",
     cpu: "arm64",
   },
   {
     target: "windows-x64",
-    package: "@opencode/cli-windows-x64-baseline",
+    package: "@openrho/cli-windows-x64-baseline",
     os: "win32",
     cpu: "x64",
   },
   {
     target: "linux-x64",
-    package: "@opencode/cli-linux-x64-baseline",
+    package: "@openrho/cli-linux-x64-baseline",
     os: "linux",
     cpu: "x64",
   },
   {
     target: "linux-arm64",
-    package: "@opencode/cli-linux-arm64",
+    package: "@openrho/cli-linux-arm64",
     os: "linux",
     cpu: "arm64",
   },
@@ -73,7 +73,7 @@ function nativeTarget() {
   throw new Error(`Unsupported platform: ${platform}/${arch}`)
 }
 
-export function getCurrentCli(target = process.env.OPENCODE_TARGET ?? nativeTarget()) {
+export function getCurrentCli(target = process.env.OPENRHO_TARGET ?? nativeTarget()) {
   const binaryConfig = CLI_BINARIES.find((item) => item.target === target)
 
   if (!binaryConfig) throw new Error(`CLI configuration not available for target '${target}'`)
@@ -87,6 +87,13 @@ export function nodePtyPackage(target?: string) {
   return `@lydell/node-pty-${cli.os}-${cli.cpu}`
 }
 
+// The on-device voice engine's native package. It spells Windows "win", unlike Node's process.platform.
+export function voiceEnginePackage(target?: string) {
+  const cli = getCurrentCli(target)
+
+  return `sherpa-onnx-${cli.os === "win32" ? "win" : cli.os}-${cli.cpu}`
+}
+
 export async function downloadCliToResources(version = CLI_VERSION, dest = windowsify("resources/openrho-cli")) {
   const { $ } = await import("bun")
   const cli = getCurrentCli()
@@ -94,7 +101,7 @@ export async function downloadCliToResources(version = CLI_VERSION, dest = windo
 
   try {
     await $`bun install --no-save --cwd ${directory} ${`${cli.package}@${version}`} ${`--os=${cli.os}`} ${`--cpu=${cli.cpu}`}`
-    await copyCliToResources(join(directory, "node_modules", cli.package), dest, "opencode")
+    await copyCliToResources(join(directory, "node_modules", cli.package), dest, "openrho")
   } finally {
     await rm(directory, { recursive: true, force: true })
   }
@@ -104,7 +111,7 @@ export async function downloadCliToResources(version = CLI_VERSION, dest = windo
 
 export async function copyBuiltCliToResources(root: string, dest = windowsify("resources/openrho-cli")) {
   const cli = getCurrentCli()
-  const directory = cli.package.replace("@opencode/", "")
+  const directory = cli.package.replace("@openrho/", "")
   await copyCliToResources(join(root, directory), dest, cliName)
 }
 

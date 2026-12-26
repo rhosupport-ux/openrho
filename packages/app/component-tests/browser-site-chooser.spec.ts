@@ -448,7 +448,7 @@ test("empty fallback uses a compact fit dialog when no browsers are found", asyn
   )
 
   const dialog = page.getByRole("dialog", { name: "Import from another browser" })
-  await expect(dialog.getByText("No other browser found on this computer")).toBeVisible()
+  await expect(dialog.getByText("No other browser here has anything to bring over yet")).toBeVisible()
   const box = await page.locator('[data-slot="dialog-container"]').boundingBox()
   expect(box && box.width <= 480 && box.height < 250).toBe(true)
 })

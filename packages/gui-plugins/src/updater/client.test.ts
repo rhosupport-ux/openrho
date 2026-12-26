@@ -7,7 +7,7 @@ import os from "node:os"
 import path from "node:path"
 import type { AppAdapter } from "electron-updater/out/AppAdapter"
 import { AppUpdater } from "electron-updater/out/AppUpdater"
-import { configureClient } from "./client"
+import { configureClient, installsOnQuitByDefault } from "./client"
 
 // SAFETY: builder-util-runtime is electron-updater's own dependency and exports the abstract HttpExecutor class.
 const runtime = createRequire(require.resolve("electron-updater/out/AppUpdater"))("builder-util-runtime") as {
@@ -123,4 +123,14 @@ test.each([
 
   expect(result?.isUpdateAvailable).toBe(available)
   expect(updater.allowDowngrade).toBe(false)
+})
+
+// A downloaded update nobody noticed installs at the next close; a deb or rpm would ask for a password then.
+test.each([
+  { platform: "win32", env: {}, installs: true },
+  { platform: "darwin", env: {}, installs: true },
+  { platform: "linux", env: { APPIMAGE: "/home/a/OpenRho.AppImage" }, installs: true },
+  { platform: "linux", env: {}, installs: false },
+])("on $platform with $env an update installs on quit by default: $installs", ({ platform, env, installs }) => {
+  expect(installsOnQuitByDefault(platform, env)).toBe(installs)
 })

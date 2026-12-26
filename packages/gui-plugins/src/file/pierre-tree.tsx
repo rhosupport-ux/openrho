@@ -1,10 +1,10 @@
 import "@pierre/trees/web-components"
 import { FileTree, type FileTreeDirectoryHandle, type FileTreeItemHandle } from "@pierre/trees"
-import { getIcon } from "@opencode/ui/icons/catalog"
+import { getIcon } from "@openrho/ui/icons/catalog"
 import { createMemo, createSignal, onCleanup, onMount, untrack } from "solid-js"
-import { builtinContext } from "@opencode/plugin/gui/builtin"
-import type { ChangeKind } from "@opencode/plugin/gui/review"
-import { createKeyed, usePlugin, type FileNode, type MountedSession, type SessionScreen } from "@opencode/plugin/gui"
+import { builtinContext } from "@openrho/plugin/gui/builtin"
+import type { ChangeKind } from "@openrho/plugin/gui/review"
+import { createKeyed, usePlugin, type FileNode, type MountedSession, type SessionScreen } from "@openrho/plugin/gui"
 import { startFileDrag } from "./drag"
 import { OpenInAppContextMenuV2, useOpenInApp } from "./open-in-app"
 import { resolveOpenInAppPath } from "./path"
@@ -387,7 +387,7 @@ export default function PierreFileTree(props: {
     if (effect.collapse.length > 0) run({ type: "sync-expansion", expand: [], collapse: effect.collapse })
     created.render({ containerWrapper: wrapper })
     widthHost = created.getFileTreeContainer()
-    widthHost?.classList.add("opencode-pierre-file-tree")
+    widthHost?.classList.add("openrho-pierre-file-tree")
     const list = widthHost?.shadowRoot?.querySelector<HTMLElement>("[data-file-tree-virtualized-list]")
     const scroller = list?.closest<HTMLElement>("[data-file-tree-virtualized-scroll]")
 
@@ -405,10 +405,19 @@ export default function PierreFileTree(props: {
   }
 
   // The tree mounts once its host element is in the document; later changes reach it through the machine.
+  // What was listed the last time may be old by now; the rows stay until the new listing is there.
+  const renew = (dir: string) => {
+    if (!file.tree.state(dir)?.loaded) return
+    void file.tree.sync(dir, { force: true })
+    file.tree.list(dir).forEach((node) => node.type === "directory" && expanded(node.path) && renew(node.path))
+  }
+
   onMount(() => {
     const event = synced()
 
     if (event) dispatch(event)
+
+    if (live()) renew("")
   })
 
   createKeyed(() => mounted() && synced(), dispatch)

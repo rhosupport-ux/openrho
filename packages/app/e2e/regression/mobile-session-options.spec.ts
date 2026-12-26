@@ -9,13 +9,12 @@ for (const scheme of ["light", "dark"] as const) {
       await page.setViewportSize({ width: 390, height: 844 })
       await mockStressTimeline(page)
       await page.addInitScript((scheme) => {
-        localStorage.setItem("opencode-color-scheme", scheme)
-        localStorage.setItem("settings.v3", JSON.stringify({ general: { mobileTitlebarPosition: "bottom" } }))
+        localStorage.setItem("openrho-color-scheme", scheme)
       }, scheme)
       await openWithDirection(page, sessionHref(fixture.targetID), direction)
-      const tabs = page.getByRole("tablist", { name: "Session view", exact: true })
+      const tabs = page.getByRole("tablist", { name: "Chat view", exact: true })
       const more = tabs.getByRole("tab", { name: "More...", exact: true })
-      await expect(tabs.getByRole("tab", { selected: true })).toHaveText("Session")
+      await expect(tabs.getByRole("tab", { selected: true })).toHaveText("Chat")
       await more.click()
       const drawer = page.getByRole("dialog", { name: "More options", exact: true })
       await expect(drawer).toBeVisible()
@@ -36,7 +35,7 @@ for (const scheme of ["light", "dark"] as const) {
       await drawer.screenshot({ path: testInfo.outputPath("options.png") })
       await testInfo.attach("options", { path: testInfo.outputPath("options.png"), contentType: "image/png" })
 
-      for (const name of ["Files", "Terminal", "Usage", "Session details"]) {
+      for (const name of ["Files", "Terminal", "Usage", "Chat details"]) {
         const option = drawer.getByRole("button", { name, exact: true })
         await expect(option).toHaveCSS("height", "44px")
         await expect

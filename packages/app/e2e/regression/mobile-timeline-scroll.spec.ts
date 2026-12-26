@@ -12,7 +12,7 @@ import {
   userMessage,
 } from "../utils/timeline"
 import { capturePromptMotion, markPrompt, promptMotionIssues, readPromptPositions } from "../utils/prompt-motion"
-import { chatRow } from "../utils/openrho-frame"
+import { chatRow, openSideBar } from "../utils/openrho-frame"
 
 // The thumb's track is the part of the timeline above the composer region, which the timeline scrolls on under.
 const thumbSelector = '[data-slot="session-timeline-visible"] [data-orientation="vertical"]'
@@ -388,20 +388,9 @@ for (const device of ["Pixel 7"]) {
         })
         await expect.poll(() => tail.evaluate((element) => element.getBoundingClientRect().top)).toBeGreaterThan(before)
 
-        if (width < 768) {
-          await page.locator('[data-slot="mobile-tabs-trigger"]').click()
-          await page
-            .locator('[data-slot="mobile-tabs-drawer"]')
-            .locator(`[data-titlebar-tab-link][href$="/session/${second}"]`)
-            .click()
-          await expect(page.locator('[data-slot="mobile-tabs-trigger"]')).toContainText("Second gesture session")
-        }
-
-        // A wide window shows OpenRho's frame, whose sidebar lists the chats.
-        if (width >= 768) {
-          await chatRow(page, second).click()
-          await expect(page.getByRole("heading", { name: "Second gesture session", exact: true })).toBeVisible()
-        }
+        if (width < 768) await openSideBar(page)
+        await chatRow(page, second).click()
+        await expect(page.getByRole("heading", { name: "Second gesture session", exact: true })).toBeVisible()
 
         await expect(page).toHaveURL(new RegExp(`/session/${second}$`))
         await expect(timeline.locator("[data-timeline-virtual-content]")).toBeVisible()

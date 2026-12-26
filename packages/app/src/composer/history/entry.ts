@@ -99,6 +99,8 @@ function isPromptEqual(entryA: PromptHistoryStoredEntry, entryB: PromptHistorySt
 
     if (partA.type === "text" && partA.content !== (partB.type === "text" ? partB.content : "")) return false
 
+    if (partA.type === "secret" && (partB.type !== "secret" || partA.name !== partB.name)) return false
+
     if (partA.type === "session" && (partB.type !== "session" || partA.id !== partB.id)) return false
 
     if (partA.type === "file") {

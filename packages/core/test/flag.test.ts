@@ -1,15 +1,15 @@
 import { describe, expect, test } from "bun:test"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { Bus } from "@opencode/core/bus"
-import { LayerNode } from "@opencode/util/effect/layer-node"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { Bus } from "@openrho/core/bus"
+import { LayerNode } from "@openrho/util/effect/layer-node"
 import { drain } from "./lib/clock"
-import { App } from "@opencode/core/app"
-import { Config } from "@opencode/core/config"
-import { Flag } from "@opencode/core/flag"
-import { Document, Event, Info } from "@opencode/schema/config"
-import { ConfigExperimental } from "@opencode/schema/config/experimental"
-import { ConfigFlag } from "@opencode/schema/config/flag"
-import { makeLocationNode } from "@opencode/util/effect/app-node"
+import { App } from "@openrho/core/app"
+import { Config } from "@openrho/core/config"
+import { Flag } from "@openrho/core/flag"
+import { Document, Event, Info } from "@openrho/schema/config"
+import { ConfigExperimental } from "@openrho/schema/config/experimental"
+import { ConfigFlag } from "@openrho/schema/config/flag"
+import { makeLocationNode } from "@openrho/util/effect/app-node"
 import { Effect, Layer, Record, Stream } from "effect"
 import { testEffect } from "./lib/effect"
 
@@ -30,16 +30,18 @@ const document = (experimental?: ConstructorParameters<typeof ConfigExperimental
     info: new Info(experimental === undefined ? {} : { experimental: new ConfigExperimental.Info(experimental) }),
   })
 
-// todo, env_secrets and model_speeds are opt-in only, so build defaults and both wildcards leave them off.
+// todo and model_speeds are opt-in only, so build defaults and both wildcards leave them off.
 const every = (
   state: Flag.State,
   local: Flag.State = { enabled: false, source: "default" },
 ): Record<Flag.Key, Flag.State> => ({
   ...Record.map(ConfigFlag.registry, () => state),
   todo: { enabled: false, source: "default" },
-  env_secrets: { enabled: false, source: "default" },
+  // On in every build: a key pasted into a chat goes there.
+  env_secrets: state.enabled ? state : { enabled: true, source: "default" },
+  mcp_apps: state.enabled ? state : { enabled: true, source: "default" },
   model_speeds: { enabled: false, source: "default" },
-  opencode_api: local,
+  openrho_api: local,
 })
 
 describe("Flag.resolve", () => {
@@ -54,8 +56,21 @@ describe("Flag.resolve", () => {
     )
   })
 
-  test.each(["todo", "env_secrets", "model_speeds"] as const)(
-    "%s is opt-in only: on only when named in OPENCODE_FLAGS or experimental.%s",
+  test.each(["env_secrets", "mcp_apps"] as const)(
+    "%s is on in every build until the environment or the config turns it off",
+    (key) => {
+      const state = (input: Parameters<typeof Flag.resolve>[0]) => Flag.resolve(input)[key]
+      expect(state({ entries: [], channel: "latest" })).toEqual({ enabled: true, source: "default" })
+      expect(state({ entries: [], channel: "latest", overrides: `-${key}` })).toEqual({ enabled: false, source: "env" })
+      expect(state({ entries: [document({ [key]: false })], channel: "latest" })).toEqual({
+        enabled: false,
+        source: "config",
+      })
+    },
+  )
+
+  test.each(["todo", "model_speeds"] as const)(
+    "%s is opt-in only: on only when named in OPENRHO_FLAGS or experimental.%s",
     (key) => {
       expect(Flag.resolve({ entries: [], channel: "dev", overrides: "all" })[key]).toEqual({
         enabled: false,
@@ -72,19 +87,19 @@ describe("Flag.resolve", () => {
     },
   )
 
-  test("opencode_api defaults to on in local and dev builds and stays unavailable in releases", () => {
-    const resolve = (channel: string, overrides?: string, experimental?: { opencode_api?: boolean }) =>
-      Flag.resolve({ entries: experimental ? [document(experimental)] : [], channel, overrides }).opencode_api
+  test("openrho_api defaults to on in local and dev builds and stays unavailable in releases", () => {
+    const resolve = (channel: string, overrides?: string, experimental?: { openrho_api?: boolean }) =>
+      Flag.resolve({ entries: experimental ? [document(experimental)] : [], channel, overrides }).openrho_api
     expect(resolve("local")).toEqual({ enabled: true, source: "default" })
     expect(resolve("dev")).toEqual({ enabled: true, source: "default" })
     expect(resolve("dev", "all")).toEqual({ enabled: true, source: "env" })
-    expect(resolve("dev", "-opencode_api")).toEqual({ enabled: false, source: "env" })
-    expect(resolve("dev", undefined, { opencode_api: false })).toEqual({ enabled: false, source: "config" })
+    expect(resolve("dev", "-openrho_api")).toEqual({ enabled: false, source: "env" })
+    expect(resolve("dev", undefined, { openrho_api: false })).toEqual({ enabled: false, source: "config" })
     for (const channel of ["beta", "latest", "my-branch", "unknown"])
       expect([
         resolve(channel),
-        resolve(channel, "opencode_api"),
-        resolve(channel, undefined, { opencode_api: true }),
+        resolve(channel, "openrho_api"),
+        resolve(channel, undefined, { openrho_api: true }),
       ]).toEqual([
         { enabled: false, source: "default" },
         { enabled: false, source: "default" },
@@ -92,7 +107,7 @@ describe("Flag.resolve", () => {
       ])
   })
 
-  test.each(["full_codemode", "codemode_repl", "sqlite_fts", "mcp_apps"] as const)(
+  test.each(["full_codemode", "codemode_repl", "sqlite_fts"] as const)(
     "%s defaults to on in local and dev builds, off in releases, and follows overrides and wildcards",
     (key) => {
       expect(Flag.resolve({ entries: [], channel: "local" })[key]).toEqual({
@@ -133,7 +148,7 @@ describe("Flag.resolve", () => {
     },
   )
 
-  test("config overrides the default and OPENCODE_FLAGS overrides config", () => {
+  test("config overrides the default and OPENRHO_FLAGS overrides config", () => {
     const entries = [document({ full_codemode: true, machines: false })]
     const flags = Flag.resolve({ entries, channel: "dev", overrides: " media_blob , -full_codemode,unknown_flag" })
     expect(
@@ -157,7 +172,7 @@ describe("Flag.resolve", () => {
     expect([flags.full_codemode.enabled, flags.full_codemode.source]).toEqual([false, "default"])
   })
 
-  test("OPENCODE_FLAGS=all turns every flag on, and a -key in the same list still wins", () => {
+  test("OPENRHO_FLAGS=all turns every flag on, and a -key in the same list still wins", () => {
     const entries = [document({ media_blob: false })]
     expect(Flag.resolve({ entries, channel: "latest", overrides: "all" })).toEqual(
       every({ enabled: true, source: "env" }),
@@ -171,7 +186,7 @@ describe("Flag.resolve", () => {
     )
   })
 
-  test("experimental.all_flags turns every flag on below OPENCODE_FLAGS and below a per-flag setting", () => {
+  test("experimental.all_flags turns every flag on below OPENRHO_FLAGS and below a per-flag setting", () => {
     const entries = [document({ all_flags: true, media_blob: false })]
     expect(Flag.resolve({ entries, channel: "latest", overrides: "-artifacts" })).toEqual({
       ...every({ enabled: true, source: "config" }),
@@ -180,7 +195,7 @@ describe("Flag.resolve", () => {
     })
   })
 
-  test("experimental.all_flags: false is not a kill switch, and all_flags in OPENCODE_FLAGS does nothing", () => {
+  test("experimental.all_flags: false is not a kill switch, and all_flags in OPENRHO_FLAGS does nothing", () => {
     expect(Flag.resolve({ entries: [document({ all_flags: false })], channel: "dev" })).toEqual(
       every({ enabled: true, source: "default" }, { enabled: true, source: "default" }),
     )
@@ -237,7 +252,7 @@ describe("Flag.enabled", () => {
     }),
   )
 
-  it.effect("reads the Config, channel and OPENCODE_FLAGS in scope and follows config updates", () =>
+  it.effect("reads the Config, channel and OPENRHO_FLAGS in scope and follows config updates", () =>
     Effect.gen(function* () {
       const config = yield* Config.Test
       const bus = yield* Bus.Service

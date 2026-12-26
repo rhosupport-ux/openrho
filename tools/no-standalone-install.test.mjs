@@ -2,7 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { existsSync, readFileSync } from "node:fs"
 
-// No standalone CLI install path until the CLI screens are passed: the OpenCode installer script and the desktop's
+// No standalone CLI install path until the CLI screens are passed: the OpenRho installer script and the desktop's
 // "Install CLI…" action that ran it are gone.
 const root = new URL("../", import.meta.url)
 const read = (path) => readFileSync(new URL(path, root), "utf8")

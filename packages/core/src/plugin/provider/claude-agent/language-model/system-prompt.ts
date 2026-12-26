@@ -2,6 +2,7 @@ export * as ClaudeSystemPrompt from "./system-prompt.js"
 
 import type { Options } from "@anthropic-ai/claude-agent-sdk"
 import type { LanguageModelV3Prompt } from "@ai-sdk/provider"
+import { SessionSystemPrompt } from "../../../../session/system-prompt.js"
 
 export const AGENT_OPTION = "claudeCodeAgent"
 export const INSTRUCTIONS_OPTION = "claudeCodeInstructions"
@@ -17,7 +18,9 @@ const primary = {
 
 export function make(role?: string, instructions?: string) {
   const blocks = [primary.append]
+  // An agent with words of its own gets those in the place of ours, here as with every other model.
   if (role) blocks.push("# Agent role (from OpenRho)\n" + role)
+  if (!role) blocks.push(SessionSystemPrompt.RHOBEAR.trimEnd())
   if (instructions) blocks.push(instructions)
   return { ...primary, append: blocks.join("\n\n") }
 }

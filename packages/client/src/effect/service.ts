@@ -4,7 +4,8 @@ import { contenderPool, spawnServiceContender } from "../service-contender.js"
 import { defaultEnsureTiming, ensureTiming, type EnsureTiming } from "../service-timing.js"
 import { matchesVersion } from "../service-version.js"
 import { PtyHandoff } from "../pty-handoff.js"
-import { decide, fallback, headers, probeResult, same } from "../service-probe.js"
+import { RestartNote } from "../restart-note.js"
+import { decide, fallback, headers, ownerExists, probeResult, refuses, same } from "../service-probe.js"
 
 export * from "../service.js"
 export { headers }
@@ -12,7 +13,7 @@ export { notOlderThan, older } from "../service-version.js"
 /** Contents of the local service registration file. */
 export type Info = typeof Info.Type
 
-// Find, start, and stop the local opencode background service.
+// Find, start, and stop the local openrho background service.
 //
 // The service daemon advertises itself through a registration file in the
 // user's state directory: url, pid, version, and the private password, with
@@ -43,6 +44,20 @@ export const incumbent = Effect.fn("service.incumbent")(function* (
   return { endpoint: found.endpoint, state: found.state }
 })
 
+/**
+ * Whether the process holding a URL may be this registration's own service, one too busy to answer included. It is not
+ * when no registered process is alive, or when the holder refuses the registered password: then it is another person's.
+ */
+export const mayOwn = Effect.fn("service.mayOwn")(function* (options: {
+  readonly file?: string
+  readonly url: string
+}) {
+  const info = yield* read(options.file)
+  if (info === undefined || !ownerExists(info)) return false
+  if (new URL(info.url).port !== new URL(options.url).port) return false
+  return !(yield* Effect.promise(() => refuses({ ...info, url: options.url })))
+})
+
 // Idempotent ensure-running: reuses a healthy compatible server, replaces a
 // version-mismatched one, and otherwise spawns small contenders until a server
 // becomes discoverable. A contender is never killed merely for slow startup.
@@ -59,7 +74,7 @@ export const ensure = Effect.fn("service.ensure")(function* (options: EnsureOpti
       options.onStart?.(reason, previousVersion)
     })
   const spawnContender = Effect.gen(function* () {
-    const [command, ...args] = options.command ?? ["opencode", "serve", "--service"]
+    const [command, ...args] = options.command ?? ["openrho", "serve", "--service"]
     if (command === undefined) return yield* Effect.fail(new Error("Missing service command"))
     const env = yield* Effect.tryPromise(() => PtyHandoff.environment(options.file ?? fallback(), options.env))
     return yield* Effect.try({
@@ -69,16 +84,24 @@ export const ensure = Effect.fn("service.ensure")(function* (options: EnsureOpti
       catch: (cause) => new Error("Failed to start server", { cause }),
     })
   })
+  // A registered service whose start failed is replaced once before the failure is the caller's.
+  let retried = false
+  // A service that is still starting, or running but too busy to answer yet, is alive: the deadline does not end it.
+  let starting = false
+  const deadline = Date.now() + timing.promiseTimeout
   const found = yield* Effect.gen(function* () {
+    if (Date.now() >= deadline && !starting && (!pool.alive() || pool.failure() !== undefined))
+      return yield* Effect.fail(pool.failure() ?? new Error("Timed out waiting for the background service to start"))
     const registration = yield* registered(options.file, timing.requestTimeout)
     const info = registration.info
     const service = registration.service
+    starting = service?.state === "waiting" || registration.busy
     if (registration.timedOut && info !== undefined) {
       timeouts = {
         info,
         count: timeouts !== undefined && same(timeouts.info, info) ? timeouts.count + 1 : 1,
       }
-      if (timeouts.count >= 3) {
+      if (timeouts.count >= (registration.busy ? timing.unansweredBusy : timing.unanswered)) {
         yield* announce("missing")
         yield* Effect.logWarning("Background service is unresponsive; recovery cannot preserve persistent terminals")
         yield* Effect.tryPromise(() => PtyHandoff.clear(options.file ?? fallback()))
@@ -91,7 +114,14 @@ export const ensure = Effect.fn("service.ensure")(function* (options: EnsureOpti
     if (service !== undefined) {
       pool.serviceAnswered()
       const decision = decide(service, options)
-      if (decision._tag === "fail") return yield* Effect.fail(decision.error)
+      if (decision._tag === "fail") {
+        if (service.state !== "failed" || retried) return yield* Effect.fail(decision.error)
+        // A service whose start failed keeps its registration, so every later start would meet the same failure.
+        retried = true
+        yield* announce("missing")
+        yield* stop({ file: options.file }).pipe(Effect.ignore)
+        pool.evict(service.info.pid)
+      }
       if (decision._tag === "reuse") {
         yield* Effect.tryPromise(() => PtyHandoff.complete(options.file ?? fallback(), service.info))
         return Option.some(service)
@@ -100,7 +130,7 @@ export const ensure = Effect.fn("service.ensure")(function* (options: EnsureOpti
         yield* announce("version-mismatch", service.version)
         if (service.state !== "ready")
           yield* Effect.logWarning("Background service is not ready; replacement cannot preserve persistent terminals")
-        yield* stop({ file: options.file, pty: decision.pty }).pipe(Effect.ignore)
+        yield* stop({ file: options.file, pty: decision.pty, restarting: true }).pipe(Effect.ignore)
         pool.evict(service.info.pid)
       }
       return Option.none()
@@ -108,7 +138,8 @@ export const ensure = Effect.fn("service.ensure")(function* (options: EnsureOpti
 
     const failed = pool.reap()
     if (failed !== undefined) return yield* Effect.fail(failed)
-    if (pool.shouldRecruit(info !== undefined)) {
+    // A second service would only fight the busy one for its port.
+    if (!registration.busy && pool.shouldRecruit(ownerExists(info))) {
       yield* announce("missing")
       pool.add(yield* spawnContender)
     }
@@ -116,20 +147,20 @@ export const ensure = Effect.fn("service.ensure")(function* (options: EnsureOpti
   }).pipe(
     Effect.repeat({
       until: Option.isSome,
-      // Probes run sequentially, so a slow probe stretches each iteration; bound the loop by wall clock
-      // like the Promise variant rather than by attempt count.
-      schedule: Schedule.spaced(timing.pollInterval).pipe(Schedule.upTo({ duration: timing.promiseTimeout })),
+      schedule: Schedule.spaced(timing.pollInterval),
     }),
     Effect.ensuring(Effect.sync(() => pool.releaseAll())),
   )
-  if (Option.isNone(found))
-    return yield* Effect.fail(pool.failure() ?? new Error("Timed out waiting for the background service to start"))
-  return found.value.endpoint
+  return Option.getOrThrow(found).endpoint
 })
 
 /** Stop the registered local service. */
 export const stop = Effect.fn("service.stop")(function* (options: StopOptions = {}) {
   const info = yield* read(options.file)
+  // First of all, since what the old service saves from here on is no sign that a chat was at work. Without the note the
+  // chats that are at work wait for their person, which is no reason to keep the old service.
+  if (options.restarting && info !== undefined)
+    yield* Effect.tryPromise(() => RestartNote.leave(options.file ?? fallback())).pipe(Effect.ignore)
   // Terminal handoff is best-effort; it must never keep the old service running.
   yield* Effect.tryPromise(() =>
     options.pty === "handoff" && info !== undefined
@@ -160,7 +191,7 @@ const read = Effect.fnUntraced(function* (file?: string) {
 
 const registered = Effect.fnUntraced(function* (file?: string, timeout?: number) {
   const info = yield* read(file)
-  if (info === undefined) return { info: undefined, service: undefined, timedOut: false }
+  if (info === undefined) return { info: undefined, service: undefined, timedOut: false, busy: false }
   return { info, ...(yield* Effect.promise(() => probeResult(info, timeout))) }
 })
 
@@ -198,4 +229,13 @@ const terminate = Effect.fnUntraced(function* (info: Info, options: { readonly f
 })
 
 /** Effect-based local service lifecycle operations. */
-export const Service = { discover, incumbent, ensure, stop, headers, Info }
+export const Service = {
+  discover,
+  incumbent,
+  mayOwn,
+  ensure,
+  stop,
+  stoppedAt: RestartNote.take,
+  headers,
+  Info,
+}

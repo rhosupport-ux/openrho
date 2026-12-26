@@ -1,0 +1,1291 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "id": "plan-only",
+      "who": "RHOBEAR",
+      "tone": "warning",
+      "when": { "codes": ["plan_only"] },
+      "words": {
+        "messageKey": "openrho.errors.plan-only.message",
+        "message": "This model comes with a RHOBEAR plan.",
+        "actionKey": "openrho.errors.plan-only.action",
+        "action": "See the plans, or choose another model."
+      },
+      "button": { "labelKey": "openrho.errors.plan.button", "label": "See plans", "action": "see-plans" }
+    },
+    {
+      "id": "plan-credits",
+      "who": "RHOBEAR",
+      "tone": "warning",
+      "when": { "codes": ["plan_credits_used", "plan_credits_low"] },
+      "words": {
+        "messageKey": "openrho.errors.plan-credits.message",
+        "message": "Your plan's credits do not cover this call.",
+        "actionKey": "openrho.errors.plan-credits.action",
+        "action": "See the plans, or choose another model."
+      },
+      "button": { "labelKey": "openrho.errors.plan.button", "label": "See plans", "action": "see-plans" }
+    },
+    {
+      "id": "plan-unpaid",
+      "who": "RHOBEAR",
+      "tone": "warning",
+      "when": { "codes": ["plan_payment_due"] },
+      "words": {
+        "messageKey": "openrho.errors.plan-unpaid.message",
+        "message": "Your plan's renewal is unpaid.",
+        "actionKey": "openrho.errors.plan-unpaid.action",
+        "action": "Settle it under plans, or choose another model."
+      },
+      "button": { "labelKey": "openrho.errors.plan.button", "label": "See plans", "action": "see-plans" }
+    },
+    {
+      "id": "free-chat-card",
+      "who": "RHOBEAR",
+      "tone": "warning",
+      "when": {
+        "codes": ["rho_free_card"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.free-chat-card.message",
+        "message": "Free chat starts once your card is checked.",
+        "actionKey": "openrho.errors.free-chat-card.action",
+        "action": "Nothing is charged. The button is under the message box."
+      }
+    },
+    {
+      "id": "free-chat-used-up",
+      "who": "RHOBEAR",
+      "tone": "warning",
+      "when": {
+        "codes": ["rho_free_used-up"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.free-chat-used-up.message",
+        "message": "That was this month's free chat.",
+        "actionKey": "openrho.errors.free-chat-used-up.action",
+        "action": "The ways to go on are under the message box."
+      }
+    },
+    {
+      "id": "free-chat-credit",
+      "who": "RHOBEAR",
+      "tone": "warning",
+      "when": {
+        "codes": ["rho_free_used-up-credit"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.free-chat-credit.message",
+        "message": "That was this month's free chat.",
+        "actionKey": "openrho.errors.free-chat-credit.action",
+        "action": "From here on your credit pays. Try again to go on."
+      }
+    },
+    {
+      "id": "free-chat-plan",
+      "who": "RHOBEAR",
+      "tone": "warning",
+      "when": {
+        "codes": ["rho_free_used-up-plan"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.free-chat-plan.message",
+        "message": "That was this month's free chat.",
+        "actionKey": "openrho.errors.free-chat-plan.action",
+        "action": "From here on your plan pays. Try again to go on."
+      }
+    },
+    {
+      "id": "free-chat-slow",
+      "who": "RHOBEAR",
+      "tone": "warning",
+      "when": {
+        "codes": ["rho_free_slow"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.free-chat-slow.message",
+        "message": "That was very fast.",
+        "actionKey": "openrho.errors.free-chat-slow.action",
+        "action": "Wait a few seconds, then try again."
+      }
+    },
+    {
+      "id": "free-chat-pictures",
+      "who": "RHOBEAR",
+      "tone": "warning",
+      "when": {
+        "codes": ["rho_free_no-pictures"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.free-chat-pictures.message",
+        "message": "This free model cannot look at pictures.",
+        "actionKey": "openrho.errors.free-chat-pictures.action",
+        "action": "Pick one that can under the message box, or send it without the picture."
+      }
+    },
+    {
+      "id": "free-chat-too-long",
+      "who": "RHOBEAR",
+      "tone": "warning",
+      "when": {
+        "codes": ["rho_free_too-long"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.free-chat-too-long.message",
+        "message": "This chat is full.",
+        "actionKey": "openrho.errors.free-chat-too-long.action",
+        "action": "Start a new one for what comes next."
+      }
+    },
+    {
+      "id": "cut-off",
+      "who": "OpenRho",
+      "tone": "warning",
+      "when": {
+        "types": ["session.cut-off"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.cut-off.message",
+        "message": "Cut off when OpenRho stopped. Continue?",
+        "actionKey": "openrho.errors.cut-off.action",
+        "action": "It goes on where it was, with the model picked below, and that model's price counts again."
+      },
+      "retry": {
+        "labelKey": "openrho.errors.cut-off.retry",
+        "label": "Continue"
+      }
+    },
+    {
+      "id": "not-served",
+      "who": "RHOBEAR",
+      "tone": "warning",
+      "when": {
+        "types": ["provider.not-served"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.not-served.message",
+        "message": "We're getting {{model}} back. We've been told you want it.",
+        "actionKey": "openrho.errors.not-served.action",
+        "action": "Nothing was charged. Go on with another model until then."
+      },
+      "button": {
+        "labelKey": "openrho.errors.not-served.button",
+        "label": "Choose another model",
+        "action": "choose-model"
+      }
+    },
+    {
+      "id": "provider-plan-limit",
+      "who": "provider",
+      "tone": "error",
+      "when": {
+        "codes": [
+          "plan_limit",
+          "usage_limit",
+          "weekly_limit",
+          "monthly_limit",
+          "freeusagelimiterror",
+          "gousagelimiterror",
+          "budgetlimiterror"
+        ],
+        "messages": ["plan.*(limit|used|expired)", "usage limit", "limit.*(reset|exhausted)", "package has expired"],
+        "reset": true
+      },
+      "words": {
+        "messageKey": "openrho.errors.provider-plan-limit.message",
+        "message": "{{who}} says this plan's usage limit is reached.",
+        "actionKey": "openrho.errors.provider-plan-limit.action",
+        "action": "Choose another model or check the plan's renewal time."
+      }
+    },
+    {
+      "id": "provider-quota",
+      "who": "provider",
+      "tone": "error",
+      "when": {
+        "types": ["provider.quota", "QuotaExceeded", "AI.Error.QuotaExceeded"],
+        "status": [402],
+        "codes": [
+          "insufficient_quota",
+          "insufficient_balance",
+          "creditlimitexceeded",
+          "billing_hard_limit_reached",
+          "credit_balance_exhausted",
+          "billing_error",
+          "usage_not_included",
+          "quota_exceeded"
+        ],
+        "messages": [
+          "insufficient[-_ ]?(quota|balance|funds)",
+          "out of (credit|money)",
+          "no credit",
+          "account (budget|balance).*(exceeded|empty)",
+          "payment required"
+        ]
+      },
+      "words": {
+        "messageKey": "openrho.errors.provider-quota.message",
+        "message": "{{who}} says this account has no credit.",
+        "actionKey": "openrho.errors.provider-quota.action",
+        "action": "Add credit with {{who}}, or choose another model."
+      }
+    },
+    {
+      "id": "provider-forbidden",
+      "who": "provider",
+      "tone": "error",
+      "when": {
+        "status": [403],
+        "codes": ["permission_denied", "permission_error", "forbidden"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.provider-forbidden.message",
+        "message": "{{who}} does not allow this key or account to use that model.",
+        "actionKey": "openrho.errors.provider-forbidden.action",
+        "action": "Check access with {{who}}, or choose another model."
+      }
+    },
+    {
+      "id": "provider-key",
+      "who": "provider",
+      "tone": "error",
+      "when": {
+        "status": [401],
+        "codes": [
+          "invalid_api_key",
+          "api_key_invalid",
+          "invalid_authentication_error",
+          "authentication_error",
+          "incorrect_api_key"
+        ],
+        "messages": ["incorrect api key", "invalid api key", "invalid authentication"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.provider-key.message",
+        "message": "{{who}} rejected the API key or sign-in.",
+        "actionKey": "openrho.errors.provider-key.action",
+        "action": "Use another key, or choose another model."
+      },
+      "button": {
+        "labelKey": "openrho.errors.provider-key.button",
+        "label": "Use another key",
+        "action": "change-key"
+      }
+    },
+    {
+      "id": "provider-auth",
+      "who": "provider",
+      "tone": "error",
+      "when": {
+        "types": ["provider.auth", "Authentication", "AI.Error.Authentication"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.provider-auth.message",
+        "message": "{{who}} rejected the API key or sign-in.",
+        "actionKey": "openrho.errors.provider-auth.action",
+        "action": "Check the key and its model access, or choose another model."
+      },
+      "button": {
+        "labelKey": "openrho.errors.provider-auth.button",
+        "label": "Use another key",
+        "action": "change-key"
+      }
+    },
+    {
+      "id": "model-gone",
+      "who": "provider",
+      "tone": "error",
+      "when": {
+        "codes": ["model_not_found", "model_not_found_error"],
+        "messages": ["model.*(not found|does not exist|no longer available|retired)", "specified model not found"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.model-gone.message",
+        "message": "{{who}} could not find this model. It may have been retired.",
+        "actionKey": "openrho.errors.model-gone.action",
+        "action": "Choose another model."
+      }
+    },
+    {
+      "id": "context-full",
+      "who": "provider",
+      "tone": "error",
+      "when": {
+        "codes": ["context_length_exceeded", "model_context_window_exceeded", "context-overflow"],
+        "messages": [
+          "context (window|length).*(exceed|full|limit)",
+          "maximum context length",
+          "prompt is too long",
+          "input (token count|length|is too long).*(exceed|maximum|context)",
+          "too many tokens"
+        ]
+      },
+      "words": {
+        "messageKey": "openrho.errors.context-full.message",
+        "message": "This chat is too long for {{who}}'s model.",
+        "actionKey": "openrho.errors.context-full.action",
+        "action": "Start a new chat or remove some attachments."
+      }
+    },
+    {
+      "id": "payload-large",
+      "who": "provider",
+      "tone": "error",
+      "when": {
+        "status": [413],
+        "codes": ["request_too_large", "payload-too-large"],
+        "messages": ["payload too large", "request (entity )?too large", "body size limit", "request size exceeds"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.payload-large.message",
+        "message": "The request is larger than {{who}} accepts.",
+        "actionKey": "openrho.errors.payload-large.action",
+        "action": "Remove large attachments, then try again."
+      }
+    },
+    {
+      "id": "media-limit",
+      "who": "provider",
+      "tone": "error",
+      "when": {
+        "codes": ["too_many_images", "too_many_videos", "too_many_pdfs", "too_many_audios", "media-limit"],
+        "messages": ["too many (images|videos|pdfs|audios|media files)"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.media-limit.message",
+        "message": "This request has too many attachments for {{who}}'s model.",
+        "actionKey": "openrho.errors.media-limit.action",
+        "action": "Remove some attachments, then try again."
+      }
+    },
+    {
+      "id": "timeout",
+      "who": "provider",
+      "tone": "error",
+      "when": {
+        "types": ["provider.timeout", "Timeout", "AI.Error.Timeout"],
+        "status": [408],
+        "codes": ["timeout", "etimedout"],
+        "messages": ["timed? ?out", "deadline exceeded"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.timeout.message",
+        "message": "{{who}} did not answer in time.",
+        "actionKey": "openrho.errors.timeout.action",
+        "action": "Try again. If this keeps happening, check {{who}}'s service status."
+      }
+    },
+    {
+      "id": "conflict",
+      "who": "OpenRho",
+      "tone": "error",
+      "when": {
+        "status": [409],
+        "types": [
+          "Conflict",
+          "Session.PromptConflictError",
+          "Session.CompactionConflictError",
+          "Session.InboxConflictError"
+        ]
+      },
+      "words": {
+        "messageKey": "openrho.errors.conflict.message",
+        "message": "OpenRho could not apply two changes at once.",
+        "actionKey": "openrho.errors.conflict.action",
+        "action": "Refresh this view, then try again."
+      }
+    },
+    {
+      "id": "provider-rate-limit",
+      "who": "provider",
+      "tone": "error",
+      "when": {
+        "types": ["provider.rate-limit", "RateLimit", "AI.Error.RateLimit"],
+        "status": [429],
+        "codes": ["rate_limit", "rate_limit_exceeded", "too_many_requests", "throttlingexception"],
+        "messages": ["rate[-_ ]?limit", "too many requests"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.provider-rate-limit.message",
+        "message": "{{who}} is receiving requests too quickly.",
+        "actionKey": "openrho.errors.provider-rate-limit.action",
+        "action": "Wait a few seconds, then try again."
+      }
+    },
+    {
+      "id": "provider-server",
+      "who": "provider",
+      "tone": "error",
+      "when": {
+        "types": ["provider.internal", "ProviderInternal", "AI.Error.ProviderInternal"],
+        "statusMin": 500,
+        "statusMax": 599,
+        "codes": [
+          "api_error",
+          "internal_error",
+          "server_error",
+          "service_unavailable",
+          "overloaded_error",
+          "serviceunavailableexception"
+        ],
+        "messages": ["service temporarily unavailable", "server (is )?busy", "provider.*overloaded"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.provider-server.message",
+        "message": "{{who}} had a server problem.",
+        "actionKey": "openrho.errors.provider-server.action",
+        "action": "Try again. Your message is still here."
+      }
+    },
+    {
+      "id": "bad-request",
+      "who": "provider",
+      "tone": "error",
+      "when": {
+        "types": ["provider.invalid-request", "InvalidRequest", "AI.Error.InvalidRequest"],
+        "status": [400, 422]
+      },
+      "words": {
+        "messageKey": "openrho.errors.bad-request.message",
+        "message": "{{who}} rejected the request as invalid.",
+        "actionKey": "openrho.errors.bad-request.action",
+        "action": "Check the model settings, then try again."
+      }
+    },
+    {
+      "id": "local-model",
+      "who": "computer",
+      "tone": "error",
+      "when": {
+        "codes": ["econnrefused"],
+        "messages": ["connection refused", "econnrefused"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.local-model.message",
+        "message": "This computer refused the connection to {{provider}}.",
+        "actionKey": "openrho.errors.local-model.action",
+        "action": "Start {{provider}} or the local model server, then try again."
+      }
+    },
+    {
+      "id": "dns",
+      "who": "computer",
+      "tone": "error",
+      "when": {
+        "codes": ["enotfound", "eai_again"],
+        "messages": ["enotfound", "eai_again", "name (or service )?not known", "nodename nor servname provided"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.dns.message",
+        "message": "This computer could not find {{provider}}'s address.",
+        "actionKey": "openrho.errors.dns.action",
+        "action": "Check the internet connection or DNS, then try again."
+      }
+    },
+    {
+      "id": "certificate",
+      "who": "computer",
+      "tone": "error",
+      "when": {
+        "codes": [
+          "depth_zero_self_signed_cert",
+          "self_signed_cert_in_chain",
+          "unable_to_verify_leaf_signature",
+          "cert_expired",
+          "cert_not_yet_valid"
+        ],
+        "messages": ["certificate.*(expired|invalid|verify|signed)", "ssl certificate", "cert_"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.certificate.message",
+        "message": "This computer could not verify {{provider}}'s security certificate.",
+        "actionKey": "openrho.errors.certificate.action",
+        "action": "Check the computer's date, network, and proxy settings."
+      }
+    },
+    {
+      "id": "stream-broken",
+      "who": "provider",
+      "tone": "error",
+      "when": {
+        "types": ["provider.invalid-output"],
+        "codes": ["econnreset", "epipe", "incomplete-stream"],
+        "messages": ["stream.*(ended|broke|closed|incomplete)", "answer.*(stopped|incomplete)", "connection reset"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.stream-broken.message",
+        "message": "{{who}}'s answer stopped before it was complete.",
+        "actionKey": "openrho.errors.stream-broken.action",
+        "action": "Try again. Your message is still here."
+      }
+    },
+    {
+      "id": "spelled-tool",
+      "who": "provider",
+      "tone": "error",
+      "when": {
+        "types": ["provider.spelled-tool"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.spelled-tool.message",
+        "message": "This model tried to use a tool and can't.",
+        "actionKey": "openrho.errors.spelled-tool.action",
+        "action": "Choose another model. This one only talks."
+      }
+    },
+    {
+      "id": "empty-answer",
+      "who": "provider",
+      "tone": "error",
+      "when": {
+        "types": ["provider.empty"],
+        "messages": ["empty (answer|response|completion)", "model returned (nothing|no content)", "answer was empty"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.empty-answer.message",
+        "message": "{{who}} returned an empty answer.",
+        "actionKey": "openrho.errors.empty-answer.action",
+        "action": "Try again or choose another model."
+      }
+    },
+    {
+      "id": "model-refused",
+      "who": "provider",
+      "tone": "error",
+      "when": {
+        "types": ["provider.content-filter", "ContentPolicy", "AI.Error.ContentPolicy"],
+        "codes": ["content_filter", "content_policy_violation", "moderation_blocked", "refusal", "safety"],
+        "messages": ["content (policy|filter|moderation)", "usage policy", "safety system"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.model-refused.message",
+        "message": "{{who}} refused this request under its content policy.",
+        "actionKey": "openrho.errors.model-refused.action",
+        "action": "Rephrase the request or remove blocked material."
+      }
+    },
+    {
+      "id": "answer-cutoff",
+      "who": "provider",
+      "tone": "error",
+      "when": {
+        "types": ["AnswerCutOff", "AI.Error.AnswerCutOff", "output-limit"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.answer-cutoff.message",
+        "message": "{{who}} stopped the answer at its output limit.",
+        "actionKey": "openrho.errors.answer-cutoff.action",
+        "action": "Ask it to continue, or split the task."
+      }
+    },
+    {
+      "id": "invalid-reasoning",
+      "who": "provider",
+      "tone": "error",
+      "when": {
+        "codes": ["invalid-reasoning"],
+        "messages": ["invalid.*signature.*thinking"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.invalid-reasoning.message",
+        "message": "{{who}} rejected the model's earlier reasoning state.",
+        "actionKey": "openrho.errors.invalid-reasoning.action",
+        "action": "Start a new chat or turn off reasoning, then try again."
+      }
+    },
+    {
+      "id": "unsupported",
+      "who": "provider",
+      "tone": "error",
+      "when": {
+        "types": ["provider.unsupported-operation", "UnsupportedOperation", "AI.Error.UnsupportedOperation"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.unsupported.message",
+        "message": "{{who}} does not support this operation for the selected model.",
+        "actionKey": "openrho.errors.unsupported.action",
+        "action": "Choose another model or remove the unsupported option."
+      }
+    },
+    {
+      "id": "job-incomplete",
+      "who": "provider",
+      "tone": "error",
+      "when": {
+        "types": ["JobIncomplete", "AI.Error.JobIncomplete"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.job-incomplete.message",
+        "message": "{{who}} has not produced the requested result.",
+        "actionKey": "openrho.errors.job-incomplete.action",
+        "action": "Wait for the job to finish, then read it again."
+      }
+    },
+    {
+      "id": "network",
+      "who": "computer",
+      "tone": "error",
+      "when": {
+        "types": ["provider.transport", "Transport", "AI.Error.Transport"],
+        "codes": ["enetunreach", "ehostunreach", "enetdown", "fetch_failed"],
+        "messages": ["fetch failed", "network (error|request failed)", "no network", "socket hang up"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.network.message",
+        "message": "This computer could not connect to {{provider}}.",
+        "actionKey": "openrho.errors.network.action",
+        "action": "Check the internet connection, then try again."
+      }
+    },
+    {
+      "id": "tool-failed",
+      "who": "OpenRho",
+      "tone": "error",
+      "when": {
+        "types": ["tool.execution", "ToolFailure", "MCP.ToolCallError"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.tool-failed.message",
+        "message": "OpenRho could not finish a tool call.",
+        "actionKey": "openrho.errors.tool-failed.action",
+        "action": "Check the tool's input or permissions, then try again."
+      }
+    },
+    {
+      "id": "mcp-unresponsive",
+      "who": "MCP server",
+      "tone": "error",
+      "when": {
+        "types": [
+          "MCP.ConnectError",
+          "MCP.ReplyLostError",
+          "MCP.RequestInterruptedError",
+          "MCP.EventsUnavailableError"
+        ],
+        "messages": ["mcp server.*(not answer|timeout|unavailable|failed)"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.mcp-unresponsive.message",
+        "message": "The MCP server did not answer.",
+        "actionKey": "openrho.errors.mcp-unresponsive.action",
+        "action": "Check that the server is running, then reconnect it."
+      }
+    },
+    {
+      "id": "plugin-broke",
+      "who": "OpenRho",
+      "tone": "error",
+      "when": {
+        "types": ["PluginModule.LoadError", "Plugin.LoadError"],
+        "messages": ["plugin.*(broke|failed|stopped|could not load)"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.plugin-broke.message",
+        "message": "An OpenRho plugin stopped working.",
+        "actionKey": "openrho.errors.plugin-broke.action",
+        "action": "Turn the plugin off or reinstall it, then reload OpenRho."
+      }
+    },
+    {
+      "id": "file-read",
+      "who": "OpenRho",
+      "tone": "error",
+      "when": {
+        "types": ["FileSystem.UnavailableError", "ReadTool.BinaryFileError", "FileMutation.InvalidUtf8Error"],
+        "codes": ["eacces", "eperm", "enoent", "eisdir"],
+        "messages": ["file.*(cannot|could not|failed).*(read|open)", "permission denied.*file"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.file-read.message",
+        "message": "OpenRho could not read a required file.",
+        "actionKey": "openrho.errors.file-read.action",
+        "action": "Check that the file exists and this computer allows OpenRho to read it."
+      }
+    },
+    {
+      "id": "disk-full",
+      "who": "computer",
+      "tone": "error",
+      "when": {
+        "codes": ["enospc"],
+        "messages": ["no space left", "disk full", "out of disk space", "no room on the disk"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.disk-full.message",
+        "message": "This computer has no free disk space.",
+        "actionKey": "openrho.errors.disk-full.action",
+        "action": "Free some disk space, then try again."
+      }
+    },
+    {
+      "id": "out-of-memory",
+      "who": "computer",
+      "tone": "error",
+      "when": {
+        "codes": ["enomem"],
+        "messages": ["out of memory", "memory allocation failed", "heap.*out of"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.out-of-memory.message",
+        "message": "This computer ran out of memory.",
+        "actionKey": "openrho.errors.out-of-memory.action",
+        "action": "Close other programs or use a smaller model, then try again."
+      }
+    },
+    {
+      "id": "engine-stopped",
+      "who": "OpenRho",
+      "tone": "error",
+      "when": {
+        "types": ["Machine.ProcessLost", "PersistentPty.UnavailableError"],
+        "messages": ["engine stopped", "process (lost|exited)", "service stopped"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.engine-stopped.message",
+        "message": "OpenRho's engine stopped before finishing.",
+        "actionKey": "openrho.errors.engine-stopped.action",
+        "action": "Start the engine again, then try again. Your draft is still here."
+      }
+    },
+    {
+      "id": "update-failed",
+      "who": "OpenRho",
+      "tone": "error",
+      "when": {
+        "types": ["Machine.UpdateFailed", "Machine.UpdateTimeout"],
+        "messages": ["update.*(failed|could not install)"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.update-failed.message",
+        "message": "OpenRho could not install the update.",
+        "actionKey": "openrho.errors.update-failed.action",
+        "action": "Check disk space and the internet connection, then try again."
+      }
+    },
+    {
+      "id": "sign-in-expired",
+      "who": "provider",
+      "tone": "error",
+      "when": {
+        "types": ["Identity.SignInRequired", "Identity.Token", "MCP.SessionExpiredError"],
+        "codes": ["session_expired"],
+        "messages": ["sign[- ]in.*expired", "session expired", "refresh token.*(rejected|expired)"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.sign-in-expired.message",
+        "message": "The sign-in for {{who}} has expired.",
+        "actionKey": "openrho.errors.sign-in-expired.action",
+        "action": "Sign in again to reconnect it."
+      }
+    },
+    {
+      "id": "own-credit",
+      "who": "RHOBEAR",
+      "tone": "warning",
+      "when": {
+        "provider": ["rhobear"],
+        "types": ["provider.quota"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.own-credit.message",
+        "message": "RHOBEAR says this account has no credit.",
+        "actionKey": "openrho.errors.own-credit.action",
+        "action": "Add credit, or choose another model."
+      },
+      "button": {
+        "labelKey": "openrho.errors.own-credit.button",
+        "label": "Add credit",
+        "action": "add-credit"
+      }
+    },
+    {
+      "id": "instructions-unreadable",
+      "who": "OpenRho",
+      "tone": "warning",
+      "when": {
+        "types": ["Instructions.InitializationBlocked"],
+        "messages": ["Instruction initialization blocked by unavailable sources"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.instructions-unreadable.message",
+        "message": "OpenRho could not read one or more instruction files.",
+        "actionKey": "openrho.errors.instructions-unreadable.action",
+        "action": "Check file permissions, then try again. The chat can continue without them."
+      }
+    },
+    {
+      "id": "session-drain",
+      "who": "OpenRho",
+      "tone": "error",
+      "when": {
+        "messages": ["Failed to drain Session"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.session-drain.message",
+        "message": "OpenRho stopped while finishing this chat.",
+        "actionKey": "openrho.errors.session-drain.action",
+        "action": "Send the message again. The chat history is still saved."
+      }
+    },
+    {
+      "id": "worktree-directory",
+      "who": "OpenRho",
+      "tone": "error",
+      "when": {
+        "types": ["Worktree.DirectoryUnavailableError"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.worktree-directory.message",
+        "message": "OpenRho cannot use this project's folder.",
+        "actionKey": "openrho.errors.worktree-directory.action",
+        "action": "Choose the folder again, then try again."
+      }
+    },
+    {
+      "id": "machine-unavailable",
+      "who": "computer",
+      "tone": "error",
+      "when": {
+        "types": ["Machine.NotSent", "Machine.Unknown", "Machine.PeerFailed", "Link.Closed", "Link.Refused"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.machine-unavailable.message",
+        "message": "The selected computer is not available.",
+        "actionKey": "openrho.errors.machine-unavailable.action",
+        "action": "Check that it is on and connected, then reconnect it."
+      }
+    },
+    {
+      "id": "permission-denied",
+      "who": "OpenRho",
+      "tone": "error",
+      "when": {
+        "types": ["Permission.DeclinedError", "Permission.BlockedError", "Permission.CorrectedError"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.permission-denied.message",
+        "message": "OpenRho does not have permission for this action.",
+        "actionKey": "openrho.errors.permission-denied.action",
+        "action": "Allow the requested access, or ask the workspace owner."
+      }
+    },
+    {
+      "id": "room-missing",
+      "who": "OpenRho",
+      "tone": "error",
+      "when": {
+        "types": ["Room.NotFoundError", "RoomNotFoundError"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.room-missing.message",
+        "message": "OpenRho could not find this room.",
+        "actionKey": "openrho.errors.room-missing.action",
+        "action": "Choose another room."
+      }
+    },
+    {
+      "id": "room-refused",
+      "who": "OpenRho",
+      "tone": "error",
+      "when": {
+        "types": ["Room.RefusedError"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.room-refused.message",
+        "message": "That cannot be done in this room.",
+        "actionKey": "openrho.errors.room-refused.action",
+        "action": "Check the name and who is in the room."
+      }
+    },
+    {
+      "id": "session-missing",
+      "who": "OpenRho",
+      "tone": "error",
+      "when": {
+        "types": ["Session.NotFoundError", "Session.MessageNotFoundError", "SessionHarness.UnknownSession"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.session-missing.message",
+        "message": "OpenRho could not find this chat.",
+        "actionKey": "openrho.errors.session-missing.action",
+        "action": "Choose another chat."
+      }
+    },
+    {
+      "id": "not-found",
+      "who": "OpenRho",
+      "tone": "error",
+      "when": {
+        "status": [404]
+      },
+      "words": {
+        "messageKey": "openrho.errors.not-found.message",
+        "message": "OpenRho could not find the requested item.",
+        "actionKey": "openrho.errors.not-found.action",
+        "action": "Refresh the list, then choose it again."
+      }
+    },
+    {
+      "id": "model-setup",
+      "who": "OpenRho",
+      "tone": "error",
+      "when": {
+        "types": ["provider.no-route", "AI.Error.ProviderConfiguration"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.model-setup.message",
+        "message": "OpenRho could not prepare the selected model.",
+        "actionKey": "openrho.errors.model-setup.action",
+        "action": "Choose another model or check its provider settings."
+      }
+    },
+    {
+      "id": "config",
+      "who": "OpenRho",
+      "tone": "error",
+      "when": {
+        "types": ["Config.UnknownEntryError", "EnvSecret.InvalidError"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.config.message",
+        "message": "OpenRho could not load its configuration.",
+        "actionKey": "openrho.errors.config.action",
+        "action": "Check the configuration file and fix the listed value."
+      }
+    },
+    {
+      "id": "computer-operation",
+      "who": "computer",
+      "tone": "error",
+      "when": {
+        "types": ["Git.OperationError", "Git.CommandError", "Vcs.DiffError", "Vcs.InitializeError"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.computer-operation.message",
+        "message": "This computer could not complete the file or Git operation.",
+        "actionKey": "openrho.errors.computer-operation.action",
+        "action": "Check the folder, its permissions, and available disk space."
+      }
+    },
+    {
+      "id": "websearch-error",
+      "who": "OpenRho",
+      "tone": "error",
+      "when": {
+        "types": ["WebSearch.Request", "WebSearchMcp.ToolError"]
+      },
+      "words": {
+        "messageKey": "openrho.errors.websearch-error.message",
+        "message": "OpenRho could not complete the web search.",
+        "actionKey": "openrho.errors.websearch-error.action",
+        "action": "Check the search provider and its key, then try again."
+      }
+    },
+    {
+      "id": "openrho-error",
+      "who": "OpenRho",
+      "tone": "error",
+      "when": {},
+      "words": {
+        "messageKey": "openrho.errors.openrho-error.message",
+        "message": "OpenRho could not complete that action.",
+        "actionKey": "openrho.errors.openrho-error.action",
+        "action": "Copy details and report the problem if it keeps happening."
+      }
+    },
+    {
+      "id": "unknown",
+      "who": "OpenRho",
+      "tone": "error",
+      "when": {},
+      "words": {
+        "messageKey": "openrho.errors.unknown.message",
+        "message": "Something unexpected happened.",
+        "actionKey": "openrho.errors.unknown.action",
+        "action": "Copy details or report the problem."
+      },
+      "button": {
+        "labelKey": "openrho.errors.unknown.button",
+        "label": "Report",
+        "action": "report"
+      }
+    }
+  ],
+  "tags": {
+    "VoiceMakers.MakerError": "openrho-error",
+    "ReadTool.OfficeFileError": "file-read",
+    "ACPAuthRequiredError": "sign-in-expired",
+    "ACPCatalogLoadError": "openrho-error",
+    "ACPCatalogNotReadyError": "openrho-error",
+    "ACPInvalidAdditionalDirectoryError": "openrho-error",
+    "ACPInvalidConfigOptionError": "openrho-error",
+    "ACPInvalidEffortError": "openrho-error",
+    "ACPInvalidModeError": "openrho-error",
+    "ACPInvalidModelError": "openrho-error",
+    "ACPInvalidRequestError": "openrho-error",
+    "ACPServerUnavailableError": "engine-stopped",
+    "ACPServiceFailureError": "openrho-error",
+    "ACPSessionDirectoryMismatchError": "openrho-error",
+    "ACPSessionNotFoundError": "openrho-error",
+    "ACPUnknownAuthMethodError": "sign-in-expired",
+    "AI.Error": "openrho-error",
+    "AI.Error.AnswerCutOff": "answer-cutoff",
+    "AI.Error.Authentication": "provider-auth",
+    "AI.Error.ContentPolicy": "model-refused",
+    "AI.Error.InvalidProviderOutput": "stream-broken",
+    "AI.Error.InvalidRequest": "bad-request",
+    "AI.Error.JobIncomplete": "job-incomplete",
+    "AI.Error.ProviderConfiguration": "model-setup",
+    "AI.Error.ProviderInternal": "provider-server",
+    "AI.Error.QuotaExceeded": "provider-quota",
+    "AI.Error.RateLimit": "provider-rate-limit",
+    "AI.Error.Timeout": "timeout",
+    "AI.Error.Transport": "network",
+    "AI.Error.UnknownProvider": "unknown",
+    "AI.Error.UnsupportedOperation": "unsupported",
+    "AISDK.InitError": "model-setup",
+    "AgentOwn.NotOwnError": "openrho-error",
+    "Artifact.DisabledError": "file-read",
+    "Artifact.FileMissingError": "file-read",
+    "Artifact.InvalidError": "file-read",
+    "Artifact.NotFoundError": "file-read",
+    "Artifact.ProviderError": "file-read",
+    "Artifact.ProviderNotFoundError": "file-read",
+    "Automation.DisabledError": "openrho-error",
+    "Automation.InvalidError": "openrho-error",
+    "Automation.NotFoundError": "openrho-error",
+    "BlobStore.InvalidCursorError": "openrho-error",
+    "BlobStore.NotFoundError": "openrho-error",
+    "BlobStore.UnavailableError": "openrho-error",
+    "Bus.InvalidDurableEvent": "openrho-error",
+    "ClaudeProbe.ProbeError": "openrho-error",
+    "CodeModeAgents.CallError": "openrho-error",
+    "CodeModeSnapshots.TooLargeError": "openrho-error",
+    "CodeModeSnapshots.WriteError": "openrho-error",
+    "Command.ExecutionError": "openrho-error",
+    "Command.NotFoundError": "openrho-error",
+    "Config.UnknownEntryError": "config",
+    "EnvSecret.InvalidError": "config",
+    "FileMutation.InvalidUtf8Error": "file-read",
+    "FileSystem.DirectoryAccessDeniedError": "file-read",
+    "FileSystem.DirectoryNotFoundError": "file-read",
+    "FileSystem.NotFoundError": "file-read",
+    "FileSystem.UnavailableError": "file-read",
+    "FileWatch.DisabledError": "file-read",
+    "Form.AlreadyExistsError": "conflict",
+    "Form.AlreadySettledError": "conflict",
+    "Form.InvalidAnswerError": "openrho-error",
+    "Form.InvalidFormError": "openrho-error",
+    "Form.NotFoundError": "openrho-error",
+    "Generate.InvalidRequestError": "model-setup",
+    "Generate.ModelNotFoundError": "model-setup",
+    "Generate.ProviderRequestError": "model-setup",
+    "Generate.UnavailableError": "model-setup",
+    "Generate.UnsupportedModelError": "model-setup",
+    "Git.CommandError": "computer-operation",
+    "Git.OperationError": "computer-operation",
+    "Git.WorktreeError": "computer-operation",
+    "Identity.InvalidKey": "sign-in-expired",
+    "Identity.NotFound": "sign-in-expired",
+    "Identity.SignInRequired": "sign-in-expired",
+    "Identity.Token": "sign-in-expired",
+    "IdentityOidc.RefreshRejected": "sign-in-expired",
+    "Image.DecodeError": "openrho-error",
+    "Image.Photon.WorkerUnavailableError": "openrho-error",
+    "Image.ResizerUnavailableError": "openrho-error",
+    "Image.SizeError": "openrho-error",
+    "Instructions.DuplicateKeyError": "openrho-error",
+    "Instructions.InitializationBlocked": "instructions-unreadable",
+    "Integration.AttemptNotFound": "openrho-error",
+    "Integration.Authorization": "openrho-error",
+    "Integration.CodeRequired": "openrho-error",
+    "Link.Closed": "machine-unavailable",
+    "Link.Refused": "machine-unavailable",
+    "LiteLLM.Refusal": "openrho-error",
+    "LiteLLM.RenewalRefused": "openrho-error",
+    "MCP.ConnectError": "mcp-unresponsive",
+    "MCP.EventStreamRejectedError": "mcp-unresponsive",
+    "MCP.EventStreamTerminatedError": "mcp-unresponsive",
+    "MCP.EventsUnavailableError": "mcp-unresponsive",
+    "MCP.InvalidConfigError": "mcp-unresponsive",
+    "MCP.NeedsAuthError": "sign-in-expired",
+    "MCP.NotFoundError": "mcp-unresponsive",
+    "MCP.ReplyLostError": "mcp-unresponsive",
+    "MCP.RequestInterruptedError": "mcp-unresponsive",
+    "MCP.SessionExpiredError": "sign-in-expired",
+    "MCP.ToolCallError": "mcp-unresponsive",
+    "Machine.InvalidVersion": "machine-unavailable",
+    "Machine.NotAbsolute": "machine-unavailable",
+    "Machine.NotSent": "machine-unavailable",
+    "Machine.PeerFailed": "machine-unavailable",
+    "Machine.ProcessLost": "engine-stopped",
+    "Machine.Unknown": "machine-unavailable",
+    "Machine.UpdateFailed": "update-failed",
+    "Machine.UpdateTimeout": "update-failed",
+    "Machine.WindowsShareNotAllowed": "machine-unavailable",
+    "Machines.AlreadyExists": "machine-unavailable",
+    "Machines.AlreadyPaired": "machine-unavailable",
+    "Machines.InvalidJoin": "machine-unavailable",
+    "Machines.InvalidName": "machine-unavailable",
+    "Machines.JoinTooLong": "machine-unavailable",
+    "Machines.NotFound": "machine-unavailable",
+    "Machines.UnknownKey": "machine-unavailable",
+    "McpClient.SkillMismatchError": "mcp-unresponsive",
+    "McpOAuth.IssuerChanged": "sign-in-expired",
+    "McpOAuth.RefreshRejected": "sign-in-expired",
+    "McpTool.AppRefusedError": "mcp-unresponsive",
+    "MemoryUnavailable": "openrho-error",
+    "Model.ResolveRefError": "model-setup",
+    "Permission.AlreadyExistsError": "permission-denied",
+    "Permission.BlockedError": "permission-denied",
+    "Permission.CorrectedError": "permission-denied",
+    "Permission.DeclinedError": "permission-denied",
+    "Permission.NotFoundError": "permission-denied",
+    "PermissionSaved.ConflictError": "permission-denied",
+    "PermissionSaved.NotFoundError": "permission-denied",
+    "PersistentPty.DaemonError": "engine-stopped",
+    "PersistentPty.InvalidCwdError": "openrho-error",
+    "PersistentPty.NotFoundError": "openrho-error",
+    "PersistentPty.RequestError": "openrho-error",
+    "PersistentPty.UnavailableError": "engine-stopped",
+    "PluginModule.LoadError": "plugin-broke",
+    "Project.NotFoundError": "openrho-error",
+    "Provider.LoadError": "openrho-error",
+    "Pty.ExitedError": "openrho-error",
+    "Pty.NotFoundError": "openrho-error",
+    "Pty.UnavailableError": "openrho-error",
+    "PushList.InvalidError": "openrho-error",
+    "PushList.NotFoundError": "openrho-error",
+    "QuestionTool.CancelledError": "permission-denied",
+    "ReadTool.BinaryFileError": "tool-failed",
+    "ReadTool.DirectoryOffsetError": "tool-failed",
+    "ReadTool.MediaIngestLimitError": "tool-failed",
+    "ReadTool.PathKindError": "tool-failed",
+    "RepositoryCacheCheckoutFailedError": "computer-operation",
+    "RepositoryCacheCloneFailedError": "computer-operation",
+    "RepositoryCacheFetchFailedError": "computer-operation",
+    "RepositoryCacheInvalidBranchError": "computer-operation",
+    "RepositoryCacheLockFailedError": "computer-operation",
+    "RepositoryCacheOperationError": "computer-operation",
+    "RepositoryCacheResetFailedError": "computer-operation",
+    "RepositoryInvalidBranchError": "computer-operation",
+    "RepositoryInvalidReferenceError": "computer-operation",
+    "RepositoryUnsupportedLocalRepositoryError": "computer-operation",
+    "Ripgrep.Error": "openrho-error",
+    "Ripgrep.InvalidPatternError": "openrho-error",
+    "ServiceConfig.InvalidError": "openrho-error",
+    "Session.AgentNotFoundError": "openrho-error",
+    "Session.AttachmentError": "openrho-error",
+    "Session.BusyError": "conflict",
+    "Session.ClosedError": "session-missing",
+    "Session.CompactionConflictError": "conflict",
+    "Session.DestinationNotDirectoryError": "openrho-error",
+    "Session.DestinationNotFoundError": "openrho-error",
+    "Session.DestinationUnavailableError": "openrho-error",
+    "Session.ForkEmptyError": "openrho-error",
+    "Session.InboxConflictError": "conflict",
+    "Session.InvalidListCursorError": "openrho-error",
+    "Session.MessageDecodeError": "openrho-error",
+    "Session.MessageNotFoundError": "session-missing",
+    "QuestionDesk.InvalidError": "openrho-error",
+    "QuestionDesk.RefusedError": "openrho-error",
+    "QuestionList.ChangedError": "conflict",
+    "QuestionList.NotFoundError": "openrho-error",
+    "Room.NotFoundError": "room-missing",
+    "Room.RefusedError": "room-refused",
+    "RoomNotFoundError": "room-missing",
+    "Session.NotFoundError": "session-missing",
+    "Session.PromptConflictError": "conflict",
+    "Session.ShellStartError": "openrho-error",
+    "Session.SkillNotFoundError": "openrho-error",
+    "Session.StepFailedError": "openrho-error",
+    "Session.SyntheticConflictError": "conflict",
+    "Session.TurnRangeError": "openrho-error",
+    "SessionHarness.ScanError": "openrho-error",
+    "SessionHarness.UnknownSession": "session-missing",
+    "SessionInbox.LifecycleConflict": "conflict",
+    "SessionRunnerModel.ModelConfigurationError": "openrho-error",
+    "SessionRunnerModel.ModelInitializationError": "openrho-error",
+    "SessionRunnerModel.ModelNotSelectedError": "openrho-error",
+    "SessionRunnerModel.ModelUnavailableError": "openrho-error",
+    "SessionRunnerModel.UnresolvedProviderVariablesError": "openrho-error",
+    "SessionRunnerModel.UnsupportedCompactionError": "openrho-error",
+    "SessionRunnerModel.UnsupportedPackageError": "openrho-error",
+    "SessionRunnerModel.VariantUnavailableError": "openrho-error",
+    "SessionLetter.RefusedError": "openrho-error",
+    "SessionSearch.IndexUnavailableError": "openrho-error",
+    "SessionSearch.MessageNotFoundError": "openrho-error",
+    "SessionSearch.SessionNotFoundError": "openrho-error",
+    "SessionStats.InvalidRangeError": "openrho-error",
+    "SessionTitle.TitleChanged": "openrho-error",
+    "SessionTransfer.ImportConflictError": "conflict",
+    "SessionTransfer.MessageConflictError": "conflict",
+    "SessionTransfer.DivergedError": "conflict",
+    "KeepRunning.MoveError": "openrho-error",
+    "MoveChats.RefusedError": "openrho-error",
+    "Shell.NotFoundError": "openrho-error",
+    "ShellParse.OpaqueError": "openrho-error",
+    "ShellPermissions.UnverifiableError": "openrho-error",
+    "Skill.FileNotFoundError": "file-read",
+    "Skill.LoadError": "file-read",
+    "Skill.NotFoundError": "file-read",
+    "SkillOwn.NotOwnError": "file-read",
+    "Snapshot.Error": "file-read",
+    "Terminals.Error": "openrho-error",
+    "UsageLimits.UnavailableError": "openrho-error",
+    "Vcs.DiffError": "computer-operation",
+    "Vcs.InitializeError": "computer-operation",
+    "VideoGeneration.NotFoundError": "openrho-error",
+    "Voice.InvalidRequestError": "openrho-error",
+    "Voice.UnavailableError": "openrho-error",
+    "WebSearch.Disabled": "websearch-error",
+    "WebSearch.ProviderNotFound": "websearch-error",
+    "WebSearch.ProviderRequired": "websearch-error",
+    "WebSearch.Request": "websearch-error",
+    "WebSearchMcp.ToolError": "tool-failed",
+    "Worktree.DestinationExistsError": "file-read",
+    "Worktree.DirectoryUnavailableError": "worktree-directory",
+    "Worktree.InvalidDirectoryError": "file-read",
+    "Worktree.SourceDirectoryNotFoundError": "file-read",
+    "Worktree.StrategyUnavailableError": "file-read"
+  },
+  "retry": {
+    "tooManyKey": "openrho.errors.retry.tooMany",
+    "tooMany": "{{who}} says it got too many requests. Your AI goes on in {{wait}} by itself (attempt {{attempt}}).",
+    "messageKey": "openrho.errors.retry.message",
+    "message": "{{who}} is busy. Trying again in {{wait}} (attempt {{attempt}}).",
+    "actionKey": "openrho.errors.retry.action",
+    "action": "Stop cancels the automatic retry.",
+    "stopKey": "openrho.errors.retry.stop",
+    "stop": "Stop"
+  },
+  "planReset": {
+    "actionKey": "openrho.errors.plan-reset.action",
+    "action": "This plan opens again at {{reset}}. Choose another model until then."
+  },
+  "rateWait": {
+    "actionKey": "openrho.errors.rate-wait.action",
+    "action": "Wait {{wait}}, then try again."
+  },
+  "goOn": {
+    "actionKey": "openrho.errors.go-on.action",
+    "action": "Nothing was charged. Go on with {{other}} until then.",
+    "dearerKey": "openrho.errors.go-on.dearer",
+    "dearer": "Nothing was charged. Go on with {{other}} until then. It costs more: {{price}}.",
+    "labelKey": "openrho.errors.go-on.button",
+    "label": "Go on with {{other}}"
+  },
+  "ui": {
+    "copyKey": "openrho.errors.copy",
+    "copy": "Copy details",
+    "copiedKey": "openrho.errors.copied",
+    "copied": "Details copied",
+    "copyFailedKey": "openrho.errors.copy-failed",
+    "copyFailed": "Could not copy the details",
+    "reportKey": "openrho.errors.report",
+    "report": "Report",
+    "makerSaidKey": "openrho.errors.maker-said",
+    "makerSaid": "Maker said"
+  }
+}

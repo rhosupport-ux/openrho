@@ -1,5 +1,5 @@
 /** @jsxImportSource @opentui/solid */
-import type { OpenCodeEvent } from "@opencode/client"
+import type { OpenRhoEvent } from "@openrho/client"
 import { InputRenderable, TextareaRenderable } from "@opentui/core"
 import { testRender } from "@opentui/solid"
 import { expect, test } from "bun:test"
@@ -13,9 +13,11 @@ import { ClientProvider } from "../../../src/context/client"
 import { ThemeProvider } from "../../../src/context/theme"
 import { Keymap } from "../../../src/context/keymap"
 import { ConfigProvider } from "../../../src/config"
+import { saveDraft, takeDraft } from "../../../src/component/prompt/draft-stash"
+import { emptyPrompt } from "../../../src/prompt/history"
 import { DialogProvider, useDialog, type DialogContext } from "../../../src/ui/dialog"
 import { ToastProvider } from "../../../src/ui/toast"
-import { emptyThemeSource, tmpdir } from "../../fixture/fixture"
+import { cardQuiet, pressTimes, emptyThemeSource, tmpdir } from "../../fixture/fixture"
 import { TestTuiContexts } from "../../fixture/tui-environment"
 import { createTuiResolvedConfig } from "../../fixture/tui-runtime"
 import { createApi, createEventStream, createFetch, directory, json } from "../../fixture/tui-client"
@@ -128,6 +130,7 @@ async function mountForm(
   const app = await testRender(() => <Harness />, { width, height, kittyKeyboard: true, targetFps: 240, maxFps: 1000 })
   app.renderer.start()
   await app.waitForFrame((frame) => frame.includes("Authorization required"))
+  await cardQuiet()
   return { app, cancellations, copied, replies }
 }
 
@@ -146,6 +149,7 @@ test("restores the composer when terminal-form revalidation fails", async () => 
   await using tmp = await tmpdir()
   const prompt = await mountRecoveringForm(tmp.path, { reply: 404, syncFailure: true })
   try {
+    await pressTimes(() => prompt.app.mockInput.pressTab(), 1)
     prompt.app.mockInput.pressEnter()
     await prompt.app.waitForFrame((frame) => frame.includes("Composer ready"))
 
@@ -160,6 +164,7 @@ for (const status of [404] as const) {
     await using tmp = await tmpdir()
     const prompt = await mountRecoveringForm(tmp.path, { reply: status })
     try {
+      await pressTimes(() => prompt.app.mockInput.pressTab(), 1)
       prompt.app.mockInput.pressEnter()
       await prompt.app.waitForFrame((frame) => frame.includes("Composer ready"))
 
@@ -191,15 +196,23 @@ test("requires explicit acknowledgement before submitting an external field", as
   await using tmp = await tmpdir()
   const prompt = await mountForm(tmp.path)
   try {
-    prompt.app.mockInput.pressKey("right")
+    await pressTimes(() => prompt.app.mockInput.pressTab(), 2)
     await prompt.app.waitForFrame((frame) => frame.includes("(acknowledgement required)"))
+    await pressTimes(() => prompt.app.mockInput.pressTab(), 1)
     prompt.app.mockInput.pressEnter()
     await prompt.app.waitForFrame((frame) => frame.includes("External action must be acknowledged"))
     expect(prompt.replies).toEqual([])
 
-    prompt.app.mockInput.pressKey("left")
+    prompt.app.mockInput.pressTab({ shift: true })
+    await Bun.sleep(170)
+    prompt.app.mockInput.pressTab({ shift: true })
+    await prompt.app.waitForFrame((frame) => frame.includes("https://example.com/authorize"))
+    await Bun.sleep(170)
+    prompt.app.mockInput.pressTab()
+    await prompt.app.waitForFrame((frame) => frame.includes("› Open the link"))
     prompt.app.mockInput.pressKey("c")
-    await prompt.app.waitForFrame((frame) => frame.includes("press enter to confirm"))
+    await prompt.app.waitForFrame((frame) => frame.includes("I finished"))
+    await cardQuiet()
     expect(prompt.copied).toEqual(["https://example.com/authorize"])
     expect(prompt.replies).toEqual([])
 
@@ -207,6 +220,7 @@ test("requires explicit acknowledgement before submitting an external field", as
     await prompt.app.waitForFrame((frame) => frame.includes("Acknowledged"))
     expect(prompt.replies).toEqual([])
 
+    await pressTimes(() => prompt.app.mockInput.pressTab(), 1)
     prompt.app.mockInput.pressEnter()
     await prompt.app.waitFor(() => prompt.replies.length === 1)
     expect(prompt.replies).toEqual([{ answer: { authorization: true } }])
@@ -233,17 +247,18 @@ test("shows a compact confirmation summary", async () => {
       key: "targets",
       type: "multiselect",
       options: [{ value: "staging", label: "Staging" }],
-      default: ["staging"],
     },
   ])
   try {
-    prompt.app.mockInput.pressArrow("right")
-    await prompt.app.waitForFrame((frame) => frame.includes("enter submit"))
+    await pressTimes(() => prompt.app.mockInput.pressTab(), 1)
+    prompt.app.mockInput.pressEnter()
+    await pressTimes(() => prompt.app.mockInput.pressTab(), 1)
+    await prompt.app.waitForFrame((frame) => frame.includes("Enter to submit"))
 
     const frame = prompt.app.captureCharFrame()
     expect(frame).not.toContain("Review")
     expect(frame).not.toContain("Submit answers")
-
+    await pressTimes(() => prompt.app.mockInput.pressTab(), 1)
     prompt.app.mockInput.pressEnter()
     await prompt.app.waitFor(() => prompt.replies.length === 1)
     expect(prompt.replies).toEqual([{ answer: { targets: ["staging"] } }])
@@ -268,28 +283,29 @@ test("confirmation fits wrapped answers before offering scroll", async () => {
             label: "A very long selected deliverable that wraps",
           },
         ],
-        default: ["a very long selected deliverable that wraps"],
       },
       {
         key: "priority",
         title: "Priority",
         type: "multiselect",
         options: [{ value: "now", label: "Now" }],
-        default: ["now"],
       },
     ],
     40,
   )
   try {
     expect(prompt.app.captureCharFrame()).toContain("Include  Priority  Submit")
-    prompt.app.mockInput.pressArrow("right")
-    prompt.app.mockInput.pressArrow("right")
-    await prompt.app.waitForFrame((frame) => frame.includes("Priority: Now") && frame.includes("enter submit"))
+    await pressTimes(() => prompt.app.mockInput.pressTab(), 1)
+    prompt.app.mockInput.pressEnter()
+    await pressTimes(() => prompt.app.mockInput.pressTab(), 2)
+    prompt.app.mockInput.pressEnter()
+    await pressTimes(() => prompt.app.mockInput.pressTab(), 1)
+    await prompt.app.waitForFrame((frame) => frame.includes("Priority: Now") && frame.includes("Enter to"))
 
     const frame = prompt.app.captureCharFrame()
     expect(frame).not.toContain("↑↓ scroll")
     const lines = frame.split("\n")
-    expect(lines.findIndex((line) => line.includes("enter submit"))).toBeLessThan(20)
+    expect(lines.findIndex((line) => line.includes("Enter to"))).toBeLessThan(20)
   } finally {
     prompt.app.renderer.destroy()
   }
@@ -328,7 +344,7 @@ test("pasting in an active custom editor inserts at the cursor", async () => {
     },
   ])
   try {
-    prompt.app.mockInput.pressArrow("down")
+    await pressTimes(() => prompt.app.mockInput.pressTab(), 2)
     prompt.app.mockInput.pressEnter()
     await prompt.app.waitFor(() => prompt.app.renderer.currentFocusedEditor !== null)
     await prompt.app.mockInput.typeText("prodwest")
@@ -386,7 +402,7 @@ test("typing a custom multiselect answer selects it before commit", async () => 
     },
   ])
   try {
-    prompt.app.mockInput.pressArrow("down")
+    await pressTimes(() => prompt.app.mockInput.pressTab(), 2)
     prompt.app.mockInput.pressEnter()
     await prompt.app.waitFor(() => prompt.app.renderer.currentFocusedEditor !== null)
     await prompt.app.mockInput.typeText("production")
@@ -409,7 +425,7 @@ test("up leaves a custom editor only from its first visual line", async () => {
     },
   ])
   try {
-    prompt.app.mockInput.pressArrow("down")
+    await pressTimes(() => prompt.app.mockInput.pressTab(), 2)
     prompt.app.mockInput.pressEnter()
     await prompt.app.waitFor(() => prompt.app.renderer.currentFocusedEditor !== null)
     const editor = prompt.app.renderer.currentFocusedEditor
@@ -423,6 +439,7 @@ test("up leaves a custom editor only from its first visual line", async () => {
 
     prompt.app.mockInput.pressArrow("up")
     await prompt.app.waitFor(() => prompt.app.renderer.currentFocusedEditor === null)
+    await pressTimes(() => prompt.app.mockInput.pressTab(), 1)
     prompt.app.mockInput.pressEnter()
     await prompt.app.waitForFrame((frame) => frame.includes("[✓] Staging"))
   } finally {
@@ -441,7 +458,7 @@ test("typing on the highlighted custom option opens it without losing burst inpu
     },
   ])
   try {
-    prompt.app.mockInput.pressArrow("down")
+    await pressTimes(() => prompt.app.mockInput.pressTab(), 2)
     await prompt.app.mockInput.typeText("production target")
     await prompt.app.waitFor(() => prompt.app.renderer.currentFocusedEditor?.plainText === "production target")
     await prompt.app.waitForFrame((frame) => frame.includes("[✓] production target"))
@@ -464,14 +481,14 @@ test("enter on an empty custom multiselect option clearly enters editing", async
     },
   ])
   try {
-    prompt.app.mockInput.pressArrow("down")
-    await prompt.app.waitForFrame((frame) => frame.includes("enter edit"))
+    await pressTimes(() => prompt.app.mockInput.pressTab(), 2)
+    await prompt.app.waitForFrame((frame) => frame.includes("› [ ] Type your own answer"))
 
     prompt.app.mockInput.pressEnter()
     await prompt.app.waitFor(() => prompt.app.renderer.currentFocusedEditor !== null)
     await prompt.app.waitForFrame((frame) => frame.includes("[✓] Type your own answer") && frame.includes("enter done"))
     expect(prompt.app.captureCharFrame()).toContain("esc close")
-    expect(prompt.app.captureCharFrame()).not.toContain("↑↓ select")
+    expect(prompt.app.captureCharFrame()).not.toContain("Tab to choose")
 
     prompt.app.mockInput.pressEscape()
     await prompt.app.waitFor(() => prompt.app.renderer.currentFocusedEditor === null)
@@ -507,13 +524,15 @@ test("defers multiselect validation until submission", async () => {
     },
   ])
   try {
+    await pressTimes(() => prompt.app.mockInput.pressTab(), 1)
     prompt.app.mockInput.pressEnter()
+    await cardQuiet()
     prompt.app.mockInput.pressEnter()
-    prompt.app.mockInput.pressArrow("right")
+    await pressTimes(() => prompt.app.mockInput.pressTab(), 1)
     await prompt.app.waitForFrame((frame) => frame.includes("[ ] Now"))
     expect(prompt.app.captureCharFrame()).not.toContain("Select at least")
 
-    prompt.app.mockInput.pressArrow("right")
+    await pressTimes(() => prompt.app.mockInput.pressTab(), 3)
     prompt.app.mockInput.pressEnter()
     await prompt.app.waitForFrame((frame) => frame.includes("Select at least"))
     expect(prompt.replies).toEqual([])
@@ -535,14 +554,16 @@ test("submits an optional empty multiselect as an omitted answer", async () => {
       key: "priority",
       type: "multiselect",
       options: [{ value: "now", label: "Now" }],
-      default: ["now"],
     },
   ])
   try {
+    await pressTimes(() => prompt.app.mockInput.pressTab(), 1)
     prompt.app.mockInput.pressEnter()
+    await cardQuiet()
     prompt.app.mockInput.pressEnter()
-    prompt.app.mockInput.pressArrow("right")
-    prompt.app.mockInput.pressArrow("right")
+    await pressTimes(() => prompt.app.mockInput.pressTab(), 2)
+    prompt.app.mockInput.pressEnter()
+    await pressTimes(() => prompt.app.mockInput.pressTab(), 2)
     prompt.app.mockInput.pressEnter()
 
     await prompt.app.waitFor(() => prompt.replies.length === 1)
@@ -563,7 +584,7 @@ test("typing a custom single-select answer selects it without submitting", async
     },
   ])
   try {
-    prompt.app.mockInput.pressArrow("down")
+    await pressTimes(() => prompt.app.mockInput.pressTab(), 2)
     prompt.app.mockInput.pressEnter()
     await prompt.app.waitFor(() => prompt.app.renderer.currentFocusedEditor !== null)
     await prompt.app.mockInput.typeText("production")
@@ -589,11 +610,11 @@ test("committing a custom multiselect answer keeps one editable custom row", asy
     await prompt.app.mockInput.pasteBracketedText("production")
     await prompt.app.waitFor(() => prompt.app.renderer.currentFocusedEditor?.plainText === "production")
     prompt.app.mockInput.pressEnter()
-    await prompt.app.waitForFrame((frame) => frame.includes("2. [✓] production"))
+    await prompt.app.waitForFrame((frame) => frame.includes("› [✓] production"))
 
     const frame = prompt.app.captureCharFrame()
     expect(frame).not.toContain("Type your own answer")
-    expect(frame).not.toContain("3.")
+    expect(frame.split("[").length).toBe(3)
     expect(prompt.replies).toEqual([])
   } finally {
     prompt.app.renderer.destroy()
@@ -652,7 +673,7 @@ test("pasting on a choice without custom answers does not open an editor", async
   }
 })
 
-test("space toggles the selected multiselect option", async () => {
+test("space ticks nothing and lets go of the option that was chosen", async () => {
   await using tmp = await tmpdir()
   const prompt = await mountForm(tmp.path, 80, [
     {
@@ -665,12 +686,14 @@ test("space toggles the selected multiselect option", async () => {
     },
   ])
   try {
+    await pressTimes(() => prompt.app.mockInput.pressTab(), 1)
+    await prompt.app.waitForFrame((frame) => frame.includes("› [ ] Staging"))
     prompt.app.mockInput.pressKey(" ")
-    await prompt.app.waitForFrame((frame) => frame.includes("[✓] Staging"))
-    expect(prompt.replies).toEqual([])
-
-    prompt.app.mockInput.pressKey(" ")
-    await prompt.app.waitForFrame((frame) => frame.includes("[ ] Staging"))
+    await cardQuiet()
+    prompt.app.mockInput.pressEnter()
+    await prompt.app.waitForVisualIdle({ quietFrames: 3 })
+    expect(prompt.app.captureCharFrame()).toContain("  [ ] Staging")
+    expect(prompt.app.captureCharFrame()).not.toContain("✓")
     expect(prompt.replies).toEqual([])
   } finally {
     prompt.app.renderer.destroy()
@@ -689,17 +712,18 @@ test("keeps a visible space between a multiselect marker and wrapped label", asy
           label: "Responsive verification across narrow and wide terminal layouts",
         },
       ],
-      default: ["responsive verification across narrow and wide terminal layouts"],
     },
   ])
   try {
-    expect(prompt.app.captureCharFrame()).toContain("[✓] Responsive verification")
+    await pressTimes(() => prompt.app.mockInput.pressTab(), 1)
+    prompt.app.mockInput.pressEnter()
+    await prompt.app.waitForFrame((frame) => frame.includes("[✓] Responsive verification"))
   } finally {
     prompt.app.renderer.destroy()
   }
 })
 
-test("space activates the custom multiselect option", async () => {
+test("a space opens no own answer", async () => {
   await using tmp = await tmpdir()
   const prompt = await mountForm(tmp.path, 80, [
     {
@@ -710,11 +734,12 @@ test("space activates the custom multiselect option", async () => {
     },
   ])
   try {
-    prompt.app.mockInput.pressArrow("down")
+    await pressTimes(() => prompt.app.mockInput.pressTab(), 2)
     prompt.app.mockInput.pressKey(" ")
 
-    await prompt.app.waitFor(() => prompt.app.renderer.currentFocusedEditor !== null)
-    await prompt.app.waitForFrame((frame) => frame.includes("[✓] Type your own answer"))
+    await prompt.app.waitForVisualIdle({ quietFrames: 3 })
+    expect(prompt.app.renderer.currentFocusedEditor).toBeNull()
+    expect(prompt.app.captureCharFrame()).toContain("[ ] Type your own answer")
     expect(prompt.replies).toEqual([])
   } finally {
     prompt.app.renderer.destroy()
@@ -822,7 +847,7 @@ async function mountDialogForm(root: string) {
   app.renderer.start()
   await app.waitForFrame((frame) => frame.includes("Composer ready"))
 
-  const ask = (fields: Extract<OpenCodeEvent, { type: "form.created" }>["data"]["form"]["fields"]) =>
+  const ask = (fields: Extract<OpenRhoEvent, { type: "form.created" }>["data"]["form"]["fields"]) =>
     events.emit({
       id: "evt_form_created",
       created: 1,
@@ -874,7 +899,9 @@ test("arriving choice question keeps focus with an open rename dialog until it c
     expect(scene.replies).toEqual([])
     expect(scene.cancellations).toEqual([])
 
-    scene.app.mockInput.pressKey("2")
+    await cardQuiet()
+    await pressTimes(() => scene.app.mockInput.pressTab(), 2)
+    scene.app.mockInput.pressEnter()
     await scene.app.waitFor(() => scene.replies.length === 1)
     expect(scene.replies).toEqual([{ answer: { approach: "b" } }])
   } finally {
@@ -906,7 +933,10 @@ test("arriving text question does not steal editor focus from an open rename dia
     expect(scene.replies).toEqual([])
 
     await scene.app.mockInput.typeText("because")
+    await cardQuiet()
     scene.app.mockInput.pressEnter()
+    await scene.app.waitForFrame((frame) => frame.includes("Enter to submit"))
+    await pressTimes(() => scene.app.mockInput.pressTab(), 1)
     scene.app.mockInput.pressEnter()
     await scene.app.waitFor(() => scene.replies.length === 1)
     expect(scene.replies).toEqual([{ answer: { notes: "because" } }])
@@ -941,10 +971,413 @@ test("escape closes an open command palette instead of cancelling an arriving qu
     expect(scene.cancellations).toEqual([])
     expect(scene.app.captureCharFrame()).toContain("Option A")
 
+    await cardQuiet()
+    await pressTimes(() => scene.app.mockInput.pressTab(), 1)
     scene.app.mockInput.pressEnter()
     await scene.app.waitFor(() => scene.replies.length === 1)
     expect(scene.replies).toEqual([{ answer: { approach: "a" } }])
   } finally {
     scene.app.renderer.destroy()
+  }
+})
+
+test.each(["ask 1", "2 hours", "yes please"])('typing "%s" while a question opens answers nothing', async (text) => {
+  await using tmp = await tmpdir()
+  const scene = await mountDialogForm(tmp.path)
+  try {
+    scene.ask([{ key: "sure", type: "boolean", description: "Delete the old photos?" }])
+    await scene.app.waitForFrame((frame) => frame.includes("Delete the old photos?"))
+    await scene.app.mockInput.typeText(text)
+    for (let press = 0; press < 20; press++) {
+      scene.app.mockInput.pressEnter()
+      await Bun.sleep(30)
+    }
+    expect(scene.replies).toEqual([])
+    expect(scene.cancellations).toEqual([])
+
+    // Nothing is chosen until Tab.
+    await cardQuiet()
+    scene.app.mockInput.pressEnter()
+    await scene.app.waitForVisualIdle({ quietFrames: 3 })
+    expect(scene.replies).toEqual([])
+    await pressTimes(() => scene.app.mockInput.pressTab(), 1)
+    scene.app.mockInput.pressEnter()
+    await scene.app.waitFor(() => scene.replies.length === 1)
+    expect(scene.replies).toEqual([{ answer: { sure: false } }])
+  } finally {
+    scene.app.renderer.destroy()
+  }
+})
+
+const wipe = "Delete the old photos?"
+const choices = [
+  { value: "yes", label: "Yes, delete them" },
+  { value: "no", label: "No, keep them" },
+]
+const questions = [
+  { name: "yes or no", fields: [{ key: "go", type: "boolean", title: wipe }] },
+  { name: "a preset yes", fields: [{ key: "go", type: "boolean", title: wipe, default: true }] },
+  { name: "choices", fields: [{ key: "go", type: "string", title: wipe, options: choices }] },
+  { name: "a preset choice", fields: [{ key: "go", type: "string", title: wipe, options: choices, default: "yes" }] },
+  { name: "choices and an own answer", fields: [{ key: "go", type: "string", title: wipe, options: choices, custom: true }] },
+  { name: "preset ticks", fields: [{ key: "go", type: "multiselect", title: wipe, options: choices, default: ["yes"] }] },
+  {
+    name: "a page of a connector to open",
+    fields: [{ key: "go", type: "external", url: "https://example.com/authorize", title: "Authorize access" }],
+  },
+  {
+    name: "two fields, the first a preset yes",
+    fields: [
+      { key: "go", type: "boolean", title: wipe, default: true },
+      { key: "why", type: "string", title: "Why" },
+    ],
+  },
+] satisfies { name: string; fields: FormWithLocation["fields"] }[]
+
+for (const { name, fields } of questions) {
+  const own = name.includes("own answer")
+
+  test(`${name}: nothing is chosen until Tab, whatever else is pressed before Enter`, async () => {
+    await using tmp = await tmpdir()
+    const prompt = await mountForm(tmp.path, 80, fields)
+    const input = prompt.app.mockInput
+    const enter = async () => {
+      await cardQuiet()
+      input.pressEnter()
+      await prompt.app.waitForVisualIdle({ quietFrames: 3 })
+      expect(prompt.replies).toEqual([])
+      expect(prompt.app.captureCharFrame()).not.toMatch(/›|✓/)
+      if (!prompt.app.renderer.currentFocusedEditor)
+        expect(prompt.app.captureCharFrame()).toContain("Choose with Tab first")
+    }
+    try {
+      await enter()
+      for (const direction of ["up", "down", "left", "right"] as const) {
+        await pressTimes(() => input.pressArrow(direction), 3)
+        await enter()
+      }
+      for (const key of ["HOME", "END", " "] as const) {
+        input.pressKey(key)
+        await enter()
+      }
+      if (own) return
+      for (const text of ["1", "2", "hjkl", "please make the header blue"]) {
+        await input.typeText(text)
+        await enter()
+      }
+      await input.pasteBracketedText("yes\n")
+      input.pressEnter()
+      await enter()
+      // A letter lets go of what Tab had chosen.
+      await pressTimes(() => input.pressTab(), 1)
+      await prompt.app.waitForFrame((frame) => frame.includes("› "))
+      await input.typeText("wait")
+      await enter()
+    } finally {
+      prompt.app.renderer.destroy()
+    }
+  }, 30_000)
+
+  test(`${name}: Tab held down chooses nothing`, async () => {
+    for (const repeat of [33, 90, 110]) {
+      await using tmp = await tmpdir()
+      const prompt = await mountForm(tmp.path, 80, fields)
+      try {
+        prompt.app.mockInput.pressTab()
+        await Bun.sleep(400)
+        for (let press = 0; press < 8; press++) {
+          prompt.app.mockInput.pressTab()
+          await Bun.sleep(repeat)
+        }
+        prompt.app.mockInput.pressEnter()
+        await prompt.app.waitForVisualIdle({ quietFrames: 3 })
+        expect(prompt.replies).toEqual([])
+        expect(prompt.app.captureCharFrame()).not.toContain("I finished")
+      } finally {
+        prompt.app.renderer.destroy()
+      }
+    }
+  }, 30_000)
+}
+
+test("words typed at a question with an own answer go into it, and only Enter there sends them", async () => {
+  await using tmp = await tmpdir()
+  const prompt = await mountForm(tmp.path, 80, questions[4]!.fields)
+  try {
+    await prompt.app.mockInput.typeText("please make the header blue")
+    await prompt.app.waitFor(
+      () => prompt.app.renderer.currentFocusedEditor?.plainText === "please make the header blue",
+    )
+    expect(prompt.replies).toEqual([])
+    prompt.app.mockInput.pressEnter()
+    await prompt.app.waitFor(() => prompt.replies.length === 1)
+    expect(prompt.replies).toEqual([{ answer: { go: "please make the header blue" } }])
+  } finally {
+    prompt.app.renderer.destroy()
+  }
+})
+
+test("a sentence under way when a question with an own answer opens is kept there, unsent", async () => {
+  await using tmp = await tmpdir()
+  const scene = await mountDialogForm(tmp.path)
+  try {
+    scene.ask(questions[4]!.fields)
+    await scene.app.waitForFrame((frame) => frame.includes(wipe))
+    await scene.app.mockInput.typeText("the header blue")
+    scene.app.mockInput.pressEnter()
+    await scene.app.waitForVisualIdle({ quietFrames: 3 })
+    expect(scene.replies).toEqual([])
+    expect(scene.app.renderer.currentFocusedEditor?.plainText).toBe("the header blue")
+  } finally {
+    scene.app.renderer.destroy()
+  }
+})
+
+test("Tab walks a yes or no question from nothing to No to Yes and stays there; Shift+Tab goes back", async () => {
+  await using tmp = await tmpdir()
+  const prompt = await mountForm(tmp.path, 80, questions[0]!.fields)
+  const chosen = () => prompt.app.captureCharFrame().match(/› (\S+)/)?.[1]
+  try {
+    expect(prompt.app.captureCharFrame()).toContain("Tab to choose, Enter to answer")
+    for (const answer of ["No", "Yes", "Yes"]) {
+      await pressTimes(() => prompt.app.mockInput.pressTab(), 1)
+      await prompt.app.waitForVisualIdle({ quietFrames: 3 })
+      expect(chosen()).toBe(answer)
+    }
+    prompt.app.mockInput.pressTab({ shift: true })
+    await prompt.app.waitFor(() => chosen() === "No")
+    await Bun.sleep(170)
+    prompt.app.mockInput.pressTab()
+    await prompt.app.waitFor(() => chosen() === "Yes")
+    prompt.app.mockInput.pressEnter()
+    await prompt.app.waitFor(() => prompt.replies.length === 1)
+    expect(prompt.replies).toEqual([{ answer: { go: true } }])
+  } finally {
+    prompt.app.renderer.destroy()
+  }
+}, 20_000)
+
+test("a click chooses and Enter gives it; a click too early, or a mouse passing over, chooses nothing", async () => {
+  await using tmp = await tmpdir()
+  const scene = await mountDialogForm(tmp.path)
+  try {
+    scene.ask(questions[2]!.fields)
+    const lines = (await scene.app.waitForFrame((frame) => frame.includes("Yes, delete"))).split("\n")
+    const row = lines.findIndex((line) => line.includes("Yes, delete"))
+    const column = lines[row]!.indexOf("Yes, delete") + 1
+    await scene.app.mockMouse.click(column, row)
+    await cardQuiet()
+    await scene.app.mockMouse.moveTo(column, row + 1)
+    await scene.app.mockMouse.moveTo(column, row)
+    scene.app.mockInput.pressEnter()
+    await scene.app.waitForVisualIdle({ quietFrames: 3 })
+    expect(scene.replies).toEqual([])
+    await scene.app.mockMouse.click(column, row)
+    await scene.app.waitForFrame((frame) => frame.includes("› Yes, delete"))
+    expect(scene.replies).toEqual([])
+    await Bun.sleep(170)
+    scene.app.mockInput.pressEnter()
+    await scene.app.waitFor(() => scene.replies.length === 1)
+    expect(scene.replies).toEqual([{ answer: { go: "yes" } }])
+  } finally {
+    scene.app.renderer.destroy()
+  }
+})
+
+test("Enter pressed on and on answers one question, not the next one, and does not send the form", async () => {
+  await using tmp = await tmpdir()
+  const prompt = await mountForm(tmp.path, 80, [
+    { key: "first", type: "boolean", title: "First" },
+    { key: "second", type: "boolean", title: "Second" },
+  ])
+  try {
+    await pressTimes(() => prompt.app.mockInput.pressTab(), 1)
+    await pressTimes(() => prompt.app.mockInput.pressEnter(), 3)
+    expect(prompt.app.captureCharFrame()).toContain("Tab to choose")
+    await pressTimes(() => prompt.app.mockInput.pressTab(), 1)
+    await pressTimes(() => prompt.app.mockInput.pressEnter(), 4)
+    await prompt.app.waitForFrame((frame) => frame.includes("Enter to submit"))
+    expect(prompt.replies).toEqual([])
+    await pressTimes(() => prompt.app.mockInput.pressTab(), 1)
+    prompt.app.mockInput.pressEnter()
+    await prompt.app.waitFor(() => prompt.replies.length === 1)
+    expect(prompt.replies).toEqual([{ answer: { first: false, second: false } }])
+  } finally {
+    prompt.app.renderer.destroy()
+  }
+}, 20_000)
+
+test("a preset text goes along as it stands; a preset choice nobody took is left out", async () => {
+  await using tmp = await tmpdir()
+  const prompt = await mountForm(tmp.path, 80, [
+    { key: "name", type: "string", title: "Name", default: "shop" },
+    { key: "count", type: "integer", title: "Count", default: 3 },
+    { key: "wipe", type: "boolean", title: "Wipe", default: true },
+  ])
+  try {
+    prompt.app.mockInput.pressEnter()
+    await Bun.sleep(170)
+    prompt.app.mockInput.pressEnter()
+    await prompt.app.waitForFrame((frame) => frame.includes("Yes (suggested)"))
+    await pressTimes(() => prompt.app.mockInput.pressTab(), 3)
+    await prompt.app.waitForFrame((frame) => frame.includes("Wipe: (not answered)"))
+    await pressTimes(() => prompt.app.mockInput.pressTab(), 1)
+    prompt.app.mockInput.pressEnter()
+    await prompt.app.waitFor(() => prompt.replies.length === 1)
+    expect(prompt.replies).toEqual([{ answer: { name: "shop", count: 3 } }])
+  } finally {
+    prompt.app.renderer.destroy()
+  }
+})
+
+test("a digit takes the place of a preset number; once the person edits it, digits are added", async () => {
+  for (const [keys, count] of [
+    ["2", 2],
+    ["25", 25],
+    ["left 2", 27],
+  ] as const) {
+    await using tmp = await tmpdir()
+    const prompt = await mountForm(tmp.path, 80, [{ key: "count", type: "integer", title: "Count", default: 7 }])
+    try {
+      await prompt.app.waitFor(() => prompt.app.renderer.currentFocusedEditor?.plainText === "7")
+      if (keys.startsWith("left")) prompt.app.mockInput.pressArrow("left")
+      await prompt.app.mockInput.typeText(keys.replace("left ", ""))
+      await prompt.app.waitForVisualIdle({ quietFrames: 3 })
+      expect({ keys, shown: prompt.app.renderer.currentFocusedEditor?.plainText }).toEqual({
+        keys,
+        shown: String(count),
+      })
+      await cardQuiet()
+      prompt.app.mockInput.pressEnter()
+      await prompt.app.waitForFrame((frame) => frame.includes("Enter to submit"))
+      await cardQuiet()
+      await pressTimes(() => prompt.app.mockInput.pressTab(), 1)
+      prompt.app.mockInput.pressEnter()
+      await prompt.app.waitFor(() => prompt.replies.length === 1)
+      expect(prompt.replies).toEqual([{ answer: { count } }])
+    } finally {
+      prompt.app.renderer.destroy()
+    }
+  }
+})
+
+test("words typed at a question that takes none wait in the message box, behind what stood there", async () => {
+  await using tmp = await tmpdir()
+  saveDraft("ses_test", { prompt: { ...emptyPrompt(), text: "make it " }, cursor: 8 })
+  const prompt = await mountForm(tmp.path, 80, [{ key: "wipe", type: "boolean", title: "Wipe" }])
+  try {
+    await prompt.app.mockInput.typeText("blue")
+    await prompt.app.mockInput.pasteBracketedText(" and small")
+    await prompt.app.waitForVisualIdle({ quietFrames: 3 })
+    expect(prompt.replies).toEqual([])
+    expect(takeDraft("ses_test")?.prompt.text).toBe("make it blue and small")
+  } finally {
+    prompt.app.renderer.destroy()
+  }
+})
+
+test("the last page names a required answer nobody chose", async () => {
+  await using tmp = await tmpdir()
+  const prompt = await mountForm(tmp.path, 80, [
+    { key: "wipe", type: "boolean", title: "Wipe", default: true, required: true },
+    { key: "name", type: "string", title: "Name", default: "shop" },
+  ])
+  try {
+    await pressTimes(() => prompt.app.mockInput.pressTab(), 3)
+    await prompt.app.waitFor(() => prompt.app.renderer.currentFocusedEditor?.plainText === "shop")
+    prompt.app.mockInput.pressEnter()
+    await prompt.app.waitForFrame((frame) => frame.includes("Enter to submit"))
+    await pressTimes(() => prompt.app.mockInput.pressTab(), 1)
+    prompt.app.mockInput.pressEnter()
+    await prompt.app.waitForVisualIdle({ quietFrames: 3 })
+    expect(prompt.app.captureCharFrame()).toMatch(/Wipe: .*(required|Answer required)/)
+    expect(prompt.replies).toEqual([])
+  } finally {
+    prompt.app.renderer.destroy()
+  }
+})
+
+test("ticks that whoever asks had made are shown as suggested and not sent; the person's own are", async () => {
+  for (const own of [false, true]) {
+    await using tmp = await tmpdir()
+    const prompt = await mountForm(
+      tmp.path,
+      80,
+      questions.find((question) => question.name === "preset ticks")!.fields,
+    )
+    try {
+      expect(prompt.app.captureCharFrame()).toContain("[ ] Yes, delete them (suggested)")
+      expect(prompt.app.captureCharFrame()).not.toContain("[ ] No, keep them (suggested)")
+      await pressTimes(() => prompt.app.mockInput.pressTab(), 2)
+      if (own) prompt.app.mockInput.pressEnter()
+      await pressTimes(() => prompt.app.mockInput.pressTab(), 2)
+      await prompt.app.waitForFrame((frame) => frame.includes("› Submit"))
+      prompt.app.mockInput.pressEnter()
+      await prompt.app.waitFor(() => prompt.replies.length === 1)
+      expect(prompt.replies).toEqual([{ answer: own ? { go: ["no"] } : {} }])
+    } finally {
+      prompt.app.renderer.destroy()
+    }
+  }
+})
+
+test.each(["yes or no", "choices", "preset ticks", "a page of a connector to open"])(
+  "%s: a paste lets go of what Tab chose, and the Enter behind it gives nothing",
+  async (name) => {
+    await using tmp = await tmpdir()
+    const prompt = await mountForm(tmp.path, 80, questions.find((question) => question.name === name)!.fields)
+    try {
+      await pressTimes(() => prompt.app.mockInput.pressTab(), 1)
+      await prompt.app.waitForFrame((frame) => frame.includes("› "))
+      await prompt.app.mockInput.pasteBracketedText("make the header blue")
+      prompt.app.mockInput.pressEnter()
+      await prompt.app.waitForVisualIdle({ quietFrames: 3 })
+      expect(prompt.replies).toEqual([])
+      expect(prompt.app.captureCharFrame()).not.toMatch(/›|✓|I finished/)
+      await cardQuiet()
+      prompt.app.mockInput.pressEnter()
+      await prompt.app.waitForFrame((frame) => frame.includes("Choose with Tab first"))
+      expect(prompt.replies).toEqual([])
+    } finally {
+      prompt.app.renderer.destroy()
+    }
+  },
+)
+
+test("a paste lets go of Submit", async () => {
+  await using tmp = await tmpdir()
+  const prompt = await mountForm(tmp.path, 80, [{ key: "name", type: "string", title: "Name", default: "shop" }])
+  try {
+    prompt.app.mockInput.pressEnter()
+    await prompt.app.waitForFrame((frame) => frame.includes("Enter to submit"))
+    await pressTimes(() => prompt.app.mockInput.pressTab(), 1)
+    await prompt.app.waitForFrame((frame) => frame.includes("› Submit"))
+    await prompt.app.mockInput.pasteBracketedText("make the header blue")
+    prompt.app.mockInput.pressEnter()
+    await prompt.app.waitForVisualIdle({ quietFrames: 3 })
+    expect(prompt.replies).toEqual([])
+    expect(prompt.app.captureCharFrame()).not.toContain("› Submit")
+  } finally {
+    prompt.app.renderer.destroy()
+  }
+})
+
+test("with an own answer a paste goes into it, away from what Tab chose", async () => {
+  await using tmp = await tmpdir()
+  const prompt = await mountForm(
+    tmp.path,
+    80,
+    questions.find((question) => question.name === "choices and an own answer")!.fields,
+  )
+  try {
+    await pressTimes(() => prompt.app.mockInput.pressTab(), 1)
+    await prompt.app.waitForFrame((frame) => frame.includes("› Yes, delete"))
+    await prompt.app.mockInput.pasteBracketedText("make the header blue")
+    await prompt.app.waitFor(() => prompt.app.renderer.currentFocusedEditor?.plainText === "make the header blue")
+    prompt.app.mockInput.pressEnter()
+    await prompt.app.waitFor(() => prompt.replies.length === 1)
+    expect(prompt.replies).toEqual([{ answer: { go: "make the header blue" } }])
+  } finally {
+    prompt.app.renderer.destroy()
   }
 })

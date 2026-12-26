@@ -1,7 +1,7 @@
 import { afterEach, expect, jest, test } from "bun:test"
 import { createRoot } from "solid-js"
 import { createClientConnection } from "../src/solid"
-import { OpenCode, type OpenCodeEvent } from "../src/promise"
+import { OpenRho, type OpenRhoEvent } from "../src/promise"
 import { turn, until } from "./fixture/turn"
 
 const connected = { id: "evt_connected", created: 1, type: "server.connected", data: {} }
@@ -16,8 +16,8 @@ function server() {
     error: (reason: Error) => void
     aborted: boolean
   }[] = []
-  const api = OpenCode.make({
-    baseUrl: "http://opencode.local",
+  const api = OpenRho.make({
+    baseUrl: "http://openrho.local",
     fetch: async (input, init) => {
       const request = input instanceof Request ? input : new Request(input, init)
       let controller!: ReadableStreamDefaultController<Uint8Array>
@@ -48,7 +48,7 @@ function server() {
 }
 
 function setup(input: ReturnType<typeof server>, idleTimeout: number) {
-  const events: OpenCodeEvent[] = []
+  const events: OpenRhoEvent[] = []
   return createRoot((dispose) => ({
     events,
     dispose,
@@ -100,6 +100,51 @@ test("a stream that goes silent past the idle timeout is replaced", async () => 
     expect(ctx.connection.error()).toBeUndefined()
   } finally {
     ctx.dispose()
+  }
+})
+
+test("a silent stream is kept while the server still answers, and replaced within moments once it does not", async () => {
+  const fake = server()
+  const probes: AbortSignal[] = []
+  let answers = true
+  const api = {
+    ...fake.api,
+    server: {
+      ...fake.api.server,
+      info: (options?: { signal?: AbortSignal }) => {
+        probes.push(options!.signal!)
+        if (answers) return Promise.resolve({}) as never
+        return new Promise<never>((_, reject) =>
+          options!.signal!.addEventListener("abort", () => reject(options!.signal!.reason), { once: true }),
+        )
+      },
+    },
+  }
+  const { connection, dispose } = createRoot((dispose) => ({
+    dispose,
+    connection: createClientConnection(api, {
+      probeAfter: 20,
+      probeTimeout: 20,
+      reconnectDelay: 60_000,
+      flushInterval: 0,
+      onEvent: () => {},
+    }),
+  }))
+  try {
+    await until(() => fake.streams.length === 1)
+    fake.streams[0].write(`data: ${JSON.stringify(connected)}\n\n`)
+    await until(() => probes.length >= 3)
+    expect(fake.streams).toHaveLength(1)
+    expect(connection.status()).toBe("connected")
+
+    answers = false
+    // At once, without the wait between tries.
+    await until(() => fake.streams.length === 2)
+    expect(fake.streams[0].aborted).toBe(true)
+    expect(connection.status()).toBe("reconnecting")
+    expect(connection.internal.history().at(-2)?.data.error).toBe("Server did not answer")
+  } finally {
+    dispose()
   }
 })
 

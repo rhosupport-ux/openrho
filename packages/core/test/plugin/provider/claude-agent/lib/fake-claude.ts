@@ -194,6 +194,7 @@ function probeResponse(message: any, model: string | undefined) {
 export interface Run {
   readonly args: readonly string[]
   readonly env: Record<string, string | undefined>
+  readonly cwd?: string
   readonly received: any[]
   readonly closed: Promise<void>
   readonly exit: (code: number) => Promise<void>
@@ -219,6 +220,7 @@ export function make(script: readonly Step[], options?: { readonly probes?: bool
     const run: Run = {
       args: options.args,
       env: options.env,
+      cwd: options.cwd,
       received: [],
       closed: closed.promise,
       async exit(code) {
@@ -251,7 +253,7 @@ export function make(script: readonly Step[], options?: { readonly probes?: bool
         : message.request?.subtype === "initialize"
           ? "startup"
           : message.request?.subtype
-    // Embedded OpenCode loads plugins for several locations. Its login probes are independent of chat ordering.
+    // Embedded OpenRho loads plugins for several locations. Its login probes are independent of chat ordering.
     if (probeReply && isProbe(run.args) && type === "startup") {
       process.stdout.write(JSON.stringify(startupResponse(message.request_id, probeReply)) + "\n")
       return

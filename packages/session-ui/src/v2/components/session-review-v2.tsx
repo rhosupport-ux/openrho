@@ -1,15 +1,15 @@
-import { useI18n } from "@opencode/ui/context/i18n"
-import { SegmentedControlItem, SegmentedControl } from "@opencode/ui/segmented-control"
-import { TextInput } from "@opencode/ui/text-input"
-import { Keybind } from "@opencode/ui/keybind"
-import { Icon } from "@opencode/ui/icon"
-import { IconButton } from "@opencode/ui/icon-button"
-import { Tooltip } from "@opencode/ui/tooltip"
+import { useI18n } from "@openrho/ui/context/i18n"
+import { SegmentedControlItem, SegmentedControl } from "@openrho/ui/segmented-control"
+import { TextInput } from "@openrho/ui/text-input"
+import { Keybind } from "@openrho/ui/keybind"
+import { Icon } from "@openrho/ui/icon"
+import { IconButton } from "@openrho/ui/icon-button"
+import { Tooltip } from "@openrho/ui/tooltip"
 import type { SessionReviewDiffStyle } from "../../components/session-review"
-import { ResizeHandle } from "@opencode/ui/resize-handle"
+import { ResizeHandle } from "@openrho/ui/resize-handle"
 import { useLocale } from "@kobalte/core/i18n"
 import { makeEventListener } from "@solid-primitives/event-listener"
-import { prefersReducedMotion } from "@opencode/ui/motion"
+import { prefersReducedMotion } from "@openrho/ui/motion"
 import { Show, createEffect, createMemo, createSignal, on, onCleanup, untrack, type JSX } from "solid-js"
 import { getWorkerPool } from "../../pierre/worker"
 import {
@@ -247,8 +247,8 @@ export function SessionReviewV2(props: SessionReviewV2Props) {
     props.onSelectFile(file)
   }
 
-  // Keep the advertised arrow keys working while the
-  // pane is mounted, but never while typing in an input or comment editor.
+  // Keep the advertised arrow keys working while the pane is on screen, but not behind a closed side panel, where it
+  // stays mounted, and never while typing in an input or comment editor.
   makeEventListener(document, "keydown", (event) => {
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return
 
@@ -257,7 +257,7 @@ export function SessionReviewV2(props: SessionReviewV2Props) {
 
     if (target instanceof HTMLElement && (target.isContentEditable || target.closest("input, textarea, select"))) return
 
-    if (!props.hasDiffs || !canCycle()) return
+    if (!props.hasDiffs || !canCycle() || !previousButton?.checkVisibility()) return
     const previous = event.key === previousKey()
     const file = previous ? prev() : next()
 

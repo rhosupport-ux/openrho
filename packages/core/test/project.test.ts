@@ -3,15 +3,15 @@ import { $ } from "bun"
 import fs from "fs/promises"
 import path from "path"
 import { Effect, Layer, Stream } from "effect"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { Bus } from "@opencode/core/bus"
-import { Database } from "@opencode/core/database/database"
-import { Project } from "@opencode/core/project"
-import { ProjectSchema } from "@opencode/core/project/schema"
-import { ProjectTable } from "@opencode/core/project/sql"
-import { AbsolutePath } from "@opencode/core/schema"
-import { Hash } from "@opencode/util/hash"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { Bus } from "@openrho/core/bus"
+import { Database } from "@openrho/core/database/database"
+import { Project } from "@openrho/core/project"
+import { ProjectSchema } from "@openrho/core/project/schema"
+import { ProjectTable } from "@openrho/core/project/sql"
+import { AbsolutePath } from "@openrho/core/schema"
+import { Hash } from "@openrho/util/hash"
 import { initGit } from "./fixture/git"
 import { countingSpawner } from "./fixture/spawn"
 import { tmpdirScoped } from "./fixture/tmpdir"
@@ -69,6 +69,39 @@ describe("Project.list", () => {
           sandboxes: [],
         },
       ])
+    }),
+  )
+
+  it.effect("keeps a Chat chat's own folder out of the list", () =>
+    Effect.gen(function* () {
+      const db = (yield* Database.Service).db
+      const project = yield* Project.Service
+      const chat = AbsolutePath.make(
+        path.join(process.env.OPENRHO_TEST_HOME!, "OpenRho", "Chats", "2026-12-24-abcdef12"),
+      )
+      yield* db
+        .insert(ProjectTable)
+        .values([
+          {
+            id: Project.ID.make("chat"),
+            worktree: chat,
+            sandboxes: [],
+            time_created: 1,
+            time_updated: 1,
+            time_active: 2,
+          },
+          {
+            id: Project.ID.make("work"),
+            worktree: abs("/work"),
+            sandboxes: [],
+            time_created: 1,
+            time_updated: 1,
+            time_active: 1,
+          },
+        ])
+        .run()
+
+      expect((yield* project.list()).map((item) => item.canonical)).toEqual([abs("/work")])
     }),
   )
 })
@@ -252,19 +285,19 @@ describe("Project archiving", () => {
         .values([
           {
             id: Project.ID.make("updated"),
-            worktree: abs("/opencode-missing-updated"),
+            worktree: abs("/openrho-missing-updated"),
             sandboxes: [],
             time_active: old,
           },
           {
             id: Project.ID.make("active"),
-            worktree: abs("/opencode-missing-active"),
+            worktree: abs("/openrho-missing-active"),
             sandboxes: [],
             time_updated: old,
           },
           {
             id: Project.ID.make("idle"),
-            worktree: abs("/opencode-missing-idle"),
+            worktree: abs("/openrho-missing-idle"),
             sandboxes: [],
             time_updated: old,
             time_active: old,
@@ -289,7 +322,7 @@ describe("Project archiving", () => {
         .insert(ProjectTable)
         .values({
           id: Project.ID.global,
-          worktree: abs("/opencode-missing-global"),
+          worktree: abs("/openrho-missing-global"),
           sandboxes: [],
           time_updated: 1,
           time_active: 1,
@@ -498,7 +531,7 @@ describe("Project.resolve", () => {
     Effect.gen(function* () {
       const tmp = yield* tmpdirScoped()
       yield* Effect.promise(() => initRepo(tmp.path, { commit: true }))
-      yield* Effect.promise(() => Bun.write(path.join(tmp.path, ".git", "opencode"), "\u0000".repeat(40)))
+      yield* Effect.promise(() => Bun.write(path.join(tmp.path, ".git", "openrho"), "\u0000".repeat(40)))
       const project = yield* Project.Service
 
       const result = yield* project.resolve(abs(tmp.path))
@@ -558,7 +591,7 @@ describe("Project.resolve", () => {
     Effect.gen(function* () {
       const tmp = yield* tmpdirScoped()
       yield* Effect.promise(() => initRepo(tmp.path, { commit: true, remote: "git@github.com:owner/repo.git" }))
-      yield* Effect.promise(() => Bun.write(path.join(tmp.path, ".git", "opencode"), "old-id"))
+      yield* Effect.promise(() => Bun.write(path.join(tmp.path, ".git", "openrho"), "old-id"))
       const project = yield* Project.Service
 
       const result = yield* project.resolve(abs(tmp.path))
@@ -576,7 +609,7 @@ describe("Project.resolve", () => {
 
       yield* project.resolve(abs(tmp.path))
 
-      expect(yield* Effect.promise(() => Bun.file(path.join(tmp.path, ".git", "opencode")).exists())).toBe(false)
+      expect(yield* Effect.promise(() => Bun.file(path.join(tmp.path, ".git", "openrho")).exists())).toBe(false)
     }),
   )
 
@@ -652,7 +685,7 @@ describe("Project.resolve", () => {
         Effect.promise(() => $`rm -rf ${worktree}`.quiet().nothrow()).pipe(Effect.ignore),
       )
       yield* Effect.promise(() => initRepo(tmp.path, { commit: true, remote: "git@github.com:owner/repo.git" }))
-      yield* Effect.promise(() => Bun.write(path.join(tmp.path, ".git", "opencode"), "old-id"))
+      yield* Effect.promise(() => Bun.write(path.join(tmp.path, ".git", "openrho"), "old-id"))
       yield* Effect.promise(() => $`git worktree add ${worktree} -b test-${Date.now()}`.cwd(tmp.path).quiet())
       const project = yield* Project.Service
       const db = (yield* Database.Service).db
@@ -760,7 +793,7 @@ describe("Project.resolve", () => {
         const expected = yield* real(tmp.path)
         expect((yield* project.resolve(abs(tmp.path))).id).toBe(Project.ID.make(Hash.fast(`directory:${expected}`)))
         yield* Effect.promise(() =>
-          $`git -c user.name=Test -c user.email=test@opencode.test -c commit.gpgsign=false commit --allow-empty -qm root`
+          $`git -c user.name=Test -c user.email=test@openrho.test -c commit.gpgsign=false commit --allow-empty -qm root`
             .cwd(tmp.path)
             .quiet(),
         )

@@ -1,5 +1,6 @@
 export * as RhoDefaults from "./rho-defaults"
 
+import { oldConfigNames } from "@openrho/util/legacy-name"
 import fs from "fs"
 import path from "path"
 
@@ -8,15 +9,17 @@ import path from "path"
 const text = `{
   "$schema": "https://models.rhobear.ai/schemas/openrho/config.json",
   // rho's starting settings. Change anything here; delete this file and rho writes it again on its next start.
-  // OpenCode's own provider (its free models, its Console and its Go plan offer) is off in rho.
-  "plugins": ["-opencode.provider.opencode"]
+  // Another program's own model offer is off in rho.
+  "plugins": ["-openrho.provider.openrho"]
 }
 `
 
+const NAMES = ["openrho.jsonc", "openrho.json", ...oldConfigNames]
+
 /** Writes the starting config when the folder has none yet; an existing config is never touched. */
 export function seed(directory: string) {
-  if (["opencode.json", "opencode.jsonc"].some((name) => fs.existsSync(path.join(directory, name)))) return
+  if (NAMES.some((name) => fs.existsSync(path.join(directory, name)))) return
   fs.mkdirSync(directory, { recursive: true })
   // `wx` fails rather than overwrite a config another rho process wrote a moment ago.
-  fs.writeFileSync(path.join(directory, "opencode.jsonc"), text, { flag: "wx" })
+  fs.writeFileSync(path.join(directory, "openrho.jsonc"), text, { flag: "wx" })
 }

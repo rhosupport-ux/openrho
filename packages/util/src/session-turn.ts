@@ -69,14 +69,17 @@ function turnSteps(messages: readonly Message[], message: Message, options: Opti
 function inputIndex(messages: readonly Message[], end: number, legacy: boolean) {
   // Reading a sliced prefix subscribes every caller to unrelated historical messages, so walk
   // back only as far as the turn boundary: the nearest input in legacy sessions, otherwise the
-  // first input after the previous idle marker.
+  // last input before the turn's first step. A note a fork left before the prompt starts no turn.
   let input = -1
+  let step = false
   for (let index = end - 1; index >= 0; index--) {
     const message = messages[index]
     if (message.type === "idle") return input
+    if (message.type === "assistant") step = true
     if (message.type !== "user" && message.type !== "synthetic") continue
     if (legacy) return index
-    input = index
+    if (input === -1 || step) input = index
+    step = false
   }
   return input
 }

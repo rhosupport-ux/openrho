@@ -17,6 +17,8 @@ test.each([
   ["file:///tmp/demo.mp4", "/tmp/demo.mp4"],
   ["file:///C:/tmp/demo%20clip.mp4", "C:/tmp/demo clip.mp4"],
   ["src/app.ts?plain=1", "src/app.ts"],
+  // A page of Settings, as an agent links it: whole, because it carries no query.
+  ["/settings/general/settings-language", "/settings/general/settings-language"],
   ["app.tsx:42", "app.tsx#L42"],
   ["app.tsx:42-50", "app.tsx#L42-L50"],
   ["foo.ts:0", "foo.ts"],
@@ -89,10 +91,10 @@ test.each([
 })
 
 test.each([
-  ["/private/var/T/opencode/", "/private/var/T/opencode/"],
+  ["/private/var/T/openrho/", "/private/var/T/openrho/"],
   ["~/shots/", "~/shots/"],
   ["C:\\work\\out\\", "C:/work/out/"],
-  ["/private/var/T/opencode", undefined],
+  ["/private/var/T/openrho", undefined],
   ["out/", undefined],
   ["/my folder/", undefined],
   ["//host/share/", undefined],

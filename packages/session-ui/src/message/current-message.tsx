@@ -1,12 +1,14 @@
-import type { SessionMessageAssistant, SessionMessageAssistantTool, SessionMessageUser } from "@opencode/client/promise"
+import type { SessionMessageAssistant, SessionMessageAssistantTool, SessionMessageUser } from "@openrho/client/promise"
 import { Match, Switch, type ComponentProps } from "solid-js"
+import { Dynamic } from "solid-js/web"
 import type { SessionUserActions, SessionUserAttachmentReference, SessionUserComment } from "../actions"
 import { AssistantReasoningContent, AssistantTextContent, CurrentUserMessageDisplay } from "./message-content"
 import {
-  CurrentContextToolGroup,
   CurrentFileToolGroup,
   CurrentReadToolGroup,
   ToolDisplay,
+  toolGroupComponent,
+  type ContextToolGroupProps,
 } from "../tools/tool-renderer"
 import {
   currentToolError,
@@ -24,6 +26,8 @@ export type { SessionUserActions, SessionUserAttachmentReference, SessionUserCom
 export { SessionShellMessage } from "../tools/tool-renderer"
 
 export { currentContentDefaultOpen } from "./current-tool-state"
+
+export { UserMessageNote } from "./message-content"
 
 export function SessionUserMessage(props: {
   sessionID: string
@@ -109,6 +113,7 @@ export function SessionAssistantContent(props: {
             id={props.contentID}
             content={content()}
             streaming={false}
+            model={props.message.model}
             defaultOpen={props.reasoningDefaultOpen}
             open={props.toolOpen}
             onOpenChange={props.onToolOpenChange}
@@ -140,8 +145,8 @@ export function SessionAssistantContent(props: {
   )
 }
 
-export function SessionContextToolGroup(props: ComponentProps<typeof CurrentContextToolGroup>) {
-  return <CurrentContextToolGroup {...props} />
+export function SessionContextToolGroup(props: ContextToolGroupProps) {
+  return <Dynamic component={toolGroupComponent()} {...props} />
 }
 
 export function SessionReadToolGroup(props: ComponentProps<typeof CurrentReadToolGroup>) {

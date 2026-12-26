@@ -1,9 +1,10 @@
 import { app, dialog } from "electron"
 import type { BrowserWindow } from "electron"
 import { Effect } from "effect"
-import type { DesktopNativeKey } from "@opencode/app/i18n/desktop-native"
+import type { DesktopNativeKey } from "@openrho/app/i18n/desktop-native"
 import { DesktopLogging, scoped } from "../native/logging"
 import { nativeT } from "../native/translations"
+import { createFirstLoadHold } from "./first-load"
 import {
   createRecoveryDriver,
   formatUnresponsiveSamples,
@@ -80,6 +81,12 @@ export const windowRecovery = Effect.gen(function* () {
       quit: () => app.quit(),
     })
 
+    const firstLoad = createFirstLoadHold(() =>
+      recovery.dispatch({ type: "renderer.unresponsive", devtoolsOpen: isDevToolsOpen() }),
+    )
+
+    win.webContents.on("did-finish-load", firstLoad.release)
+
     const failed = (
       event: string,
       errorCode: number,
@@ -123,22 +130,34 @@ export const windowRecovery = Effect.gen(function* () {
           Effect.logError("renderer process gone", { window: name, currentURL: safeWindowURL(win), details }),
         ),
       )
+      firstLoad.release()
       recovery.dispatch({ type: "process.gone", reason: details.reason, exitCode: details.exitCode })
     })
     win.on("unresponsive", () => {
       runFork(
         scoped("window", Effect.logError("renderer unresponsive", { window: name, currentURL: safeWindowURL(win) })),
       )
-      recovery.dispatch({ type: "renderer.unresponsive", devtoolsOpen: isDevToolsOpen() })
+      firstLoad.unresponsive(safeWindowURL(win))
     })
     win.on("responsive", () => {
       runFork(
         scoped("window", Effect.logError("renderer responsive", { window: name, currentURL: safeWindowURL(win) })),
       )
+      firstLoad.release()
       recovery.dispatch({ type: "renderer.responsive" })
     })
-    win.once("closed", () => recovery.dispatch({ type: "window.closed" }))
+    win.once("closed", () => {
+      firstLoad.release()
+      recovery.dispatch({ type: "window.closed" })
+    })
     win.webContents.on("console-message", (event) => {
+      // Which way each notice went (renderer/platform/notifications.ts).
+      if (event.message.startsWith("[notice] ")) {
+        runFork(scoped("notice", Effect.logInfo(event.message.slice(9), { window: name })))
+
+        return
+      }
+
       if (event.message.toLowerCase().includes("terminal") || event.sourceId.toLowerCase().includes("terminal")) {
         runFork(
           scoped(

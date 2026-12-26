@@ -1,5 +1,5 @@
 /**
- * Browser test cases for OpenCode chrome that OpenRho's frame (rho #5) replaces on purpose, by why. Each name is the
+ * Browser test cases for upstream chrome that OpenRho's frame (rho #5) replaces on purpose, by why. Each name is the
  * case's full title path from the e2e folder, as Playwright reports it. A case whose subject the frame keeps is fixed
  * instead and never listed here. Read by `skipWhatTheFrameReplaces()` in `openrho-frame.ts`; listed in #5's body
  * under "Replaced on purpose".
@@ -7,9 +7,13 @@
 export const REPLACED = {
   tabs: {
     reason:
-      "OpenCode's titlebar tabs, vertical tab sidebar and sidebar inbox are replaced by OpenRho's sidebar, which lists the chats",
+      "upstream's titlebar tabs, vertical tab sidebar and sidebar inbox are replaced by OpenRho's sidebar, which lists the chats",
     cases: [
       "regression/tabs.spec.ts >> a horizontal tab can be renamed again while its previous rename is still saving",
+      // The drawer of tabs in a phone-width window; opening a chat and Settings from the side bar there is in mobile-session.spec.ts.
+      "regression/tabs.spec.ts >> mobile drawer (horizontal) >> mobile drawer exposes close controls and navigates between tabs (horizontal)",
+      "regression/tabs.spec.ts >> mobile drawer (vertical) >> mobile drawer exposes close controls and navigates between tabs (vertical)",
+      "regression/tabs.spec.ts >> Recent and Pinned rows show the side tabs' status dots and shortcuts for sessions that aren't open as tabs",
       "regression/home.spec.ts >> Open in background and a middle click add a Home session's tab without leaving Home, and Open goes to it",
       "regression/home.spec.ts >> choosing Customize replaces Home with Settings in desktop side tabs",
       "regression/home.spec.ts >> the session context menu renames, exports, and deletes a Home session",
@@ -25,7 +29,6 @@ export const REPLACED = {
       "regression/session-header.spec.ts >> revert >> Undo after switching tabs restages the earlier revert in the Session it came from",
       "regression/settings-wsl.spec.ts >> WSL session and draft tabs outlive the plugin going away until the server is removed",
       "regression/settings-wsl.spec.ts >> an SSH host that asks for sign-in again opens the dialog once per selected tab",
-      "regression/settings.spec.ts >> the Side tabs interface mode switches to vertical tabs and survives reload",
       "regression/tabs.spec.ts >> Recent keeps the server's order through renames, run ends and window focus, and reloads for a new session",
       "regression/tabs.spec.ts >> Recent shows the last 7 days, and Show more reveals 30 more rows, fetching pages on demand",
       "regression/tabs.spec.ts >> a horizontal tab deletes its session after confirmation",
@@ -70,7 +73,7 @@ export const REPLACED = {
       "regression/tabs.spec.ts >> tab groups reorder without color drift, collapse and auto-expand on navigation, and combine by dwelling into manual groups",
       "regression/tabs.spec.ts >> tab preview opens cold, switches immediately between tabs, and closes outside the strip",
       "regression/tabs.spec.ts >> tab strip keeps draft tabs as wide as session tabs and navigates on mouse down",
-      "regression/tabs.spec.ts >> the Linux app menu renders in the vertical sidebar header without duplicating",
+      "regression/tabs.spec.ts >> the Linux app menu stays in the titlebar above the sidebar, once",
       "regression/tabs.spec.ts >> the Windows menu shares the vertical sidebar's icon lane",
       "regression/tabs.spec.ts >> the Windows titlebar menu highlights each parent item the pointer drifts down across",
       "regression/tabs.spec.ts >> the Windows titlebar menu keeps a submenu open while the pointer crosses other parent items to reach it",
@@ -98,9 +101,8 @@ export const REPLACED = {
   },
   header: {
     reason:
-      "OpenCode's session header (its title editor, subagent lineage, location menu and review button) is replaced by OpenRho's chat top bar; rename, delete and review stay reachable as commands, and the header's context usage and Session details sit on the bar",
+      "upstream's session header (its title editor, subagent lineage, location menu and review button) is replaced by OpenRho's chat top bar; rename, delete and review stay reachable as commands, and the header's context usage and Session details sit on the bar",
     cases: [
-      "regression/new-session.spec.ts >> the location shortcuts choose worktrees from every state and keep cycling",
       "regression/review.spec.ts >> review toggle shows its tooltip with the side panel open or closed",
       "regression/review.spec.ts >> review toggle stays at the header edge in ltr",
       "regression/review.spec.ts >> review toggle stays at the header edge in rtl",
@@ -149,7 +151,7 @@ export const REPLACED = {
   },
   home: {
     reason:
-      "OpenCode's Home screen and Home button are replaced: OpenRho opens to a chat, and its sidebar starts a new one; settings sits beside the frame's sidebar, not on Home's columns",
+      "upstream's Home screen and Home button are replaced: OpenRho opens to a chat, and its sidebar starts a new one; settings sits beside the frame's sidebar, not on Home's columns",
     cases: [
       "regression/settings.spec.ts >> settings lines its sidebar and content up with Home's columns",
       "regression/home.spec.ts >> Home lists the used server projects by recent activity, hides them, and lists them again once used",
@@ -161,44 +163,17 @@ export const REPLACED = {
       "regression/settings.spec.ts >> settings has its own route and returns through app history",
     ],
   },
-  newSession: {
-    reason: "The new session's project and worktree pickers are replaced by OpenRho's new chat, which picks a machine",
-    cases: [
-      "regression/new-session.spec.ts >> a new worktree uses the base branch chosen in the draft",
-      "regression/new-session.spec.ts >> a pending branch picker can be dismissed before its results arrive",
-      "regression/new-session.spec.ts >> backspacing keeps confirmed branch results until the broader search answers",
-      "regression/new-session.spec.ts >> branch search keeps results on screen while a query is pending",
-      "regression/new-session.spec.ts >> executes a selected slash command after creating its worktree",
-      "regression/new-session.spec.ts >> new-session project picker and provider tip show keyboard focus",
-      "regression/new-session.spec.ts >> picker scrollbars overlay full-width rows and support dragging",
-      "regression/new-session.spec.ts >> reopening the branch picker shows branches created since it last opened",
-      "regression/new-session.spec.ts >> the branch shortcut chooses a base branch and stays inactive on the main checkout",
-      "regression/new-session.spec.ts >> the checkout branch opens the current project's worktree step",
-      "regression/new-session.spec.ts >> the created session's composer keeps focus and a caret placed mid-draft",
-      "regression/new-session.spec.ts >> the empty branch search state is as tall as a single result",
-      "regression/new-session.spec.ts >> the location dialog honors the Open project shortcut override: mod+alt+p",
-      "regression/new-session.spec.ts >> the location dialog honors the Open project shortcut override: none",
-      "regression/new-session.spec.ts >> the location dialog separates added projects from server projects and tags the remote ones",
-      "regression/new-session.spec.ts >> the main checkout shows its branch and is targeted when the draft opened in a worktree",
-      "regression/new-session.spec.ts >> the main checkout trigger holds a placeholder while its branch loads, then reads No branch without one",
-      "regression/new-session.spec.ts >> the picker tooltips reflect custom shortcuts",
-      "regression/new-session.spec.ts >> the picker tooltips reflect none shortcuts",
-      "regression/new-session.spec.ts >> the title and folded message stay stable through worktree creation",
-      "regression/new-session.spec.ts >> the worktree picker shortcut is disabled for non-Git projects",
-    ],
-  },
   worktreeTabs: {
     reason:
-      "A new chat's worktree flow followed through OpenCode's desktop tabs and session header, which neither OpenRho's frame (no worktree picker) nor the phone layout (no desktop tabs or header) has; its draft recovery runs below the frame in the five restore cases, and on the main checkout under the frame",
+      "A new chat's worktree flow followed through upstream's desktop tabs and session header, which OpenRho's frame hides",
     cases: [
       "regression/new-session.spec.ts >> a pending worktree session shows immediately, keeps its draft, and hands off to the created session",
-      "regression/new-session.spec.ts >> a user who leaves the pending composer keeps focus there once the session is created",
-      "regression/new-session.spec.ts >> a variant picked on a worktree draft stays with the session it starts, even while another tab is open",
       "regression/new-session.spec.ts >> restores the draft after closing and revisiting a pending session that fails",
+      "regression/new-session.spec.ts >> the title and folded message stay stable through worktree creation",
     ],
   },
   navigation: {
-    reason: "OpenCode's New navigation list and its view options are replaced by OpenRho's sidebar",
+    reason: "upstream's New navigation list and its view options are replaced by OpenRho's sidebar",
     cases: [
       "regression/new-navigation.spec.ts >> Detailed rows show the branch of a folder whose sessions were never opened",
       "regression/new-navigation.spec.ts >> Group by Server with one server shows a flat list and drops Server from Group by",
@@ -214,7 +189,7 @@ export const REPLACED = {
   },
   steps: {
     reason:
-      "OpenCode's grouped, collapsible tool rows (\"Used N …\" groups and their headers, a row's open-or-closed default, its running shimmer) are replaced by OpenRho's step cards, one per step, collapsed; a card opens on OpenCode's row, so cases about what a step returned are kept and open it",
+      "upstream's grouped, collapsible tool rows (\"Used N …\" groups and their headers, a row's open-or-closed default, its running shimmer) are replaced by OpenRho's step cards, one per step, collapsed; a card opens on upstream's row, so cases about what a step returned are kept and open it",
     cases: [
       "regression/patch-sticky-header.spec.ts >> collapsing a group from its stuck header leaves the header where it was (New timeline)",
       "regression/patch-sticky-header.spec.ts >> collapsing a group from its stuck header leaves the header where it was (current timeline)",
@@ -222,6 +197,11 @@ export const REPLACED = {
       "regression/patch-sticky-header.spec.ts >> grouped multi-hunk edit: file headers stay flush at 1400px in ltr",
       "regression/patch-sticky-header.spec.ts >> grouped patch: file headers stay flush at 1400px in ltr",
       "regression/patch-sticky-header.spec.ts >> grouped write: file headers stay flush at 1400px in ltr",
+      // A step in progress sits in the working line at the end of the chat; openrho-step-cards.spec.ts opens it there.
+      "regression/patch-sticky-header.spec.ts >> running edit input fallback: file headers stay flush at 760px in ltr",
+      "regression/patch-sticky-header.spec.ts >> running edit input fallback: file headers stay flush at 390px in rtl",
+      "regression/patch-sticky-header.spec.ts >> running write input fallback: file headers stay flush at 760px in ltr",
+      "regression/patch-sticky-header.spec.ts >> running write input fallback: file headers stay flush at 390px in rtl",
       "regression/patch-sticky-header.spec.ts >> running edit input fallback: file headers stay flush at 1400px in ltr",
       "regression/patch-sticky-header.spec.ts >> running write input fallback: file headers stay flush at 1400px in ltr",
       "regression/session-queue.spec.ts >> keeps finished tools above a pending queue-to-steer follow-up",
@@ -238,6 +218,21 @@ export const REPLACED = {
       "regression/timeline-geometry.spec.ts >> keeps the shell outline at 1.25x inside a fractionally short virtual row",
       "regression/timeline-geometry.spec.ts >> keeps the shell outline at 1.5x inside a fractionally short virtual row",
       "regression/timeline-geometry.spec.ts >> remeasures a recent explored context group before the next paint",
+      // upstream's Working and Thinking rows are OpenRho's working line at every width; openrho-step-cards.spec.ts
+      // follows it from the first moment to the end, wide and at 390px.
+      "regression/timeline-stream.spec.ts >> combines adjacent patch calls and repeated files into one group",
+      "regression/timeline-stream.spec.ts >> stops active Thinking on idle without a following tool",
+      "regression/timeline-stream.spec.ts >> stops active Thinking on reasoning-end without a following tool",
+      "regression/timeline-stream.spec.ts >> stops active Thinking on retry without a following tool",
+      "regression/timeline-stream.spec.ts >> holds undelivered input still while live status above it comes and goes",
+      "regression/timeline-stream.spec.ts >> Working >> shows Working between busy and reasoning states",
+      "regression/timeline-stream.spec.ts >> Working >> hides Working during patch input and execution, then restores it on completion",
+      "regression/timeline-stream.spec.ts >> Working >> hides Working during subagent input and execution, then restores it on completion",
+      "regression/timeline-stream.spec.ts >> Working >> keeps Working while a new read joins a standalone read group",
+      "regression/timeline-stream.spec.ts >> Working >> replaces Working with Retry and restores it on recovery",
+      "regression/timeline-stream.spec.ts >> Working >> hides Working while assistant text streams",
+      "regression/timeline-stream.spec.ts >> background work >> keeps Working and the shortcut for a grouped running shell",
+      "regression/timeline-stream.spec.ts >> shell completion >> stops grouped background shell shimmer when killed",
       "regression/timeline-stream.spec.ts >> Working >> hides Working during shell input and execution, then restores it on completion",
       "regression/timeline-stream.spec.ts >> Working >> shows an expandable live Thinking in place of Working while reasoning is the only activity",
       "regression/timeline-stream.spec.ts >> Working >> uses grouped background shell presentation",
@@ -262,7 +257,7 @@ export const REPLACED = {
   },
   search: {
     reason:
-      "OpenCode's titlebar buttons (session search, Automations) are replaced: the frame hides the titlebar, and the sidebar's search and the command palette open them",
+      "OpenRho's titlebar buttons (session search, Automations) are replaced: the frame hides the titlebar, and the sidebar's search and the command palette open them",
     cases: [
       "regression/automations.spec.ts >> keeps the entry for an empty server and withdraws New automation when the server removes its command",
       "regression/command-palette.spec.ts >> a working session keeps its project avatar in Search sessions and shows its activity ring in place of its age",
@@ -278,13 +273,74 @@ export const REPLACED = {
   },
   look: {
     reason:
-      "OpenCode's look for the chat (the user bubble and Send colours, the dark panel's ground, the model pill's provider path) is replaced by OpenRho's house look (builds-2)",
+      "upstream's look for the chat (the user bubble and Send colours, the dark panel's ground, the model pill's provider path) is replaced by OpenRho's house look (builds-2)",
     cases: [
       "regression/composer.spec.ts >> a managed composer label follows direct connections, not picker filtering or model identity",
       "regression/new-session.spec.ts >> keeps the user message grey for a managed worktree",
       "regression/new-session.spec.ts >> keeps the user message grey for the main root written with Windows case and separators",
       "regression/new-session.spec.ts >> the dark new session panel exposes no lighter background at its rounded corners",
       "regression/session-queue.spec.ts >> keeps finished tools above a pending steer follow-up",
+    ],
+  },
+  details: {
+    reason:
+      "OpenRho's Session details popover and its counted-and-spent button in the header are replaced: connectors, skills and folders have their own places, how full a chat is stands in the message box, and what it cost in the side panel",
+    cases: [
+      "regression/session-summary.spec.ts >> summary toggle default shortcut follows the active session",
+      "regression/session-summary.spec.ts >> summary toggle custom shortcut follows the active session",
+      "regression/session-summary.spec.ts >> summary overlays the view and submenus follow ltr",
+      "regression/session-summary.spec.ts >> summary overlays the view and submenus follow rtl",
+      "regression/session-summary.spec.ts >> the summary always shows services under a static, icon-free heading",
+      "regression/session-summary.spec.ts >> summary catalogs load, refresh while cached, and tell errors from empty",
+      "regression/session-summary.spec.ts >> MCP rows toggle once per action and keep sign-in, errors, and management available",
+      "regression/session-summary.spec.ts >> Extensions lists open on hover, hold course into the open list, and follow the keyboard",
+      "regression/session-summary.spec.ts >> Extensions lists open config files and skills in a side tab and start setup sessions",
+      "regression/session-summary.spec.ts >> multiple desktop connections show the session's server name",
+      "regression/session-summary.spec.ts >> remote configuration >> remote servers copy each service's configuration path",
+      "regression/session-summary.spec.ts >> long MCP lists stay in the viewport in a real RTL locale",
+      "regression/review.spec.ts >> context closes the side region only when its button opened it",
+      "regression/review.spec.ts >> context says what was counted and spent, and is not there before anything was",
+    ],
+  },
+  extensions: {
+    reason:
+      "upstream's Settings > Extensions page (plugins, MCPs, skills, language servers) is replaced by OpenRho's Marketplace and Skills",
+    cases: [
+      "regression/settings.spec.ts >> a project plugin list that fails to load offers Retry instead of an empty list",
+      "regression/settings.spec.ts >> single extension rows stay aligned when switching tabs",
+      "regression/settings.spec.ts >> pages open before slow data >> extensions keeps the empty MCP panel's keyboard ring inside the tabs",
+      "regression/settings.spec.ts >> pages open before slow data >> extensions",
+      "regression/settings.spec.ts >> pages open before slow data >> extensions show MCP status dots with sign-in, error, and switch controls",
+      "regression/settings.spec.ts >> project LSPs: configured",
+      "regression/settings.spec.ts >> project LSPs: disabled",
+      "regression/settings.spec.ts >> project LSPs: failure",
+      "regression/mcp-workspace-toggle.spec.ts >> settings shows and toggles the MCP of the session it was opened from",
+    ],
+  },
+  newChat: {
+    reason:
+      "upstream's new-chat location bar and pickers are replaced at every width by OpenRho's line under the box (Start in, Branch, Work in a copy); new-session.spec.ts checks its folders, its branches, also at 390px, and starting in a copy",
+    cases: [
+      "regression/new-session.spec.ts >> the new session's project picker shows keyboard focus",
+      "regression/new-session.spec.ts >> the location shortcuts choose worktrees from every state and keep cycling",
+      "regression/new-session.spec.ts >> the main checkout trigger holds a placeholder while its branch loads, then reads No branch without one",
+      "regression/new-session.spec.ts >> the picker tooltips reflect custom shortcuts",
+      "regression/new-session.spec.ts >> the picker tooltips reflect none shortcuts",
+      "regression/new-session.spec.ts >> the worktree picker shortcut is disabled for non-Git projects",
+      "regression/new-session.spec.ts >> picker scrollbars overlay full-width rows and support dragging",
+      "regression/new-session.spec.ts >> the location path keeps its start and final two segments on POSIX",
+      "regression/new-session.spec.ts >> the location path keeps its start and final two segments on Windows",
+      "regression/new-session.spec.ts >> the checkout branch opens the current project's worktree step",
+      "regression/new-session.spec.ts >> the branch shortcut chooses a base branch and stays inactive on the main checkout",
+      "regression/new-session.spec.ts >> a pending branch picker can be dismissed before its results arrive",
+      "regression/new-session.spec.ts >> reopening the branch picker shows branches created since it last opened",
+      "regression/new-session.spec.ts >> branch search keeps results on screen while a query is pending",
+      "regression/new-session.spec.ts >> the empty branch search state is as tall as a single result",
+      "regression/new-session.spec.ts >> backspacing keeps confirmed branch results until the broader search answers",
+      "regression/new-session.spec.ts >> the location dialog separates added projects from server projects and tags the remote ones",
+      "regression/new-session.spec.ts >> the location dialog honors the Open project shortcut override: mod+alt+p",
+      "regression/new-session.spec.ts >> the location dialog honors the Open project shortcut override: none",
+      "regression/new-session.spec.ts >> a pending worktree session keeps Session as its mobile title until the generated title arrives",
     ],
   },
 } satisfies Record<string, { reason: string; cases: string[] }>

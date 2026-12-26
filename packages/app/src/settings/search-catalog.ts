@@ -11,10 +11,10 @@ type Entry<Tab> = {
   keywords?: string
   description?: Label
   section?: Label
-  subtab?: "mcps" | "plugins" | "skills" | "lsps"
   available?: "desktop" | "linux" | "browser" | "mobile" | "classic-questions" | "model-roles" | "no-model-roles"
 }
 
+// "mobile" also holds the tab and sidebar layouts and the new timeline: OpenRho's frame, on every wider window, has none of them.
 export const clientSettings: Entry<SettingsRootTab>[] = [
   { tab: "general", label: "settings.tab.preferences" },
   {
@@ -23,10 +23,27 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
     target: "settings-help-feedback",
     keywords: "support report issue",
   },
-  { tab: "appearance", label: "settings.general.section.appearance" },
+  { tab: "appearance", label: "openrho.look", keywords: "appearance picture dots orb wave ink theme" },
+  {
+    tab: "memory-disk",
+    label: "openrho.memoryDisk.title",
+    keywords: "memory ram disk storage space clear caches folder copies logs usage",
+  },
   { tab: "notifications", label: "settings.tab.notifications" },
   { tab: "shortcuts", label: "settings.shortcuts.title", keywords: "keybind keyboard hotkey" },
+  {
+    tab: "voice",
+    label: "settings.tab.voice",
+    keywords: "speech read aloud tts pocket elevenlabs folder folders",
+    available: "desktop",
+  },
   { tab: "about", label: "settings.tab.about", keywords: "version license credits openrho rhobear" },
+  {
+    tab: "meet",
+    label: "openrho.meet",
+    keywords:
+      "community github x twitter instagram tiktok youtube social products shaperho driverho gorho deskrho demorho reviews voice mcp",
+  },
   { tab: "experimental", label: "settings.tab.experimental", keywords: "experiments preview beta" },
   { tab: "general", label: "settings.general.row.language.title", target: "settings-language" },
   {
@@ -34,6 +51,7 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
     label: "settings.general.row.interfaceMode.title",
     target: "settings-tab-layout",
     keywords: "top side tabs inbox sidebar mode layout vertical horizontal focus pro",
+    available: "mobile",
   },
   {
     tab: "general",
@@ -51,11 +69,10 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
     keywords: "worktree workspace default destination",
   },
   {
-    tab: "general",
-    label: "command.permissions.autoaccept.enable",
-    target: "settings-auto-accept-permissions",
-    description: "settings.permissions.autoAccept.default.description",
-    keywords: "permissions approve allow auto accept default",
+    tab: "guard",
+    label: "openrho.guard.title",
+    description: "openrho.guard.tab.text",
+    keywords: "permissions approve allow auto accept ask always just go guard safe dangerous",
   },
   {
     tab: "general",
@@ -99,16 +116,31 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
   },
   {
     tab: "general",
+    label: "settings.general.row.keepComputerAwake.title",
+    target: "settings-keep-computer-awake",
+    keywords: "awake sleep computer power keep working running battery suspend",
+    available: "desktop",
+  },
+  {
+    tab: "general",
+    label: "settings.general.row.livePanels.title",
+    target: "settings-live-panels",
+    description: "settings.general.row.livePanels.description",
+    keywords: "mcp apps interactive views ui tools widgets connectors maps charts forms",
+    available: "desktop",
+  },
+  {
+    tab: "general",
     label: "settings.general.row.mobileTitlebarBottom.title",
     target: "settings-mobile-titlebar-bottom",
     available: "mobile",
   },
   {
     tab: "general",
-    label: "settings.timeline.detail",
-    target: "settings-timeline-detail",
-    section: "settings.timeline.title",
-    keywords: "thinking reasoning tools timeline summary detailed",
+    label: "openrho.thinking.title",
+    description: "openrho.thinking.description",
+    target: "settings-thinking",
+    keywords: "thinking reasoning thoughts summary show hide",
   },
   {
     tab: "general",
@@ -143,6 +175,14 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
   },
   {
     tab: "general",
+    label: "openrho.modelList.title",
+    description: "openrho.modelList.text",
+    target: "settings-model-list",
+    section: "settings.general.section.general",
+    keywords: "models list prices update download models.rhobear.ai privacy offline",
+  },
+  {
+    tab: "general",
     label: "settings.general.row.showCustomAgents.title",
     target: "settings-show-custom-agents",
     section: "settings.general.section.general",
@@ -160,6 +200,7 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
     target: "settings-new-timeline",
     description: "settings.experimental.row.newTimeline.description",
     keywords: "new timeline redesign activity explored edited ran grouping status",
+    available: "mobile",
   },
   {
     tab: "experimental",
@@ -167,11 +208,12 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
     target: "settings-new-code-mode-timeline",
     description: "settings.experimental.row.newCodeModeTimeline.description",
     keywords: "new code mode timeline flatten execute scripts tools",
+    available: "mobile",
   },
   // Matches newNavigationAvailable in settings/model.tsx (local and dev builds, and any dev server); that module is
   // too heavy to import here.
-  ...(import.meta.env?.VITE_OPENCODE_CHANNEL === "local" ||
-  import.meta.env?.VITE_OPENCODE_CHANNEL === "dev" ||
+  ...(import.meta.env?.VITE_OPENRHO_CHANNEL === "local" ||
+  import.meta.env?.VITE_OPENRHO_CHANNEL === "dev" ||
   import.meta.env?.DEV
     ? [
         {
@@ -180,6 +222,7 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
           target: "settings-new-navigation",
           description: "navigation.experiment.description",
           keywords: "new navigation sidebar sessions list tabs inbox group status",
+          available: "mobile",
         } satisfies Entry<SettingsRootTab>,
         // New navigation's Sidebar section in General, rendered while the experiment is on.
         {
@@ -239,14 +282,6 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
   },
   {
     tab: "experimental",
-    label: "settings.experimental.row.mcpApps.title",
-    target: "settings-mcp-apps",
-    description: "settings.experimental.row.mcpApps.description",
-    keywords: "mcp apps interactive views ui tools widgets",
-    available: "desktop",
-  },
-  {
-    tab: "experimental",
     label: "settings.experimental.row.modelRoles.title",
     target: "settings-model-roles",
     description: "settings.experimental.row.modelRoles.description",
@@ -258,6 +293,7 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
     target: "settings-tab-groups",
     description: "settings.experimental.row.tabGroups.description",
     keywords: "tab groups server project colors drag organize search sessions",
+    available: "mobile",
   },
   {
     tab: "experimental",
@@ -265,6 +301,7 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
     target: "settings-sidebar-organize",
     description: "settings.experimental.row.sidebarOrganize.description",
     keywords: "vertical side tabs projects recents organize sidebar",
+    available: "mobile",
   },
   {
     tab: "appearance",
@@ -306,11 +343,20 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
   },
   {
     tab: "notifications",
+    label: "settings.rho.title",
+    target: "settings-rho-on-desktop",
+    section: "settings.general.section.rho",
+    description: "settings.rho.description",
+    available: "desktop",
+    keywords: "small rho orb companion bubble outside window screen voice news",
+  },
+  {
+    tab: "notifications",
     label: "settings.general.notifications.agent.title",
     target: "settings-notifications-agent",
     section: "settings.general.section.notifications",
     description: "settings.general.notifications.agent.description",
-    keywords: "desktop notifications agent",
+    keywords: "desktop notifications agent words waits privacy locked screen",
   },
   {
     tab: "notifications",
@@ -318,7 +364,7 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
     target: "settings-notifications-permissions",
     section: "settings.general.section.notifications",
     description: "settings.general.notifications.permissions.description",
-    keywords: "desktop notifications permissions",
+    keywords: "desktop notifications permissions words waits privacy locked screen",
   },
   {
     tab: "notifications",
@@ -326,7 +372,7 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
     target: "settings-notifications-questions",
     section: "settings.general.section.notifications",
     description: "settings.general.notifications.questions.description",
-    keywords: "desktop notifications questions mcp elicitation input",
+    keywords: "desktop notifications questions mcp elicitation input words waits privacy locked screen",
   },
   {
     tab: "notifications",
@@ -334,7 +380,31 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
     target: "settings-notifications-errors",
     section: "settings.general.section.notifications",
     description: "settings.general.notifications.errors.description",
-    keywords: "desktop notifications errors",
+    keywords: "desktop notifications errors words waits privacy locked screen",
+  },
+  {
+    tab: "notifications",
+    label: "settings.reach.quiet.title",
+    target: "settings-reach-quiet",
+    section: "settings.general.section.reach",
+    description: "settings.reach.quiet.description",
+    keywords: "do not disturb night sleep silent hours",
+  },
+  {
+    tab: "notifications",
+    label: "settings.reach.call.title",
+    target: "settings-reach-call",
+    section: "settings.general.section.reach",
+    description: "settings.reach.call.description",
+    keywords: "agent rings phone call",
+  },
+  {
+    tab: "notifications",
+    label: "settings.reach.note.title",
+    target: "settings-reach-note",
+    section: "settings.general.section.reach",
+    description: "settings.reach.note.description",
+    keywords: "agent message card",
   },
   {
     tab: "notifications",
@@ -370,11 +440,19 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
   },
   {
     tab: "notifications",
-    label: "settings.general.sounds.interface.title",
-    target: "settings-sounds-interface",
+    label: "settings.general.sounds.merged.title",
+    target: "settings-sounds-merged",
     section: "settings.general.section.sounds",
-    description: "settings.general.sounds.interface.description",
-    keywords: "sound audio interface effects wordmark logo",
+    description: "settings.general.sounds.merged.description",
+    keywords: "sound audio pull request merged github",
+  },
+  {
+    tab: "notifications",
+    label: "settings.general.sounds.stuck.title",
+    target: "settings-sounds-stuck",
+    section: "settings.general.section.sounds",
+    description: "settings.general.sounds.stuck.description",
+    keywords: "sound audio pull request stuck failed checks github",
   },
 ]
 
@@ -426,20 +504,6 @@ export const serverSettings: Entry<SettingsServerTab | "servers">[] = [
     available: "model-roles",
   },
   { tab: "secrets", label: "settings.secrets.title", keywords: "env environment api key secret token" },
-  { tab: "extensions", label: "settings.tab.extensions" },
-  {
-    tab: "extensions",
-    subtab: "mcps",
-    label: "settings.extensions.tab.mcps",
-    keywords: "model context protocol tools",
-  },
-  {
-    tab: "extensions",
-    subtab: "plugins",
-    label: "settings.extensions.tab.plugins",
-    keywords: "extension gui built-in",
-  },
-  { tab: "extensions", subtab: "skills", label: "settings.extensions.tab.skills" },
   {
     tab: "servers",
     label: "settings.general.row.shell.title",
@@ -453,21 +517,6 @@ export const projectSettings: Entry<SettingsProjectTab>[] = [
   { tab: "general", label: "project.settings.name.title", target: "settings-project-name", keywords: "rename" },
   { tab: "general", label: "dialog.project.edit.icon", target: "settings-project-icon" },
   { tab: "general", label: "dialog.project.edit.color", target: "settings-project-color" },
-  {
-    tab: "general",
-    label: "command.permissions.autoaccept.enable",
-    target: "settings-project-auto-accept-permissions",
-    keywords: "permissions approve allow auto accept",
-  },
   { tab: "workspaces", label: "settings.tab.workspaces", keywords: "workspaces disk usage cleanup delete" },
-  { tab: "extensions", label: "settings.tab.extensions" },
-  {
-    tab: "extensions",
-    subtab: "mcps",
-    label: "settings.extensions.tab.mcps",
-    keywords: "model context protocol tools",
-  },
-  { tab: "extensions", subtab: "plugins", label: "settings.extensions.tab.plugins" },
-  { tab: "extensions", subtab: "skills", label: "settings.extensions.tab.skills" },
-  { tab: "extensions", subtab: "lsps", label: "project.settings.extensions.tab.lsps", keywords: "language servers" },
+  { tab: "languages", label: "openrho.project.languages", keywords: "lsp code" },
 ]

@@ -35,3 +35,25 @@ test("createStorage degrades gracefully when fs.watch throws (e.g. ENOSPC)", asy
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test("an add-on's file saved under its earlier id is read until ours is written", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "storage-test-"))
+  // In pieces: the own-name rename must leave the earlier release's id as it was written.
+  const earlier = path.join(dir, "next", "tui", `plugin.${["open", "code."].join("")}sidebar.mcp.view.json`)
+
+  try {
+    fs.mkdirSync(path.dirname(earlier), { recursive: true })
+    fs.writeFileSync(earlier, JSON.stringify({ open: false }))
+    const result = createStorage(dir, "next", "openrho.")
+    const [store, update] = result.storage.store("plugin.openrho.sidebar.mcp.view", { initial: { open: true } })
+    expect(store.open).toBe(false)
+    await update((draft) => {
+      draft.open = true
+    })
+    expect(JSON.parse(fs.readFileSync(path.join(path.dirname(earlier), "plugin.openrho.sidebar.mcp.view.json"), "utf8"))).toEqual({ open: true })
+    expect(JSON.parse(fs.readFileSync(earlier, "utf8"))).toEqual({ open: false })
+    result.close()
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

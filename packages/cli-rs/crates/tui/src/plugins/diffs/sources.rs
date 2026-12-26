@@ -1,6 +1,6 @@
 //! Select the diff source for a location.
 
-use opencode_plugin::abi::{Action, Dialog, Host, Select, SelectOption};
+use openrho_plugin::abi::{Action, Dialog, Host, Select, SelectOption};
 
 use super::PICK_SOURCE;
 use super::viewer::{Memory, Viewer};

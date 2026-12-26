@@ -1,9 +1,10 @@
-import { ImagePreview } from "@opencode/ui/image-preview"
-import { Provider } from "@opencode/schema/provider"
-import { useDialog } from "@opencode/ui/context/dialog"
-import type { ReferenceInfo, SessionInfo } from "@opencode/client/promise"
-import type { Links, MountedSession } from "@opencode/plugin/gui"
-import { createComponent, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js"
+import { ImagePreview } from "@openrho/ui/image-preview"
+import { inOrbBar } from "@/runtime/orb-bar"
+import { Provider } from "@openrho/schema/provider"
+import { useDialog } from "@openrho/ui/context/dialog"
+import type { ReferenceInfo, SessionInfo } from "@openrho/client/promise"
+import type { Links, MountedSession } from "@openrho/plugin/gui"
+import { createComponent, createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js"
 import { Predicate } from "effect"
 import type { ComposerSuggestion } from "./types"
 import { createComposerEditor, type ComposerEditorModel } from "./editor/interaction"
@@ -18,34 +19,58 @@ import { usePlatform } from "@/runtime/platform/platform"
 import { useWorkspaceLocation } from "@/workspaces/location"
 import { useData, useServer } from "@/runtime/server/current"
 import { useServerSDK } from "@/runtime/server/client"
+import { reach } from "@/runtime/server/reach"
 import { readLocalImage } from "@/runtime/server/image"
 import { showToast } from "@/shell/notifications/toast"
 import { formatServerError } from "@/runtime/server/errors"
-import { Skill } from "@opencode/schema/skill"
-import { Session } from "@opencode/schema/session"
-import { abort } from "@opencode/util/abort"
-import { parseSessionMention } from "@opencode/util/session-mention"
+import { Skill } from "@openrho/schema/skill"
+import { Session } from "@openrho/schema/session"
+import { abort } from "@openrho/util/abort"
+import { parseSessionMention } from "@openrho/util/session-mention"
 import { createKnownServerSessions, createServerSessionEntries } from "@/shell/commands/palette"
 import { rankSessionTitle } from "./session-match"
 import { useTabs } from "@/shell/tabs/tabs"
 import type { ComposerAdapter, ComposerControls, ComposerQueue } from "./adapter"
-import { attachmentMentionLabels, isAttachment } from "./prompt-parts"
+import { attachmentMentionLabels, clonePrompt, isAttachment, promptLength } from "./prompt-parts"
+import { privateItems } from "./private-items"
+import { setCursorPosition } from "./editor/dom"
 import { isCommentItem, type AttachmentMentionPart } from "./state"
 import type { ComposerAttachment } from "./types"
 import type { PromptHistoryComment } from "./history/entry"
 import { createComposerHistory } from "./history/store"
+import { createResend } from "./resend"
 import { createComposerSubmit } from "./submit"
 import { composerSubmitView } from "./machine"
 import { isComposerPopoverOpen } from "./suggestions/machine"
 import { useAttachmentDestination } from "./attachments/destination"
 import { parseClientSlashCommand } from "./client-slash-command"
 import { composerSecrets, secretScopeKey } from "@/secrets/composer-secret-state"
+import { createEnvSecretsEnabled } from "@/secrets/enabled"
+import { createSecretPaste, type SecretPaste } from "@/secrets/paste"
+import { createPrivateHold, createPrivateMarks, type PrivateHold } from "@/secrets/private-hold"
+import { heldText } from "@/secrets/private"
+import { runsHere } from "@/openrho/local-providers"
+import { goTo } from "@/openrho/go"
+import { addressed, tellChat } from "@/openrho/tell-chat"
+import type { StartIn } from "@/openrho/go-on-in/start-in"
 
 const NO_ATTACHMENTS: ComposerAttachment[] = []
 
 const NO_ATTACHMENT_MENTIONS: AttachmentMentionPart[] = []
 
 const NO_SUGGESTIONS: ComposerSuggestion[] = []
+
+/** The words a number is taken out to, one for each kind the private card finds. */
+const TAKE_OUT = {
+  card: "openrho.private.take.card",
+  iban: "openrho.private.take.iban",
+  ssn: "openrho.private.take.ssn",
+  passport: "openrho.private.take.passport",
+  licence: "openrho.private.take.licence",
+  tax: "openrho.private.take.tax",
+  id: "openrho.private.take.id",
+  key: "openrho.private.take.key",
+} as const
 
 function sameAttachments(a: readonly ComposerAttachment[], b: readonly ComposerAttachment[]) {
   if (a.length !== b.length) return false
@@ -75,6 +100,16 @@ function sameAttachmentMentions(a: readonly AttachmentMentionPart[], b: readonly
 
 export type ComposerModel = ComposerEditorModel & {
   readonly model: ComposerControls["model"]
+  /** A message was sent with no model to take it, and there still is none. */
+  readonly needsModel?: () => boolean
+  /** Send was pressed, and the model it would go to has not answered its first try. */
+  readonly unanswered?: () => boolean
+  /** The keys covered in the box, and the one line the composer shows about them. */
+  readonly secretPaste?: SecretPaste
+  /** The one card before a message with private things goes. */
+  readonly privateHold?: PrivateHold
+  /** A new chat may start in another program on its computer. */
+  readonly startIn?: StartIn
 }
 
 const sendFailedTitle = {
@@ -83,7 +118,10 @@ const sendFailedTitle = {
   prompt: "prompt.toast.promptSendFailed.title",
 } as const
 
-export function createComposerModel(adapter: ComposerAdapter, options?: { queue?: ComposerQueue }): ComposerModel {
+export function createComposerModel(
+  adapter: ComposerAdapter,
+  options?: { queue?: ComposerQueue; startIn?: StartIn },
+): ComposerModel {
   const sdk = useWorkspaceLocation()
   const data = useData()
   const server = useServer()
@@ -118,6 +156,139 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
   onCleanup(() => {
     abort(pathImageReads)
     pathImages.forEach((url) => void url.then((value) => value && URL.revokeObjectURL(value)))
+  })
+
+  const envSecrets = createEnvSecretsEnabled(
+    () => data,
+    () => sdk().directory,
+  )
+
+  const secretPaste = createSecretPaste({
+    door: {
+      // In a project the key stays with the project: a command in another one never gets it.
+      keep: async (value) => {
+        const project = sdk().current?.project.id
+        const where = project ? { scope: "project" as const, projectID: project } : { scope: "global" as const }
+        const secrets = serverSDK.api.experimental.secret
+
+        const before = new Set(
+          (await secrets.list(project ? { projectID: project } : undefined)).map((item) => item.id),
+        )
+
+        const entry = await secrets.set({ ...value, ...where, unique: true })
+
+        return { name: entry.name, scope: entry.scope, projectID: entry.projectID, added: !before.has(entry.id) }
+      },
+      names: async () => {
+        const project = sdk().current?.project.id
+        const list = await serverSDK.api.experimental.secret.list(project ? { projectID: project } : undefined)
+
+        // Without a project a command gets the general ones alone; the list then has every project's.
+        return new Set<string>(list.flatMap((item) => (project || item.scope === "global" ? [item.name] : [])))
+      },
+      remove: (entry) =>
+        serverSDK.api.experimental.secret.remove({
+          name: entry.name,
+          scope: entry.scope,
+          projectID: entry.projectID,
+        }),
+    },
+    prompt: () => prompt.current(),
+    cursor: () => prompt.cursor() ?? promptLength(prompt.current()),
+    setPrompt: (next, cursor) => {
+      prompt.set(next, cursor)
+      requestAnimationFrame(
+        () => editor && document.activeElement === editor && setCursorPosition(editor, prompt.cursor() ?? 0),
+      )
+    },
+    // Chromium keeps its undo steps per editing session: ending the session drops what was typed.
+    resetUndo: () => {
+      const target = editor
+
+      if (!target) return
+      const editable = target.contentEditable
+      target.contentEditable = "false"
+      target.contentEditable = editable
+      target.focus({ preventScroll: true })
+    },
+  })
+
+  onCleanup(() => secretPaste.done())
+
+  // The files the person marked private, and the one card before a message with a private thing goes.
+  const privateMarks = createPrivateMarks(platform)
+
+  const privateHold = createPrivateHold({
+    prompt: () => prompt.current(),
+    setPrompt: (next, cursor) => {
+      prompt.set(next, cursor)
+      requestAnimationFrame(
+        () => editor && document.activeElement === editor && setCursorPosition(editor, prompt.cursor() ?? 0),
+      )
+    },
+    model: () => {
+      // The words go to the program's own maker, whatever model stands in OpenRho.
+      const program = options?.startIn?.current()
+
+      if (program) return { id: program.id, name: program.name, provider: { id: program.id, name: program.name } }
+      const model = adapter.controls().model.selection.current()
+
+      return model && { id: model.id, name: model.name, provider: model.provider }
+    },
+    onThisComputer: (providerID, modelID) => runsHere(providerID, modelID),
+    localModels: () =>
+      adapter
+        .controls()
+        .model.selection.list()
+        .filter((item) => runsHere(item.provider.id, item.id))
+        .map((item) => ({ providerID: item.provider.id, modelID: item.id })),
+    // Words kept for this computer go to OpenRho's own model there, never on to the program that was picked.
+    pickLocal: (model) => {
+      options?.startIn?.pick(undefined)
+      adapter.controls().model.selection.set(model, { recent: true })
+    },
+    chooseModel: () => {
+      options?.startIn?.pick(undefined)
+      command.trigger("model.choose")
+    },
+    openLocalModels: () => goTo("keys", "local"),
+    marked: (path) => privateMarks.has(path),
+    folder: () => sdk().directory,
+    held: heldText,
+    setComment: (text) => prompt.quoteComment.replaceDraft(text),
+    // Quotes, notes and files leave with the message, so the card reads them with the box's own words.
+    ...privateItems(prompt.context, comments),
+    placeholder: (kind) => language.t(TAKE_OUT[kind]),
+  })
+
+  // Going on typing closes the card: the words it was about are not the words any more.
+  createEffect(
+    on(
+      () => JSON.stringify(prompt.current()),
+      () => {
+        if (privateHold.asking()) privateHold.close()
+      },
+      { defer: true },
+    ),
+  )
+
+  // "Write to another chat" of this chat's menu: the box takes the first words, and the person goes on from there.
+  createEffect(() => {
+    const ask = tellChat.asked()
+
+    if (!ask || adapter.kind !== "active-session" || adapter.session().id !== ask.sessionID || !adapter.ready()) return
+    untrack(() => {
+      tellChat.ask(undefined)
+      prompt.mode.set("normal")
+      const next = addressed(prompt.current(), ask.to, language.t("openrho.chat.tell.words", { chat: "{{chat}}" }))
+      prompt.set(next, promptLength(next))
+    })
+    // The menu gives the focus back to its button as it closes; the box takes it after that.
+    setTimeout(() => {
+      if (!editor?.isConnected) return
+      editor.focus({ preventScroll: true })
+      setCursorPosition(editor, prompt.cursor() ?? promptLength(prompt.current()))
+    }, 100)
   })
 
   const mode = () => prompt.mode.current()
@@ -165,13 +336,19 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
     return text.trim().length === 0 && attachments().length === 0 && commentCount() === 0
   })
 
-  const stopping = createMemo(() => adapter.working() && blank())
+  const stoppable = createMemo(() => adapter.working() || !!adapter.stoppable?.())
+  const stopping = createMemo(() => stoppable() && blank())
 
   const placeholder = () => {
-    if (mode() === "shell") return language.t("prompt.placeholder.shell", { example: "git status" })
+    if (mode() === "shell")
+      return reach(server.key).shells
+        ? language.t("prompt.placeholder.shell", { example: "git status" })
+        : language.t("prompt.placeholder.shellUnavailable")
 
     if (adapter.working() || (options?.queue?.count() ?? 0) > 0)
       return language.t("ui.promptInput.placeholder.followUp", { slash: "/", at: "@" })
+
+    if (inOrbBar) return language.t("orb.bar.ask")
 
     return language.t("ui.promptInput.placeholder.normal", { slash: "/", at: "@" })
   }
@@ -230,6 +407,16 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
         preview: item.preview,
       })),
     ])
+  }
+
+  /** What lies in the chat's folder, to pick from before a letter is typed. */
+  const topFiles = async (signal?: AbortSignal) => {
+    const listed = await serverSDK.api.file.list({ location: { directory: sdk().directory } }, { signal })
+
+    return listed.data
+      .filter((entry) => !/(^|[\\/])\./.test(entry.path))
+      .slice(0, 50)
+      .map((entry) => entry.path)
   }
 
   const referenceDescription = (reference: ReferenceInfo) =>
@@ -317,20 +504,23 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
   const context = createMemo<ComposerSuggestion[]>(() => [
     ...attachedMentions(),
     ...references(),
-    ...skills().map((skill) => ({
-      id: `skill:${skill.id}`,
-      kind: "skill" as const,
-      label: `@${skill.id}`,
-      description: skill.description,
-      mention: {
-        type: "skill" as const,
-        id: Skill.ID.make(skill.id),
-        name: Skill.Name.make(skill.name),
-        content: `@${skill.id}`,
-        start: 0,
-        end: 0,
-      },
-    })),
+    // The skill about the app itself is for the model alone, and carries the engine's name.
+    ...skills()
+      .filter((skill) => skill.id !== "openrho")
+      .map((skill) => ({
+        id: `skill:${skill.id}`,
+        kind: "skill" as const,
+        label: `@${skill.id}`,
+        description: skill.description,
+        mention: {
+          type: "skill" as const,
+          id: Skill.ID.make(skill.id),
+          name: Skill.Name.make(skill.name),
+          content: `@${skill.id}`,
+          start: 0,
+          end: 0,
+        },
+      })),
     ...adapter
       .controls()
       .agents.available.filter((agent) => !agent.hidden && agent.mode !== "primary")
@@ -384,9 +574,33 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
 
   const variants = createMemo(() => ["default", ...adapter.controls().model.selection.variant.list()])
 
+  const resend = createResend({
+    // Not behind a dialog: the key or sign-in in it is still being tried.
+    ready: () => {
+      const { selection, loading } = adapter.controls().model
+
+      return !!selection.current() && !loading && !selection.trying?.() && !selection.unproven?.() && !dialog.active
+    },
+    draft: () => JSON.stringify(prompt.current()),
+    send: () => void submission.submit(new Event("submit")),
+  })
+
+  const needsModel = createMemo(() => resend.held() && !adapter.controls().model.selection.current())
+
+  const unanswered = createMemo(() => {
+    const { selection } = adapter.controls().model
+
+    return resend.waiting() && !!selection.current() && !selection.trying?.() && !!selection.unproven?.()
+  })
+
+  const attached = () => prompt.current().some(isAttachment) || prompt.context.items().length > 0
+
   const submission = createComposerSubmit({
     adapter,
+    desktop: platform.platform === "desktop",
     mode,
+    privateHold: () => privateHold,
+    shells: () => reach(server.key).shells,
     commands: () => data.location.command.list({ directory: sdk().directory }),
     editor: () => editor,
     queueScroll: () => requestAnimationFrame(() => editor?.scrollIntoView({ block: "nearest" })),
@@ -404,14 +618,19 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
     queueFirst: (inboxID) => options?.queue?.first(inboxID),
     ready: (sessionID) => plugins.ready(server.key, sessionID),
     notify: {
-      missingSelection: () =>
+      missingSelection: () => {
+        const retired = Provider.retired(adapter.controls().model.selection.key()?.providerID ?? "")
+
+        // Without a model a note stays over the composer: a toast is gone before it is read, and it says no way on.
+        if (!retired && !adapter.controls().model.selection.current()) return resend.hold()
         showToast({
           title: language.t("prompt.toast.modelAgentRequired.title"),
-          description:
-            Provider.retired(adapter.controls().model.selection.key()?.providerID ?? "") ??
-            language.t("prompt.toast.modelAgentRequired.description"),
-        }),
+          description: retired ?? language.t("prompt.toast.modelAgentRequired.description"),
+        })
+      },
+      unproven: resend.hold,
       unqueueable: () => showToast({ title: language.t("prompt.toast.unqueueable.title") }),
+      shellUnavailable: () => showToast({ title: language.t("prompt.toast.shellUnavailable.title") }),
       failed: (kind, error) =>
         showToast({
           title: language.t(sendFailedTitle[kind]),
@@ -434,7 +653,13 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
           sdk().directory,
         )
 
-        return [...composerSecrets.attached(key)]
+        const attached = composerSecrets.attached(key)
+
+        // The keys in the text count too, by name, so the message lists what it used.
+        return [
+          ...attached,
+          ...secretPaste.entries().filter((entry) => !attached.some((item) => item.name === entry.name)),
+        ]
       },
       clear: () => {
         const key = secretScopeKey(
@@ -455,6 +680,15 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
     },
     clientCommand: (text) => {
       const selected = parseClientSlashCommand(slashCommands(), text)
+      const startIn = options?.startIn
+      const program = startIn?.current()
+
+      // A file or a comment alone can be sent too, and must not go to a model of OpenRho's instead.
+      if (!selected && startIn && program && (text.trim() || attached())) {
+        const words = clonePrompt(prompt.current())
+
+        return () => startIn.start(program, words)
+      }
 
       if (!selected) return
 
@@ -472,6 +706,8 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
 
   const controller = createComposerEditor({
     store: prompt.store,
+    secretPaste: () => (envSecrets() ? secretPaste : undefined),
+    privateHold: () => privateHold,
     history: {
       entries: (mode) => history.entries(mode).map((entry) => ({ prompt: entry.prompt, metadata: entry.comments })),
       add: (value, mode) => history.add(value, mode, mode === "shell" ? [] : historyComments()),
@@ -532,7 +768,7 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
         .map((item) => item.suggestion)
     },
     searchContextFiles: async (query, signal) =>
-      (await files.searchFilesAndDirectories(query, { signal })).map((path) => ({
+      (query ? await files.searchFilesAndDirectories(query, { signal }) : await topFiles(signal)).map((path) => ({
         id: `file:${path}`,
         kind: "file",
         label: path,
@@ -545,6 +781,13 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
       if (item.type === "file" && item.commentID) comments.remove(item.path, item.commentID)
     },
     openAttachment(attachment, origin) {
+      if (attachment.type === "path" && !attachment.mime.startsWith("image/")) {
+        if (attachment.mime === "application/x-directory") void platform.revealPath?.(attachment.path)
+        else links.open({ href: attachment.path, exact: true, session: plugins.current() })
+
+        return
+      }
+
       void controller.previewAttachment(attachment).then((src) => {
         if (src) dialog.show(() => createComponent(ImagePreview, { src, alt: attachment.filename, origin }))
       })
@@ -609,6 +852,17 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
       destination: useAttachmentDestination(adapter.controls),
       isDialogActive: () => !!dialog.active,
       duplicate: () => showToast({ title: language.t("prompt.toast.attachmentDuplicate.title") }),
+      trouble: (name, trouble) =>
+        showToast({
+          title: language.t(`openrho.file.${trouble}`, { name }),
+          description: language.t(`openrho.file.${trouble}.text`),
+        }),
+      onLongPaste: (undo) =>
+        showToast({
+          title: language.t("prompt.toast.longPaste.title"),
+          description: language.t("prompt.toast.longPaste.description"),
+          actions: [{ label: language.t("prompt.toast.longPaste.undo"), onClick: undo }],
+        }),
       onUploadError: (error) =>
         showToast({
           variant: "error",
@@ -673,6 +927,7 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
       submit: {
         available,
         stopping,
+        stoppable,
         held: () => submitView().held,
         busy: () => submitView().busy,
         canSubmit: () => submitView().canSubmit,
@@ -726,6 +981,12 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
   })
 
   Object.defineProperty(controller, "model", { get: () => adapter.controls().model })
+  Object.defineProperty(controller, "needsModel", { value: needsModel })
+  Object.defineProperty(controller, "unanswered", { value: unanswered })
+  Object.defineProperty(controller, "secretPaste", { value: secretPaste })
+  Object.defineProperty(controller, "privateHold", { value: privateHold })
+  Object.defineProperty(controller, "startIn", { value: options?.startIn })
+  Object.defineProperty(controller, "privateMarks", { value: privateMarks })
 
   command.register("composer-editor", () => [
     {
@@ -742,13 +1003,15 @@ export function createComposerModel(adapter: ComposerAdapter, options?: { queue?
       title: language.t("command.prompt.mode.toggle"),
       category: language.t("command.category.session"),
       keybind: "mod+shift+x",
+      // A computer opened through the account's door has no shells; its mode cannot switch to one.
+      disabled: !reach(server.key).shells,
       onSelect: () => void controller.dispatch({ type: mode() === "normal" ? "mode.shell" : "mode.normal" }),
     },
     {
       id: "prompt.mode.shell",
       title: language.t("command.prompt.mode.shell"),
       category: language.t("command.category.session"),
-      disabled: mode() === "shell",
+      disabled: !reach(server.key).shells || mode() === "shell",
       onSelect: () => void controller.dispatch({ type: "mode.shell" }),
     },
     {

@@ -1,13 +1,13 @@
 export * as SessionContextUsage from "./context-usage.js"
 
-import type { ContentPart, Message, ToolDefinition } from "@opencode/ai/effect"
-import type { Entry } from "@opencode/schema/config"
-import type { Instruction } from "@opencode/schema/instruction"
-import type { Attachment, FileAttachment } from "@opencode/schema/prompt"
-import { Provider } from "@opencode/schema/provider"
-import type { SessionContextUsage as SCU } from "@opencode/schema/session-context-usage"
-import { Global } from "@opencode/util/global"
-import { isRecord } from "@opencode/util/record"
+import type { ContentPart, Message, ToolDefinition } from "@openrho/ai/effect"
+import type { Entry } from "@openrho/schema/config"
+import type { Instruction } from "@openrho/schema/instruction"
+import type { Attachment, FileAttachment } from "@openrho/schema/prompt"
+import { Provider } from "@openrho/schema/provider"
+import type { SessionContextUsage as SCU } from "@openrho/schema/session-context-usage"
+import { Global } from "@openrho/util/global"
+import { isRecord } from "@openrho/util/record"
 import { and, asc, desc, eq, gte, inArray, lt, lte, sql } from "drizzle-orm"
 import { Effect, Option, Schema } from "effect"
 import { CodeModeCatalog } from "../codemode/catalog.js"
@@ -793,12 +793,15 @@ const resolveWindowLimits = Effect.fnUntraced(function* (modelRef: Model.Ref | u
   const limit = info ? nonNeg(SessionCompaction.inputWindow(info.limit)) : 0
   if (!info || limit <= 0) return { limit: 0 }
   const cfg = Option.getOrUndefined(yield* Effect.serviceOption(Config.Service))
-  let buffer: SessionCompaction.Settings["buffer"]
+  const settings: Pick<SessionCompaction.Settings, "buffer" | "at"> = {}
   if (cfg) {
     for (const e of (yield* cfg.entries()) as readonly Entry[])
-      if (e.type === "document" && e.info.compaction?.buffer !== undefined) buffer = e.info.compaction.buffer
+      if (e.type === "document") {
+        if (e.info.compaction?.buffer !== undefined) settings.buffer = e.info.compaction.buffer
+        settings.at = { ...settings.at, ...e.info.compaction?.at }
+      }
   }
-  const ceiling = SessionCompaction.calculateCeiling(info.limit, buffer)
+  const ceiling = SessionCompaction.calculateCeiling(info.limit, settings, info)
   if (!Number.isFinite(ceiling)) return { limit }
   const compactionTrigger = Math.max(0, Math.min(limit, Math.round(ceiling)))
   return { limit, compactionTrigger, reserve: Math.max(0, limit - compactionTrigger) }

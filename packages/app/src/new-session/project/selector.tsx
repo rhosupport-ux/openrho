@@ -1,5 +1,5 @@
-import { type Accessor, createMemo } from "solid-js"
-import { Icon } from "@opencode/ui/icon"
+import { Show, type Accessor, createMemo } from "solid-js"
+import { Icon } from "@openrho/ui/icon"
 import { useLanguage } from "@/runtime/i18n/language"
 import { pathKey } from "@/workspaces/path-key"
 
@@ -35,6 +35,11 @@ export type PromptProjectControls = {
   directory: string
   projectID?: string
   server?: string
+  /** Uses the server's default location without choosing one of the recent folders. */
+  noFolder: boolean
+  /** Whether a folder can be picked on the server; false for a computer opened through the account's door. */
+  canAdd?: boolean
+  clear: () => void
   /** Moves the draft to a project; `workspace` is "main", "create", or a worktree directory. */
   select: (directory: string, server?: string, workspace?: string) => void
   add: (title: string, server?: string) => void
@@ -65,13 +70,28 @@ export function createPromptProjectController(input: { controls: Accessor<Prompt
       ),
   )
 
-  const selected = () => current() ?? projects()[0]
+  // A folder picked just now is on no list yet: it goes by its own name, never by that of the folder used last.
+  const picked = (): PromptProject | undefined => {
+    const controls = input.controls()
+
+    return controls.directory
+      ? {
+          worktree: controls.directory,
+          server: controls.available.find((p) => p.server?.key === controls.server)?.server,
+        }
+      : undefined
+  }
+
+  const selected = () => (input.controls().noFolder ? undefined : (current() ?? picked() ?? projects()[0]))
 
   const matches = (project: PromptProject, other?: PromptProject) =>
     !!other && pathKey(other.worktree) === pathKey(project.worktree) && other.server?.key === project.server?.key
 
   return {
     selected,
+    noFolder: () => input.controls().noFolder,
+    canAdd: () => input.controls().canAdd ?? true,
+    clear: () => input.controls().clear(),
     isSelected: (project: PromptProject) => matches(project, selected()),
     empty: () => input.controls().available.length === 0,
     projects,
@@ -81,7 +101,7 @@ export function createPromptProjectController(input: { controls: Accessor<Prompt
       new: () => language.t("session.new.project.new"),
     },
     add(server?: string) {
-      input.controls().add(language.t("command.project.open"), server)
+      input.controls().add(language.t("openrho.where.pick"), server)
     },
     select(project: PromptProject, workspace?: string) {
       if (matches(project, current())) return
@@ -94,15 +114,17 @@ export type PromptProjectController = ReturnType<typeof createPromptProjectContr
 
 export function PromptProjectAddButton(props: { controller: PromptProjectController }) {
   return (
-    <button
-      data-action="prompt-project"
-      type="button"
-      class="flex h-7 min-w-0 max-w-[160px] items-center gap-1.5 rounded-[4px] px-2 text-[13px] font-[440] leading-5 tracking-[-0.04px] text-v2-text-text-faint transition-[background-color] hover:bg-v2-overlay-simple-overlay-hover"
-      onClick={() => props.controller.add()}
-    >
-      <Icon name="folder-add-left" class="shrink-0 text-v2-icon-icon-muted" />
-      <span class="min-w-0 truncate leading-5">{props.controller.labels.new()}</span>
-      <Icon name="chevron-down" class="shrink-0 text-v2-icon-icon-muted" />
-    </button>
+    <Show when={props.controller.canAdd()}>
+      <button
+        data-action="prompt-project"
+        type="button"
+        class="flex h-7 min-w-0 max-w-[160px] items-center gap-1.5 rounded-[4px] px-2 text-[13px] font-[440] leading-5 tracking-[-0.04px] text-v2-text-text-faint transition-[background-color] hover:bg-v2-overlay-simple-overlay-hover"
+        onClick={() => props.controller.add()}
+      >
+        <Icon name="folder-add-left" class="shrink-0 text-v2-icon-icon-muted" />
+        <span class="min-w-0 truncate leading-5">{props.controller.labels.new()}</span>
+        <Icon name="chevron-down" class="shrink-0 text-v2-icon-icon-muted" />
+      </button>
+    </Show>
   )
 }

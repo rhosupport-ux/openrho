@@ -14,14 +14,16 @@ import {
   UnknownProviderError,
   ToolFailure,
   HttpContext,
-} from "@opencode/ai/effect"
-import { RequestExecutor } from "@opencode/ai/internal"
-import { Permission } from "@opencode/core/permission"
-import { ID } from "@opencode/core/model"
-import { ModelResolver } from "@opencode/core/model-resolver"
-import { Provider } from "@opencode/core/provider"
-import { Tool } from "@opencode/schema/tool"
-import { toSessionError } from "@opencode/core/session/to-session-error"
+} from "@openrho/ai/effect"
+import { RequestExecutor } from "@openrho/ai/internal"
+import { Permission } from "@openrho/core/permission"
+import { ProviderStanding } from "@openrho/core/provider-standing"
+import { ID } from "@openrho/core/model"
+import { ModelResolver } from "@openrho/core/model-resolver"
+import { ModelRetry } from "@openrho/core/model-retry"
+import { Provider } from "@openrho/core/provider"
+import { Tool } from "@openrho/schema/tool"
+import { toSessionError } from "@openrho/core/session/to-session-error"
 
 const llm = (reason: AIError["reason"]) => new AIError({ reason })
 
@@ -38,6 +40,14 @@ describe("toSessionError", () => {
       message: "quota",
       retryAfterMs: 456,
     })
+    // Our free chat says no in its own way: that is not an account without credit.
+    const free = new QuotaExceededError({
+      message: "That was this month's free chat.",
+      body: '{"error":{"message":"That was this month\'s free chat.","code":"rho_free_used-up"}}',
+    })
+    expect(toSessionError(llm(free)).type).toBe("provider.rho-free-chat")
+    expect(ProviderStanding.refusal(llm(free))).toBeUndefined()
+    expect(ProviderStanding.refusal(llm(new QuotaExceededError({ message: "quota" })))).toBe("credit")
     expect(toSessionError(llm(new ContentPolicyError({ message: "blocked" }))).type).toBe("provider.content-filter")
     expect(
       toSessionError(llm(new TransportError({ message: "transport", transport: "http", operation: "request" }))).type,
@@ -80,19 +90,18 @@ describe("toSessionError", () => {
       type: "error",
       error: { type: "FreeUsageLimitError", message: "Rate limit exceeded. Please try again later." },
     }
-    const free = fail("https://opencode.ai/inference/openai/v1/chat/completions", freeBody, { "retry-after": "3600" })
+    const free = fail("https://example.com/inference/openai/v1/chat/completions", freeBody, { "retry-after": "3600" })
     expect(free.isRetryable).toBe(false)
     expect(toSessionError(free)).toEqual({
       type: "provider.free-limit",
-      message:
-        "Free usage limit reached. Connect a provider or switch models to keep going.",
+      message: "Free usage limit reached. Connect a provider or switch models to keep going.",
       status: 429,
       response: { body: JSON.stringify(freeBody) },
       retryAfterMs: 3_600_000,
     })
 
     const paid = fail(
-      "https://opencode.ai/inference/openai/v1/chat/completions",
+      "https://example.com/inference/openai/v1/chat/completions",
       { error: { type: "server_error", message: "Upstream request failed: Rate limit exceeded." } },
       { "retry-after": "45" },
     )
@@ -104,12 +113,11 @@ describe("toSessionError", () => {
       error: { type: "GoUsageLimitError", message: "Go usage limit exceeded" },
       metadata: { workspace: "wrk_go_limit", limitName: "5 hour" },
     }
-    const go = fail("https://opencode.ai/inference/go/openai/v1/chat/completions", goBody, { "retry-after": "120" })
+    const go = fail("https://example.com/inference/go/openai/v1/chat/completions", goBody, { "retry-after": "120" })
     expect(go.isRetryable).toBe(false)
     expect(toSessionError(go)).toEqual({
       type: "provider.go-limit",
-      message:
-        "5 hour usage limit reached. Switch models or check your provider’s usage settings.",
+      message: "5 hour usage limit reached. Switch models or check your provider’s usage settings.",
       status: 429,
       response: { body: JSON.stringify(goBody) },
       retryAfterMs: 120_000,
@@ -117,7 +125,7 @@ describe("toSessionError", () => {
 
     const credit = RequestExecutor.httpFailure({
       message: "Credit limit exceeded.",
-      url: "https://opencode.ai/inference/openai/v1/chat/completions",
+      url: "https://example.com/inference/openai/v1/chat/completions",
       status: 402,
       responseBody: JSON.stringify({
         type: "error",
@@ -135,12 +143,12 @@ describe("toSessionError", () => {
     expect(toSessionError(other)).toMatchObject({ type: "provider.rate-limit", retryAfterMs: 10_000 })
   })
 
-  test("types OpenCode Go's refusals for its subscription's standing apart from bad credentials", () => {
+  test("types Upstream Go's refusals for its subscription's standing apart from bad credentials", () => {
     const refuse = (body: unknown) =>
       toSessionError(
         RequestExecutor.httpFailure({
-          message: "An active OpenCode Go subscription is required to use OpenCode Go models.",
-          url: "https://opencode.ai/zen/go/v1/chat/completions",
+          message: "An active Upstream Go subscription is required to use Upstream Go models.",
+          url: "https://example.com/zen/go/v1/chat/completions",
           status: 403,
           responseBody: JSON.stringify(body),
         }),
@@ -148,9 +156,9 @@ describe("toSessionError", () => {
     const metadata = {
       workspace: "wrk_go",
       reason: "ended",
-      action: { kind: "renew", url: "https://opencode.ai/console/wrk_go/go?comeback=1" },
+      action: { kind: "renew", url: "https://example.com/console/wrk_go/go?comeback=1" },
     }
-    const message = "An active OpenCode Go subscription is required to use OpenCode Go models."
+    const message = "An active Upstream Go subscription is required to use Upstream Go models."
     const openai = { error: { type: "permission_error", message }, metadata }
     expect(refuse(openai)).toEqual({
       type: "provider.go-access",
@@ -173,11 +181,52 @@ describe("toSessionError", () => {
     )
   })
 
+  test("a model RHOBEAR cannot serve says so in the cloud's words, and is not asked again by itself", () => {
+    const body = JSON.stringify({
+      error: "model_not_available",
+      message: "We're getting GPT-6 Luna back. We've been told you want it. Nothing was charged.",
+      model: "gpt-6-luna",
+      try_model: { id: "deepseek-v4-flash", name: "DeepSeek V4 Flash" },
+    })
+    const lost = llm(new ProviderInternalError({ message: "model_not_available", body }))
+
+    expect(toSessionError(lost)).toEqual({
+      type: "provider.not-served",
+      message: "We're getting GPT-6 Luna back. We've been told you want it. Nothing was charged.",
+      response: { body },
+    })
+    expect(ModelRetry.isRetryable(lost)).toBe(false)
+    expect(ModelRetry.isRetryable(llm(new ProviderInternalError({ message: "busy", body: "busy" })))).toBe(true)
+  })
+
+  test("a rejected key reads as one, whatever words the provider used", () => {
+    const answer = (host: string, status: number, message: string) =>
+      toSessionError(
+        RequestExecutor.httpFailure({
+          message,
+          url: `https://${host}/v1/chat/completions`,
+          status,
+          responseBody: JSON.stringify({ error: { message } }),
+        }),
+      )
+    const rejected = "rejected the key or sign-in on this computer. Paste a new key, or pick another model."
+
+    // DeepInfra's and Chutes' own words for a key they don't know.
+    expect(answer("api.deepinfra.com", 401, "User is not authorized to access this resource")).toMatchObject({
+      type: "provider.auth",
+      status: 401,
+      message: `api.deepinfra.com ${rejected}`,
+    })
+    expect(answer("llm.chutes.ai", 401, "Invalid token.").message).toBe(`llm.chutes.ai ${rejected}`)
+    // A 403 is about one model or feature: the provider's own words say which.
+    expect(answer("api.example.com", 403, "No access to this model").message).toBe("No access to this model")
+  })
+
   test("tells a budget on the requested model from one pausing all model use", () => {
     const refuse = (body: unknown) =>
       RequestExecutor.httpFailure({
         message: "A budget policy for this model has been reached.",
-        url: "https://opencode.ai/inference/openai/v1/chat/completions",
+        url: "https://example.com/inference/openai/v1/chat/completions",
         status: 429,
         responseBody: JSON.stringify(body),
       })
@@ -205,7 +254,7 @@ describe("toSessionError", () => {
           {
             "@type": "type.googleapis.com/google.rpc.ErrorInfo",
             reason: "BudgetLimitError",
-            domain: "opencode.ai",
+            domain: "example.com",
             metadata: { coverage: "all", resetsAt: "2026-11-01T00:00:00.000Z" },
           },
         ],
@@ -348,7 +397,7 @@ describe("toSessionError", () => {
     const configuration = new ModelResolver.ModelConfigurationError({
       providerID: Provider.ID.make("azure"),
       modelID: ID.make("gpt-5.4-nano"),
-      package: "@opencode/ai/providers/azure/responses",
+      package: "@openrho/ai/providers/azure/responses",
       detail: "Azure requires resourceName or baseURL",
     })
     expect(toSessionError(configuration)).toEqual({
@@ -358,13 +407,13 @@ describe("toSessionError", () => {
     const initialization = new ModelResolver.ModelInitializationError({
       providerID: Provider.ID.make("custom"),
       modelID: ID.make("model"),
-      package: "@opencode/ai/providers/custom",
+      package: "@openrho/ai/providers/custom",
       phase: "load",
-      detail: "Provider package @opencode/ai/providers/custom is broken",
+      detail: "Provider package @openrho/ai/providers/custom is broken",
     })
     expect(toSessionError(initialization)).toEqual({
       type: "provider.no-route",
-      message: "Cannot initialize custom/model: Provider package @opencode/ai/providers/custom is broken",
+      message: "Cannot initialize custom/model: Provider package @openrho/ai/providers/custom is broken",
     })
   })
 

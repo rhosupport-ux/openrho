@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import { QueryClient } from "@tanstack/solid-query"
-import { OpenCode, type LocationGetInput } from "@opencode/client/promise"
+import { OpenRho, type LocationGetInput } from "@openrho/client/promise"
+import { ProjectID } from "@openrho/schema/project-id"
+import { AbsolutePath } from "@openrho/schema/schema"
 import { createStore } from "solid-js/store"
 import { bootstrapGlobal, inferHomeDirectory, loadPathQuery, loadProjectsQuery } from "./bootstrap"
 import { ServerScope } from "@/runtime/server/scope"
@@ -10,8 +12,8 @@ import type { ServerSync } from "@/runtime/server/sync"
 import { worktreeInventoryKey } from "@/workspaces/inventory"
 
 test("bootstraps projects through the native store setter and preserves subsequent updates", async () => {
-  const api = OpenCode.make({
-    baseUrl: "http://opencode.local",
+  const api = OpenRho.make({
+    baseUrl: "http://openrho.local",
     fetch: Object.assign(
       async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = new URL(new Request(input, init).url)
@@ -21,6 +23,8 @@ test("bootstraps projects through the native store setter and preserves subseque
             directory: "/repo",
             project: { id: "project", directory: "/repo", canonical: "/repo" },
           })
+
+        if (url.pathname === "/api/experimental/location/home") return Response.json({ home: "/home/server" })
 
         if (url.pathname === "/api/project")
           return Response.json([{ id: "project", canonical: "/repo", time: { created: 1, updated: 1 }, sandboxes: [] }])
@@ -41,6 +45,7 @@ test("bootstraps projects through the native store setter and preserves subseque
 
   try {
     await bootstrapGlobal({ serverAPI: api, scope: ServerScope.local, setGlobalStore: setStore, queryClient })
+    expect(store.path.home).toBe("/home/server")
     expect(store.project.map((project) => [project.id, project.worktree])).toEqual([["project", "/repo"]])
 
     setStore("project", (projects) => projects.map((project) => ({ ...project, name: "Renamed" })))
@@ -143,16 +148,34 @@ describe("query keys", () => {
 
     expect(calls).toEqual([{ location: { directory: "/repo/subpath" } }])
     expect(result).toMatchObject({ directory: "/repo/subpath", worktree: "/repo" })
-    expect(inferHomeDirectory("/Users/kamil/Developer/opencode")).toBe("/Users/kamil")
+    expect(inferHomeDirectory("/Users/kamil/Developer/openrho")).toBe("/Users/kamil")
     expect(inferHomeDirectory("/home/ubuntu/workspace/repo")).toBe("/home/ubuntu")
     expect(inferHomeDirectory("C:\\Users\\luke\\repo")).toBe("C:\\Users\\luke")
     expect(inferHomeDirectory("/repo/subpath")).toBe("")
   })
 
+  test("takes the server's home when the working folder is not under a home-shaped path", async () => {
+    const location: Parameters<typeof loadPathQuery>[2] = {
+      get: async () => ({
+        directory: AbsolutePath.make("/srv/app"),
+        project: {
+          id: ProjectID.make("project"),
+          directory: AbsolutePath.make("/srv/app"),
+          canonical: AbsolutePath.make("/srv/app"),
+        },
+      }),
+      home: async () => ({ home: "/root" }),
+    }
+
+    const result = await new QueryClient().fetchQuery(loadPathQuery(ServerScope.local, "/srv/app", location))
+
+    expect(result.home).toBe("/root")
+  })
+
   test("loads project metadata in server order without enumerating any project's worktrees", async () => {
     const requests: string[] = []
 
-    const api = OpenCode.make({
+    const api = OpenRho.make({
       baseUrl: "http://localhost:3000",
       fetch: Object.assign(
         async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -170,7 +193,7 @@ describe("query keys", () => {
             })),
             { id: "b", canonical: "/b", time: { created: 1, updated: 1 }, sandboxes: [] },
             { id: "a", canonical: "/a", time: { created: 1, updated: 1 }, sandboxes: ["/a/legacy"] },
-            { id: "test", canonical: "/tmp/opencode-test-1", time: { created: 1, updated: 1 }, sandboxes: [] },
+            { id: "test", canonical: "/tmp/openrho-test-1", time: { created: 1, updated: 1 }, sandboxes: [] },
           ])
         },
         { preconnect() {} },
@@ -184,7 +207,7 @@ describe("query keys", () => {
     expect(result.slice(300)).toMatchObject([
       { id: "b", worktree: "/b", sandboxes: [], worktrees: [{ directory: "/b" }] },
       { id: "a", worktree: "/a", sandboxes: ["/a/legacy"], worktrees: [{ directory: "/a" }] },
-      { id: "test", worktree: "/tmp/opencode-test-1" },
+      { id: "test", worktree: "/tmp/openrho-test-1" },
     ])
   })
 })

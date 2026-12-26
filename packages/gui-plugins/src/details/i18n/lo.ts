@@ -54,9 +54,6 @@ export default {
   "mcp.error.status": "ການເຊື່ອມຕໍ່ລົ້ມເຫລວ",
   "mcp.error.actionLabel": "ລາຍລະອຽດຂອງ {{name}}",
   "mcp.signIn.open": "ເຂົ້າສູ່ລະບົບ {{name}}",
-  "mcp.signIn.description":
-    "ເບຣາວເຊີຂອງທ່ານຈະເປີດຂຶ້ນເພື່ອໃຫ້ທ່ານເຂົ້າສູ່ລະບົບ {{name}}. ຖ້າມັນບໍ່ສາມາດເຂົ້າເຖິງເຄື່ອງທີ່ແລ່ນ OpenRho ໄດ້, ໃຫ້ວາງ URL ທີ່ມັນຖືກປ່ຽນເສັ້ນທາງໄປໄວ້ຂ້າງລຸ່ມນີ້.",
-  "mcp.signIn.waiting": "ກຳລັງລໍຖ້າການອະນຸຍາດ…",
   "mcp.signIn.failed": "ການອະນຸຍາດລົ້ມເຫລວ: {{error}}",
   "mcp.signIn.expired": "ການອະນຸຍາດໝົດອາຍຸແລ້ວ",
   "mcp.signIn.openBrowser": "ເປີດເບຣາວເຊີ",

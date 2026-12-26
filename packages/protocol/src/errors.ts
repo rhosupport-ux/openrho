@@ -1,10 +1,17 @@
 import { Schema } from "effect"
-import { Skill } from "@opencode/schema/skill"
-import { Location } from "@opencode/schema/location"
+import { Skill } from "@openrho/schema/skill"
+import { Location } from "@openrho/schema/location"
+import { QuestionList } from "@openrho/schema/question-list"
 
 export class LocationNotFoundError extends Schema.TaggedError<LocationNotFoundError>()(
   "LocationNotFoundError",
   { location: Location.PublicRef, message: Schema.String },
+  { httpApiStatus: 404 },
+) {}
+
+export class RoomNotFoundError extends Schema.TaggedError<RoomNotFoundError>()(
+  "RoomNotFoundError",
+  { roomID: Schema.String, message: Schema.String },
   { httpApiStatus: 404 },
 ) {}
 
@@ -78,6 +85,42 @@ export class UnknownError extends Schema.TaggedError<UnknownError>()(
     ref: Schema.optional(Schema.String),
   },
   { httpApiStatus: 500 },
+) {}
+
+const voiceMaker = <const Codes extends ReadonlyArray<string>>(codes: Codes) => ({
+  code: Schema.Literals(codes),
+  message: Schema.String,
+})
+
+/** The computer has no key for this voice maker, or the maker refused it. */
+export class VoiceMakerKeyError extends Schema.TaggedError<VoiceMakerKeyError>()(
+  "VoiceMakerKeyError",
+  voiceMaker(["no_key", "key_refused"]),
+  { httpApiStatus: 409 },
+) {}
+
+export class VoiceMakerCreditError extends Schema.TaggedError<VoiceMakerCreditError>()(
+  "VoiceMakerCreditError",
+  voiceMaker(["no_credit"]),
+  { httpApiStatus: 402 },
+) {}
+
+export class VoiceMakerBusyError extends Schema.TaggedError<VoiceMakerBusyError>()(
+  "VoiceMakerBusyError",
+  voiceMaker(["busy"]),
+  { httpApiStatus: 429 },
+) {}
+
+export class VoiceMakerRequestError extends Schema.TaggedError<VoiceMakerRequestError>()(
+  "VoiceMakerRequestError",
+  voiceMaker(["too_long", "unsupported"]),
+  { httpApiStatus: 400 },
+) {}
+
+export class VoiceMakerDownError extends Schema.TaggedError<VoiceMakerDownError>()(
+  "VoiceMakerDownError",
+  voiceMaker(["maker_down"]),
+  { httpApiStatus: 503 },
 ) {}
 
 export class ProviderNotFoundError extends Schema.TaggedError<ProviderNotFoundError>()(
@@ -268,6 +311,19 @@ export class FormInvalidAnswerError extends Schema.TaggedError<FormInvalidAnswer
   { httpApiStatus: 400 },
 ) {}
 
+export class QuestionNotFoundError extends Schema.TaggedError<QuestionNotFoundError>()(
+  "QuestionNotFoundError",
+  { id: Schema.String, message: Schema.String },
+  { httpApiStatus: 404 },
+) {}
+
+/** Somebody answered it, changed it or asked it again since: here it is as it is now. */
+export class QuestionChangedError extends Schema.TaggedError<QuestionChangedError>()(
+  "QuestionChangedError",
+  { question: QuestionList.Row, message: Schema.String },
+  { httpApiStatus: 409 },
+) {}
+
 export class ForbiddenError extends Schema.TaggedError<ForbiddenError>()(
   "ForbiddenError",
   { message: Schema.String },
@@ -395,4 +451,40 @@ export class PushDeviceNotFoundError extends Schema.TaggedError<PushDeviceNotFou
     message: Schema.String,
   },
   { httpApiStatus: 404 },
+) {}
+
+const terminal = <const Kinds extends readonly string[]>(kinds: Kinds) => ({
+  kind: Schema.Literals(kinds),
+  message: Schema.String,
+})
+
+/** This phone may not use the computer's terminals: its switch on the Machines page is off. */
+export class TerminalsOffError extends Schema.TaggedError<TerminalsOffError>()(
+  "TerminalsOffError",
+  terminal(["terminals_off"]),
+  { httpApiStatus: 403 },
+) {}
+
+export class TerminalNotFoundError extends Schema.TaggedError<TerminalNotFoundError>()(
+  "TerminalNotFoundError",
+  terminal(["terminal_gone", "name_unknown"]),
+  { httpApiStatus: 404 },
+) {}
+
+export class TerminalConflictError extends Schema.TaggedError<TerminalConflictError>()(
+  "TerminalConflictError",
+  terminal(["terminal_ended", "tmux_missing", "tmux_failed"]),
+  { httpApiStatus: 409 },
+) {}
+
+export class TerminalRequestError extends Schema.TaggedError<TerminalRequestError>()(
+  "TerminalRequestError",
+  terminal(["folder_missing", "input_invalid"]),
+  { httpApiStatus: 400 },
+) {}
+
+export class TerminalBusyError extends Schema.TaggedError<TerminalBusyError>()(
+  "TerminalBusyError",
+  terminal(["terminal_busy"]),
+  { httpApiStatus: 429 },
 ) {}

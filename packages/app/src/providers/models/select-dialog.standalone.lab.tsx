@@ -1,6 +1,6 @@
-import type { UsageLimitsInfo } from "@opencode/client/promise"
-import { Button } from "@opencode/ui/button"
-import { useDialog } from "@opencode/ui/context/dialog"
+import type { UsageLimitsInfo } from "@openrho/client/promise"
+import { Button } from "@openrho/ui/button"
+import { useDialog } from "@openrho/ui/context/dialog"
 import { onMount } from "solid-js"
 import { createStore } from "solid-js/store"
 import { DialogLabRuntime } from "@/lab/dialog-runtime"
@@ -27,7 +27,7 @@ function makeModel(input: {
     api: {
       id: input.id,
       url: `https://api.${input.providerID}.example/v1`,
-      npm: `@opencode/ai/providers/${input.providerID}`,
+      npm: `@openrho/ai/providers/${input.providerID}`,
     },
     name: input.name,
     family: input.family,
@@ -65,7 +65,7 @@ const models: LabModel[] = [
     id: "kimi-k3",
     name: "Kimi K3",
     providerID: "opencode-go",
-    providerName: "OpenCode Go",
+    providerName: "Upstream Go",
     family: "kimi",
     inputCost: 1,
     outputCost: 3,
@@ -75,7 +75,7 @@ const models: LabModel[] = [
     id: "big-pickle",
     name: "Big Pickle",
     providerID: "opencode",
-    providerName: "OpenCode Zen",
+    providerName: "Upstream Zen",
     family: "pickle",
     inputCost: 0,
     outputCost: 0,
@@ -84,7 +84,7 @@ const models: LabModel[] = [
     id: "claude-opus-5-5",
     name: "Claude Opus 5.5",
     providerID: "opencode",
-    providerName: "OpenCode Zen",
+    providerName: "Upstream Zen",
     family: "claude-opus",
     inputCost: 5,
     outputCost: 25,
@@ -118,13 +118,13 @@ const manyModels: LabModel[] = [
   ),
 ]
 
-// A Console workspace's catalog, its free model, a paid model of OpenCode's own and its Go models, beside Anthropic.
+// A Console workspace's catalog, its free model, a paid model of OpenRho's own and its Go models, beside Anthropic.
 const workspaceModels: LabModel[] = [
   ...[
     { id: "big-pickle", name: "Big Pickle", family: "pickle", inputCost: 0, outputCost: 0 },
     { id: "claude-opus-5-5", name: "Claude Opus 5.5", family: "claude-opus", inputCost: 5, outputCost: 25 },
   ].map((model) =>
-    makeModel({ ...model, providerID: "opencode", providerName: "Personal / OpenCode", integrationID: "opencode" }),
+    makeModel({ ...model, providerID: "opencode", providerName: "Personal / OpenRho", integrationID: "opencode" }),
   ),
   ...[
     { id: "kimi-k3", name: "Kimi K3", family: "kimi" },
@@ -133,7 +133,7 @@ const workspaceModels: LabModel[] = [
     makeModel({
       ...model,
       providerID: "opencode-go",
-      providerName: "Personal / OpenCode Go",
+      providerName: "Personal / Upstream Go",
       integrationID: "opencode",
       inputCost: 1,
       outputCost: 3,
@@ -146,9 +146,9 @@ const workspaceModels: LabModel[] = [
 const consoleAccounts = (...labels: string[]) => [
   {
     id: "opencode",
-    name: "OpenCode Console",
+    name: "Upstream Console",
     methods: [
-      { type: "oauth" as const, id: "console", label: "OpenCode Console account" },
+      { type: "oauth" as const, id: "console", label: "Upstream Console account" },
       { type: "key" as const, label: "API key (service account)" },
     ],
     connections: [
@@ -174,7 +174,7 @@ const goUsage = (percents: [number, number, number], limited = false): UsageLimi
   })
 
   return {
-    workspace: { id: "wrk_lab", name: "Personal", usageURL: "https://opencode.ai/workspace/wrk_lab/usage" },
+    workspace: { id: "wrk_lab", name: "Personal", usageURL: "https://example.com/workspace/wrk_lab/usage" },
     go: { rolling: window(percents[0], 2), weekly: window(percents[1], 96), monthly: window(percents[2], 432) },
     budgets: [],
   }
@@ -304,7 +304,7 @@ export const NoModels = {
   ),
 }
 
-/** Signed in to a Console workspace with Go, with another OpenCode account to switch to. */
+/** Signed in to a Console workspace with Go, with another OpenRho account to switch to. */
 export const Workspace = {
   render: () => (
     <DialogLabRuntime integrations={consoleAccounts("Personal", "Acme")}>

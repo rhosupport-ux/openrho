@@ -228,6 +228,8 @@ function physicalKey(event: Pick<KeyboardEvent, "key" | "code">) {
 
   if (event.key === "<" && event.code === "Comma") return ","
 
+  if (event.key === ">" && event.code === "Period") return "."
+
   if (!/^[^\x00-\x7f]$/u.test(event.key)) return event.key
 
   if (event.code.startsWith("Key") && event.code.length === 4) return event.code.slice(3).toLowerCase()

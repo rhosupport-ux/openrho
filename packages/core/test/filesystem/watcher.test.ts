@@ -3,22 +3,22 @@ import { describe, expect } from "bun:test"
 import fs from "fs/promises"
 import path from "path"
 import { Deferred, Duration, Effect, Fiber, Layer, Logger, Option, Schedule, Stream } from "effect"
-import { Config } from "@opencode/core/config"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { makeLocationNode } from "@opencode/util/effect/app-node"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { Bus } from "@opencode/core/bus"
-import { FSUtil } from "@opencode/util/fs-util"
-import { LocationWatcher } from "@opencode/core/filesystem/location-watcher"
-import { LocationWatcherPolicy } from "@opencode/core/filesystem/location-watcher-policy"
-import { Watcher } from "@opencode/core/filesystem/watcher"
-import { FileSystem } from "@opencode/schema/filesystem"
-import { Document, Event, Info, type Entry } from "@opencode/schema/config"
-import { Location } from "@opencode/core/location"
-import { Plugin } from "@opencode/core/plugin"
-import { PluginSupervisor } from "@opencode/core/plugin/supervisor"
-import { AbsolutePath } from "@opencode/core/schema"
-import { ConfigObservers } from "@opencode/core/config/plugin/observers"
+import { Config } from "@openrho/core/config"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { makeLocationNode } from "@openrho/util/effect/app-node"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { Bus } from "@openrho/core/bus"
+import { FSUtil } from "@openrho/util/fs-util"
+import { LocationWatcher } from "@openrho/core/filesystem/location-watcher"
+import { LocationWatcherPolicy } from "@openrho/core/filesystem/location-watcher-policy"
+import { Watcher } from "@openrho/core/filesystem/watcher"
+import { FileSystem } from "@openrho/schema/filesystem"
+import { Document, Event, Info, type Entry } from "@openrho/schema/config"
+import { Location } from "@openrho/core/location"
+import { Plugin } from "@openrho/core/plugin"
+import { PluginSupervisor } from "@openrho/core/plugin/supervisor"
+import { AbsolutePath } from "@openrho/core/schema"
+import { ConfigObservers } from "@openrho/core/config/plugin/observers"
 import { initRepo } from "../fixture/git"
 import { location } from "../fixture/location"
 import { tmpdir } from "../fixture/tmpdir"
@@ -69,6 +69,32 @@ describe("Watcher lifecycle", () => {
     )
   })
 
+  // Parcel waits forever on the thread that asks when Linux refuses it, so a hang here ends with the child.
+  const linux = process.platform === "linux" ? it.live : it.live.skip
+  linux(
+    "goes on without watching a folder when Linux has no room for another watcher",
+    () =>
+      withTmp((directory) =>
+        Effect.gen(function* () {
+          const script = path.join(import.meta.dir, "../fixture/watcher-full.ts")
+          const beside = path.join(directory, "beside")
+          yield* Effect.promise(() => fs.mkdir(beside))
+          const child = Bun.spawn(
+            ["sh", "-c", 'ulimit -n 256; exec "$0" "$1" "$2" "$3"', process.execPath, script, directory, beside],
+            {
+              timeout: 15_000,
+              killSignal: "SIGKILL",
+              stderr: "inherit",
+            },
+          )
+          expect(yield* Effect.promise(() => new Response(child.stdout).text())).toBe(
+            '{"first":true,"full":false,"again":true,"beside":true}\n',
+          )
+        }),
+      ),
+    20_000,
+  )
+
   it.live("still logs an error when watching fails for a reason other than ENOENT", () => {
     const errors: unknown[] = []
     const logger = Logger.make(({ logLevel, message }) => {
@@ -96,11 +122,11 @@ describe("Watcher lifecycle", () => {
         const watcher = yield* Watcher.Service
         const consumer = yield* watcher
           .subscribe(
-            { path: "/shared", type: "entries", names: ["opencode.json"] },
+            { path: "/shared", type: "entries", names: ["openrho.json"] },
             Effect.gen(function* () {
               counts.ready++
               const notify = yield* Deferred.await(publish)
-              notify({ path: "/shared/opencode.json", type: "create" })
+              notify({ path: "/shared/openrho.json", type: "create" })
             }),
           )
           .pipe(Effect.flatMap(Stream.runHead), Effect.forkScoped({ startImmediately: true }))
@@ -108,7 +134,7 @@ describe("Watcher lifecycle", () => {
         expect(counts.ready).toBe(0)
         yield* Deferred.succeed(acquired, undefined)
         expect(Option.getOrUndefined(yield* Fiber.join(consumer))).toEqual({
-          path: "/shared/opencode.json",
+          path: "/shared/openrho.json",
           type: "create",
         })
         expect(counts).toEqual({ ready: 1, closed: 1 })
@@ -153,7 +179,7 @@ describe("Watcher lifecycle", () => {
             native.subscribe({
               type: "entries",
               target: tmp.path,
-              names: ["opencode.json", ".opencode"],
+              names: ["openrho.json", ".openrho"],
               ignore: [],
               publish: (update) => events.push(update),
             }),
@@ -161,19 +187,19 @@ describe("Watcher lifecycle", () => {
           )
           yield* Effect.promise(async () => {
             await fs.mkdir(path.join(tmp.path, "nested"))
-            await fs.writeFile(path.join(tmp.path, "nested", "opencode.json"), "ignored")
-            await fs.writeFile(path.join(tmp.path, "opencode.jsonc"), "ignored")
-            await fs.writeFile(path.join(tmp.path, "opencode.json"), "first")
+            await fs.writeFile(path.join(tmp.path, "nested", "openrho.json"), "ignored")
+            await fs.writeFile(path.join(tmp.path, "openrho.jsonc"), "ignored")
+            await fs.writeFile(path.join(tmp.path, "openrho.json"), "first")
           })
           yield* Effect.sync(() => events.length).pipe(
             Effect.filterOrFail((count) => count > 0),
             Effect.retry(Schedule.spaced("10 millis")),
             Effect.timeout("1 second"),
           )
-          expect(events.every((update) => update.path === path.join(tmp.path, "opencode.json"))).toBe(true)
+          expect(events.every((update) => update.path === path.join(tmp.path, "openrho.json"))).toBe(true)
           yield* Effect.sleep("10 millis")
-          yield* Effect.promise(() => fs.mkdir(path.join(tmp.path, ".opencode")))
-          yield* Effect.sync(() => events.some((update) => update.path === path.join(tmp.path, ".opencode"))).pipe(
+          yield* Effect.promise(() => fs.mkdir(path.join(tmp.path, ".openrho")))
+          yield* Effect.sync(() => events.some((update) => update.path === path.join(tmp.path, ".openrho"))).pipe(
             Effect.filterOrFail(Boolean),
             Effect.retry(Schedule.spaced("10 millis")),
             Effect.timeout("1 second"),
@@ -222,8 +248,8 @@ describe("Watcher lifecycle", () => {
         watcher
           .subscribe({ path: "/shared", type: "entries", names })
           .pipe(Effect.flatMap(Stream.runDrain), Effect.forkScoped({ startImmediately: true }))
-      const first = yield* consume(["opencode.json", ".opencode", "opencode.json"])
-      const second = yield* consume([".opencode", "opencode.json"])
+      const first = yield* consume(["openrho.json", ".openrho", "openrho.json"])
+      const second = yield* consume([".openrho", "openrho.json"])
       yield* Effect.yieldNow
       expect(counts.subscribes).toBe(1)
 
@@ -593,7 +619,7 @@ describeNative("LocationWatcher", () => {
       Effect.gen(function* () {
         const fs = yield* FSUtil.Service
         const watcher = yield* Watcher.Service
-        const target = path.join(directory, "opencode.json")
+        const target = path.join(directory, "openrho.json")
         const sibling = path.join(directory, "other.json")
         const updates = yield* watcher.subscribe({ path: target, type: "file" })
         const update = yield* updates.pipe(

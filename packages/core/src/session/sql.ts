@@ -4,18 +4,18 @@ import { directoryColumn, pathColumn } from "../database/path.js"
 import { ProjectTable } from "../project/sql.js"
 import type { SessionMessage } from "./message.js"
 import type { SessionInbox } from "./inbox.js"
-import type { Agent } from "@opencode/schema/agent"
-import type { FileDiff } from "@opencode/schema/file-diff"
-import type { Permission } from "@opencode/schema/permission"
-import type { Project } from "@opencode/schema/project"
+import type { Agent } from "@openrho/schema/agent"
+import type { FileDiff } from "@openrho/schema/file-diff"
+import type { Permission } from "@openrho/schema/permission"
+import type { Project } from "@openrho/schema/project"
 import type { SessionSchema } from "./schema.js"
 import type { SessionStored } from "./stored.js"
-import type { Workspace } from "@opencode/schema/workspace"
+import type { Workspace } from "@openrho/schema/workspace"
 import { Timestamps } from "../database/schema.sql.js"
-import type { Instruction } from "@opencode/schema/instruction"
-import type { Session } from "@opencode/schema/session"
-import type { CompactionPayload, MovePayload, SyntheticPayload } from "@opencode/schema/session-inbox"
-import type { RevertV1 } from "@opencode/schema/session-revert"
+import type { Instruction } from "@openrho/schema/instruction"
+import type { Session } from "@openrho/schema/session"
+import type { CompactionPayload, MovePayload, SyntheticPayload } from "@openrho/schema/session-inbox"
+import type { RevertV1 } from "@openrho/schema/session-revert"
 import type { Schema } from "effect"
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
@@ -72,6 +72,8 @@ export const SessionTable = sqliteTable(
     /** The execution claim timestamp (historical column name; see SessionStore.claim). */
     time_suspended: integer(),
     resume_attempts: integer().notNull().default(0),
+    /** Works on another computer now, or is on its way: which move holds it, and that computer's name. Nothing runs here. */
+    away: text({ mode: "json" }).$type<{ readonly move: string; readonly to: string; readonly over?: boolean }>(),
   },
   (table) => [
     index("session_v2_project_idx").on(table.project_id),

@@ -1,9 +1,9 @@
 import type { PermissionOption, SessionUpdate } from "@agentclientprotocol/sdk"
-import type { OpenCodeClient, OpenCodeEvent } from "@opencode/client/effect"
-import { FileDiff } from "@opencode/schema/file-diff"
-import type { Permission } from "@opencode/schema/permission"
-import type { Session } from "@opencode/schema/session"
-import { Patch } from "@opencode/util/patch"
+import type { OpenRhoClient, OpenRhoEvent } from "@openrho/client/effect"
+import { FileDiff } from "@openrho/schema/file-diff"
+import type { Permission } from "@openrho/schema/permission"
+import type { Session } from "@openrho/schema/session"
+import { Patch } from "@openrho/util/patch"
 import { applyPatch, parsePatch, reversePatch, structuredPatch, type StructuredPatch } from "diff"
 import { Effect, Option, Schema } from "effect"
 import { ACPChild } from "./child"
@@ -21,12 +21,12 @@ import {
   type ToolInput,
 } from "./tool"
 
-type PermissionEvent = Extract<OpenCodeEvent, { type: "permission.asked" }>
+type PermissionEvent = Extract<OpenRhoEvent, { type: "permission.asked" }>
 type Tool = { readonly id: string; readonly name: string; readonly input: ToolInput }
 type Preview = ReturnType<typeof diff>
 
 type Input = {
-  readonly client: OpenCodeClient
+  readonly client: OpenRhoClient
   readonly connection: ACPConnection.Interface
   readonly event: PermissionEvent
   readonly sessionID: Session.ID
@@ -42,6 +42,20 @@ const options: PermissionOption[] = [
   { optionId: "reject", kind: "reject_once", name: "Reject" },
 ]
 
+// Asked whatever the rules say; "always" holds for the chat it is asked in.
+const guardOptions: PermissionOption[] = [
+  { optionId: "once", kind: "allow_once", name: "Yes, once" },
+  { optionId: "always", kind: "allow_always", name: "Yes, in this chat" },
+  { optionId: "reject", kind: "reject_once", name: "No" },
+]
+
+const spends = (metadata: unknown) =>
+  Option.exists(decodeSpending(metadata), (asked) => asked.guard.findings.some((item) => item.kind === "money"))
+
+const decodeSpending = Schema.decodeUnknownOption(
+  Schema.Struct({ guard: Schema.Struct({ findings: Schema.Array(Schema.Struct({ kind: Schema.String })) }) }),
+)
+
 const decodeFiles = Schema.decodeUnknownOption(Schema.Array(FileDiff.Info))
 
 export const ask = Effect.fnUntraced(function* (input: Input) {
@@ -50,7 +64,8 @@ export const ask = Effect.fnUntraced(function* (input: Input) {
   const previews = yield* permissionPreviews(toolName, toolInput, input.event.data.metadata, input.cwd).pipe(
     Effect.orElseSucceed((): Preview[] => []),
   )
-  const title = permissionTitle(toolName, toolInput, previews)
+  const guarded = input.event.data.metadata?.guard !== undefined
+  const title = (guarded ? input.event.data.message : undefined) ?? permissionTitle(toolName, toolInput, previews)
   const toolCall = pendingToolCall({
     toolCallId: ACPChild.toolCallID(input.child, input.tool?.id ?? input.event.data.id),
     toolName,
@@ -67,7 +82,12 @@ export const ask = Effect.fnUntraced(function* (input: Input) {
       ...(previews.length > 0 ? { content: previews } : {}),
       ...(input.child ? { _meta: ACPChild.meta(input.child) } : {}),
     },
-    options: input.event.data.save?.length ? options : options.filter((o) => o.kind !== "allow_always"),
+    options: guarded
+      ? // Money is asked each time, so there is no yes that lasts to offer.
+        guardOptions.filter((o) => o.kind !== "allow_always" || !spends(input.event.data.metadata))
+      : input.event.data.save?.length
+        ? options
+        : options.filter((o) => o.kind !== "allow_always"),
   })
   const selected = result.outcome.outcome === "selected" ? result.outcome.optionId : undefined
   return selected === "once" || selected === "always" ? selected : "reject"

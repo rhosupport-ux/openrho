@@ -1,5 +1,5 @@
-import { OpenCode } from "@opencode/client"
-import { Service } from "@opencode/client/effect/service"
+import { OpenRho } from "@openrho/client"
+import { Service } from "@openrho/client/effect/service"
 import { Effect } from "effect"
 import { Commands } from "../commands"
 import { Runtime } from "../../framework/runtime"
@@ -11,7 +11,7 @@ export default Runtime.handler(
   Effect.fn("cli.memory")(
     function* (input) {
       const connection = yield* ServerConnection.resolve()
-      const client = OpenCode.make({ baseUrl: connection.endpoint.url, headers: Service.headers(connection.endpoint) })
+      const client = OpenRho.make({ baseUrl: connection.endpoint.url, headers: Service.headers(connection.endpoint) })
       const location = { directory: process.cwd() }
       const request = <A>(run: (signal: AbortSignal) => Promise<A>) =>
         Effect.tryPromise({ try: run, catch: (cause) => cause })

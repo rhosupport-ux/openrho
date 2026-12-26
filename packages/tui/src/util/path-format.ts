@@ -9,6 +9,13 @@ export function abbreviateHome(input: string, home: string) {
   return "~/" + relative.split(paths.sep).join("/")
 }
 
+/** Where the next chat will run, as the line under the logo says it: the folder, and its git branch. */
+export function placeLine(directory: string, home: string, branch?: string) {
+  const short = abbreviateHome(directory, home)
+  const where = short === "~" ? `Your home folder · ${directory}` : short
+  return branch ? `${where} · ${branch}` : where
+}
+
 export function formatPath(
   input: string | undefined,
   options: { base: string; home?: string; forwardSlashes?: boolean },

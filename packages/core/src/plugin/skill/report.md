@@ -50,8 +50,8 @@ Collect these values when possible:
 - Install/channel context: include whether this appears to be local, dev, beta,
   or release if the version output or environment reveals it.
 - Active plugins: the snapshot lists plugins from the OpenRho config only. Also
-  check `plugins` in `~/.config/opencode/cli.json` for terminal plugins, and
-  local plugin files under `.opencode/plugin/` or `.opencode/plugins/`. Record
+  check `plugins` in `~/.config/rho/cli.json` for terminal plugins, and
+  local plugin files under `.openrho/plugins/` (or the older `.openrho/plugins/`). Record
   plugin names and versions, and note if plugin status could not be determined.
 
 If a diagnostic command fails, include `Unavailable` with the reason instead of
@@ -59,8 +59,8 @@ guessing.
 
 ## Logs
 
-OpenRho writes logs to `opencode.log` in the log directory named in the
-snapshot, or `opencode-<channel>.log` for builds run from source. Find the
+OpenRho writes logs to `openrho.log` in the log directory named in the
+snapshot, or `openrho-<channel>.log` for builds run from source. Find the
 lines around the failure, such as the error and the few lines before it, and
 include only those, at most about 40 lines. Never attach a whole log file.
 

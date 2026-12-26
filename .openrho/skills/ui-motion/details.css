@@ -1,0 +1,184 @@
+/* Times, sizes and looks for details.js. Point the --ds-* names at your own tokens if you have a design system. */
+/* `hidden` must win over the display values below and in your components */
+[hidden] { display: none !important; }
+
+:root {
+  /* spacing and geometry */
+  --ds-space-2: 8px;
+  --ds-space-3: 12px;
+  --ds-space-4: 16px;
+  --ds-space-6: 24px;
+  --ds-radius-m: 12px;
+  --ds-radius-pill: 999px;
+
+  /* colours and surfaces */
+  --ds-surface: #ffffff;
+  --ds-surface-float: rgba(255, 255, 255, 0.9);
+  --ds-ink: #141416;
+  --ds-soft: rgba(20, 20, 22, 0.55);
+  --ds-border: rgba(20, 20, 22, 0.1);
+  --ds-accent: #141416;
+  --ds-accent-ink: #ffffff;
+  --ds-success: #1b873f;
+  --ds-shadow: 0 12px 32px rgba(0, 0, 0, 0.14);
+
+  /* scale factors */
+  --ds-motion-press-scale: 0.96;   /* pressed button, card, or row */
+  --ds-motion-lift-scale: 1.05;    /* row lifted to drag */
+
+  /* durations */
+  --ds-motion-fill: 60ms;          /* immediate pointer-down response */
+  --ds-motion-instant: 100ms;      /* reduced-motion fade and fast stroke draw */
+  --ds-motion-quick: 140ms;        /* digit transition and toast exit */
+  --ds-dur-fast: 160ms;            /* background dim and toast enter */
+  --ds-dur: 240ms;                 /* card close, pull settle, success disc */
+  --ds-dur-slow: 320ms;            /* card expand and desktop long-press threshold */
+  --ds-motion-stagger-digit: 40ms; /* left-to-right stagger between changed digits */
+  --ds-motion-hold: 2200ms;        /* how long a toast or change chip stays visible */
+
+  /* curves and soft spring (~4% overshoot, settled in 483ms) */
+  --ds-motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ds-motion-ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ds-motion-spring-soft: linear(0, 0.088, 0.278, 0.501, 0.708, 0.873, 0.985, 1.036, 1.04, 1.027, 1.011, 1.001, 0.997, 0.998, 0.999, 1);
+  --ds-motion-spring-soft-duration: 483ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ds-surface: #1c1c20;
+    --ds-surface-float: rgba(32, 32, 38, 0.9);
+    --ds-ink: #f4f4f6;
+    --ds-soft: rgba(244, 244, 246, 0.55);
+    --ds-border: rgba(255, 255, 255, 0.12);
+    --ds-accent: #f4f4f6;
+    --ds-accent-ink: #141416;
+    --ds-success: #2fb35a;
+  }
+}
+
+/* Minimal surface primitives (replace with your design system's classes if you already have them) */
+.ds-card {
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-m);
+  color: var(--ds-ink);
+}
+.ds-float {
+  background: var(--ds-surface-float);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--ds-border);
+  box-shadow: var(--ds-shadow);
+  color: var(--ds-ink);
+}
+.ds-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--ds-space-2) var(--ds-space-4);
+  border-radius: var(--ds-radius-m);
+  border: 1px solid var(--ds-border);
+  background: var(--ds-surface);
+  color: var(--ds-ink);
+  font: inherit;
+  cursor: pointer;
+}
+.ds-btn.ds-primary {
+  background: var(--ds-accent);
+  color: var(--ds-accent-ink);
+  border-color: transparent;
+}
+.ds-chip {
+  display: inline-block;
+  padding: 2px var(--ds-space-2);
+  border-radius: var(--ds-radius-pill);
+  border: 1px solid var(--ds-border);
+  font-size: 0.85em;
+  color: var(--ds-ink);
+}
+.ds-toast {
+  padding: var(--ds-space-2) var(--ds-space-4);
+  border-radius: var(--ds-radius-pill);
+}
+.ds-success {
+  width: 48px;
+  height: 48px;
+  display: inline-block;
+}
+.ds-success-disc {
+  fill: var(--ds-success);
+}
+.ds-success-tick {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@keyframes ds-shimmer-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+.ds-shimmer {
+  animation: ds-shimmer-pulse calc(var(--ds-dur-slow) * 3) ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ds-shimmer { animation: none; }
+}
+
+/* add class ds-pressable to any button, card, or row that should sink */
+.ds-pressable {
+  transform: scale(1);
+  transform-origin: center;
+  touch-action: manipulation;
+  /* release: back on the soft spring */
+  transition: transform var(--ds-motion-spring-soft-duration) var(--ds-motion-spring-soft);
+}
+.ds-pressable:active {
+  transform: scale(var(--ds-motion-press-scale));
+  /* press: at once */
+  transition: transform var(--ds-motion-fill) var(--ds-motion-ease-out);
+}
+.ds-pressable:disabled,
+.ds-pressable[aria-disabled="true"] { transform: none; transition: none; }
+
+.ptr { position: relative; overflow-y: auto; overscroll-behavior: contain; }
+.ptr-label { position: absolute; inset: 0 0 auto 0; text-align: center; margin: 0;
+             padding: var(--ds-space-3) 0; color: var(--ds-soft); opacity: 0; }
+.ptr-failed { position: absolute; inset: auto 0 var(--ds-space-4) 0; margin: 0 auto; width: fit-content; }
+.ptr-list { transform: translateY(0); }
+.ptr-list.settling { transition: transform var(--ds-dur) var(--ds-motion-ease-out); }
+
+.ds-reorder { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ds-space-2); }
+.ds-reorder-row { display: flex; justify-content: space-between; align-items: center;
+                  padding: var(--ds-space-3) var(--ds-space-4); user-select: none;
+                  transition: transform var(--ds-motion-spring-soft-duration) var(--ds-motion-spring-soft); }
+.ds-reorder-handle { background: none; border: 0; color: var(--ds-ink); cursor: grab; touch-action: none; }
+.ds-reorder-row.is-lifted { transform: scale(var(--ds-motion-lift-scale)); position: relative; z-index: 1; }
+.ds-reorder-row.is-dragging { transition: none; }          /* follows the finger 1:1 */
+
+/* give each card a unique view-transition-name, e.g. style="view-transition-name: card-42" */
+::view-transition-group(*) {
+  animation-duration: var(--ds-dur-slow);
+  animation-timing-function: var(--ds-motion-ease-out);
+}
+html.is-closing::view-transition-group(*) {
+  animation-duration: var(--ds-dur);
+  animation-timing-function: var(--ds-motion-ease-in);
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) {
+    animation-duration: var(--ds-motion-instant);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-pressable, .ds-pressable:active { transform: none; transition: none; }
+  .ds-reorder-row, .ds-reorder-row.is-lifted { transform: none; transition: none; }
+  .ptr-list { transform: none !important; }
+}
+.ds-reduced .ds-pressable, .ds-reduced .ds-pressable:active,
+.ds-reduced .ds-reorder-row, .ds-reduced .ds-reorder-row.is-lifted {
+  transform: none; transition: none;
+}
+.ds-reduced .ptr-list { transform: none !important; }

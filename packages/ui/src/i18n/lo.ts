@@ -216,6 +216,7 @@ export const dict = {
   "ui.tool.shell.timeout": "ຄຳສັ່ງໝົດເວລາ",
   "ui.tool.shell.cancelled": "ຍົກເລີກຄຳສັ່ງແລ້ວ",
   "ui.message.thought": "ຄວາມຄິດ",
+  "ui.message.thoughtFor": "ຄວາມຄິດ · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "ປ່ຽນເປັນ {{model}} ແລ້ວ",
   "ui.sessionTurn.retry.attemptLabel": "ພະຍາຍາມ {{attempt}}",
   "ui.sessionTurn.retry.attemptRetrying": "ພະຍາຍາມ {{attempt}} - {{line}}",

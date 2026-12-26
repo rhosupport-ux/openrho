@@ -1,19 +1,19 @@
 import { expect } from "bun:test"
-import { Agent } from "@opencode/core/agent"
-import { Bus } from "@opencode/core/bus"
-import { Credential } from "@opencode/core/credential"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { Location } from "@opencode/core/location"
-import { Model } from "@opencode/core/model"
-import { Provider } from "@opencode/core/provider"
-import { ProviderStanding } from "@opencode/core/provider-standing"
-import { AbsolutePath } from "@opencode/core/schema"
-import { Session } from "@opencode/core/session"
-import { SessionEvent } from "@opencode/schema/session-event"
-import { SessionMessage } from "@opencode/schema/session-message"
-import { LayerNode } from "@opencode/util/effect/layer-node"
+import { Agent } from "@openrho/core/agent"
+import { Bus } from "@openrho/core/bus"
+import { Credential } from "@openrho/core/credential"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { Location } from "@openrho/core/location"
+import { Model } from "@openrho/core/model"
+import { Provider } from "@openrho/core/provider"
+import { ProviderStanding } from "@openrho/core/provider-standing"
+import { AbsolutePath } from "@openrho/core/schema"
+import { Session } from "@openrho/core/session"
+import { SessionEvent } from "@openrho/schema/session-event"
+import { SessionMessage } from "@openrho/schema/session-message"
+import { LayerNode } from "@openrho/util/effect/layer-node"
 import { Effect, Layer } from "effect"
-import { Integration } from "@opencode/core/integration"
+import { Integration } from "@openrho/core/integration"
 import { location } from "./fixture/location"
 import { testEffect } from "./lib/effect"
 
@@ -45,6 +45,16 @@ const twoProviders = Effect.gen(function* () {
     })
   })
 })
+
+it.effect("a plan model's refusal says nothing about the account's credit", () =>
+  Effect.sync(() => {
+    const refused = (body: string) => ({ type: "provider.quota", message: "said", status: 402, response: { body } })
+    for (const code of ["plan_only", "plan_payment_due", "plan_credits_low", "plan_credits_used"])
+      expect(ProviderStanding.refusal(refused(JSON.stringify({ error: { code } })))).toBeUndefined()
+    // Another maker's words that only begin the same still mean what they meant.
+    expect(ProviderStanding.refusal(refused(JSON.stringify({ error: { code: "insufficient_quota", plan_type: "plus" } })))).toBe("credit")
+  }),
+)
 
 const step = (id: string, end: "refused" | "forbidden" | "answered") =>
   Effect.gen(function* () {

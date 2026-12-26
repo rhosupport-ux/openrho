@@ -1,8 +1,8 @@
 import { For, Show, type JSX } from "solid-js"
-import { Icon } from "@opencode/ui/icon"
-import { IconButton } from "@opencode/ui/icon-button"
-import { Menu } from "@opencode/ui/menu"
-import { MenuScroll } from "@opencode/ui/menu-scroll"
+import { Icon } from "@openrho/ui/icon"
+import { IconButton } from "@openrho/ui/icon-button"
+import { Menu } from "@openrho/ui/menu"
+import { MenuScroll } from "@openrho/ui/menu-scroll"
 import { useLanguage } from "@/runtime/i18n/language"
 import {
   SIDEBAR_GROUPINGS,

@@ -1,3 +1,4 @@
+import type { MicrophoneFailure } from "@/dictation/microphone"
 import type { VoiceEvent } from "./protocol"
 
 /** Bounds the whole handshake: models, ICE gathering, SDP exchange, `session.started` and the microphone. */
@@ -11,7 +12,7 @@ export const CLOSE_TIMEOUT = 1_000
 
 export const LEVEL_INTERVAL = 100
 
-export type VoiceJoinFailure = "unavailable" | "microphone" | "connection"
+export type VoiceJoinFailure = "unavailable" | MicrophoneFailure | "connection"
 
 export type VoiceJoinTarget = { id: string; title?: string }
 

@@ -1,8 +1,8 @@
 import { createMemo, type Accessor } from "solid-js"
-import type { SessionInfo } from "@opencode/client/promise"
-import type { Data } from "@opencode/client/solid"
+import type { SessionInfo } from "@openrho/client/promise"
+import type { Data } from "@openrho/client/solid"
 import { useGlobal, type ServerCtx } from "@/runtime/server/runtime"
-import { sessionPermissionRequest, sessionFormRequest } from "@/session/requests/session-request-tree"
+import { sessionPermissionRequest, sessionFormRequest, waitsForPerson } from "@/session/requests/session-request-tree"
 import { needsUser } from "@/session/requests/auto-approve-machine"
 import type { ServerConnection } from "@/runtime/server/registry"
 import { projectSettingsKey, useSettings } from "@/settings/model"
@@ -78,7 +78,7 @@ export function sessionRequests(ctx: SessionRequestCtx, sessionId: string, autoA
     permission: sessionPermissionRequest(sessions, data.session.permission.list, sessionId, (item) =>
       needsUser(ctx.autoApprove.state(item.id), autoApprove && item.metadata?.required !== true),
     ),
-    form: sessionFormRequest(sessions, data.session.form.list, sessionId),
+    form: sessionFormRequest(sessions, data.session.form.list, sessionId, waitsForPerson),
   }
 }
 
@@ -144,9 +144,7 @@ export function useWindowTabActivity(): Accessor<WindowTabActivity> {
             const session = ctx.data.session.get(tab.sessionId)
             const muted = global.sessionPreferences.muted(tab.server, tab.sessionId)
 
-            const autoApprove = settings.permissions.autoApproves(
-              projectSettingsKey(ctx.sdk.scope, session?.projectID),
-            )
+            const autoApprove = settings.permissions.autoApproves(projectSettingsKey(ctx.sdk.scope, session?.projectID))
 
             const isWaiting = !muted && attention(ctx, tab.sessionId, autoApprove)
             const isBusy = running(ctx.data, tab.sessionId, true)
@@ -170,10 +168,12 @@ export function useWindowTabActivity(): Accessor<WindowTabActivity> {
   )
 }
 
-// Like the TUI, work waiting in the inbox counts as busy; parked synthetic context does not.
+// Like the TUI, work waiting in the inbox counts as busy; parked synthetic context does not, and neither does what a
+// run that has ended left behind: nobody works on that until the next prompt. At every start the engine says what
+// really runs, so a message that waited already then, in a session it does not name, is not work either.
 export function sessionBusy(data: ServerData, sessionId: string) {
-  return (
-    data.session.status(sessionId) === "running" ||
-    data.session.pending.list(sessionId).some((item) => item.type !== "synthetic")
-  )
+  if (data.session.status(sessionId) === "running") return true
+  const since = Math.max(data.session.get(sessionId)?.time.idle ?? 0, data.session.activeAt())
+
+  return data.session.pending.list(sessionId).some((item) => item.type !== "synthetic" && item.time.created > since)
 }

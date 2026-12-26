@@ -1,10 +1,10 @@
 export * as ConfigPluginSource from "./source.js"
 
-import { Directory, Document, type Entry } from "@opencode/schema/config"
-import { ConfigPlugin } from "@opencode/schema/config/plugin"
-import { FSUtil } from "@opencode/util/fs-util"
-import { Host } from "@opencode/plugin/host"
-import { makeLocationNode } from "@opencode/util/effect/app-node"
+import { Directory, Document, type Entry } from "@openrho/schema/config"
+import { ConfigPlugin } from "@openrho/schema/config/plugin"
+import { FSUtil } from "@openrho/util/fs-util"
+import { Host } from "@openrho/plugin/host"
+import { makeLocationNode } from "@openrho/util/effect/app-node"
 import { Context, Effect, Layer, Option, PubSub, Scope, Stream } from "effect"
 import path from "path"
 import { fileURLToPath, pathToFileURL } from "url"
@@ -31,7 +31,7 @@ export interface Interface {
   readonly changes: () => Stream.Stream<void>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/ConfigPluginSource") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/ConfigPluginSource") {}
 
 export const layer = Layer.effect(
   Service,
@@ -132,6 +132,7 @@ const scan = Effect.fn("ConfigPluginSource.scan")(function* (
     entries.filter((entry): entry is Directory => entry.type === "directory"),
     (entry) =>
       PluginSourceDirectory.discover(fs, entry.path).pipe(
+        Effect.map((targets) => targets.filter((target) => entry.starts?.includes(target) ?? true)),
         Effect.map((targets) => targets.map((target): Operation => ({ type: "add", target, options: {} }))),
       ),
   ).pipe(Effect.map((items) => items.flat()))

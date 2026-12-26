@@ -1,4 +1,4 @@
-import type { SessionMessageAssistant, SessionMessageAssistantTool } from "@opencode/client/promise"
+import type { SessionMessageAssistant, SessionMessageAssistantTool } from "@openrho/client/promise"
 import { expect, test } from "bun:test"
 import { sameMediaFile } from "../components/markdown-image"
 import {

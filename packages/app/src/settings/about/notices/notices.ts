@@ -2,6 +2,9 @@ import apache from "./apache-2.0.txt?raw"
 import betterOfficeNotice from "./betteroffice-notice.txt?raw"
 import { crates, crateTexts } from "./crates"
 import { fonts } from "./fonts"
+import lgpl from "./lgpl-2.1.txt?raw"
+import mgopen from "./mgopen.txt?raw"
+import mit from "./mit.txt?raw"
 import nerdFontsLicenses from "./nerd-fonts-licenses.txt?raw"
 import nerdFontsNotice from "./nerd-fonts-notice.txt?raw"
 
@@ -53,6 +56,65 @@ export const notices = [
     license: "Apache License 2.0",
     notice: "Copyright 2026 EigenPal Inc.",
     text: apache,
+  },
+  {
+    name: "taste-skill",
+    detail: "Design skills style-raw, style-quiet, style-rich, redesign (shortened and changed)",
+    detailKey: undefined,
+    url: "https://github.com/Leonxlnx/taste-skill",
+    license: "MIT License",
+    notice: "Copyright (c) 2026 Leonxlnx",
+    text: mit,
+  },
+  {
+    name: "frontend-design",
+    detail: "Design skill frontend-design",
+    detailKey: undefined,
+    url: "https://github.com/anthropics/skills",
+    license: "Apache License 2.0",
+    notice: "Published by Anthropic in github.com/anthropics/skills. Included unchanged.",
+    text: apache,
+  },
+  {
+    name: "three.js",
+    detail: "three, and the copy inside the 3D editor",
+    detailKey: undefined,
+    url: "https://github.com/mrdoob/three.js",
+    license: "MIT License",
+    notice: "Copyright (c) 2010-2024 three.js authors",
+    text: mit,
+  },
+  {
+    name: "meshoptimizer",
+    detail: "The simplifier inside the 3D editor",
+    detailKey: undefined,
+    url: "https://github.com/zeux/meshoptimizer",
+    license: "MIT License",
+    notice: "Copyright (c) 2016-2026 Arseny Kapoulkine",
+    text: mit,
+  },
+  {
+    name: "Helvetiker (MgOpen Moderna)",
+    detail: "The letters of the 3D editor",
+    detailKey: undefined,
+    url: "https://github.com/mrdoob/three.js/tree/r160/examples/fonts",
+    license: "MgOpen license",
+    notice: "Copyright (c) Magenta ltd, 2004",
+    text: mgopen,
+  },
+  {
+    name: "libsecret",
+    detail: "secret-tool and its library, in the Linux packages, unmodified",
+    detailKey: undefined,
+    url: "https://gitlab.gnome.org/GNOME/libsecret",
+    license: "GNU Lesser General Public License 2.1 or later",
+    notice: [
+      "Copyright Collabora Ltd",
+      "Copyright Red Hat Inc",
+      "Copyright Stef Walter",
+      "Source: https://archive.ubuntu.com/ubuntu/pool/main/libs/libsecret/libsecret_0.20.5.orig.tar.xz",
+    ].join("\n"),
+    text: lgpl,
   },
 ]
 

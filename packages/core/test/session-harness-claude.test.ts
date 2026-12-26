@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test"
-import { Harness } from "@opencode/core/session/harness/harness"
-import { ClaudeHarness } from "@opencode/core/session/harness/claude"
+import { Harness } from "@openrho/core/session/harness/harness"
+import { ClaudeHarness } from "@openrho/core/session/harness/claude"
 
 const SESSION_ID = "c1111111-2222-3333-4444-555555555555"
 
@@ -249,5 +249,46 @@ describe("Harness.summarize", () => {
     const parsed = ClaudeHarness.parse(FIXTURE)!
     const summary = Harness.summarize({ ...parsed, project: undefined }, info, a3 + 60_000)
     expect(summary.project).toBe("-work-shop")
+  })
+})
+
+describe("the title of a chat brought over", () => {
+  const line = (content: string, more: object = {}) => ({
+    ...base,
+    type: "user",
+    uuid: content,
+    timestamp: new Date(u1).toISOString(),
+    message: { role: "user", content },
+    ...more,
+  })
+  const title = (lines: object[]) => ClaudeHarness.parse(lines.map((l) => JSON.stringify(l)).join("\n"))?.title
+  const noise = [
+    line("<task-notification>x</task-notification>"),
+    line("This session is being continued from a previous conversation.", { isCompactSummary: true }),
+  ]
+
+  it("leaves out the wrappers the tool files under the person's name", () => {
+    const messages = ClaudeHarness.parse(
+      [
+        line("<task-notification>\n<task-id>a1</task-id>\n</task-notification>"),
+        line("<system-reminder>\nbe careful\n</system-reminder>"),
+        line("<div> is what I want around it"),
+      ]
+        .map((l) => JSON.stringify(l))
+        .join("\n"),
+    )?.messages
+    expect(messages?.map((m) => (m.role === "user" ? m.text : m.role))).toEqual(["<div> is what I want around it"])
+  })
+
+  it("is never a wrapper or a summary the tool wrote itself", () => {
+    expect(title([...noise, line("Sort the receipts")])).toBe("Sort the receipts")
+  })
+
+  it("is the tool's own title, else the person's newest words", () => {
+    const newest = { type: "last-prompt", sessionId: SESSION_ID, lastPrompt: "Now the March ones" }
+    expect(title([line("Sort the receipts"), newest])).toBe("Now the March ones")
+    expect(title([line("Sort the receipts"), newest, { type: "ai-title", sessionId: SESSION_ID, aiTitle: "Receipts" }])).toBe(
+      "Receipts",
+    )
   })
 })

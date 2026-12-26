@@ -3,23 +3,23 @@ import fs from "fs/promises"
 import path from "path"
 import { createHash } from "crypto"
 import { DateTime, Effect } from "effect"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { AbsolutePath } from "@opencode/core/schema"
-import { Bus } from "@opencode/core/bus"
-import { Database } from "@opencode/core/database/database"
-import { Session } from "@opencode/core/session"
-import { SessionExecution } from "@opencode/core/session/execution"
-import { SessionHarness } from "@opencode/core/session/harness/service"
-import { SessionInbox } from "@opencode/core/session/inbox"
-import { SessionProjector } from "@opencode/core/session/projector"
-import { SessionStore } from "@opencode/core/session/store"
-import { SessionTransfer } from "@opencode/core/session/transfer"
-import { SessionMessageTable } from "@opencode/core/session/sql"
-import { SessionMessage } from "@opencode/core/session/message"
-import { InstructionEntry } from "@opencode/core/session/instruction-entry"
-import { Project } from "@opencode/core/project"
-import { LocationServiceMap } from "@opencode/core/location-service-map"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { AbsolutePath } from "@openrho/core/schema"
+import { Bus } from "@openrho/core/bus"
+import { Database } from "@openrho/core/database/database"
+import { Session } from "@openrho/core/session"
+import { SessionExecution } from "@openrho/core/session/execution"
+import { SessionHarness } from "@openrho/core/session/harness/service"
+import { SessionInbox } from "@openrho/core/session/inbox"
+import { SessionProjector } from "@openrho/core/session/projector"
+import { SessionStore } from "@openrho/core/session/store"
+import { SessionTransfer } from "@openrho/core/session/transfer"
+import { SessionMessageTable } from "@openrho/core/session/sql"
+import { SessionMessage } from "@openrho/core/session/message"
+import { InstructionEntry } from "@openrho/core/session/instruction-entry"
+import { Project } from "@openrho/core/project"
+import { LocationServiceMap } from "@openrho/core/location-service-map"
 import { testEffect } from "./lib/effect"
 import { globalProjectNode } from "./lib/project"
 import { promptLocationNode } from "./fixture/prompt-location"
@@ -605,6 +605,40 @@ describe("SessionHarness", () => {
           expect(yield* session.messages({ sessionID: solo.sessionID, order: "asc" })).toMatchObject([
             { type: "user", text: asked },
           ])
+        }),
+      ),
+    ),
+  )
+
+  it.effect("leaves out one file it may not read, and reads every account folder", () =>
+    tmpdirScoped().pipe(
+      Effect.flatMap(({ path: home }) =>
+        Effect.gen(function* () {
+          const now = Date.now()
+          const line = (id: string) =>
+            JSON.stringify({
+              type: "user",
+              sessionId: id,
+              cwd: "/work",
+              uuid: id,
+              timestamp: new Date(now).toISOString(),
+              message: { role: "user", content: "Hi" },
+            })
+          yield* Effect.promise(async () => {
+            for (const [folder, id] of [
+              [".claude", "11111111-1111-4111-8111-111111111111"],
+              [".claude", "22222222-2222-4222-8222-222222222222"],
+              [".claude-b", "33333333-3333-4333-8333-333333333333"],
+            ] as const) {
+              const file = path.join(home, folder, "projects", "-work", `${id}.jsonl`)
+              await fs.mkdir(path.dirname(file), { recursive: true })
+              await fs.writeFile(file, line(id) + "\n")
+              if (id.startsWith("2")) await fs.chmod(file, 0)
+            }
+          })
+          const harness = yield* SessionHarness.Service
+          const scanned = yield* harness.scan({ home, now })
+          expect(scanned.sessions.map((session) => session.id.slice(0, 8)).sort()).toEqual(["claude:1", "claude:3"])
         }),
       ),
     ),

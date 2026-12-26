@@ -1,5 +1,5 @@
-import { collectStream } from "@opencode/util/process"
-import { CrossSpawnSpawner } from "@opencode/util/cross-spawn-spawner"
+import { collectStream } from "@openrho/util/process"
+import { CrossSpawnSpawner } from "@openrho/util/cross-spawn-spawner"
 import { Effect, PlatformError, Result, Stream } from "effect"
 import path from "node:path"
 import { ChildProcess } from "effect/process"

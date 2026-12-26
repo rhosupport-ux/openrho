@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { Scope } from "@opencode/plugin/gui/host"
+import { Scope } from "@openrho/plugin/gui/host"
 import {
   endsApp,
   initialState,

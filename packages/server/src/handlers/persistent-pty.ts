@@ -1,22 +1,24 @@
-import { ServerHandoff } from "@opencode/core/codemode/handoff-signal"
-import { PersistentPty } from "@opencode/core/persistent-pty"
-import { PtyTicket } from "@opencode/core/pty/ticket"
+import { ServerHandoff } from "@openrho/core/codemode/handoff-signal"
+import { PersistentPty } from "@openrho/core/persistent-pty"
+import { TerminalService } from "@openrho/core/terminals"
+import { PtyTicket } from "@openrho/core/pty/ticket"
 import {
   ForbiddenError,
   InvalidRequestError,
   PtyNotFoundError,
   ServiceUnavailableError,
-} from "@opencode/protocol/errors"
+} from "@openrho/protocol/errors"
 import {
   PTY_CONNECT_TICKET_QUERY,
   PTY_CONNECT_TOKEN_HEADER,
   PTY_CONNECT_TOKEN_HEADER_VALUE,
-} from "@opencode/protocol/groups/persistent-pty"
+} from "@openrho/protocol/groups/persistent-pty"
 import { Effect, Queue } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder, HttpApiSchema } from "effect/http-api"
 import { Socket } from "effect/socket"
 import { Api } from "../api"
+import { PairedDevices } from "../paired-devices"
 import { ServerAuth } from "../auth"
 import { CorsConfig, isAllowedRequestOrigin } from "../cors"
 import { authorizedRequest, singleSearchParam } from "../middleware/authorization"
@@ -27,16 +29,19 @@ import { makeAutomation } from "./automation"
 import { makeEnvSecret } from "./env-secret"
 import { makeHarness } from "./harness"
 import { makeJob } from "./job"
+import { makeMemoryDisk } from "./memory-disk"
 import { makeMachine, makeMachineLink } from "./machine"
 import { makePersistentPtyHandoff } from "./persistent-pty-handoff"
 import { makeMediaGet } from "./media"
 import { makePush } from "./push"
 import { makeSpace } from "./space"
+import { makeTerminals } from "./terminals"
 import { type Outbound, runPtySocket } from "./pty-socket"
 
 export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experimental", (handlers) =>
   Effect.gen(function* () {
     const tickets = yield* PtyTicket.Service
+    const devices = yield* PairedDevices.Service
     const cors = yield* CorsConfig
     const auth = yield* ServerAuth.Config
     const pty = yield* PersistentPty.Service
@@ -54,6 +59,8 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
     const push = yield* makePush
     const envSecret = yield* makeEnvSecret
     const harness = yield* makeHarness
+    const memoryDisk = yield* makeMemoryDisk
+    const terminals = yield* makeTerminals
 
     return handlers
       .handleRaw("media.get", (ctx) => mediaGet(ctx.params.hash, ctx.request))
@@ -66,6 +73,13 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
       .handleRaw("browser.tunnel", (ctx) => browserTunnel(ctx.request))
       .handle("job.list", (ctx) => job.list(ctx.query))
       .handle("job.cancel", (ctx) => job.cancel(ctx.params.id))
+      .handle("memoryDisk.state", () => memoryDisk.state())
+      .handle("memoryDisk.place", (ctx) => memoryDisk.place(ctx.query.id))
+      .handle("memoryDisk.processes", (ctx) => memoryDisk.processes(ctx.payload.pids))
+      .handle("memoryDisk.clear", (ctx) => memoryDisk.clear(ctx.payload))
+      .handle("memoryDisk.copies.read", () => memoryDisk.copies())
+      .handle("memoryDisk.copies.update", (ctx) => memoryDisk.update(ctx.payload.enabled))
+      .handle("memoryDisk.copies.run", (ctx) => memoryDisk.run(ctx.payload))
       .handleRaw("machine.link", (ctx) => machineLink(ctx.request))
       .handle("machine.list", () => machine.list())
       .handle("machine.add", (ctx) => machine.add(ctx.payload))
@@ -74,6 +88,15 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
       .handle("machine.file.ticket", (ctx) => machine.fileTicket(ctx.query.path))
       .handleRaw("machine.file.read", (ctx) => machine.fileRead(ctx.query.path, ctx.request, ctx.query.ticket))
       .handle("machine.file.list", (ctx) => machine.fileList(ctx.query.path))
+      .handle("terminals.list", () => terminals.list())
+      .handle("terminals.open", (ctx) => terminals.open(ctx.payload))
+      .handleRaw("terminals.stream", (ctx) => terminals.stream(ctx.params.id, ctx.query))
+      .handle("terminals.input", (ctx) => terminals.input(ctx.params.id, ctx.payload))
+      .handle("terminals.resize", (ctx) => terminals.resize(ctx.params.id, ctx.payload))
+      .handle("terminals.stop", (ctx) => terminals.stop(ctx.params.id, ctx.payload))
+      .handle("terminals.names", () => terminals.names())
+      .handle("terminals.name.set", (ctx) => terminals.setName(ctx.params.name, ctx.payload))
+      .handle("terminals.name.remove", (ctx) => terminals.removeName(ctx.params.name))
       .handle("push.get", () => push.get())
       .handle("push.device.register", (ctx) => push.register(ctx.params.deviceID, ctx.payload))
       .handle("push.device.remove", (ctx) => push.remove(ctx.params.deviceID))
@@ -94,8 +117,12 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
       .handle("secret.set", (ctx) => envSecret.set(ctx.payload, ctx.request))
       .handle("secret.remove", (ctx) => envSecret.remove(ctx.query, ctx.request))
       .handle("harness.scan", () => harness.scan())
+      .handle("harness.live", () => harness.live())
       .handle("harness.import", (ctx) => harness.import(ctx.payload))
       .handle("harness.offer", (ctx) => harness.settleOffer(ctx.payload))
+      .handle("harness.intake", (ctx) => harness.intake(ctx.payload))
+      .handle("harness.programs", () => harness.programs())
+      .handle("harness.handover", (ctx) => harness.handover(ctx.payload))
       .handle("artifacts.providers", (ctx) => artifact.providers(ctx.query, ctx.request))
       .handle("artifacts.list", (ctx) => artifact.list(ctx.query, ctx.request))
       .handle("artifacts.create", (ctx) => artifact.create(ctx.query, ctx.payload, ctx.request))
@@ -107,6 +134,8 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
       .handle("automation.list", (ctx) => automation.list(ctx.query))
       .handle("automation.get", (ctx) => automation.get(ctx.params.automationID))
       .handle("automation.pause", (ctx) => automation.pause(ctx.params.automationID))
+      .handle("automation.stop", (ctx) => automation.stop(ctx.params.automationID))
+      .handle("automation.runs", (ctx) => automation.runs(ctx.params.automationID, ctx.query))
       .handle("automation.resume", (ctx) => automation.resume(ctx.params.automationID))
       .handle("automation.run", (ctx) => automation.run(ctx.params.automationID))
       .handle("automation.delete", (ctx) => automation.remove(ctx.params.automationID))
@@ -120,6 +149,14 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
         "persistentPty.list",
         Effect.fnUntraced(function* (ctx) {
           return { data: yield* pty.list(ctx.params.sessionID).pipe(mapUnavailable) }
+        }),
+      )
+      .handle(
+        "persistentPty.all",
+        Effect.fnUntraced(function* () {
+          // The person's own terminals belong to no chat and have their own list (terminals.ts).
+          const all = yield* pty.list().pipe(mapUnavailable)
+          return { data: all.filter((info) => info.sessionID !== TerminalService.GROUP) }
         }),
       )
       .handle(
@@ -200,7 +237,9 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
           )
             return yield* new ForbiddenError({ message: "Invalid persistent PTY connect token request" })
           yield* pty.get(ctx.params.ptyID).pipe(mapTerminalError)
-          return { data: yield* tickets.issue({ ptyID: ctx.params.ptyID }) }
+          const issued = yield* tickets.issue({ ptyID: ctx.params.ptyID })
+          yield* devices.lend(issued.ticket)
+          return { data: issued }
         }),
       )
       .handleRaw(
@@ -302,6 +341,7 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
               if (type === 0) return pty.control(ctx.params.ptyID, attachmentID, cols, rows).pipe(Effect.ignore)
               return pty.input(ctx.params.ptyID, attachmentID, cols, rows, data.subarray(5)).pipe(Effect.ignore)
             },
+            ...(framedInput && { merge: mergeInput }),
             detach: () => attachment?.detach(),
           })
           return HttpServerResponse.empty()
@@ -309,6 +349,34 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
       )
   }),
 )
+
+const MERGED_BYTES = 32 * 1024
+
+/** Input frames that follow each other with the same size become one; any other frame stays where it stands. */
+export function mergeInput(messages: readonly (string | Uint8Array)[]) {
+  const merged: (string | Uint8Array)[] = []
+  let run: Uint8Array[] = []
+  const flush = () => {
+    const [first, ...rest] = run
+    if (first)
+      merged.push(rest.length === 0 ? first : Buffer.concat([first, ...rest.map((frame) => frame.subarray(5))]))
+    run = []
+  }
+  for (const message of messages) {
+    const frame = typeof message === "string" ? undefined : message
+    if (!frame || frame[0] !== 1 || frame.byteLength < 5) {
+      flush()
+      merged.push(message)
+      continue
+    }
+    const same = run[0] && run[0].subarray(1, 5).every((byte, index) => byte === frame[index + 1])
+    const size = run.reduce((sum, item) => sum + item.byteLength, 0)
+    if (!same || size + frame.byteLength > MERGED_BYTES) flush()
+    run.push(frame)
+  }
+  flush()
+  return merged
+}
 
 const mapUnavailable = <A>(effect: Effect.Effect<A, PersistentPty.UnavailableError>) =>
   effect.pipe(Effect.catchTag("PersistentPty.UnavailableError", unavailable))
@@ -325,4 +393,4 @@ const notFound = (error: PersistentPty.NotFoundError) =>
   new PtyNotFoundError({ ptyID: error.ptyID, message: `PTY session not found: ${error.ptyID}` })
 
 const unavailable = (error: PersistentPty.UnavailableError) =>
-  new ServiceUnavailableError({ message: error.message, service: "opencode-pty" })
+  new ServiceUnavailableError({ message: error.message, service: "openrho-pty" })

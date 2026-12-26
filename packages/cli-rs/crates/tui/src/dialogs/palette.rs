@@ -1,10 +1,10 @@
 //! Command palette: reachable commands, settings while filtering, and direct session ID navigation.
 
-use opencode_api::generated::{SessionGetInput, SessionInfo};
-use opencode_store::Location;
-use opencode_ui::dialog::Dialogs;
-use opencode_ui::palette::{self, Lookup, Run};
-use opencode_ui::select::Select;
+use openrho_api::generated::{SessionGetInput, SessionInfo};
+use openrho_store::Location;
+use openrho_ui::dialog::Dialogs;
+use openrho_ui::palette::{self, Lookup, Run};
+use openrho_ui::select::Select;
 
 use super::session_list::{session_label, title};
 use crate::features::session_links;

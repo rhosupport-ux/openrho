@@ -1,7 +1,7 @@
 export * as BrowserSkill from "./skill.js"
 
-import { AbsolutePath } from "@opencode/schema/schema"
-import { Skill } from "@opencode/schema/skill"
+import { AbsolutePath } from "@openrho/schema/schema"
+import { Skill } from "@openrho/schema/skill"
 import { Browser } from "./rpc.js"
 
 export const id = Skill.ID.make("browser")

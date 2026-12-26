@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "rho-orb",
+  "version": "1.1.0",
+  "description": "A small Rho on your desktop. It tells you when a chat is done or asks something. Click it, talk, and it answers out loud.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rhobear75/rho.git",
+    "directory": "packages/plugins/rho-orb"
+  },
+  "exports": {
+    "./gui-experimental": "./dist/gui-experimental.cjs"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "bun build.ts",
+    "test": "bun test --conditions=browser --only-failures",
+    "typecheck": "bun check --no-script"
+  },
+  "devDependencies": {
+    "@openrho/plugin": "workspace:*",
+    "@tsconfig/bun": "1.0.9",
+    "@types/bun": "1.4.3",
+    "@typescript/native": "npm:typescript@7.1.0-beta",
+    "effect": "catalog:",
+    "electron": "44.9.1",
+    "solid-js": "catalog:",
+    "three": "0.160.0",
+    "vite": "catalog:",
+    "vite-plugin-solid": "catalog:"
+  }
+}

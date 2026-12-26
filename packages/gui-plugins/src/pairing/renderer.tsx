@@ -1,8 +1,14 @@
 import { lazy, onCleanup, Suspense } from "solid-js"
-import { Command, SettingsPage, type Plugin } from "@opencode/plugin/gui"
-import { onIdle } from "@opencode/plugin/gui/builtin"
+import { Command, SettingsPage, type Plugin } from "@openrho/plugin/gui"
+import { onIdle } from "@openrho/plugin/gui/builtin"
 import { Pairing } from "./contract"
 import type definition from "./index"
+
+/** What the app's Pair a Phone place asks this page for. The way through the RHOBEAR account is the app's own. */
+const PLACES = {
+  "pair-tailscale": "tailscale",
+  "pair-address": "address",
+} as const
 
 const setup: Plugin.Setup<typeof definition> = (ctx) => {
   if (!ctx.desktop) return
@@ -38,17 +44,11 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     get entries() {
       const pairingEntry = { id: "pairing", title: ctx.t("title"), keywords: "pair device qr phone remote" }
 
-      // Remote access and the display setting exist only while pairing's main side answers.
+      // The display setting exists only while pairing's main side answers.
       if (pairing().status !== "active") return [pairingEntry]
 
       return [
         pairingEntry,
-        {
-          id: "settings-remote-access",
-          title: ctx.t("remote.title"),
-          description: ctx.t("remote.description"),
-          keywords: "internet tunnel opentunnel",
-        },
         {
           id: "settings-keep-screen-active",
           title: ctx.t("screenActive.title"),
@@ -57,9 +57,14 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
         },
       ]
     },
-    render: () => (
+    render: (view) => (
       <Suspense>
-        <Page server={local} pairing={pairing} address={address} />
+        <Page
+          server={local}
+          pairing={pairing}
+          address={address}
+          pair={view.target === "pair-tailscale" || view.target === "pair-address" ? PLACES[view.target] : undefined}
+        />
       </Suspense>
     ),
   })
@@ -68,7 +73,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     id: "open",
     title: ctx.t("command.title"),
     group: ctx.t("command.category.server"),
-    run: () => layout.settings("pairing"),
+    run: () => layout.settings("pair"),
   }))
 }
 

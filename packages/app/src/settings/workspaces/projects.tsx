@@ -1,12 +1,13 @@
 import { Show, createEffect, createMemo, type Component, type JSX } from "solid-js"
 import { Key } from "@solid-primitives/keyed"
 import { createStore } from "solid-js/store"
-import { Button } from "@opencode/ui/button"
-import { Icon } from "@opencode/ui/icon"
+import { Button } from "@openrho/ui/button"
+import { Icon } from "@openrho/ui/icon"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useServer } from "@/runtime/server/current"
 import { ServerConnection } from "@/runtime/server/registry"
-import { displayName } from "@opencode/ui/project-avatar"
+import { reach } from "@/runtime/server/reach"
+import { displayName } from "@openrho/ui/project-avatar"
 import { homeProjectDirectories } from "@/shell/layout/helpers"
 import type { LocalProject } from "@/shell/state/layout"
 import { useDirectoryPicker } from "@/workspaces/selection/picker"
@@ -76,7 +77,7 @@ export const SettingsProjects: Component<{
             <span class="text-11-regular text-v2-text-text-muted">{language.t("settings.projects.description")}</span>
           </div>
           <div class="settings-tab-header-actions">
-            <Show when={projects().length > 0}>
+            <Show when={projects().length > 0 && reach(ServerConnection.key(props.server)).worktrees}>
               <Button variant="ghost-muted" icon="plus" onClick={addProject}>
                 {language.t("home.project.add")}
               </Button>

@@ -1,7 +1,7 @@
 export * as McpConnection from "./connection.js"
 
 import type { AuthProvider } from "@modelcontextprotocol/client"
-import type { Mcp } from "@opencode/schema/mcp"
+import type { Mcp } from "@openrho/schema/mcp"
 import { absurd, Cause, Effect, Exit, Scope } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { Environment } from "../environment/index.js"
@@ -49,6 +49,8 @@ export interface Events {
    * right after the handshake, without listing tools. Reported instead of `connected` or `failed`.
    */
   readonly legacy?: (version: string | undefined) => Effect.Effect<void>
+  /** A shared connection turned out to need one of its own for each directory. The next start opens that. */
+  readonly apart?: Effect.Effect<void>
 }
 
 /** Everything about the server to connect to and what capabilities to negotiate with it. */
@@ -56,6 +58,10 @@ export interface Spec {
   readonly name: string
   readonly target: McpTarget.Target
   readonly directory: string
+  /** `directory` is the server's own place, the same for every Location that uses it. */
+  readonly fixed?: boolean
+  /** The one project a shared connection belongs to, which it answers `roots/list` with. */
+  readonly root?: string
   readonly clientInfo?: { readonly name: string; readonly version: string }
   /** Lists the server's MCP Skills when it offers them. */
   readonly skills?: boolean
@@ -66,10 +72,12 @@ export interface Spec {
 export interface Input {
   readonly spec: Spec
   /**
-   * Serves several Locations: it answers no `roots/list`, since no one directory owns it, and skips the
+   * Serves several Locations: it answers no `roots/list` unless they all are in one project, and skips the
    * per-endpoint handshake turn, since it is already the only connection for its key.
    */
   readonly shared?: boolean
+  /** What a shared connection that belongs to no one directory answers `roots/list` with, each time it is asked. */
+  readonly roots?: () => string | undefined
   /** Read on every attempt, so a credential change applies to the next one. */
   readonly authProvider: Effect.Effect<AuthProvider | undefined>
   readonly elicitation: McpClient.ElicitationHandler
@@ -119,6 +127,8 @@ export interface Connection {
   /** Connects and lists tools; a failure is reported through `failed`. */
   readonly start: Effect.Effect<void>
   readonly stop: Effect.Effect<void>
+  /** Whether another Location uses the same program, so that it goes on after `stop`. Left out where none ever does. */
+  readonly others?: boolean
   /**
    * Runs a request against `client` and, if that request observed a session expiry or was cut off by the
    * reconnect after one, reconnects and runs it once more against the replacement. Any other failure passes through.
@@ -142,7 +152,7 @@ interface Connected {
 // A connection exists only once it is connected: until then an attempt owns its scope, so no exit leaves it open.
 type State = { readonly _tag: "Idle" } | Connected
 
-// What a handshake produced. A shared connection to a server older than 2026-07-28 stops before listing tools.
+// What a handshake produced. A shared connection to a remote server older than 2026-07-28 stops before listing tools.
 type Opened =
   | { readonly _tag: "Legacy"; readonly client: McpClient.Connection }
   | { readonly _tag: "Listed"; readonly client: McpClient.Connection; readonly tools: ReadonlyArray<McpClient.Tool> }
@@ -279,18 +289,19 @@ export function make(input: Input): Connection {
             const { McpClient } = yield* Effect.promise(() => import("./client.js"))
             // List tools as part of connect so a failure here marks the server failed rather than
             // leaving it connected with a silently empty tool list and no path to recover. A shared connection
-            // decides first: it can only be shared on 2026-07-28, so an older server is never asked to list.
+            // decides first: a remote one can only be shared on 2026-07-28, so an older server is never asked to list.
+            // A local one is a process that every chat in a folder shares already, whatever it speaks.
             const opened = yield* McpClient.connect({
               ...input.spec,
               server: input.spec.name,
               authProvider,
               elicitation: input.elicitation,
-              roots: !input.shared,
+              roots: input.roots ?? (!input.shared || input.spec.root !== undefined),
               events: true,
             }).pipe(
               Effect.flatMap(
                 (client): Effect.Effect<Opened, Error> =>
-                  input.shared && !client.modern
+                  input.shared && !client.modern && target.type !== "local"
                     ? Effect.succeed({ _tag: "Legacy", client })
                     : client.tools().pipe(Effect.map((tools) => ({ _tag: "Listed", client, tools }) as const)),
               ),

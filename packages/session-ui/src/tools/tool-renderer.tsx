@@ -27,37 +27,38 @@ import { Effect, Option, Schema } from "effect"
 import { createTwoFilesPatch, diffLines } from "diff"
 import { Dynamic } from "solid-js/web"
 import { type SessionSummary, useData } from "../context"
-import { useFileComponent } from "@opencode/ui/context/file"
-import { type UiI18n, useI18n } from "@opencode/ui/context/i18n"
+import { useFileComponent } from "@openrho/ui/context/file"
+import { type UiI18n, useI18n } from "@openrho/ui/context/i18n"
 import { BasicTool, GenericTool } from "../components/basic-tool"
 import { createDisclosure } from "../components/disclosure"
-import { FileIcon } from "@opencode/ui/file-icon"
-import { Icon } from "@opencode/ui/icon"
+import { FileIcon } from "@openrho/ui/file-icon"
+import { Icon } from "@openrho/ui/icon"
 import { ToolErrorCard } from "../components/tool-error-card"
-import { DiffChanges } from "@opencode/ui/diff-changes"
+import { DiffChanges } from "@openrho/ui/diff-changes"
 import { Markdown } from "../components/markdown"
 import { createMarkdownImages } from "../components/markdown-image"
 import { createImagePreview } from "../components/image-preview"
 import { useMarkdown } from "../context/markdown"
-import { getDirectory, getFilename } from "@opencode/util/path"
-import { checksum } from "@opencode/util/encode"
-import { formatExecuteOutput } from "@opencode/util/execute-output"
-import { Badge } from "@opencode/ui/badge"
-import { Tooltip } from "@opencode/ui/tooltip"
-import { useDialog } from "@opencode/ui/context/dialog"
-import { Dialog, DialogBody, DialogHeader, DialogTitle } from "@opencode/ui/dialog"
-import { IconButton } from "@opencode/ui/icon-button"
-import { TextShimmer } from "@opencode/ui/text-shimmer"
-import { AnimatedNumber } from "@opencode/ui/animated-number"
+import { getDirectory, getFilename } from "@openrho/util/path"
+import { checksum } from "@openrho/util/encode"
+import { formatExecuteOutput } from "@openrho/util/execute-output"
+import { Badge } from "@openrho/ui/badge"
+import { Tooltip } from "@openrho/ui/tooltip"
+import { useDialog } from "@openrho/ui/context/dialog"
+import { Dialog, DialogBody, DialogHeader, DialogTitle } from "@openrho/ui/dialog"
+import { IconButton } from "@openrho/ui/icon-button"
+import { TextShimmer } from "@openrho/ui/text-shimmer"
+import { AnimatedNumber } from "@openrho/ui/animated-number"
 import { changedFileDiff, patchFileGroups } from "../components/apply-patch-file"
 import { animate } from "@kitlangton/solid-motion"
 import { SessionProgressIndicatorV2 } from "../v2/components/session-progress-indicator-v2"
 import type {
   FileDiffInfo,
+  ModelRef,
   SessionMessageAssistantReasoning,
   SessionMessageAssistantTool,
   SessionMessageShell,
-} from "@opencode/client/promise"
+} from "@openrho/client/promise"
 import {
   currentToolError,
   currentToolGroupedRead,
@@ -94,6 +95,7 @@ import {
 import { LinkedText } from "../components/linked-text"
 import { GroupMcpApps, ToolMcpApp } from "./mcp-app-view"
 import { ToolResultImages, type ToolImage } from "./tool-result-images"
+import { ConnectAppTool } from "./connect-app"
 import { isCancelledSecretError, SecretRequestTool } from "./secret"
 
 export function ShellSubmessage(props: { text: string; animate?: boolean }) {
@@ -254,7 +256,8 @@ export function displayFolder(path: string | undefined) {
 
 import { resolveFileDiff } from "../components/session-diff"
 import { factsOf, sameFileFact, summarize, type FileFact } from "../timeline/facts"
-import { contextGroupLabel, webSearchProviderLabel } from "./context-group-label"
+import { usePlainSteps } from "../context/plain-steps"
+import { contextGroupLabel, plainGroupLabel, webSearchProviderLabel } from "./context-group-label"
 import type { FileRun } from "./file-runs"
 
 export function taskAgentName(raw: string | undefined, list?: readonly { name: string }[]) {
@@ -368,12 +371,14 @@ export function ExaOutput(props: { output?: string }) {
 
 export type ContextGroupPart =
   | SessionMessageAssistantTool
-  | (SessionMessageAssistantReasoning & { id: string; streaming?: boolean })
-  | { type: "notice" | "shell" | "text"; id: string; render: () => JSX.Element }
+  | (SessionMessageAssistantReasoning & { id: string; streaming?: boolean; model?: ModelRef })
+  | { type: "notice" | "shell" | "text"; id: string; notice?: unknown; render: () => JSX.Element }
   | { type: "file"; id: string; file: FileFact; render: () => JSX.Element }
 
-export function CurrentContextToolGroup(props: {
+export type ContextToolGroupProps = {
   parts: ContextGroupPart[]
+  /** The turn still runs. `busy`: and this is its last group. */
+  live?: boolean
   busy: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -387,9 +392,12 @@ export function CurrentContextToolGroup(props: {
   fileOpen?: (path: string) => boolean | undefined
   onFileOpenChange?: (path: string, open: boolean) => void
   patchGroupKey?: (tools: SessionMessageAssistantTool[]) => string
-}) {
+}
+
+export function CurrentContextToolGroup(props: ContextToolGroupProps) {
   const i18n = useI18n()
   const data = useData()
+  const plain = usePlainSteps()
   const tools = createMemo(() => props.parts.filter((part) => part.type === "tool"))
 
   const pending = createMemo(
@@ -437,7 +445,7 @@ export function CurrentContextToolGroup(props: {
       return { text, title: text, before: "", count: undefined, between: "", after: "" }
     }
 
-    return contextGroupLabel(props.parts, i18n, data.flag("full_codemode"))
+    return (plain() ? plainGroupLabel : contextGroupLabel)(props.parts, i18n, data.flag("full_codemode"))
   })
 
   const items = createMemo(() =>
@@ -665,7 +673,7 @@ export function CurrentContextToolGroup(props: {
                       }),
                     )
 
-                    const marker = "__OPENCODE_LOADED_SKILL__"
+                    const marker = "__OPENRHO_LOADED_SKILL__"
 
                     const loaded = createMemo(() =>
                       i18n.plural("ui.tool.loadedSkills", skills().length, { name: marker }),
@@ -1442,22 +1450,19 @@ function getTool(name: string) {
   return state[name]?.render
 }
 
-// An app's own look can draw every call as its card; the card falls back to these renderers where it doesn't apply.
-// A signal, so parts already on screen switch when an app sets it after they mounted.
-const [card, setCard] = createSignal<ToolComponent>()
+// An app's own look can draw a run of steps its way. A signal, so a chat already on screen follows.
+const [group, setGroup] = createSignal<Component<ContextToolGroupProps>>()
 
 export const ToolRegistry = {
   register: registerTool,
   render: getTool,
-  card: (render: ToolComponent | undefined) => {
-    setCard(() => render)
+  group: (render: Component<ContextToolGroupProps> | undefined) => {
+    setGroup(() => render)
   },
 }
 
-/** What draws a tool call: the app's card when it set one, else the tool's registered renderer, else GenericTool. */
-export function toolComponent(tool: () => string) {
-  return createMemo(() => card() ?? ToolRegistry.render(tool()) ?? GenericTool)
-}
+/** What draws a run of steps: the app's own when it set one. */
+export const toolGroupComponent = () => group() ?? CurrentContextToolGroup
 
 export function FileTool(props: ToolProps & { title: string; count: number; children?: JSX.Element }) {
   const i18n = useI18n()
@@ -1648,7 +1653,7 @@ export function ToolDisplay(
   const errorSubtitle = createMemo(() => toolErrorSubtitle(props, i18n))
   const error = createMemo(() => toolDisplayError(props))
   const stopped = createMemo(() => stoppedShell({ ...props, metadata: toolMetadata(props.metadata) }))
-  const render = toolComponent(() => props.tool)
+  const render = createMemo(() => ToolRegistry.render(props.tool) ?? GenericTool)
 
   return (
     <Show when={!hideQuestion()}>
@@ -1788,7 +1793,7 @@ ToolRegistry.register({
       }),
     )
 
-    const marker = "__OPENCODE_LOADED_PATH__"
+    const marker = "__OPENRHO_LOADED_PATH__"
     const parts = createMemo(() => i18n.t("ui.tool.loadedFile", { path: marker }).split(marker))
 
     return (
@@ -3019,7 +3024,7 @@ ToolRegistry.register({
     const i18n = useI18n()
     const name = createMemo(() => skillToolName(toolInput(props.input), toolMetadata(props.metadata)))
     const running = createMemo(() => props.status === "streaming" || props.status === "running")
-    const marker = "__OPENCODE_LOADED_SKILL__"
+    const marker = "__OPENRHO_LOADED_SKILL__"
     const parts = createMemo(() => i18n.t("ui.tool.loadedSkill", { name: marker }).split(marker))
 
     return (
@@ -3049,4 +3054,9 @@ ToolRegistry.register({
 ToolRegistry.register({
   name: "request_secret",
   render: SecretRequestTool,
+})
+
+ToolRegistry.register({
+  name: "connect_app",
+  render: ConnectAppTool,
 })

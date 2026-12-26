@@ -1,7 +1,7 @@
 //! Scripts tab: the Code Mode scripts the session runs in the background (`scripts-tab.tsx`).
 
 use super::{Inner, Page, Row, RowState, Tab, window};
-use opencode_api::generated::{
+use openrho_api::generated::{
     JobInfo, SessionMessageAssistantContentItem, SessionMessageAssistantToolState, SessionMessageInfo,
 };
 
@@ -172,7 +172,7 @@ pub(super) fn page(inner: &Rc<Inner>, tui: &Tui) -> Page {
 /// Seconds under a minute, else `Locale.duration`.
 fn elapsed(ms: f64) -> String {
     let ms = ms.max(0.0);
-    if ms < 60_000.0 { format!("{}s", (ms / 1000.0).floor()) } else { opencode_ui::locale::duration(ms) }
+    if ms < 60_000.0 { format!("{}s", (ms / 1000.0).floor()) } else { openrho_ui::locale::duration(ms) }
 }
 
 /// `scriptLabel`: a script moved to the background ends its `execute` call with the job's ID, and its first line

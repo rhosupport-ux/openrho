@@ -3,7 +3,7 @@
 
 type Client = "digitalocean" | "githubCopilot" | "gitlab" | "poe"
 
-/** The IDs that came with the fork. They belong to OpenCode; sign-ins made before a swap still carry them. */
+/** The IDs that came with the fork. They belong to OpenRho; sign-ins made before a swap still carry them. */
 export const inheritedClients: Readonly<Record<Client, string>> = {
   digitalocean: "b1a6c5158156caac821fd1b30253ca8acb52454a48fa744420e41889cb589f82",
   githubCopilot: "Ov23li8tweQw6odWQebz",

@@ -19,54 +19,54 @@ import {
   Tracer,
 } from "effect"
 import { TestClock } from "effect/testing"
-import { ToolFailure } from "@opencode/ai/effect"
-import { CodeMode, Tool } from "@opencode/codemode"
-import { Money } from "@opencode/schema/money"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { makeGlobalNode, makeLocationNode } from "@opencode/util/effect/app-node"
-import { filesystem } from "@opencode/util/effect/app-node-platform"
-import { Database } from "@opencode/core/database/database"
-import { Bus } from "@opencode/core/bus"
-import { CodeModeAgents } from "@opencode/core/codemode/agents"
-import { CodeModeCatalog } from "@opencode/core/codemode/catalog"
-import { CodeModeJob } from "@opencode/core/codemode/job"
-import { CodeModeTool } from "@opencode/core/codemode/tool"
-import { Config } from "@opencode/core/config"
-import { Environment } from "@opencode/core/environment/index"
-import { FSUtil } from "@opencode/util/fs-util"
-import { Global } from "@opencode/util/global"
-import { Location } from "@opencode/core/location"
-import { FileAccess } from "@opencode/core/file-access"
-import { Flag } from "@opencode/core/flag"
-import { LocationServiceMap } from "@opencode/core/location-service-map"
-import { Model } from "@opencode/core/model"
-import { Provider } from "@opencode/core/provider"
-import { AbsolutePath } from "@opencode/core/schema"
-import { Agent } from "@opencode/core/agent"
-import { Automation } from "@opencode/schema/automation"
-import { Job } from "@opencode/core/job"
-import { Session } from "@opencode/core/session"
-import { SessionEvent } from "@opencode/core/session/event"
-import { SessionExecution } from "@opencode/core/session/execution"
-import { SessionMessage } from "@opencode/core/session/message"
-import { SessionStore } from "@opencode/core/session/store"
-import { Permission } from "@opencode/core/permission"
-import { PermissionSaved } from "@opencode/core/permission/saved"
-import { Plugin } from "@opencode/core/plugin"
-import { PluginSupervisor } from "@opencode/core/plugin/supervisor"
-import { RipgrepBinary } from "@opencode/core/ripgrep/binary"
-import { Shell } from "@opencode/core/shell"
-import { ShellSelect } from "@opencode/core/shell/select"
-import { ShellResult } from "@opencode/core/shell/result"
-import { ID } from "@opencode/schema/shell"
-import { ShellTool } from "@opencode/core/tool/plugin/shell"
-import { ToolOutput } from "@opencode/core/tool-output"
-import { CallID, Service, durable as durableExecute, durablePhases, node } from "@opencode/core/tool"
-import type { Context, Info, Interface, Metadata } from "@opencode/core/tool"
-import { PluginHooks } from "@opencode/core/plugin/hooks"
-import { SessionStep } from "@opencode/core/session/runner/step"
-import { PersistentPty } from "@opencode/core/persistent-pty"
+import { ToolFailure } from "@openrho/ai/effect"
+import { CodeMode, Tool } from "@openrho/codemode"
+import { Money } from "@openrho/schema/money"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { makeGlobalNode, makeLocationNode } from "@openrho/util/effect/app-node"
+import { filesystem } from "@openrho/util/effect/app-node-platform"
+import { Database } from "@openrho/core/database/database"
+import { Bus } from "@openrho/core/bus"
+import { CodeModeAgents } from "@openrho/core/codemode/agents"
+import { CodeModeCatalog } from "@openrho/core/codemode/catalog"
+import { CodeModeJob } from "@openrho/core/codemode/job"
+import { CodeModeTool } from "@openrho/core/codemode/tool"
+import { Config } from "@openrho/core/config"
+import { Environment } from "@openrho/core/environment/index"
+import { FSUtil } from "@openrho/util/fs-util"
+import { Global } from "@openrho/util/global"
+import { Location } from "@openrho/core/location"
+import { FileAccess } from "@openrho/core/file-access"
+import { Flag } from "@openrho/core/flag"
+import { LocationServiceMap } from "@openrho/core/location-service-map"
+import { Model } from "@openrho/core/model"
+import { Provider } from "@openrho/core/provider"
+import { AbsolutePath } from "@openrho/core/schema"
+import { Agent } from "@openrho/core/agent"
+import { Automation } from "@openrho/schema/automation"
+import { Job } from "@openrho/core/job"
+import { Session } from "@openrho/core/session"
+import { SessionEvent } from "@openrho/core/session/event"
+import { SessionExecution } from "@openrho/core/session/execution"
+import { SessionMessage } from "@openrho/core/session/message"
+import { SessionStore } from "@openrho/core/session/store"
+import { Permission } from "@openrho/core/permission"
+import { PermissionSaved } from "@openrho/core/permission/saved"
+import { Plugin } from "@openrho/core/plugin"
+import { PluginSupervisor } from "@openrho/core/plugin/supervisor"
+import { RipgrepBinary } from "@openrho/core/ripgrep/binary"
+import { Shell } from "@openrho/core/shell"
+import { ShellSelect } from "@openrho/core/shell/select"
+import { ShellResult } from "@openrho/core/shell/result"
+import { ID } from "@openrho/schema/shell"
+import { ShellTool } from "@openrho/core/tool/plugin/shell"
+import { ToolOutput } from "@openrho/core/tool-output"
+import { CallID, Service, durable as durableExecute, durablePhases, node } from "@openrho/core/tool"
+import type { Context, Info, Interface, Metadata } from "@openrho/core/tool"
+import { PluginHooks } from "@openrho/core/plugin/hooks"
+import { SessionStep } from "@openrho/core/session/runner/step"
+import { PersistentPty } from "@openrho/core/persistent-pty"
 import { disabledPersistentPtyLayer } from "./fixture/persistent-pty"
 import { fakeDaemon } from "./fixture/persistent-pty-daemon"
 import { tmpdir, tmpdirScoped, withTempDir } from "./fixture/tmpdir"
@@ -193,7 +193,7 @@ const nodes = LayerNode.group([
   Global.node,
 ])
 // Stands in for the rg the search tools resolve, so no command downloads one.
-const ripgrepDirectory = path.join(os.tmpdir(), "opencode-shell-test-ripgrep")
+const ripgrepDirectory = path.join(os.tmpdir(), "openrho-shell-test-ripgrep")
 const ripgrep = RipgrepBinary.node.replace(
   Layer.succeed(
     RipgrepBinary.Service,
@@ -1686,11 +1686,11 @@ describe("ShellTool", () => {
             const sessions = yield* Session.Service
             yield* sessions.environment({
               sessionID,
-              variables: { OPENCODE_SESSION_ENV_TEST: "from-session" },
+              variables: { OPENRHO_SESSION_ENV_TEST: "from-session" },
             })
             const command = isWindows
-              ? "[Console]::Out.Write($env:OPENCODE_SESSION_ENV_TEST)"
-              : 'printf %s "$OPENCODE_SESSION_ENV_TEST"'
+              ? "[Console]::Out.Write($env:OPENRHO_SESSION_ENV_TEST)"
+              : 'printf %s "$OPENRHO_SESSION_ENV_TEST"'
 
             const settled = yield* executeTool(registry, call({ command }))
 
@@ -1712,15 +1712,15 @@ describe("ShellTool", () => {
             const sessions = yield* Session.Service
             yield* sessions.environment({
               sessionID,
-              variables: { AGENT: "0", OPENCODE: "0", AI_AGENT: "", OPENCODE_SESSION_ID: "stale" },
+              variables: { AGENT: "0", OPENRHO: "0", AI_AGENT: "", OPENRHO_SESSION_ID: "stale" },
             })
             const command = isWindows
-              ? '[Console]::Out.Write("$env:AGENT|$env:OPENCODE|$env:AI_AGENT|$env:OPENCODE_SESSION_ID")'
-              : 'printf %s "$AGENT|$OPENCODE|$AI_AGENT|$OPENCODE_SESSION_ID"'
+              ? '[Console]::Out.Write("$env:AGENT|$env:OPENRHO|$env:AI_AGENT|$env:OPENRHO_SESSION_ID")'
+              : 'printf %s "$AGENT|$OPENRHO|$AI_AGENT|$OPENRHO_SESSION_ID"'
             const settled = yield* executeTool(registry, call({ command }))
 
             expect(settled.status).toBe("completed")
-            expect(settled.content?.[0]).toEqual({ type: "text", text: `1|1|opencode|${sessionID}` })
+            expect(settled.content?.[0]).toEqual({ type: "text", text: `1|1|openrho|${sessionID}` })
           }),
         )
       }),
@@ -1961,7 +1961,7 @@ describe("ShellTool", () => {
           name: `test/shell-plugins-${channel}`,
           layer: Layer.effectDiscard(
             registerToolPlugin(ShellTool.Plugin, {
-              app: { name: "opencode", version: "test", channel },
+              app: { name: "openrho", version: "test", channel },
             }),
           ),
           deps: [
@@ -2494,7 +2494,7 @@ describe("ShellTool", () => {
       return Effect.gen(function* () {
         yield* Effect.promise(() =>
           Bun.write(
-            path.join(tmp.path, "opencode.json"),
+            path.join(tmp.path, "openrho.json"),
             JSON.stringify({ tool_output: { max_lines: 2, max_bytes: 1_000 } }),
           ),
         )
@@ -2662,14 +2662,14 @@ describe("ShellTool", () => {
                 .filter((span) => span.name === name && span.attributes.get("gen_ai.tool.call.id") === callID)
                 .map((span) => Object.fromEntries(span.attributes))
             expect(attributes("Shell.create", "call-traced")).toEqual([
-              expect.objectContaining({ "session.id": sessionID, "opencode.shell.command": bodyExitCommand }),
+              expect.objectContaining({ "session.id": sessionID, "openrho.shell.command": bodyExitCommand }),
             ])
-            expect(attributes("Shell.create", "call-traced")[0]).not.toHaveProperty("opencode.shell.background")
+            expect(attributes("Shell.create", "call-traced")[0]).not.toHaveProperty("openrho.shell.background")
             expect(attributes("Shell.result", "call-traced")).toEqual([
               expect.objectContaining({ "session.id": sessionID, "process.exit.code": 7 }),
             ])
             expect(attributes("Shell.create", "call-traced-background")).toEqual([
-              expect.objectContaining({ "session.id": sessionID, "opencode.shell.background": true }),
+              expect.objectContaining({ "session.id": sessionID, "openrho.shell.background": true }),
             ])
           }),
         ),

@@ -1,4 +1,5 @@
 import type { Method } from "./worker-rpc"
+import type { SlideLine } from "./slide-lines"
 
 /** The longest side a decoded picture keeps: enough for a full-width slide on a high-density screen. */
 export const maxImageSide = 2560
@@ -47,4 +48,6 @@ export type SlideMethods = {
   readonly paint: Method<{ readonly index: number; readonly density: number }, SlidePainted>
   /** Hands over SVG pictures rasterized for `VectorRequest`s. */
   readonly vectors: Method<readonly VectorBitmap[], void>
+  /** The lines of words on one slide, for pointing at one of them. */
+  readonly lines: Method<{ readonly index: number }, readonly SlideLine[]>
 }

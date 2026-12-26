@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
+import type { Notice } from "@openrho/plugin/gui"
 import { createDesktopNotify } from "./notifications"
 
 const originalNotification = globalThis.Notification
@@ -130,7 +131,7 @@ describe("desktop notifications", () => {
     },
   )
 
-  test("suppresses desktop notifications while the window is already focused", async () => {
+  test("suppresses desktop notifications while the window is already focused, unless the person asked to see one", async () => {
     globalThis.Notification = FakeNotification
 
     const notify = createDesktopNotify({ ...api, getWindowFocused: async () => true }).notify
@@ -138,6 +139,9 @@ describe("desktop notifications", () => {
     await notify("Response ready", "Active session")
     expect(events).toEqual([])
     expect(created).toEqual([])
+
+    await notify("Rho", "A try", undefined, { inFront: true })
+    expect(events).toEqual(["created:Rho:A try"])
   })
 
   test("on windows a tagged notification is a toast main posts, with its detail line; a click runs the callback and an answer takes it back, also one another window posted", async () => {
@@ -161,6 +165,128 @@ describe("desktop notifications", () => {
       "api.dismissToast:server\0session:ses_9",
     ])
     expect(created).toEqual([])
+  })
+
+  test("a presenter shows a notice in the system's place, opens it, and is told when it is answered", async () => {
+    const desktop = createDesktopNotify(api, "windows")
+    const shown: Notice[] = []
+
+    const stop = desktop.presentNotifications?.({
+      show: async (notice) => shown.push(notice) > 0,
+      dismiss: (id) => events.push(`presenter.dismiss:${id}`),
+    })
+
+    await desktop.notify("Permission required", "Fix login", () => events.push("session.select"), {
+      tag: "server\0request:per_1",
+      detail: "bash:  git   push",
+      asks: true,
+    })
+    expect(events).toEqual([])
+    expect(shown).toMatchObject([
+      {
+        id: "server\0request:per_1",
+        title: "Permission required",
+        message: "Fix login",
+        detail: "bash: git push",
+        asks: true,
+      },
+    ])
+    shown[0]?.open()
+    desktop.dismissNotification?.("server\0request:per_1")
+    expect(events).toEqual([
+      "session.select",
+      "presenter.dismiss:server\0request:per_1",
+      "api.dismissToast:server\0request:per_1",
+    ])
+
+    stop?.()
+    await desktop.notify("Response ready", "Fix login", undefined, { tag: "server\0session:ses_1" })
+    expect(events.at(-1)).toBe("api.showToast:server\0session:ses_1:Response ready:Fix login")
+  })
+
+  test("a notice a presenter refuses, or fails or forgets to show, is shown by the system", async () => {
+    const desktop = createDesktopNotify(api, "windows")
+
+    const answers: Array<() => Promise<boolean>> = [
+      async () => false,
+      () => Promise.reject(new Error("gone")),
+      () => new Promise(() => {}),
+    ]
+
+    for (const show of answers) {
+      const stop = desktop.presentNotifications?.({ show, dismiss: () => {} })
+      await desktop.notify("Response ready", "Fix login", undefined, { tag: "server\0session:ses_1" })
+      stop?.()
+    }
+
+    expect(events).toEqual(Array(3).fill("api.showToast:server\0session:ses_1:Response ready:Fix login"))
+  })
+
+  test("a presenter that throws on taking a notice back does not cost the system's notice", async () => {
+    const desktop = createDesktopNotify(api, "windows")
+
+    const dismiss = () => {
+      throw new Error("gone")
+    }
+
+    desktop.presentNotifications?.({ show: () => Promise.reject(new Error("gone")), dismiss })
+    await desktop.notify("Response ready", "Fix login", undefined, { tag: "server\0session:ses_1" })
+    desktop.dismissNotification?.("server\0session:ses_1")
+
+    expect(events).toEqual([
+      "api.showToast:server\0session:ses_1:Response ready:Fix login",
+      "api.dismissToast:server\0session:ses_1",
+    ])
+  })
+
+  test("a notice answered while the presenter is still silent is not shown afterwards", async () => {
+    const desktop = createDesktopNotify(api, "windows")
+    desktop.presentNotifications?.({ show: () => new Promise(() => {}), dismiss: () => {} })
+    const tag = "server\0request:per_1"
+    const first = desktop.notify("Permission required", "Fix login", undefined, { tag })
+    await Promise.resolve()
+    await Promise.resolve()
+    desktop.dismissNotification?.(tag)
+    await first
+    expect(events).toEqual([`api.dismissToast:${tag}`])
+
+    await desktop.notify("Permission required", "Again", undefined, { tag })
+    expect(events.at(-1)).toBe(`api.showToast:${tag}:Permission required:Again`)
+  })
+
+  test("the log says which way a notice went, without its words", async () => {
+    const lines: string[] = []
+    const info = console.info
+    console.info = (line: string) => void lines.push(line)
+
+    try {
+      const desktop = createDesktopNotify(api, "windows")
+      await desktop.notify("Needs your yes", "Secret plans", undefined, { tag: "server\0session:a" })
+      desktop.presentNotifications?.({ show: async () => true, dismiss: () => {} })
+      await desktop.notify("Needs your yes", "Secret plans", undefined, { tag: "server\0session:b" })
+      desktop.presentNotifications?.({ show: async () => false, dismiss: () => {} })
+      await desktop.notify("Needs your yes", "Secret plans", undefined, { tag: "server\0session:c" })
+    } finally {
+      console.info = info
+    }
+
+    expect(lines).toEqual([
+      "[notice] session:a: shown by the computer",
+      "[notice] session:b: shown by the add-on",
+      "[notice] session:c: the add-on did not show it, so the computer does",
+    ])
+  })
+
+  test("an older presenter's end leaves the newer one in place", async () => {
+    const desktop = createDesktopNotify(api, "windows")
+    const seen: string[] = []
+
+    const presenter = (name: string) => ({ show: async () => seen.push(name) > 0, dismiss: () => {} })
+    const first = desktop.presentNotifications?.(presenter("first"))
+    desktop.presentNotifications?.(presenter("second"))
+    first?.()
+    await desktop.notify("Response ready", "Fix login")
+    expect(seen).toEqual(["second"])
   })
 
   test("on macos a tagged notification stays a page notification", async () => {

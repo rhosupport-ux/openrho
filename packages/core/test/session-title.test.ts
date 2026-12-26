@@ -1,4 +1,4 @@
-import { TestAI } from "@opencode/ai/testing"
+import { TestAI } from "@openrho/ai/testing"
 import { beforeEach, expect } from "bun:test"
 import {
   ai,
@@ -11,33 +11,33 @@ import {
   SystemPart,
   TransportError,
   type LLMRequest,
-} from "@opencode/ai/effect"
-import { ChatCompletions } from "@opencode/ai/apis"
-import { openai } from "@opencode/ai/providers/openai"
-import { Agent } from "@opencode/core/agent"
-import { Database } from "@opencode/core/database/database"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { aiClient } from "@opencode/core/effect/app-node-platform"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { Bus } from "@opencode/core/bus"
-import { SessionEvent } from "@opencode/core/session/event"
-import { SessionMessage } from "@opencode/core/session/message"
-import { SessionProjector } from "@opencode/core/session/projector"
-import { SessionRunnerModel } from "@opencode/core/session/runner/model"
-import { SessionTable } from "@opencode/core/session/sql"
-import { SessionStore } from "@opencode/core/session/store"
-import { SessionTitle } from "@opencode/core/session/title"
-import { PluginHooks } from "@opencode/core/plugin/hooks"
-import { PluginSupervisor } from "@opencode/core/plugin/supervisor"
-import { Location } from "@opencode/core/location"
-import { Session } from "@opencode/core/session"
-import { Project } from "@opencode/core/project"
-import { ProjectTable } from "@opencode/core/project/sql"
-import { App } from "@opencode/core/app"
-import { Model } from "@opencode/core/model"
-import { Provider } from "@opencode/core/provider"
-import { AbsolutePath } from "@opencode/core/schema"
-import { Money } from "@opencode/schema/money"
+} from "@openrho/ai/effect"
+import { ChatCompletions } from "@openrho/ai/apis"
+import { openai } from "@openrho/ai/providers/openai"
+import { Agent } from "@openrho/core/agent"
+import { Database } from "@openrho/core/database/database"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { aiClient } from "@openrho/core/effect/app-node-platform"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { Bus } from "@openrho/core/bus"
+import { SessionEvent } from "@openrho/core/session/event"
+import { SessionMessage } from "@openrho/core/session/message"
+import { SessionProjector } from "@openrho/core/session/projector"
+import { SessionRunnerModel } from "@openrho/core/session/runner/model"
+import { SessionTable } from "@openrho/core/session/sql"
+import { SessionStore } from "@openrho/core/session/store"
+import { SessionTitle } from "@openrho/core/session/title"
+import { PluginHooks } from "@openrho/core/plugin/hooks"
+import { PluginSupervisor } from "@openrho/core/plugin/supervisor"
+import { Location } from "@openrho/core/location"
+import { Session } from "@openrho/core/session"
+import { Project } from "@openrho/core/project"
+import { ProjectTable } from "@openrho/core/project/sql"
+import { App } from "@openrho/core/app"
+import { Model } from "@openrho/core/model"
+import { Provider } from "@openrho/core/provider"
+import { AbsolutePath } from "@openrho/core/schema"
+import { Money } from "@openrho/schema/money"
 import { Deferred, Effect, Fiber, Layer, Stream } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { testEffect } from "./lib/effect"
@@ -156,14 +156,14 @@ const insertSession = (id: Session.ID, title?: string, created?: number, model?:
       .pipe(Effect.orDie)
   })
 
-const prompt = (sessionID: Session.ID, text: string) =>
+const prompt = (sessionID: Session.ID, text: string, metadata?: Record<string, unknown>) =>
   Effect.gen(function* () {
     const bus = yield* Bus.Service
     const messageID = SessionMessage.ID.create()
     yield* bus.publish(SessionEvent.InboxEnqueued, {
       sessionID,
       inboxID: messageID,
-      item: { type: "user", payload: { text }, delivery: "steer" },
+      item: { type: "user", payload: { text, metadata }, delivery: "steer" },
     })
     yield* bus.publish(SessionEvent.InboxDelivered, {
       sessionID,
@@ -289,6 +289,99 @@ for (const timing of ["start", "end"] as const)
     }),
   )
 
+it.effect("a chat is named by the person's words, not by the lines added for their files", () =>
+  Effect.gen(function* () {
+    yield* enableTitleAgent
+    const title = yield* SessionTitle.Service
+    const store = yield* SessionStore.Service
+    const added = "Attached file: `/home/me/shop/cube.stl`"
+    const attachments = [{ name: "cube.stl", mime: "text/plain", path: "/home/me/shop/cube.stl" }]
+    titleStream = () => Stream.fail(providerRejected({ message: "no model" }))
+
+    for (const [id, words, name] of [
+      ["ses_title_file", "what is this", "what is this"],
+      ["ses_title_only_file", "", "cube.stl"],
+    ] as const) {
+      const sessionID = Session.ID.make(id)
+      yield* insertSession(sessionID)
+      yield* prompt(sessionID, [words, added].filter(Boolean).join("\n"), {
+        displayText: words,
+        attachments,
+        comments: [],
+      })
+      yield* title.generate(sessionID)
+
+      expect((yield* store.get(sessionID))?.title).toBe(name)
+    }
+
+    expect(JSON.stringify(requests[0]?.messages)).toContain("what is this")
+    expect(JSON.stringify(requests.map((request) => request.messages))).not.toContain("Attached file")
+  }),
+)
+
+it.effect("a greeting is the chat's name until the first real task gives it one", () =>
+  Effect.gen(function* () {
+    yield* enableTitleAgent
+    const sessionID = Session.ID.make("ses_title_greeting")
+    yield* insertSession(sessionID)
+    yield* prompt(sessionID, "Hi there!")
+    const title = yield* SessionTitle.Service
+    const store = yield* SessionStore.Service
+    const session = store.get(sessionID).pipe(Effect.map((session) => session!))
+    expect(yield* title.due(yield* session)).toBe(true)
+    yield* title.generate(sessionID)
+
+    expect(requests).toHaveLength(0)
+    expect((yield* session).title).toBe("Hi there!")
+    expect(yield* title.due(yield* session)).toBe(false)
+
+    yield* prompt(sessionID, "Sort the invoices in Downloads by month")
+    expect(yield* title.due(yield* session)).toBe(true)
+    yield* title.generate(sessionID)
+
+    expect(JSON.stringify(requests[0]?.messages)).toContain("Sort the invoices")
+    expect(JSON.stringify(requests[0]?.messages)).not.toContain("Hi there")
+    expect((yield* session).title).toBe("Generated Title")
+    expect(yield* title.due(yield* session)).toBe(false)
+  }),
+)
+
+it.effect("the side chat of a talk keeps the name the talk gave it", () =>
+  Effect.gen(function* () {
+    yield* enableTitleAgent
+    const sessionID = Session.ID.make("ses_title_side")
+    yield* insertSession(sessionID, "How is it going?")
+    yield* prompt(sessionID, "Hello there")
+    yield* prompt(sessionID, "Make the order button blue")
+    const title = yield* SessionTitle.Service
+    const session = (yield* (yield* SessionStore.Service).get(sessionID))!
+    expect(yield* title.due(session)).toBe(true)
+    const metadata = { "openrho/beside": { sessionID: "ses_main", title: "The order button" } }
+    expect(yield* title.due({ ...session, metadata })).toBe(false)
+  }),
+)
+
+it.effect("a chat an older version called Greeting gets a name too, one the person named does not", () =>
+  Effect.gen(function* () {
+    yield* enableTitleAgent
+    const title = yield* SessionTitle.Service
+    const store = yield* SessionStore.Service
+    for (const [id, name, due] of [
+      ["ses_title_old", "Greeting", true],
+      ["ses_title_old_long", "Quick greeting and check-in", true],
+      ["ses_title_first_ask", "Write the offer for the cafe", true],
+      ["ses_title_own", "Harbour Cafe", false],
+      ["ses_title_own_hello", "Hello Kitty shop", false],
+    ] as const) {
+      const sessionID = Session.ID.make(id)
+      yield* insertSession(sessionID, name)
+      yield* prompt(sessionID, "hey")
+      yield* prompt(sessionID, "Write the offer for the cafe")
+      expect(yield* title.due((yield* store.get(sessionID))!)).toBe(due)
+    }
+  }),
+)
+
 it.effect("runs title hooks instead of context hooks", () =>
   Effect.gen(function* () {
     yield* enableTitleAgent
@@ -327,7 +420,7 @@ it.effect("uses a hook-provided title without a model request", () =>
     yield* enableTitleAgent
     const sessionID = Session.ID.make("ses_title_result")
     yield* insertSession(sessionID)
-    yield* prompt(sessionID, "Hello")
+    yield* prompt(sessionID, "Name this one")
 
     const hooks = yield* PluginHooks.Service
     yield* hooks.register("session", "title", (event) =>
@@ -559,7 +652,7 @@ it.effect("generates a title for an explicitly requested child session", () =>
   }),
 )
 
-it.effect("does not generate when the title agent is removed", () =>
+it.effect("goes by the first words when the title agent is removed", () =>
   Effect.gen(function* () {
     const sessionID = Session.ID.make("ses_title_no_agent")
     yield* insertSession(sessionID)
@@ -571,7 +664,7 @@ it.effect("does not generate when the title agent is removed", () =>
 
     expect(requests).toHaveLength(0)
     const untouched = yield* store.get(sessionID)
-    expect(untouched?.title).toBeUndefined()
+    expect(untouched?.title).toBe("Help me debug the failing build")
   }),
 )
 
@@ -725,12 +818,12 @@ it.effect("retries after a failed title request", () =>
   }),
 )
 
-it.effect("does not rename after a failed title stream", () =>
+it.effect("goes by the first words after a failed title stream", () =>
   Effect.gen(function* () {
     yield* enableTitleAgent
     const sessionID = Session.ID.make("ses_title_stream_failure")
     yield* insertSession(sessionID)
-    yield* prompt(sessionID, "Fail this title stream")
+    yield* prompt(sessionID, "Please tidy up my Downloads folder, and tell me what can go before you change anything")
     titleStream = () =>
       Stream.fail(
         new AIError({
@@ -743,7 +836,7 @@ it.effect("does not rename after a failed title stream", () =>
 
     const store = yield* SessionStore.Service
     expect(requests).toHaveLength(1)
-    expect((yield* store.get(sessionID))?.title).toBeUndefined()
+    expect((yield* store.get(sessionID))?.title).toBe("Please tidy up my Downloads folder, and tell me…")
   }),
 )
 
@@ -802,5 +895,65 @@ it.effect("preserves a same-text manual rename completed while regeneration is i
     const store = yield* SessionStore.Service
     expect(requests).toHaveLength(1)
     expect((yield* store.get(sessionID))?.title).toBe("Same title")
+  }),
+)
+
+it.effect("gives a chat its name while the chat's own work goes on", () =>
+  Effect.gen(function* () {
+    yield* enableTitleAgent
+    const sessionID = Session.ID.make("ses_title_busy")
+    yield* insertSession(sessionID)
+    yield* prompt(sessionID, "Help me debug the failing build")
+    const events = yield* Bus.Service
+    const store = yield* SessionStore.Service
+    const title = yield* SessionTitle.Service
+    // A slow computer: writing takes a while, and parts of the running answer always stand in line before the title.
+    yield* events.project(SessionEvent.UsageRecorded, () => Effect.promise(() => Bun.sleep(1)))
+    const started = yield* Deferred.make<void>()
+    titleStream = () => Stream.unwrap(Deferred.await(started).pipe(Effect.as(successfulTitle())))
+    const working = yield* events
+      .publish(SessionEvent.UsageRecorded, {
+        sessionID,
+        source: "generate",
+        cost: Money.USD.make(0),
+        tokens: { input: 1, output: 1, reasoning: 0, cache: { read: 0, write: 0 } },
+      })
+      .pipe(
+        Effect.andThen(Deferred.succeed(started, undefined)),
+        Effect.forever,
+        (writer) => Effect.all([writer, writer, writer], { concurrency: "unbounded" }),
+        Effect.forkScoped,
+      )
+    yield* title.generate(sessionID)
+    yield* Fiber.interrupt(working)
+
+    expect(requests).toHaveLength(1)
+    expect((yield* store.get(sessionID))?.title).toBe("Generated Title")
+  }),
+)
+
+it.effect("a name the person gives while the made one stands in line wins", () =>
+  Effect.gen(function* () {
+    yield* enableTitleAgent
+    const sessionID = Session.ID.make("ses_title_in_line")
+    yield* insertSession(sessionID)
+    yield* prompt(sessionID, "Help me debug the failing build")
+    const events = yield* Bus.Service
+    const store = yield* SessionStore.Service
+    const title = yield* SessionTitle.Service
+    yield* events.project(SessionEvent.Renamed, () => Effect.promise(() => Bun.sleep(5)))
+    const answered = yield* Deferred.make<void>()
+    titleStream = () =>
+      successfulTitle().pipe(
+        Stream.concat(Stream.unwrap(Deferred.succeed(answered, undefined).pipe(Effect.as(Stream.empty)))),
+      )
+    const person = yield* Deferred.await(answered).pipe(
+      Effect.andThen(events.publish(SessionEvent.Renamed, { sessionID, title: "Manual title" })),
+      Effect.forkScoped,
+    )
+    yield* title.generate(sessionID)
+    yield* Fiber.join(person)
+
+    expect((yield* store.get(sessionID))?.title).toBe("Manual title")
   }),
 )

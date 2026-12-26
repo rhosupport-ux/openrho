@@ -1,6 +1,6 @@
 import { Effect, Option, Predicate, Schema } from "effect"
 
-// OpenRho's own release notes, published beside its installers (a hard fork: never OpenCode's changelog).
+// OpenRho's own release notes, published beside its installers (a hard fork: never upstream's changelog).
 const CHANGELOG_URL = "https://models.rhobear.ai/releases/openrho-desktop/changelog.json"
 
 export type Highlight = {
@@ -113,38 +113,19 @@ function text(value: string | number | undefined) {
   return value?.trim() || undefined
 }
 
-function normalizeVersion(value: string | undefined) {
-  const text = value?.trim()
+/** Whether version `a` came after `b`; a leading v does not count. */
+function newer(a: string, b: string) {
+  const plain = (version: string) => version.trim().replace(/^v/i, "")
 
-  if (!text) return
-
-  return text.startsWith("v") || text.startsWith("V") ? text.slice(1) : text
+  return plain(a).localeCompare(plain(b), "en", { numeric: true }) > 0
 }
 
+// By version, not by place in the list: a version nobody announced is not in it.
 function sliceHighlights(list: { tag?: string; highlights: Highlight[] }[], current: string, previous: string) {
-  const now = normalizeVersion(current)
-  const before = normalizeVersion(previous)
-
-  const start = (() => {
-    if (!now) return 0
-
-    const index = list.findIndex((release) => normalizeVersion(release.tag) === now)
-
-    return index === -1 ? 0 : index
-  })()
-
-  const end = (() => {
-    if (!before) return list.length
-
-    const index = list.findIndex((release, i) => i >= start && normalizeVersion(release.tag) === before)
-
-    return index === -1 ? list.length : index
-  })()
-
   const seen = new Set<string>()
 
   return list
-    .slice(start, end)
+    .filter((release) => release.tag && newer(release.tag, previous) && !newer(release.tag, current))
     .flatMap((release) => release.highlights)
     .filter((item) => {
       const key = [item.title, item.description, item.media?.type ?? "", item.media?.src ?? ""].join("\n")

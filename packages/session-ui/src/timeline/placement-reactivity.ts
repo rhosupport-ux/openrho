@@ -1,4 +1,4 @@
-import type { SessionMessageInfo, SessionStatus } from "@opencode/client/promise"
+import type { SessionMessageInfo, SessionStatus } from "@openrho/client/promise"
 import { createRoot } from "solid-js"
 import { createStore, produce } from "solid-js/store"
 import { labTool } from "../lab/current-session-scenarios"

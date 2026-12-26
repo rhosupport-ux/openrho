@@ -1,4 +1,4 @@
-import { Service, type Endpoint } from "@opencode/client/effect/service"
+import { Service, type Endpoint } from "@openrho/client/effect/service"
 import type { HarnessScan, ImportReport } from "./shared"
 
 /**

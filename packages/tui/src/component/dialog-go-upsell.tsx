@@ -1,6 +1,6 @@
 import { RGBA, TextAttributes, type Renderable } from "@opentui/core"
 import { useTerminalDimensions } from "@opentui/solid"
-import * as Open from "@opencode/util/open"
+import * as Open from "@openrho/util/open"
 import { createEffect, createSignal, For, onCleanup, Show } from "solid-js"
 import { useConfig } from "../config"
 import { Keymap } from "../context/keymap"

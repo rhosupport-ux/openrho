@@ -1,4 +1,4 @@
-import { ClientError, isLocationNotFoundError, isServiceUnavailableError } from "@opencode/client"
+import { ClientError, isLocationNotFoundError, isServiceUnavailableError } from "@openrho/client"
 
 const firstDelayMs = 500
 
@@ -12,6 +12,10 @@ export function isRetryableCatalogError(error: unknown) {
   if (isLocationNotFoundError(error)) return false
 
   if (isServiceUnavailableError(error)) return true
+
+  // The engine's own answer while it starts or stops; it carries a code and no message.
+  if (error instanceof Error && "code" in error && (error.code === "service_starting" || error.code === "service_stopping"))
+    return true
 
   if (error instanceof ClientError) {
     if (error.reason === "Transport") return true

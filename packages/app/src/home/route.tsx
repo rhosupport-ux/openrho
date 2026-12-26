@@ -1,13 +1,21 @@
-import { ScrollView } from "@opencode/ui/scroll-view"
+import { ScrollView } from "@openrho/ui/scroll-view"
+import { inOrbBar } from "@/runtime/orb-bar"
 import { createMediaQuery } from "@solid-primitives/media"
-import { A, useNavigate } from "@solidjs/router"
-import { createMemo, onMount, Show } from "solid-js"
+import { useNavigate, useSearchParams } from "@solidjs/router"
+import { createEffect, createMemo, onMount, Show } from "solid-js"
+import { useOpenRhoFrame } from "@/openrho/frame"
+import { newChatDraft, useChatSide } from "@/openrho/chat-side"
+import { homeStart, startFolder } from "@/openrho/home-start"
+import { usePlatform } from "@/runtime/platform/platform"
+import { isServerFailed } from "@/runtime/server/health-machine"
+import { useGlobal } from "@/runtime/server/runtime"
+import { useTabs } from "@/shell/tabs/tabs"
 import { useLayout } from "@/shell/state/layout"
 import { useSettings } from "@/settings/model"
 import { useProjectNavigation } from "@/shell/project-navigation"
 import { createProviderTip, ProviderTip } from "@/providers/connect/tip"
 import { ServerProvider } from "@/runtime/server/current"
-import { useServers } from "@/runtime/server/registry"
+import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { ProjectLanding } from "./projects/landing"
 import { createHomeController } from "./model"
 import { HomeHarnessBanner } from "./harness-banner"
@@ -23,14 +31,67 @@ export function Home() {
   const settings = useSettings()
 
   const projectNavigation = useProjectNavigation()
+  const start = createStart()
 
   return (
-    <Show when={settings.ready()}>
+    <Show when={settings.ready() && start().show === "home"}>
       <Show when={projectNavigation()} fallback={<HomeOverview />}>
         <ProjectLanding />
       </Show>
     </Show>
   )
+}
+
+/** Opens the new chat when the start address is one; says whether the project list shows instead. */
+function createStart() {
+  const [search] = useSearchParams<{ chats?: string }>()
+  const openrho = useOpenRhoFrame()
+  const side = useChatSide()
+  const platform = usePlatform()
+  const layout = useLayout()
+  const servers = useServers()
+  const global = useGlobal()
+  const tabs = useTabs()
+
+  const server = createMemo(() => {
+    const picked = layout.home.selection().server
+
+    return servers.visible.find((item) => ServerConnection.key(item) === picked) ?? servers.visible[0]
+  })
+
+  const start = createMemo(() => {
+    const conn = server()
+    const key = conn && ServerConnection.key(conn)
+    const ctx = key && global.serverCtx(key)
+    const connected = !!ctx && ctx.sdk.connection.status() === "connected"
+
+    return homeStart({
+      // The orb's bar is narrow and always starts in a chat with no folder.
+      frame: inOrbBar || openrho(),
+      all: search.chats === "all",
+      ready: tabs.ready() && tabs.recentReady() && layout.ready() && servers.hydrated() && (!openrho() || side.known()),
+      loading:
+        !!key &&
+        !isServerFailed(global.servers.health[key]) &&
+        !(connected && ctx.sync.project.ready() && servers.projects.forServer(key).legacy() === undefined),
+      desktop: platform.platform === "desktop",
+      project: ctx ? startFolder(ctx.projects, layout.home.selection().directory) : undefined,
+      fallback: connected ? ctx.data.location.info()?.directory : undefined,
+      side: inOrbBar ? "chat" : openrho() ? side.side() : "code",
+    })
+  })
+
+  createEffect(() => {
+    const next = start()
+    const conn = server()
+
+    if (next.show !== "chat" || !conn) return
+    void tabs.startChat(
+      newChatDraft(inOrbBar ? "chat" : openrho() ? side.side() : "code", ServerConnection.key(conn), next.directory),
+    )
+  })
+
+  return start
 }
 
 function HomeOverview() {
@@ -90,9 +151,6 @@ export function HomeView(props: {
         bg-v2-background-bg-base shadow-[var(--v2-elevation-raised)]
       `}
     >
-      <div class="flex shrink-0 justify-end px-3 pt-2">
-        <A href="/market" class="text-13-regular text-v2-text-text-accent">Marketplace</A>
-      </div>
       <Show when={mobile() && !props.projectScope}>
         <div class="relative z-40 -mb-3 shrink-0 px-3 pt-3">
           <HomeProjects projects={props.projects} scroll={scroll} dropdown />

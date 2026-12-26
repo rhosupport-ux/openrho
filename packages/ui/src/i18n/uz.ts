@@ -217,6 +217,7 @@ export const dict = {
   "ui.tool.shell.timeout": "Buyruq vaqti tugadi",
   "ui.tool.shell.cancelled": "Buyruq bekor qilindi",
   "ui.message.thought": "Fikr",
+  "ui.message.thoughtFor": "Fikr · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "{{model}} modeliga o‘tildi",
   "ui.sessionTurn.retry.attemptLabel": "Urinish {{attempt}}",
   "ui.sessionTurn.retry.attemptRetrying": "Urinish {{attempt}} - {{line}}",

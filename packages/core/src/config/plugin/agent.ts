@@ -1,18 +1,18 @@
 export * as ConfigAgentPlugin from "./agent.js"
 
-import { define } from "@opencode/plugin/effect/plugin"
-import { Document, Info, type Entry } from "@opencode/schema/config"
-import { ConfigAgent } from "@opencode/schema/config/agent"
+import { define } from "@openrho/plugin/effect/plugin"
+import { Document, Info, type Entry } from "@openrho/schema/config"
+import { ConfigAgent } from "@openrho/schema/config/agent"
 import path from "path"
 import { Effect, Result, SchemaIssue, SchemaParser } from "effect"
 import { Agent } from "../../agent.js"
 import { Config } from "../../config.js"
 import { ConfigMarkdown } from "../markdown.js"
 import { ConfigEntryObserver } from "./entry-observer.js"
-import { FSUtil } from "@opencode/util/fs-util"
+import { FSUtil } from "@openrho/util/fs-util"
 import { ConfigAgentV1 } from "../../v1/config/agent.js"
 import { ConfigMigrateV1 } from "../../v1/config/migrate.js"
-import { Global } from "@opencode/util/global"
+import { Global } from "@openrho/util/global"
 import { Permission } from "../../permission.js"
 import type { FileAccess } from "../../file-access.js"
 import type { ReadTool } from "../../tool/plugin/read.js"
@@ -34,7 +34,7 @@ const agentKeys = new Set(["name", "variant", ...Object.keys(ConfigAgent.Info.fi
 const nativeKeys = ["permissions", "request", "system", "disabled"]
 
 export const Plugin = define({
-  id: "opencode.config.agent",
+  id: "openrho.config.agent",
   effect: Effect.fn(function* (ctx) {
     const config = yield* Config.Service
     const fs = yield* FSUtil.Service
@@ -82,6 +82,7 @@ export const Plugin = define({
           const exists = editor.get(agentID) !== undefined
           editor.update(agentID, (agent) => {
             if (!exists) agent.permissions.push(...permissions)
+            if (item.title !== undefined) agent.name = Agent.Name.make(item.title)
             if (item.model !== undefined)
               agent.model = {
                 id: item.model.model,
@@ -96,10 +97,14 @@ export const Plugin = define({
             if (item.description !== undefined) agent.description = item.description
             if (item.mode !== undefined) agent.mode = item.mode
             if (item.hidden !== undefined) agent.hidden = item.hidden
+            if (item.voice !== undefined) agent.voice = item.voice
             if (item.color !== undefined) agent.color = item.color
+            if (item.picture !== undefined) agent.picture = item.picture
             if (item.steps !== undefined) agent.steps = item.steps
             if (item.permissions !== undefined) {
-              agent.permissions.push(...expandPermissions(item.permissions, global.home))
+              agent.permissions.push(
+                ...insideLocation(expandPermissions(item.permissions, global.home), ctx.location.directory),
+              )
             }
           })
         }
@@ -114,6 +119,31 @@ function expandPermissions(rules: Permission.Ruleset, home: string): Permission.
   return rules.map((rule) =>
     isPathAction(rule.action) ? { ...rule, resource: expandHome(rule.resource, home) } : rule,
   )
+}
+
+/**
+ * A file in the chat's own folder is asked about by its path from there, so a rule that names the folder by its whole
+ * path would never meet it. Each such rule is followed by the same one as seen from the chat's folder.
+ */
+export function insideLocation(rules: Permission.Ruleset, directory: string): Permission.Ruleset {
+  const slashed = (value: string) => value.replaceAll("\\", "/")
+  const windows = /^[A-Za-z]:[\\/]/.test(directory)
+  const paths = windows ? path.win32 : path.posix
+
+  return rules.flatMap((rule) => {
+    const resource = slashed(rule.resource)
+    const absolute = windows ? /^[A-Za-z]:\//.test(resource) : resource.startsWith("/")
+    if ((rule.action !== "read" && rule.action !== "edit") || !absolute) return [rule]
+    const whole = resource.endsWith("/*")
+    const from = slashed(paths.relative(directory, whole ? resource.slice(0, -2) : resource))
+    // On another drive there is no way there from here.
+    if (paths.isAbsolute(from)) return [rule]
+    if (!whole) return [rule, { ...rule, resource: from || "." }]
+    // The chat's folder is the named one, or lies in it.
+    if (!from || /^\.\.(?:\/\.\.)*$/.test(from)) return [rule, { ...rule, resource: "*" }]
+
+    return [rule, { ...rule, resource: `${from}/*` }]
+  })
 }
 
 function isPathAction(action: string): action is PathAction {

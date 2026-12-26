@@ -1,7 +1,8 @@
+import type { SessionStructuredError } from "@openrho/client/promise"
 import { createMemo, createSignal, Show, type Component } from "solid-js"
 import { Dynamic } from "solid-js/web"
-import { Card } from "@opencode/ui/card"
-import { Icon } from "@opencode/ui/icon"
+import { Card } from "@openrho/ui/card"
+import { Icon } from "@openrho/ui/icon"
 import { LinkedText } from "./linked-text"
 
 export function SessionErrorMessage(props: { message: string; links?: boolean }) {
@@ -28,21 +29,34 @@ export function SessionErrorMessage(props: { message: string; links?: boolean })
   )
 }
 
-// An app's own look can draw a turn's error; its card falls back to SessionErrorCard where it doesn't apply.
-const [card, setCard] = createSignal<Component<{ message: string }>>()
+export type SessionErrorProps = {
+  message: string
+  cause?: SessionStructuredError
+  provider?: string
+  at?: number
+  /** Only the newest failure can be tried again. */
+  onRetry?: () => Promise<void> | void
+  /** Goes on with another model, chosen for this chat from here on. */
+  onGoOn?: (model: { providerID: string; modelID: string }) => Promise<void> | void
+  /** Opens the list of models. */
+  onChooseModel?: () => void
+}
 
-export function setSessionErrorCard(render: Component<{ message: string }> | undefined) {
+// An app's own look can draw a turn's error; its card falls back to SessionErrorCard where it doesn't apply.
+const [card, setCard] = createSignal<Component<SessionErrorProps>>()
+
+export function setSessionErrorCard(render: Component<SessionErrorProps> | undefined) {
   setCard(() => render)
 }
 
 /** What draws a turn's error: the app's card when it set one, else SessionErrorCard. */
 export const sessionErrorComponent = () => card() ?? SessionErrorCard
 
-export function SessionError(props: { message: string }) {
-  return <Dynamic component={sessionErrorComponent()} message={props.message} />
+export function SessionError(props: SessionErrorProps) {
+  return <Dynamic component={sessionErrorComponent()} {...props} />
 }
 
-export function SessionErrorCard(props: { message: string }) {
+export function SessionErrorCard(props: SessionErrorProps) {
   return (
     <Card variant="error" class="error-card" data-kind="session-error-card">
       <div class="flex w-full min-w-0 items-start gap-2">

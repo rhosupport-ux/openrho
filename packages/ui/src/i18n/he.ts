@@ -221,6 +221,7 @@ export const dict = {
   "ui.tool.shell.timeout": "תם הזמן שהוקצב לפקודה",
   "ui.tool.shell.cancelled": "הפקודה בוטלה",
   "ui.message.thought": "מחשבה",
+  "ui.message.thoughtFor": "מחשבה · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "המודל הוחלף ל-\u2068{{model}}\u2069",
   "ui.common.file.two": "קבצים",
   "ui.common.fileCount.one": "\u2068{{count}}\u2069 קובץ",

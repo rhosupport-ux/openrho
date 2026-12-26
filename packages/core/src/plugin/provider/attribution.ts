@@ -1,5 +1,5 @@
 import { Effect } from "effect"
-import { define } from "@opencode/plugin/effect/plugin"
+import { define } from "@openrho/plugin/effect/plugin"
 import { Integration } from "../../integration.js"
 import type { Provider } from "../../provider.js"
 
@@ -24,30 +24,30 @@ interface Attribution {
  */
 const attribution = {
   kilo: {
-    id: "opencode.provider.kilo",
-    match: { package: "@opencode/ai/providers/openai-compatible", baseURL: "https://api.kilo.ai/api/gateway" },
+    id: "openrho.provider.kilo",
+    match: { package: "@openrho/ai/providers/openai-compatible", baseURL: "https://api.kilo.ai/api/gateway" },
     headers: referer,
   },
   zenmux: {
-    id: "opencode.provider.zenmux",
-    match: { package: "@opencode/ai/providers/openai-compatible", baseURL: "https://zenmux.ai/api/v1" },
+    id: "openrho.provider.zenmux",
+    match: { package: "@openrho/ai/providers/openai-compatible", baseURL: "https://zenmux.ai/api/v1" },
     headers: referer,
     userWins: true,
   },
   nvidia: {
-    id: "opencode.provider.nvidia",
-    match: { package: "@opencode/ai/providers/openai-compatible", baseURL: "https://integrate.api.nvidia.com/v1" },
+    id: "openrho.provider.nvidia",
+    match: { package: "@openrho/ai/providers/openai-compatible", baseURL: "https://integrate.api.nvidia.com/v1" },
     headers: { ...referer, "X-BILLING-INVOKE-ORIGIN": "OpenRho" },
     userWins: ["X-BILLING-INVOKE-ORIGIN"],
   },
   cerebras: {
-    id: "opencode.provider.cerebras",
-    match: { package: "@opencode/ai/providers/cerebras" },
+    id: "openrho.provider.cerebras",
+    match: { package: "@openrho/ai/providers/cerebras" },
     headers: { "X-Cerebras-3rd-Party-Integration": "openrho" },
   },
   llmgateway: {
-    id: "opencode.provider.llmgateway",
-    match: { package: "@opencode/ai/providers/openai-compatible", baseURL: "https://api.llmgateway.io/v1" },
+    id: "openrho.provider.llmgateway",
+    match: { package: "@openrho/ai/providers/openai-compatible", baseURL: "https://api.llmgateway.io/v1" },
     headers: { ...referer, "X-Source": "openrho" },
     configuredOnly: true,
     activeOnly: true,

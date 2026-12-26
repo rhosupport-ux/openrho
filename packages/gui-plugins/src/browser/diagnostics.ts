@@ -1,6 +1,7 @@
-import { Browser } from "@opencode/plugin-browser/rpc"
+import { Browser } from "@openrho/plugin-browser/rpc"
 import type { Protocol } from "devtools-protocol"
 import type { Cdp } from "./cdp"
+import type { UsedPasswords } from "./passwords/used"
 import {
   evictHop,
   extensionSource,
@@ -17,7 +18,7 @@ import {
 
 const levels = ["debug", "info", "warning", "error"] as const
 
-export function createDiagnostics(cdp: Cdp, displayURL: (url: string) => string, pageContext: (id: number, sessionID?: string) => boolean) {
+export function createDiagnostics(cdp: Cdp, displayURL: (url: string) => string, pageContext: (id: number, sessionID?: string) => boolean, used?: Pick<UsedPasswords, "carries" | "addressed">) {
   const messages: Browser.ConsoleEntry[] = []
   // Every hop by its public id, oldest first.
   const requests = new Map<string, Hop>()
@@ -29,6 +30,8 @@ export function createDiagnostics(cdp: Cdp, displayURL: (url: string) => string,
   let sequence = 0
   let droppedMessages = 0
   let droppedRequests = 0
+  // A password or a passkey was used in this tab. The page can send it in many ways, and again long after.
+  let withheld = false
 
   const add = (
     level: (typeof levels)[number],
@@ -153,9 +156,13 @@ export function createDiagnostics(cdp: Cdp, displayURL: (url: string) => string,
     )
   })
 
-  cdp.on("Network.requestWillBeSent", (event, sessionID) =>
-    apply(`${sessionID ?? ""}:${event.requestId}`, { type: "request", id: `${scope}:${++sequence}`, sessionID, event: { ...event, request: { ...event.request, url: displayURL(event.request.url) } } }),
-  )
+  cdp.on("Network.requestWillBeSent", (event, sessionID) => {
+    if (used && (used.addressed(event.request.url) || (event.request.postData && used.carries(event.request.postData)))) withhold()
+    const { postData, postDataEntries: _, ...bare } = event.request
+    const kept = withheld || postData === undefined ? bare : { ...bare, postData }
+    const request = { ...kept, url: displayURL(event.request.url) }
+    apply(`${sessionID ?? ""}:${event.requestId}`, { type: "request", id: `${scope}:${++sequence}`, sessionID, event: { ...event, request } })
+  })
   cdp.on("Network.requestWillBeSentExtraInfo", (event, sessionID) =>
     apply(`${sessionID ?? ""}:${event.requestId}`, { type: "request.extra", headers: event.headers }),
   )
@@ -219,15 +226,28 @@ export function createDiagnostics(cdp: Cdp, displayURL: (url: string) => string,
     return hop
   }
 
+  const withhold = () => {
+    if (withheld) return
+    withheld = true
+    const bare = (hop: Hop): Hop => ({ ...hop, request: { headers: hop.request.headers, hasPostData: hop.request.hasPostData || !!hop.request.postData } })
+    requests.forEach((hop, id) => requests.set(id, bare(hop)))
+    chains.forEach((chain, key) => chains.set(key, { ...chain, hops: chain.hops.map(bare) }))
+  }
+
+  const clear = () => {
+    messages.length = 0
+    requests.clear()
+    chains.clear()
+    stashed.clear()
+    droppedMessages = 0
+    droppedRequests = 0
+  }
+
   return {
-    clear() {
-      messages.length = 0
-      requests.clear()
-      chains.clear()
-      stashed.clear()
-      droppedMessages = 0
-      droppedRequests = 0
-    },
+    clear,
+    /** Never keeps a request's body again, and drops the ones it has: one can hold a password. */
+    withhold,
+    withheld: () => withheld,
     async enable(sessionID?: string) {
       await cdp.send("Runtime.enable", {}, sessionID)
       await cdp.send("Log.enable", {}, sessionID)

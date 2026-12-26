@@ -1,6 +1,7 @@
 export * as ModelRetry from "./model-retry.js"
 
-import { AIError } from "@opencode/ai/effect"
+import { AIError } from "@openrho/ai/effect"
+import { NotServed } from "@openrho/schema/not-served"
 import { Clock, Duration, Effect, Pull, Schedule } from "effect"
 
 interface Input {
@@ -88,6 +89,9 @@ export const policy = Effect.gen(function* () {
     })
 })
 
+/** Whether to ask the same model again. One that RHOBEAR cannot serve now is not back in a minute: the person goes on with another. */
+export const isRetryable = (error: AIError) => error.isRetryable && !NotServed.decode(error.reason.body)
+
 /** Retry a buffered model call from scratch; failed attempts never contribute to its returned output. */
 export const retry = <A, R>(effect: Effect.Effect<A, AIError, R>) =>
   Effect.gen(function* () {
@@ -95,7 +99,7 @@ export const retry = <A, R>(effect: Effect.Effect<A, AIError, R>) =>
     while (true) {
       const result = yield* Effect.result(effect)
       if (result._tag === "Success") return result.success
-      const decision = yield* decide({ cause: result.failure, retry: result.failure.isRetryable })
+      const decision = yield* decide({ cause: result.failure, retry: isRetryable(result.failure) })
       if (!decision?.retry) return yield* result.failure
       yield* Effect.sleep(Duration.millis(decision.delay))
     }
@@ -108,6 +112,7 @@ const ONE_SHOT_RETRIES = 3
 const NOT_SENT_CODES = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN"])
 
 const notRun = (error: AIError) => {
+  if (NotServed.decode(error.reason.body)) return false
   if (error.retryHint !== undefined) return error.retryHint
   const reason = error.reason
   if (reason._tag === "RateLimit") return true

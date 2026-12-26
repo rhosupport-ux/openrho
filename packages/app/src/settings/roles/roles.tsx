@@ -1,7 +1,7 @@
-import { Button } from "@opencode/ui/button"
-import { useDialog } from "@opencode/ui/context/dialog"
-import { Icon } from "@opencode/ui/icon"
-import { Slash } from "@opencode/ui/slash"
+import { Button } from "@openrho/ui/button"
+import { useDialog } from "@openrho/ui/context/dialog"
+import { Icon } from "@openrho/ui/icon"
+import { Slash } from "@openrho/ui/slash"
 import { type Component, createMemo, For, type JSX, Show } from "solid-js"
 
 import { useModels } from "@/providers/models/models"

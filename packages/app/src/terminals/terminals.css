@@ -1,0 +1,285 @@
+/* The page is the shell: black to every edge. Only the list beside it and, between several, one thin line each are ours. */
+.or-terms {
+  display: flex;
+  flex: 1;
+  align-self: stretch;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: #000;
+  color: var(--rb-ink);
+  font-family: var(--rb-font);
+  font-size: var(--rb-size-s);
+}
+.or-terms-side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 248px;
+  min-height: 0;
+  border-inline-end: 1px solid var(--rb-line);
+}
+.or-terms-find {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--rb-space-2);
+  padding: var(--rb-space-3);
+}
+.or-terms-find .rb-input {
+  flex: 1;
+  min-width: 0;
+}
+/* The app's own menu button stands in this corner when the window is narrow. */
+[data-component="openrho-shell"][data-narrow] .or-terms-find {
+  padding-inline-start: calc(var(--openrho-lead) + var(--rb-tap) + var(--rb-space-1));
+}
+.or-terms-rows {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 var(--rb-space-2);
+}
+.or-terms-rows h2 {
+  margin: 0;
+  padding: var(--rb-space-3) var(--rb-space-2) var(--rb-space-1);
+  color: var(--rb-muted);
+  font-size: var(--rb-size-xs);
+  font-weight: var(--rb-weight-strong);
+}
+.or-terms-row {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  border-radius: var(--rb-radius-s);
+}
+.or-terms-row:hover {
+  background: var(--rb-hover);
+}
+.or-terms-on {
+  background: var(--rb-press);
+}
+.or-terms-row > button:first-child {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--rb-space-2);
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 var(--rb-space-2);
+  text-align: start;
+}
+/* A saved name that nothing runs for has no sign; its name still stands under the others. */
+.or-terms-sign {
+  display: inline-flex;
+  flex: none;
+  width: 14px;
+}
+.or-terms-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:is(.or-terms-row, .or-terms-strip, .or-terms-corner) small {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--rb-soft);
+  font-size: var(--rb-size-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.or-terms-row small {
+  margin-inline-start: auto;
+}
+.or-terms [data-state="needs_you"] :is(small, .openrho-state-symbol) {
+  color: var(--rb-amber);
+}
+.or-terms-phone {
+  display: inline-flex;
+  flex: none;
+  color: var(--rb-blue);
+}
+.or-terms-empty {
+  margin: 0;
+  padding: var(--rb-space-3) var(--rb-space-2);
+  color: var(--rb-muted);
+  line-height: 1.45;
+}
+.or-terms-foot {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--rb-space-3);
+  padding: var(--rb-space-3);
+  border-top: 1px solid var(--rb-line);
+}
+.or-terms-next {
+  display: flex;
+  align-items: center;
+  gap: var(--rb-space-2);
+  min-height: 36px;
+  padding: 0 var(--rb-space-3);
+  border-radius: var(--rb-radius-s);
+  background: var(--rb-amber-soft);
+  color: var(--rb-amber);
+  text-align: start;
+}
+.or-terms-next kbd {
+  margin-inline-start: auto;
+  font-family: inherit;
+  font-size: var(--rb-size-xs);
+}
+.or-terms-plan {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--rb-space-2);
+  color: var(--rb-muted);
+}
+.or-terms-grid {
+  display: grid;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+  min-height: 0;
+  background: var(--rb-line);
+}
+.or-terms-grid[hidden] {
+  display: none;
+}
+.or-terms-grid[data-count="2"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.or-terms-grid[data-count="3"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.or-terms-grid[data-count="4"] {
+  grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr));
+}
+.or-terms-grid[data-count="6"] {
+  grid-template: repeat(2, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr));
+}
+/* A tablet: three columns would leave some 40 letters a line. */
+@media (max-width: 1199px) {
+  .or-terms-grid[data-count="3"] {
+    grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr));
+  }
+  .or-terms-grid[data-count="3"] > :first-child {
+    grid-column: 1 / -1;
+  }
+  .or-terms-grid[data-count="6"] {
+    grid-template: repeat(3, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 767px) {
+  .or-terms-side {
+    width: 100%;
+    border: 0;
+  }
+  .or-terms .or-terms-place > .or-terms-strip {
+    height: var(--rb-head-h);
+    padding-inline: calc(var(--openrho-lead) + var(--rb-tap) + var(--rb-space-1)) var(--rb-space-2);
+    background: none;
+    font-size: var(--rb-size-s);
+  }
+  .or-terms-place > .or-terms-strip button {
+    width: auto;
+    height: var(--rb-tap);
+    padding-inline: var(--rb-space-2);
+  }
+  /* The app's menu button lies on this page's black. */
+  :has(> main .or-terms) > .openrho-menu {
+    color: #fff;
+  }
+}
+.or-terms-place {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: #000;
+}
+.or-terms-strip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--rb-space-2);
+  height: 24px;
+  padding-inline: var(--rb-space-2) 0;
+  color: var(--rb-soft);
+  font-size: var(--rb-size-xs);
+}
+[data-focused] > .or-terms-strip {
+  background: var(--rb-press);
+  color: var(--rb-ink);
+}
+.or-terms-strip button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  color: var(--rb-soft);
+}
+.or-terms-strip button:hover {
+  color: var(--rb-ink);
+}
+.or-terms-shell {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.or-terms-last {
+  margin: 0;
+  padding: var(--rb-space-2);
+  color: var(--rb-ink);
+  font-family: var(--rb-mono, monospace);
+  font-size: var(--rb-size-s);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.or-terms-corner {
+  position: absolute;
+  inset-block-start: var(--rb-space-1);
+  inset-inline-end: var(--rb-space-3);
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--rb-space-2);
+  pointer-events: none;
+}
+.or-terms-free {
+  flex: 1;
+  color: var(--rb-soft);
+}
+.or-terms-over {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--rb-space-2);
+  padding: var(--rb-space-2) var(--rb-space-3);
+  border-top: 1px solid var(--rb-line);
+  color: var(--rb-muted);
+}
+.or-terms-over span {
+  flex: 1 1 auto;
+}
+.or-terms-idle .or-terms-title {
+  color: var(--rb-muted);
+}
+.or-terms :is(button, input, select):focus-visible {
+  outline: 2px solid var(--rb-ring);
+  outline-offset: -2px;
+}
+/* A row's menu opens outside this page. */
+[data-component="menu-v2-content"][data-theme="night"] {
+  --v2-background-bg-layer-01: var(--rb-card);
+  --v2-text-text-base: var(--rb-ink);
+  --v2-overlay-simple-overlay-hover: var(--rb-hover);
+}

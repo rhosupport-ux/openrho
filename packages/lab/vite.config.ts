@@ -53,6 +53,7 @@ export default defineConfig({
       { find: /^@\/shell\/state\/layout$/, replacement: path.resolve(mocks, "app/context/layout.ts") },
       { find: /^@\/session\/session-layout$/, replacement: path.resolve(mocks, "app/session-layout.ts") },
       { find: /^@\/workspaces\/location$/, replacement: path.resolve(mocks, "app/context/location.ts") },
+      { find: /^@\/voice\/ear$/, replacement: path.resolve(mocks, "app/context/ear.ts") },
       { find: /^@\/composer\/comments$/, replacement: path.resolve(mocks, "app/context/comments.ts") },
       { find: /^@\/shell\/commands\/command$/, replacement: path.resolve(mocks, "app/context/command.ts") },
       { find: /^@\/runtime\/platform\/platform$/, replacement: path.resolve(mocks, "app/context/platform.ts") },

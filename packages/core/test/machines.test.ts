@@ -1,15 +1,15 @@
 import { expect } from "bun:test"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { Database } from "@opencode/core/database/database"
-import { Environment } from "@opencode/core/environment/index"
-import { KV } from "@opencode/core/kv"
-import { Identity } from "@opencode/core/machine/identity"
-import { Join } from "@opencode/core/machine/join"
-import { Machine } from "@opencode/core/machine/index"
-import { Machines } from "@opencode/core/machine/machines"
-import { Global } from "@opencode/util/global"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { MachineTable } from "@opencode/core/machine/sql"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { Database } from "@openrho/core/database/database"
+import { Environment } from "@openrho/core/environment/index"
+import { KV } from "@openrho/core/kv"
+import { Identity } from "@openrho/core/machine/identity"
+import { Join } from "@openrho/core/machine/join"
+import { Machine } from "@openrho/core/machine/index"
+import { Machines } from "@openrho/core/machine/machines"
+import { Global } from "@openrho/util/global"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { MachineTable } from "@openrho/core/machine/sql"
 import { eq } from "drizzle-orm"
 import { randomBytes } from "node:crypto"
 import path from "node:path"
@@ -77,7 +77,7 @@ const buildLayers = (directory: string, replacements: LayerNode.Replacements) =>
   ])
 
 const tempLayers = (directory: string) =>
-  buildLayers(directory, [Database.node.replace(Database.configured({ path: path.join(directory, "opencode.db") }))])
+  buildLayers(directory, [Database.node.replace(Database.configured({ path: path.join(directory, "openrho.db") }))])
 
 // Holds the first write of a `join` or the delete of a `remove` so a test can interleave another call while it waits.
 const holdBuilder = <T extends object>(
@@ -125,7 +125,7 @@ const gatedDatabase = (directory: string, gate: Deferred.Deferred<void>, entered
     }),
   ).pipe(
     Layer.provide(
-      Database.layer({ path: path.join(directory, "opencode.db") }).pipe(
+      Database.layer({ path: path.join(directory, "openrho.db") }).pipe(
         Layer.provide(Layer.succeed(Global.Service, Global.make({ data: directory, state: directory }))),
       ),
     ),
@@ -676,7 +676,7 @@ it.effect("refuses an invite whose machine is paired while it loads the home key
     const gate = yield* Deferred.make<void>()
     const entered = yield* Deferred.make<void>()
     const layers = buildLayers(tmp.path, [
-      Database.node.replace(Database.configured({ path: path.join(tmp.path, "opencode.db") })),
+      Database.node.replace(Database.configured({ path: path.join(tmp.path, "openrho.db") })),
       Identity.node.replace(gatedIdentity(new Uint8Array(32).fill(5), gate, entered)),
     ])
     yield* Effect.scoped(
@@ -879,6 +879,7 @@ it.effect("an interrupted add knows the machine on disk and in memory, or in nei
 /** A paired machine whose fake worker reaches the others through `peers`, and that machine's key as the home stores it. */
 const pairedPeer = (machines: Machines.Interface, name: string, peers: Peers) =>
   Effect.gen(function* () {
+    machines.configureRelays("custom")
     const id = yield* machines.add(name)
     const invite = yield* machines.invite(id, { reach: [{ type: "url", url: "https://home.example" }] })
     const key = randomBytes(32)
@@ -1229,6 +1230,7 @@ it.effect("closes a link it made when its receiver was removed while linking", (
     yield* Effect.scoped(
       Effect.gen(function* () {
         const machines = yield* Machines.Service
+        machines.configureRelays("custom")
         const gpu = yield* pairedWith(machines, "gpu")
         const pro = yield* pairedWith(machines, "pro")
         const sender = yield* driven(machines, gpu.id, ["peer-accept", "peer-connect"])
@@ -1262,6 +1264,7 @@ it.effect("records no forward whose receiver was removed while it was granted", 
     yield* Effect.scoped(
       Effect.gen(function* () {
         const machines = yield* Machines.Service
+        machines.configureRelays("custom")
         const gpu = yield* pairedWith(machines, "gpu")
         const pro = yield* pairedWith(machines, "pro")
         const listener = yield* driven(machines, gpu.id, ["peer-forward"])
@@ -1293,6 +1296,7 @@ it.effect("attributes PeerFailed to fromID when fromID is removed, re-added, and
     yield* Effect.scoped(
       Effect.gen(function* () {
         const machines = yield* Machines.Service
+        machines.configureRelays("custom")
         const gpu = yield* pairedWith(machines, "gpu")
         const pro = yield* pairedWith(machines, "pro")
         const sender = yield* driven(machines, gpu.id, ["peer-connect"])
@@ -1328,6 +1332,7 @@ it.effect("revokes the granted listen when the machine forwarding it goes offlin
     yield* Effect.scoped(
       Effect.gen(function* () {
         const machines = yield* Machines.Service
+        machines.configureRelays("custom")
         const gpu = yield* pairedWith(machines, "gpu")
         const pro = yield* pairedWith(machines, "pro")
         const listener = yield* driven(machines, gpu.id)
@@ -1357,6 +1362,7 @@ it.effect("an interrupted remove still closes peer links whenever the machine wa
     yield* Effect.scoped(
       Effect.gen(function* () {
         const machines = yield* Machines.Service
+        machines.configureRelays("custom")
         const pro = yield* pairedWith(machines, "pro")
         let steps = 0
         for (; steps < 10_000; steps++) {
@@ -1391,6 +1397,7 @@ it.effect("forgets a live close once peer answers without peer-closed, including
     yield* Effect.scoped(
       Effect.gen(function* () {
         const machines = yield* Machines.Service
+        machines.configureRelays("custom")
         const pro = yield* pairedWith(machines, "pro")
 
         // 1. Live `peer-close` answered `ok: true` without `peer-closed` must not replay on reconnect.
@@ -1438,6 +1445,7 @@ it.effect("replays unanswered closes even when absent from hello.links and forge
     yield* Effect.scoped(
       Effect.gen(function* () {
         const machines = yield* Machines.Service
+        machines.configureRelays("custom")
         const gpu = yield* pairedWith(machines, "gpu")
         const pro = yield* pairedWith(machines, "pro")
         const sender = yield* driven(machines, gpu.id)

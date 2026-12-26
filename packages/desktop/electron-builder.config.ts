@@ -4,11 +4,14 @@ import { fileURLToPath } from "node:url"
 
 import { Arch, type Configuration } from "electron-builder"
 import { NativeArch } from "../../script/native-arch"
-import { DESKTOP_NATIVE_ENGLISH } from "@opencode/app/i18n/desktop-native"
-import { CLI_BINARIES, getCurrentCli, nodePtyPackage } from "./script/utils"
+import { DESKTOP_NATIVE_ENGLISH } from "@openrho/app/i18n/desktop-native"
+import { CLI_BINARIES, getCurrentCli, nodePtyPackage, voiceEnginePackage } from "./script/utils"
+import { uninstallerHook } from "./script/uninstaller"
 import { previewBinding, verifyPreviewBinding } from "./script/preview-binding"
 
 const packageDir = path.dirname(fileURLToPath(import.meta.url))
+
+const uninstaller = uninstallerHook()
 
 // rpmbuild adds /usr/lib/.build-id links for every ELF file. The bundled Electron
 // binaries are byte-identical across apps on the same Electron version, so those
@@ -16,6 +19,19 @@ const packageDir = path.dirname(fileURLToPath(import.meta.url))
 // refuse to install or update. They only serve debuginfo lookup, so skip them.
 // fpm only accepts flags before the first src=dest mapping, so keep this first.
 const rpmNoBuildIdLinksFpm = "--rpm-rpmbuild-define=_build_id_links none"
+
+// Electron links the ALSA library, which electron-builder's own list leaves out: without it a bare Linux install cannot
+// start the app. Debian 13 and Ubuntu 24.04 renamed the package. Flags too, so they stay before the first mapping.
+const debSoundFpm = "--depends=libasound2t64 | libasound2"
+
+const rpmSoundFpm = "--depends=libasound.so.2()(64bit)"
+
+// The sign-in and saved keys live in the computer's password store, which the app reaches with `secret-tool`. A fresh
+// Ubuntu desktop has no such program, so without this nobody can sign in. The rpm names the file, because the package
+// that carries it differs (Fedora: libsecret, openSUSE: libsecret-tools). An AppImage cannot ask for anything.
+const debSecretFpm = "--depends=libsecret-tools"
+
+const rpmSecretFpm = "--depends=/usr/bin/secret-tool"
 
 const metainfoFpm = (appId: string) =>
   `${path.join(packageDir, "resources", `${appId}.metainfo.xml`)}=/usr/share/metainfo/${appId}.metainfo.xml`
@@ -25,7 +41,7 @@ const metainfoFpm = (appId: string) =>
 const previewCompressionFpm = (target: "deb" | "rpm") => [`--${target}-compression-level`, "1"]
 
 function resolveChannel() {
-  const raw = process.env.OPENCODE_CHANNEL
+  const raw = process.env.OPENRHO_CHANNEL
 
   if (raw === "dev" || raw === "beta" || raw === "prod") return raw
 
@@ -42,7 +58,7 @@ const APP_IDS = {
 
 // The Linux executable and the deb/rpm package name. Each channel has its own so they install side by side.
 // libappimage resolves an AppImage's desktop entry by globbing `*.desktop`, so an executable must never end in
-// `.desktop` (anomalyco/opencode#51867).
+// `.desktop` (rhobear75/rho#51867).
 const EXECUTABLES = {
   dev: "openrho-dev",
   beta: "openrho-beta",
@@ -58,12 +74,12 @@ const getBase = (appId: string, executable: string): Configuration => {
 
   // The author, homepage and description become Windows' CompanyName and the deb Maintainer, Homepage and Description.
   // `name` is the packaged package.json's: electron-builder derives the updater cache folder ("openrho-updater") from
-  // it, and from the workspace name ("@opencode/desktop") it would be "@opencodedesktop-updater". The app's data
+  // it, and from the workspace name ("@openrho/desktop") it would be "@openrhodesktop-updater". The app's data
   // folder is set from the app id, not from this name.
   const metadata = {
     name: PACKAGED_NAME,
     desktopName,
-    description: "RHOBEAR's AI coding agent",
+    description: "OpenRho works with you on your computer",
     author: { name: "RHOBEAR", email: "support@rhobear.ai" },
     homepage: "https://rhobear.ai",
   }
@@ -79,18 +95,22 @@ const getBase = (appId: string, executable: string): Configuration => {
     // "ai.rhobear.openrho.desktop".
     // https://developer.gnome.org/documentation/guidelines/maintainer/integrating.html
     // https://www.electron.build/docs/linux/
-    // Release builds take their version from OPENCODE_VERSION instead of rewriting package.json.
-    extraMetadata: process.env.OPENCODE_VERSION ? { ...metadata, version: process.env.OPENCODE_VERSION } : metadata,
+    // Release builds take their version from OPENRHO_VERSION instead of rewriting package.json.
+    extraMetadata: process.env.OPENRHO_VERSION ? { ...metadata, version: process.env.OPENRHO_VERSION } : metadata,
     copyright: "© Sun Sponge, LLC. RHOBEAR is a brand of Sun Sponge, LLC.",
     files: [
       "out/**/*",
       "resources/**/*",
       "!resources/openrho-cli*",
+      "!resources/voice{,/**/*}",
+      "!resources/dictionaries{,/**/*}",
       `!**/node_modules/@yuuang/ffi-rs-!(${binding}){,/**/*}`,
       // Keep only the target platform's node-pty prebuild when cross-packaging with --cpu=*.
       ...CLI_BINARIES.filter((item) => item.os !== target.os || item.cpu !== target.cpu).map(
         (item) => `!**/node_modules/@lydell/node-pty-${item.os}-${item.cpu}{,/**/*}`,
       ),
+      // The same for the voice engine: each system's library is 20-43 MB.
+      `!**/node_modules/sherpa-onnx-!(node|${voiceEnginePackage(target.target).replace("sherpa-onnx-", "")}){,/**/*}`,
       // Log export imports Zip.js as ESM. Keep index.js and lib, including its inline worker.
       "!**/node_modules/@zip.js/zip.js/dist{,/**/*}",
       "!**/node_modules/@zip.js/zip.js/{index.cjs,index.min.js,index-fflate.js,deno.json,eslint.config.mjs}",
@@ -106,13 +126,25 @@ const getBase = (appId: string, executable: string): Configuration => {
       "!**/node_modules/js-yaml/dist/{js-yaml.js,js-yaml.min.js,*.map}",
       "!**/node_modules/js-yaml/bin{,/**/*}",
     ],
-    asarUnpack: ["**/node_modules/ffi-rs/**/*", `**/node_modules/@yuuang/ffi-rs-${binding}/**/*`],
+    asarUnpack: [
+      "**/node_modules/ffi-rs/**/*",
+      `**/node_modules/@yuuang/ffi-rs-${binding}/**/*`,
+      // The on-device voice engine is a native addon with its libraries beside it.
+      "**/node_modules/sherpa-onnx-*/**/*",
+    ],
     extraResources: [
       {
         from: "resources/",
         to: "",
         filter: ["openrho-cli", "openrho-cli.exe", "openrho-cli.version"],
       },
+      // The pictures in the tray (src/main/native/tray.ts) and on a window: Linux asks for icon.png
+      // (src/main/windows/appearance.ts).
+      { from: "resources/icons", to: "icons", filter: ["icon.ico", "icon.png", "32x32.png"] },
+      // The voice that reads aloud: 201 MB, about 95 MB of the download.
+      { from: "resources/voice", to: "voice" },
+      // English spelling, with the credits beside it (src/main/native/dictionaries.ts).
+      { from: "resources/dictionaries", to: "dictionaries" },
     ],
     // Electron stores cookies in plain text by default. The browser pane keeps sign-ins, so encrypt them with the OS
     // key store (Keychain, DPAPI, libsecret or kwallet). This is one-way: turning it off again loses every cookie.
@@ -134,7 +166,7 @@ const getBase = (appId: string, executable: string): Configuration => {
     afterPack: async (context) => {
       const arch = Arch[context.arch]
 
-      // The --arm64 flag picks Electron while OPENCODE_TARGET picks the CLI and node-pty, so they can disagree.
+      // The --arm64 flag picks Electron while OPENRHO_TARGET picks the CLI and node-pty, so they can disagree.
       if (arch !== "x64" && arch !== "arm64") throw new Error(`Unsupported desktop architecture: ${arch}`)
 
       if (arch !== target.cpu) throw new Error(`Packaging ${arch} Electron with the ${target.target} CLI`)
@@ -198,15 +230,15 @@ const getBase = (appId: string, executable: string): Configuration => {
       },
       target: ["dmg", "zip"],
     },
-    // The scheme stays "opencode": the app's deep-link router and sign-in return links use it.
     protocols: {
       name: "OpenRho",
-      schemes: ["opencode"],
+      schemes: ["openrho"],
     },
     win: {
       icon: `resources/icons/icon.ico`,
       target: ["nsis"],
       verifyUpdateCodeSignature: false,
+      ...(uninstaller ? { signtoolOptions: { sign: uninstaller, signingHashAlgorithms: ["sha256"] } } : {}),
     },
     nsis: {
       include: path.join(packageDir, "resources", "windows", "installer.nsh"),
@@ -233,6 +265,8 @@ const getBase = (appId: string, executable: string): Configuration => {
           StartupWMClass: appId,
         },
       },
+      // secret-tool and its library, for a computer that has none (script/linux-secret.ts).
+      extraResources: [{ from: "resources/linux-secret", to: "linux-secret" }],
       target: ["AppImage", "deb", "rpm"],
     },
   }
@@ -244,8 +278,10 @@ export function getConfig() {
   const executable = EXECUTABLES[channel]
   const base = getBase(appId, executable)
   // Dev and beta have no update feed: without `publish` electron-builder writes no app-update.yml, which keeps the
-  // updater off (gui-plugins/src/updater/main.ts) instead of following OpenCode's feed on opencode.ai.
+  // updater off (gui-plugins/src/updater/main.ts) instead of following the first makers' feed.
   const publish = null
+  // Without a feed there is nothing to update from, and pack.ts refuses a preview that carries feed files.
+  const nsis = { ...base.nsis, differentialPackage: false }
 
   switch (channel) {
     case "dev": {
@@ -253,12 +289,13 @@ export function getConfig() {
         ...base,
         appId,
         productName: "OpenRho Dev",
-        protocols: { name: "OpenRho Dev", schemes: ["opencode"] },
+        protocols: { name: "OpenRho Dev", schemes: ["openrho"] },
         publish,
-        deb: { packageName: executable, fpm: [...previewCompressionFpm("deb"), metainfoFpm(appId)] },
+        nsis,
+        deb: { packageName: executable, fpm: [debSoundFpm, debSecretFpm, ...previewCompressionFpm("deb"), metainfoFpm(appId)] },
         rpm: {
           packageName: executable,
-          fpm: [rpmNoBuildIdLinksFpm, ...previewCompressionFpm("rpm"), metainfoFpm(appId)],
+          fpm: [rpmNoBuildIdLinksFpm, rpmSoundFpm, rpmSecretFpm, ...previewCompressionFpm("rpm"), metainfoFpm(appId)],
         },
       }
     }
@@ -268,12 +305,13 @@ export function getConfig() {
         ...base,
         appId,
         productName: "OpenRho Beta",
-        protocols: { name: "OpenRho Beta", schemes: ["opencode"] },
+        protocols: { name: "OpenRho Beta", schemes: ["openrho"] },
         publish,
-        deb: { packageName: executable, fpm: [...previewCompressionFpm("deb"), metainfoFpm(appId)] },
+        nsis,
+        deb: { packageName: executable, fpm: [debSoundFpm, debSecretFpm, ...previewCompressionFpm("deb"), metainfoFpm(appId)] },
         rpm: {
           packageName: executable,
-          fpm: [rpmNoBuildIdLinksFpm, ...previewCompressionFpm("rpm"), metainfoFpm(appId)],
+          fpm: [rpmNoBuildIdLinksFpm, rpmSoundFpm, rpmSecretFpm, ...previewCompressionFpm("rpm"), metainfoFpm(appId)],
         },
       }
     }
@@ -285,12 +323,12 @@ export function getConfig() {
         productName: "OpenRho",
         // An Icon Composer package compiles to Assets.car, which macOS 26 and later draw the app icon from
         // (Dock, Finder, system dialogs and the system icon styles). Older macOS keeps using the ICNS.
-        // macOS has no feed until the app is Developer ID signed: Squirrel.Mac refuses an update to an unsigned app.
-        mac: { ...base.mac, icon: "resources/icons/icon.icon", publish: null },
+        mac: { ...base.mac, icon: "resources/icons/icon.icon" },
         // The DMG volume icon would otherwise use the same actool-generated ICNS.
         dmg: { icon: "resources/icons/icon.icns" },
-        // OpenRho's own feed: latest.yml and latest-linux.yml beside the installers on models.rhobear.ai, published
-        // with the release manifest (rhobear-operations releases/). electron-updater checks each download's sha512.
+        // OpenRho's own feed: latest.yml, latest-linux.yml and latest-mac.yml on models.rhobear.ai, published with the
+        // release manifest (rhobear-operations releases/). electron-updater checks each download's sha512. The Mac one
+        // is written after signing (script/mac-feed.ts): Squirrel.Mac updates only a Developer ID signed app.
         // One Range per request: models.rhobear.ai answers a single range with 206, but electron-updater's batches of
         // up to 1000 ranges in one header came back 400 and every update fell back to the full download.
         publish: {
@@ -298,8 +336,8 @@ export function getConfig() {
           url: "https://models.rhobear.ai/releases/openrho-desktop",
           useMultipleRangeRequest: false,
         },
-        deb: { packageName: executable, fpm: [metainfoFpm(appId)] },
-        rpm: { packageName: executable, fpm: [rpmNoBuildIdLinksFpm, metainfoFpm(appId)] },
+        deb: { packageName: executable, fpm: [debSoundFpm, debSecretFpm, metainfoFpm(appId)] },
+        rpm: { packageName: executable, fpm: [rpmNoBuildIdLinksFpm, rpmSoundFpm, rpmSecretFpm, metainfoFpm(appId)] },
       }
     }
   }

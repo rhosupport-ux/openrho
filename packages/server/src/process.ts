@@ -1,24 +1,25 @@
 export * as ServerProcess from "./process"
 
 import { NodeHttpServer } from "@effect/platform-node"
-import { BrowserTunnelGateway } from "@opencode/core/experimental/browser-tunnel"
-import { Bus } from "@opencode/core/bus"
-import { SessionRestart } from "@opencode/core/session/execution/restart"
-import { SessionExecution } from "@opencode/core/session/execution"
-import { Automation } from "@opencode/core/automation"
-import { Job } from "@opencode/core/job"
-import { Shell } from "@opencode/core/shell"
-import { LocationServiceMap } from "@opencode/core/location-service-map"
-import { SessionMemory } from "@opencode/core/rho/memory"
-import { SessionSearchBuild } from "@opencode/core/session/search-build"
-import { InstallationEvent } from "@opencode/schema/installation-event"
-import { hasPtyConnectTicketURL } from "@opencode/protocol/groups/pty"
-import { hasPersistentPtyConnectTicketURL } from "@opencode/protocol/groups/persistent-pty"
-import { hasBrowserTunnelUpgrade } from "@opencode/protocol/groups/experimental/browser-tunnel"
-import { hasMcpClientTicketURL } from "@opencode/protocol/groups/mcp"
-import { hasMachineFileTicketURL, isMachineLinkUpgrade } from "@opencode/protocol/groups/machine"
-import { isPairingConnectURL } from "@opencode/protocol/groups/server"
-import { Global } from "@opencode/util/global"
+import { BrowserTunnelGateway } from "@openrho/core/experimental/browser-tunnel"
+import { Bus } from "@openrho/core/bus"
+import { SessionRestart } from "@openrho/core/session/execution/restart"
+import { SessionExecution } from "@openrho/core/session/execution"
+import { Automation } from "@openrho/core/automation"
+import { Job } from "@openrho/core/job"
+import { Shell } from "@openrho/core/shell"
+import { LocationServiceMap } from "@openrho/core/location-service-map"
+import { SessionMemory } from "@openrho/core/rho/memory"
+import { SessionHarness } from "@openrho/core/session/harness/service"
+import { SessionSearchBuild } from "@openrho/core/session/search-build"
+import { InstallationEvent } from "@openrho/schema/installation-event"
+import { hasPtyConnectTicketURL } from "@openrho/protocol/groups/pty"
+import { hasPersistentPtyConnectTicketURL } from "@openrho/protocol/groups/persistent-pty"
+import { hasBrowserTunnelUpgrade } from "@openrho/protocol/groups/experimental/browser-tunnel"
+import { hasMcpClientTicketURL } from "@openrho/protocol/groups/mcp"
+import { hasMachineFileTicketURL, isMachineLinkUpgrade } from "@openrho/protocol/groups/machine"
+import { isPairingConnectURL } from "@openrho/protocol/groups/server"
+import { Global } from "@openrho/util/global"
 import { Cause, Context, Duration, Effect, Exit, Latch, Layer, Option, Ref, Scope } from "effect"
 import { HttpMiddleware, HttpRouter, HttpServerRequest, HttpServerResponse, UrlParams } from "effect/http"
 import { NetAddress } from "effect/net"
@@ -47,6 +48,8 @@ export interface Lifecycle<E = never, R = never> {
   readonly idle?: Duration.Input
   /** The key the program that started this service holds, which alone can release it; absent, nobody can. */
   readonly releaseKey?: string | undefined
+  /** When the service before this one was stopped to start again, if it was. */
+  readonly stoppedAt?: Effect.Effect<number | undefined>
 }
 
 type App = Effect.Effect<
@@ -69,7 +72,6 @@ export const start = Effect.fn("ServerProcess.start")(function* <E, R>(
   options: ServerOptions,
   lifecycle?: Lifecycle<E, R>,
   transform?: Transform,
-  remoteURLs?: () => ReadonlyArray<string>,
 ) {
   const password = options.password
   if (!password) return yield* Effect.fail(new Error("Missing server password"))
@@ -84,7 +86,7 @@ export const start = Effect.fn("ServerProcess.start")(function* <E, R>(
     const host = address.family === "IPv6" ? `[${address.address}]` : address.address
     return ServerInfo.connectionURLs(`http://${host}:${address.port}`, hostname)
   }
-  const urls = () => [...localURLs(), ...(remoteURLs?.() ?? [])]
+  const urls = () => localURLs()
   const application = yield* Ref.make(Option.none<App>())
   // Off until the routes are up, which is when the flag can be read.
   const machinesFlag = yield* Ref.make(Effect.succeed(false))
@@ -129,6 +131,10 @@ export const start = Effect.fn("ServerProcess.start")(function* <E, R>(
     ),
   )
 
+  // A phone that can reach this computer is a use of the service, until the program that started it quits.
+  let phone = () => false
+  let ended = false
+
   // Built without the startup span: route handlers and background fibers capture this context, and would
   // otherwise nest every request and session turn for the life of the process under one trace.
   const boot = Effect.gen(function* () {
@@ -143,15 +149,22 @@ export const start = Effect.fn("ServerProcess.start")(function* <E, R>(
       applicationScope,
     )
     if (lifecycle) {
-      yield* installRestartContinuity(Context.get(context, SessionRestart.Service)).pipe(
+      yield* installRestartContinuity(Context.get(context, SessionRestart.Service), lifecycle.stoppedAt).pipe(
         Effect.provideService(Scope.Scope, applicationScope),
       )
     }
-    // Automations run from any server process (`service`, `opencode serve`, or `--standalone`); the table holds all their state.
+    // Automations run from any server process (`service`, `openrho serve`, or `--standalone`); the table holds all their state.
     yield* Effect.forkIn(Context.get(context, Automation.Service).run, applicationScope)
     // Likewise the one-time session search build, once a location has sqlite_fts on.
     yield* Effect.forkIn(Context.get(context, SessionSearchBuild.Service).run, applicationScope)
     yield* Effect.forkIn(Context.get(context, SessionMemory.Service).backfill, applicationScope)
+    // Chats written in Claude Code or Codex since the person said yes: at the start, then once an hour.
+    yield* Effect.forkIn(
+      Context.get(context, SessionHarness.Service)
+        .look()
+        .pipe(Effect.ignoreCause, Effect.andThen(Effect.sleep("1 hour")), Effect.forever),
+      applicationScope,
+    )
     const boundAddress = bound.server.address()
     if (boundAddress && typeof boundAddress !== "string") {
       const gateway = Context.get(context, BrowserTunnelGateway.Service)
@@ -198,7 +211,8 @@ export const start = Effect.fn("ServerProcess.start")(function* <E, R>(
           (yield* execution.active).size > 0 ||
           (yield* jobs.runningBackground).length > 0 ||
           runs.running > 0 ||
-          (yield* shells) > 0
+          (yield* shells) > 0 ||
+          (phone() && !(yield* release.requested))
 
         return { using, generation: requests.generation + runs.started }
       })
@@ -210,7 +224,7 @@ export const start = Effect.fn("ServerProcess.start")(function* <E, R>(
           released: release.requested,
           close: (generation) =>
             release.close(activity.pipe(Effect.map((now) => !now.using && now.generation === generation))),
-          shutdown: shutdown.open.pipe(Effect.asVoid),
+          shutdown: Effect.sync(() => (ended = true)).pipe(Effect.andThen(shutdown.open), Effect.asVoid),
           after: lifecycle.idle,
         }),
         applicationScope,
@@ -223,6 +237,12 @@ export const start = Effect.fn("ServerProcess.start")(function* <E, R>(
     return {
       address: bound.http.address,
       shutdown: shutdown.await,
+      phone: {
+        using: (holding: () => boolean) => {
+          phone = holding
+        },
+        ended: () => ended,
+      },
       /** Why managed policy turns off remote access, if it does. */
       remoteAccessDenied: yield* RemoteAccess.make.pipe(Effect.provide(context)),
       updateAvailable: (version: string) =>
@@ -305,9 +325,7 @@ function dispatch(
     const ticket =
       url !== undefined &&
       ((request.method === "GET" &&
-        (hasPtyConnectTicketURL(url) ||
-          hasPersistentPtyConnectTicketURL(url) ||
-          hasMcpClientTicketURL(url))) ||
+        (hasPtyConnectTicketURL(url) || hasPersistentPtyConnectTicketURL(url) || hasMcpClientTicketURL(url))) ||
         ((request.method === "GET" || request.method === "HEAD") && hasMachineFileTicketURL(url)))
     if (
       !(url !== undefined && isPairingConnectURL(url)) &&
@@ -368,10 +386,13 @@ function unavailable(status: Status.State) {
 }
 
 /**
- * The managed server owns restart continuity: at boot it resumes Sessions whose execution claim was
- * never released. Claims are written when execution starts (see SessionExecution), so recovery covers
- * graceful restarts and unclean deaths alike — no shutdown hook participates.
+ * The managed server owns restart continuity: right after an update or a restart of our own, the chats that were at work
+ * go on by themselves. All others stand still: an old chat that wakes asks a model, which costs its person money, and
+ * loads its folder with every helper.
  */
-const installRestartContinuity = Effect.fnUntraced(function* (restart: SessionRestart.Interface) {
-  yield* Effect.forkScoped(restart.resumeSuspendedSessions)
+const installRestartContinuity = Effect.fnUntraced(function* (
+  restart: SessionRestart.Interface,
+  stoppedAt: Effect.Effect<number | undefined> = Effect.succeed(undefined),
+) {
+  yield* Effect.forkScoped(Effect.flatMap(stoppedAt, restart.begin))
 })

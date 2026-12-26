@@ -1,11 +1,11 @@
 export * as SessionErrors from "./error.js"
 
 import { Schema } from "effect"
-import { Agent } from "@opencode/schema/agent"
-import { Skill } from "@opencode/schema/skill"
+import { Agent } from "@openrho/schema/agent"
+import { Skill } from "@openrho/schema/skill"
 import { SessionMessage } from "./message.js"
 import { SessionSchema } from "./schema.js"
-import { SessionError } from "@opencode/schema/session-error"
+import { SessionError } from "@openrho/schema/session-error"
 
 export class NotFoundError extends Schema.TaggedError<NotFoundError>()("Session.NotFoundError", {
   sessionID: SessionSchema.ID,
@@ -106,8 +106,11 @@ export class SkillNotFoundError extends Schema.TaggedError<SkillNotFoundError>()
 
 export class ClosedError extends Schema.TaggedError<ClosedError>()("Session.ClosedError", {
   sessionID: SessionSchema.ID,
+  /** The computer it works on meanwhile, when that is why. */
+  to: Schema.optional(Schema.String),
 }) {
   override get message() {
+    if (this.to) return `This chat runs on ${this.to} now. Bring it back to go on here.`
     return `Session is closed and read-only: ${this.sessionID}`
   }
 }

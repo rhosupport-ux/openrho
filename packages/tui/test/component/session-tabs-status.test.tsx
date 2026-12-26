@@ -156,7 +156,7 @@ for (const orientation of ["horizontal", "vertical"] as const) {
             .captureSpans()
             .lines.flatMap((line) => line.spans)
             .find((span) => span.text.trim() === (attention === "question" ? "?" : "!"))?.fg
-        expect(indicatorColor()?.toInts()).toEqual(theme.hue.accent[200].toInts())
+        expect(indicatorColor()?.toInts()).toEqual(theme.text.feedback.warning.base.toInts())
         const glow = () => {
           const colors = app
             .captureSpans()
@@ -173,7 +173,7 @@ for (const orientation of ["horizontal", "vertical"] as const) {
         expect(full).toBeGreaterThan(0)
         setActive("first")
         await app.renderOnce()
-        expect(indicatorColor()?.toInts()).toEqual(theme.hue.accent[200].toInts())
+        expect(indicatorColor()?.toInts()).toEqual(theme.text.feedback.warning.base.toInts())
         const dim = glow()
         expect(dim).toBeGreaterThan(0)
         expect(dim).toBeLessThan(full)
@@ -280,7 +280,7 @@ test.each([SESSION_SIDEBAR_WIDTH, 18])(
       close() {},
       move() {},
       add() {},
-      detail: () => "opencode",
+      detail: () => "openrho",
       status: (sessionID: string) =>
         sessionID === "second" ? { ...EMPTY_SESSION_TAB_STATUS, busy: busy() } : EMPTY_SESSION_TAB_STATUS,
     } satisfies SessionTabsController

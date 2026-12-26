@@ -1,0 +1,13 @@
+/* The stage: every slide is one fixed page of 1280 x 720, shown one at a time, printed one per page. */
+html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #000; }
+.deck { position: absolute; top: 0; left: 0; width: 1280px; height: 720px; transform-origin: 0 0; }
+.deck > .slide { position: absolute !important; inset: 0 !important; width: 1280px !important; height: 720px !important; margin: 0 !important; box-sizing: border-box; overflow: hidden; visibility: hidden; }
+.deck > .slide.shown { visibility: visible; }
+.deck > .slide *, .deck > .slide *::before, .deck > .slide *::after { box-sizing: border-box; }
+@media print {
+  html, body { overflow: visible !important; height: auto !important; background: none !important; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; animation: none !important; transition: none !important; }
+  .deck { position: static !important; transform: none !important; height: auto !important; }
+  .deck > .slide { position: relative !important; inset: auto !important; visibility: visible !important; overflow: clip !important; contain: strict; break-after: page; break-inside: avoid; }
+  .deck > .slide:last-child { break-after: auto; }
+}

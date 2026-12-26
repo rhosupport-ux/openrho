@@ -214,6 +214,7 @@ export const dict = {
   "ui.tool.shell.timeout": "Έληξε το χρονικό όριο της εντολής",
   "ui.tool.shell.cancelled": "Η εντολή ακυρώθηκε",
   "ui.message.thought": "Σκέψη",
+  "ui.message.thoughtFor": "Σκέψη · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "Έγινε αλλαγή στο μοντέλο {{model}}",
   "ui.sessionTurn.retry.attemptLabel": "Προσπάθεια {{attempt}}",
   "ui.sessionTurn.retry.attemptRetrying": "Προσπάθεια {{attempt}} - {{line}}",

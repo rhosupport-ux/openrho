@@ -1,4 +1,4 @@
-import type { Platform } from "@opencode/app/desktop"
+import type { Platform } from "@openrho/app/desktop"
 import type { ElectronAPI } from "../api-types"
 
 type DesktopOS = Extract<Platform, { platform: "desktop" }>["os"]
@@ -73,8 +73,11 @@ export function createDesktopFiles(api: DesktopFileAPI, os: DesktopOS) {
     openAttachmentPickerDialog,
     openFilePathPickerDialog,
     getPathForFile: (file: File) => attachmentPaths.get(file) ?? api.getPathForFile(file),
-    saveFile: (options: { title?: string; defaultPath?: string }, content: string) =>
-      api.saveFile({ title: options.title, defaultPath: options.defaultPath }, content),
+    saveFile: (options: { title?: string; defaultPath?: string }, content: string | Uint8Array) =>
+      api.saveFile(
+        { title: options.title, defaultPath: options.defaultPath },
+        content instanceof Uint8Array ? content.slice() : content,
+      ),
     openExternal: (url: string) => api.openExternal(url),
     openBrowser: (url: string) => api.openBrowser(url),
     async openPath(path: string, app?: string) {

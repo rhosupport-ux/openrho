@@ -16,7 +16,7 @@ describe("tunnel-log privacy redaction and repeat collapsing", () => {
 
     const log = createTunnelLog(
       (level, message, data) => entries.push({ level, message, data }),
-      "https://opencode.example/path?token=secret",
+      "https://openrho.example/path?token=secret",
     )
 
     const hostile = new Error(
@@ -36,7 +36,7 @@ describe("tunnel-log privacy redaction and repeat collapsing", () => {
     expect(serialized).not.toContain("tkt_123")
     expect(serialized).not.toContain("token=secret")
     expect(serialized).not.toContain("/api/rpc")
-    expect(entries[0]?.data.server).toBe("https://opencode.example")
+    expect(entries[0]?.data.server).toBe("https://openrho.example")
     expect(entries[1]?.data.host).toBe("anoma-ly.slack.com")
     expect(entries[1]?.data.status).toBe(502)
     expect(entries[1]?.data.mode).toBe("failed")
@@ -51,7 +51,7 @@ describe("tunnel-log privacy redaction and repeat collapsing", () => {
       readonly data: Readonly<Record<string, string | number | boolean | undefined>>
     }> = []
 
-    const log = createTunnelLog((level, message, data) => entries.push({ level, message, data }), "https://opencode.example")
+    const log = createTunnelLog((level, message, data) => entries.push({ level, message, data }), "https://openrho.example")
     const err = new TunnelUpgradeError("transport", "disconnected")
 
     for (let i = 0; i < 5; i += 1) {

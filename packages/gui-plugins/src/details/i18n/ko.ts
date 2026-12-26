@@ -54,9 +54,6 @@ export default {
   "mcp.error.status": "연결 실패",
   "mcp.error.actionLabel": "{{name}} 상세 정보",
   "mcp.signIn.open": "{{name}}에 로그인",
-  "mcp.signIn.description":
-    "{{name}}에 로그인할 수 있도록 브라우저가 열립니다. 브라우저가 OpenRho를 실행 중인 컴퓨터에 접근할 수 없다면 리디렉션된 URL을 아래에 붙여넣으세요.",
-  "mcp.signIn.waiting": "인증 대기 중…",
   "mcp.signIn.failed": "인증 실패: {{error}}",
   "mcp.signIn.expired": "인증이 만료되었습니다",
   "mcp.signIn.openBrowser": "브라우저 열기",

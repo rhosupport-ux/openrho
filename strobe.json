@@ -2,32 +2,32 @@
   "build": { "command": "bun run build", "cwd": "packages/app", "output": "packages/app/dist" },
   "serve": { "command": "bun e2e/utils/serve.ts --host 127.0.0.1 --port {port}", "cwd": "packages/app" },
   "apps": {
-    "opencode": {
+    "openrho": {
       "exe": {
-        "windows": "%LOCALAPPDATA%/Programs/ai.opencode.desktop/OpenCode.exe",
-        "macos": "/Applications/OpenCode.app/Contents/MacOS/OpenCode"
+        "windows": "%LOCALAPPDATA%/Programs/ai.openrho.desktop/OpenRho.exe",
+        "macos": "/Applications/OpenRho.app/Contents/MacOS/OpenRho"
       },
-      "unset": ["OPENCODE_*", "OTEL_*", "SENTRY_*"],
+      "unset": ["OPENRHO_*", "OTEL_*", "SENTRY_*"],
       "env": {
-        "OPENCODE_DB": "{home}/.local/share/opencode/opencode.db",
-        "OPENCODE_CONFIG_DIR": "{home}/.config/opencode",
+        "OPENRHO_DB": "{home}/.local/share/openrho/openrho.db",
+        "OPENRHO_CONFIG_DIR": "{home}/.config/openrho",
         "HTTP_PROXY": "http://127.0.0.1:9",
         "HTTPS_PROXY": "http://127.0.0.1:9",
         "NO_PROXY": "localhost,127.0.0.1,::1"
       },
-      "dirs": [".local/share/opencode"],
+      "dirs": [".local/share/openrho"],
       "files": {
-        ".config/opencode/service.json": { "port": "{port}" },
+        ".config/openrho/service.json": { "port": "{port}" },
         "AppData/Local/openrho-updater": "a file, not a folder: the updater cannot stage a download while strobe measures"
       },
-      "guard": [{ "file": "~/.local/state/opencode/service.json", "pid": "pid", "url": "url" }],
-      "protocols": ["opencode"]
+      "guard": [{ "file": "~/.local/state/openrho/service.json", "pid": "pid", "url": "url" }],
+      "protocols": ["openrho"]
     },
-    "opencode-beta": {
-      "extends": "opencode",
+    "openrho-beta": {
+      "extends": "openrho",
       "exe": {
-        "windows": "%LOCALAPPDATA%/Programs/ai.opencode.desktop.beta/OpenCode Beta.exe",
-        "macos": "/Applications/OpenCode Beta.app/Contents/MacOS/OpenCode Beta"
+        "windows": "%LOCALAPPDATA%/Programs/ai.openrho.desktop.beta/OpenRho Beta.exe",
+        "macos": "/Applications/OpenRho Beta.app/Contents/MacOS/OpenRho Beta"
       }
     }
   }

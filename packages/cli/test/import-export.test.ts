@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
-import { OPENCODE_VERSION } from "../src/version"
+import { OPENRHO_VERSION } from "../src/version"
 
 const info = {
   id: "ses_export_test",
@@ -43,7 +43,7 @@ const sanitizedTransfer = {
 }
 
 const status = () =>
-  Response.json({ version: OPENCODE_VERSION, pid: process.pid, urls: [], paths: { tmp: "/tmp/opencode" } })
+  Response.json({ version: OPENRHO_VERSION, pid: process.pid, urls: [], paths: { tmp: "/tmp/openrho" } })
 
 function run(args: string[], stdin?: string) {
   const child = Bun.spawn([process.execPath, "run", "src/index.ts", ...args], {
@@ -151,7 +151,7 @@ test.concurrent("export reports a missing session without a stack trace", async 
 })
 
 test.concurrent("import sends the file unchanged to the resolved location", async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-import-"))
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "openrho-import-"))
   const file = path.join(root, "session.json")
   // The server upgrades transcripts exported by earlier releases, so legacy fields must reach it intact.
   const legacy = {
@@ -199,8 +199,8 @@ test.concurrent("import sends the file unchanged to the resolved location", asyn
   }
 })
 
-test.concurrent("import reports an existing session without a stack trace", async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-import-conflict-"))
+test.concurrent("importing a chat that is already there fails, without a stack trace", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "openrho-import-conflict-"))
   const file = path.join(root, "session.json")
   await fs.writeFile(file, JSON.stringify(transfer))
   const server = Bun.serve({
@@ -222,9 +222,13 @@ test.concurrent("import reports an existing session without a stack trace", asyn
   try {
     const [stdout, stderr, exitCode] = await run(["session", "import", file, "--server", server.url.toString()])
 
-    expect(exitCode).toBe(0)
+    // Nothing came over, so this is a failure, and it says where the chat still is.
+    expect(exitCode).toBe(1)
     expect(stdout).toBe("")
-    expect(stderr).toBe(`Session already exists${os.EOL}`)
+    expect(stderr).toBe(
+      `Nothing was imported: OpenRho already has this chat or some of its messages, and import cannot add to it.${os.EOL}` +
+        `What you tried to bring in is still in ${file}${os.EOL}`,
+    )
   } finally {
     await server.stop(true)
     await fs.rm(root, { recursive: true, force: true })

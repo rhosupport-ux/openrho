@@ -1,14 +1,14 @@
 import { describe, expect } from "bun:test"
 import { createECDH } from "node:crypto"
-import { Effect, Exit, Stream } from "effect"
+import { Effect, Exit, Schema, Stream } from "effect"
 import { TestClock } from "effect/testing"
-import { Bus } from "@opencode/core/bus"
-import { KV } from "@opencode/core/kv"
-import { PushList } from "@opencode/core/push/list"
-import { Push } from "@opencode/schema/push"
-import { Session } from "@opencode/schema/session"
-import { SessionEvent } from "@opencode/schema/session-event"
-import { LayerNode } from "@opencode/util/effect/layer-node"
+import { Bus } from "@openrho/core/bus"
+import { KV } from "@openrho/core/kv"
+import { PushList } from "@openrho/core/push/list"
+import { Push } from "@openrho/schema/push"
+import { Session } from "@openrho/schema/session"
+import { SessionEvent } from "@openrho/schema/session-event"
+import { LayerNode } from "@openrho/util/effect/layer-node"
 import { testEffect } from "./lib/effect"
 import { waitUntil } from "./lib/eventually"
 
@@ -179,6 +179,35 @@ describe("PushList", () => {
 
       yield* list.register(id, { ...input(phoneKey()), settings: { default: "none" } })
       expect((yield* list.info()).devices[0].settings).toEqual({ default: "none" })
+    }),
+  )
+
+  it.effect("takes the kinds a phone turns off at sign-up and in a patch", () =>
+    Effect.gen(function* () {
+      const list = yield* PushList.Service
+      const key = phoneKey()
+      // What the HTTP door decodes must carry the kinds through, not drop them as unknown keys.
+      const patch = Schema.decodeUnknownSync(Push.DevicePatch)({
+        settings: { default: "all", off: ["needs-you"] },
+      })
+      expect(patch.settings?.off).toEqual(["needs-you"])
+      yield* list.register(id, {
+        ...input(key),
+        settings: { default: "all", off: ["needs-you", "other-agents"] },
+      })
+      expect((yield* list.info()).devices[0].settings).toEqual({
+        default: "all",
+        off: ["needs-you", "other-agents"],
+      })
+
+      const updated = yield* list.update(id, { settings: { default: "attention", off: ["finished", "failed"] } })
+      expect(updated.settings).toEqual({ default: "attention", off: ["finished", "failed"] })
+
+      yield* list.register(id, { ...input(key), settings: { default: "all", off: ["failed"] } })
+      expect((yield* list.info()).devices[0].settings).toEqual({ default: "all", off: ["failed"] })
+
+      yield* list.register(id, { ...input(key), settings: { default: "all" } })
+      expect((yield* list.info()).devices[0].settings).toEqual({ default: "all" })
     }),
   )
 

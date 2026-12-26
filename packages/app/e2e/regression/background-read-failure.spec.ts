@@ -1,4 +1,4 @@
-import type { OpenCodeEvent } from "@opencode/client/promise"
+import type { OpenRhoEvent } from "@openrho/client/promise"
 import { expect, test } from "@playwright/test"
 import { openCommandPalette, paletteSession } from "../utils/command-palette"
 
@@ -18,12 +18,12 @@ test("failed event-driven reads report an error and recover without an unhandled
       type: "session.viewed",
       durable: { aggregateID: paletteSession.id, seq: 1, version: 1 },
       data: { sessionID: paletteSession.id, idle: 2 },
-    } as OpenCodeEvent,
+    } as OpenRhoEvent,
   ])
   await requested
   await expect(page.getByText("Request failed", { exact: true })).toBeVisible()
-  await palette.input.fill("copy session")
-  await expect(palette.dialog.getByRole("option", { name: "Copy Session ID", exact: true })).toHaveAttribute(
+  await palette.input.fill("copy chat")
+  await expect(palette.dialog.getByRole("option", { name: "Copy Chat ID", exact: true })).toHaveAttribute(
     "aria-selected",
     "true",
   )
@@ -36,7 +36,7 @@ test("failed event-driven reads report an error and recover without an unhandled
       type: "session.renamed",
       durable: { aggregateID: paletteSession.id, seq: 2, version: 1 },
       data: { sessionID: paletteSession.id, title: "Recovered session" },
-    } as OpenCodeEvent,
+    } as OpenRhoEvent,
   ])
   await expect(page.getByRole("heading", { name: "Recovered session", exact: true })).toBeVisible()
   expect(errors).toEqual([])

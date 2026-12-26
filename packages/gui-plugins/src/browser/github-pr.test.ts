@@ -3,24 +3,24 @@ import { createGitHubPRCache, decodeGitHubPR, parseGitHubPR, type PullRequestRef
 
 describe("parseGitHubPR", () => {
   test("parses valid GitHub PR URLs including subpaths", () => {
-    expect(parseGitHubPR("https://github.com/anomalyco/opencode/pull/66835")).toEqual({
-      owner: "anomalyco",
-      repo: "opencode",
+    expect(parseGitHubPR("https://github.com/example-org/widgets/pull/66835")).toEqual({
+      owner: "example-org",
+      repo: "widgets",
       number: 66835,
-      key: "anomalyco/opencode#66835",
+      key: "example-org/widgets#66835",
     })
-    expect(parseGitHubPR("https://www.github.com/AnomalyCo/OpenCode/pull/42/files?w=1#diff")).toEqual({
-      owner: "AnomalyCo",
-      repo: "OpenCode",
+    expect(parseGitHubPR("https://www.github.com/Example-Org/Widgets/pull/42/files?w=1#diff")).toEqual({
+      owner: "Example-Org",
+      repo: "Widgets",
       number: 42,
-      key: "anomalyco/opencode#42",
+      key: "example-org/widgets#42",
     })
   })
 
   test("rejects non-PR, reserved, and credentialed URLs", () => {
-    expect(parseGitHubPR("https://github.com/anomalyco/opencode/issues/42")).toBeUndefined()
+    expect(parseGitHubPR("https://github.com/example-org/widgets/issues/42")).toBeUndefined()
     expect(parseGitHubPR("https://github.com/settings/tokens/pull/1")).toBeUndefined()
-    expect(parseGitHubPR("https://user:pass@github.com/anomalyco/opencode/pull/1")).toBeUndefined()
+    expect(parseGitHubPR("https://user:pass@github.com/example-org/widgets/pull/1")).toBeUndefined()
     expect(parseGitHubPR("https://gitlab.com/org/repo/pull/1")).toBeUndefined()
   })
 })
@@ -61,7 +61,7 @@ describe("createGitHubPRCache", () => {
       () => time,
     )
 
-    const url = "https://github.com/anomalyco/opencode/pull/66364"
+    const url = "https://github.com/example-org/widgets/pull/66364"
     cache.load(url)
     cache.load(url)
     await Promise.resolve()

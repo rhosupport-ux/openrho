@@ -1,11 +1,12 @@
 export * as WellKnown from "./wellknown.js"
 
-import { Integration } from "@opencode/schema/integration"
+import { Integration } from "@openrho/schema/integration"
 import { Context, Effect, Layer, Ref, Schema, Semaphore } from "effect"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { isDeepStrictEqual } from "node:util"
-import { makeGlobalNode } from "@opencode/util/effect/app-node"
-import { httpClient } from "@opencode/util/effect/app-node-platform"
+import { makeGlobalNode } from "@openrho/util/effect/app-node"
+import { httpClient } from "@openrho/util/effect/app-node-platform"
+import { earlierPlace } from "@openrho/util/legacy-name"
 import { Bus } from "./bus.js"
 import { KV } from "./kv.js"
 
@@ -56,7 +57,7 @@ export interface Interface {
   readonly clearCached: (origin: string) => Effect.Effect<void>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/WellKnown") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/WellKnown") {}
 
 export const Event = {
   Updated: Bus.ephemeral({ type: "wellknown.updated", schema: {} }),
@@ -65,11 +66,19 @@ export const Event = {
 const requestTimeout = "15 seconds"
 
 export const inspect = Effect.fn("WellKnown.inspect")(function* (origin: string) {
-  const url = `${origin.replace(/\/+$/, "")}/.well-known/opencode`
+  const url = `${origin.replace(/\/+$/, "")}/.well-known/openrho`
+  const earlier = earlierPlace(url)
   const http = HttpClient.filterStatusOk(yield* HttpClient.HttpClient)
-  return yield* http.execute(HttpClientRequest.get(url).pipe(HttpClientRequest.acceptJson)).pipe(
-    Effect.flatMap(HttpClientResponse.schemaBodyJson(Manifest)),
-    Effect.timeout(requestTimeout),
+  const read = (place: string) =>
+    http.execute(HttpClientRequest.get(place).pipe(HttpClientRequest.acceptJson)).pipe(
+      Effect.flatMap(HttpClientResponse.schemaBodyJson(Manifest)),
+      Effect.timeout(requestTimeout),
+    )
+  return yield* read(url).pipe(
+    // An organization's server may still answer only where an earlier release asked; its policies must stay in force.
+    Effect.catch((cause) =>
+      earlier === url ? Effect.fail(cause) : read(earlier).pipe(Effect.mapError(() => cause)),
+    ),
     Effect.mapError((cause) => new Error(`Failed to load wellknown manifest from ${url}`, { cause })),
   )
 })

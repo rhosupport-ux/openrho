@@ -1,4 +1,4 @@
-import type { ModelRef, SessionInboxInfo, SessionMessageInfo } from "@opencode/client/promise"
+import type { ModelRef, SessionInboxInfo, SessionMessageInfo } from "@openrho/client/promise"
 import type { SessionMessageHandoff } from "@/session/handoff"
 import { Predicate } from "effect"
 

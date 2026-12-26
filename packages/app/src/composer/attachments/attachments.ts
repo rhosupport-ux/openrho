@@ -1,12 +1,15 @@
+import { fileTrouble } from "./trouble"
+import { picturesOfWords } from "./clipboard"
 import { onCleanup, onMount } from "solid-js"
 import { makeEventListener } from "@solid-primitives/event-listener"
 import { createBlobReference } from "@/runtime/persistence/drafts"
 import { dragOutText, draggingOut } from "@/runtime/platform/drag-out"
-import { uuid } from "@opencode/util/uuid"
+import { uuid } from "@openrho/util/uuid"
 import type { ComposerPrompt } from "../types"
 import type { ImageAttachmentPart, PathAttachmentPart } from "../state"
 import { insertAttachmentMention, isAttachment } from "../prompt-parts"
 import type { AttachmentDestination } from "./destination"
+import { isTextAttachment, rememberFile } from "@/secrets/private"
 import { uploads } from "./uploads"
 
 type PromptTarget = {
@@ -26,6 +29,10 @@ export type ComposerAttachmentConfig = {
   destination: () => AttachmentDestination
   isDialogActive: () => boolean
   duplicate: () => void
+  /** The file goes along, but its reader will find nothing in it, or a password on it. */
+  trouble?: (filename: string, trouble: "empty" | "locked") => void
+  /** Very long text became a file; `undo` puts it into the message instead. Left out, such text stays text. */
+  onLongPaste?: (undo: () => void) => void
   // oxlint-disable-next-line anti-slop/no-unknown-parameters -- a failed attachment is opaque; the host formats it
   onError: (error: unknown) => void
   // oxlint-disable-next-line anti-slop/no-unknown-parameters -- a failed upload is opaque; the host formats it
@@ -87,12 +94,19 @@ export function createComposerAttachments(
     if (!target) return false
     const mime = await attachmentMime(file)
     const destination = input.destination()
+    void fileTrouble(file).then(
+      (trouble) => trouble && input.trouble?.(file.name, trouble),
+      () => undefined,
+    )
 
     if (native(mime, destination.input) && file.size <= MAX_INLINE_BYTES) return addInline(file, mime, target, options)
     const sourcePath = input.getPathForFile?.(file) || undefined
 
-    if (destination.local && sourcePath)
+    if (destination.local && sourcePath) {
+      if (isTextAttachment(file.name, mime)) void rememberFile(sourcePath, file)
+
       return addPath(target, { filename: file.name, mime, path: sourcePath }, options)
+    }
 
     const snapshot = options?.paste
       ? { text: inlineText(target.prompt.current()), cursor: target.prompt.cursor() ?? target.cursor }
@@ -209,7 +223,11 @@ export function createComposerAttachments(
         return undefined
       })
 
-    if (path) addPath(target, { filename: file.name, mime, path }, options)
+    if (path) {
+      // The composer keeps the first megabyte it already read, so the private check never reads the disk again.
+      if (isTextAttachment(file.name, mime)) void rememberFile(path, file)
+      addPath(target, { filename: file.name, mime, path }, options)
+    }
   }
 
   // Callers start this without awaiting it, so a failure (for example a blob write on a full disk)
@@ -244,13 +262,13 @@ export function createComposerAttachments(
       return file ? [file] : []
     })
 
-    if (files.length > 0) {
+    const plainText = clipboardData.getData("text/plain") ?? ""
+
+    if (files.length > 0 && !picturesOfWords(files, plainText)) {
       await addAttachments(files, target, { paste: true })
 
       return
     }
-
-    const plainText = clipboardData.getData("text/plain") ?? ""
 
     if (input.readClipboardImage && !plainText) {
       const file = await input.readClipboardImage()
@@ -266,6 +284,25 @@ export function createComposerAttachments(
       input.focusEditor()
 
       return input.addPart({ type: "text", content: text, start: 0, end: 0 })
+    }
+
+    if (input.onLongPaste && largePaste(text)) {
+      const filename = pastedName(target.prompt.current())
+      const file = new File([text], filename, { type: "text/plain" })
+
+      input.onLongPaste(() => {
+        const parts = target.prompt.current()
+        const next = parts.filter((part) => !(isAttachment(part) && part.filename === filename))
+
+        if (next.length === parts.length) return
+        // The press left the focus on the notice; the caret belongs behind the text that comes back.
+        input.focusEditor()
+        target.prompt.set(next, target.prompt.cursor())
+        put()
+      })
+      void stage(file, "text/plain", target, input.destination())
+
+      return
     }
 
     if (text.includes("\n") || largePaste(text)) {
@@ -296,9 +333,26 @@ export function createComposerAttachments(
       return
     }
 
-    const files = event.dataTransfer?.files
+    const files = Array.from(event.dataTransfer?.files ?? [])
+    const target = capture()
 
-    if (files) await addAttachments(Array.from(files))
+    // Read before the first wait: afterwards the drop holds nothing any more.
+    const folders = new Set(
+      Array.from(event.dataTransfer?.items ?? [])
+        .filter((item) => item.kind === "file")
+        .flatMap((item, index) => (item.webkitGetAsEntry?.()?.isDirectory ? [files[index]] : [])),
+    )
+
+    for (const folder of folders) {
+      const path = folder && input.getPathForFile?.(folder)
+
+      if (target && folder && path && input.destination().local)
+        addPath(target, { filename: folder.name, mime: "application/x-directory", path })
+    }
+
+    const rest = files.filter((file) => !folders.has(file) || !input.destination().local)
+
+    if (rest.length) await addAttachments(rest, target)
   }
 
   onMount(() => {
@@ -356,7 +410,7 @@ function dragType(data: DataTransfer | null) {
 const imageMimes = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"])
 
 // The server rejects inline attachments above this size, so larger media takes the path route.
-const MAX_INLINE_BYTES = 20 * 1024 * 1024
+export const MAX_INLINE_BYTES = 20 * 1024 * 1024
 
 // Mirrors the media the server forwards to the model as message content.
 function native(mime: string, input: AttachmentDestination["input"]) {
@@ -412,6 +466,13 @@ async function attachmentMime(file: File) {
   return "text/plain"
 }
 
+/** The type of a picture the composer sends inline, or undefined when the file is not one of its four kinds. */
+export async function pictureMime(file: File) {
+  const mime = await attachmentMime(file)
+
+  return imageMimes.has(mime) ? mime : undefined
+}
+
 function cursorPosition(editor: HTMLElement) {
   const selection = window.getSelection()
 
@@ -430,7 +491,19 @@ function inlineText(prompt: ComposerPrompt) {
   return prompt.map((part) => (isAttachment(part) ? "" : part.content)).join("")
 }
 
-function largePaste(text: string) {
+function pastedName(prompt: ComposerPrompt) {
+  const taken = new Set(prompt.flatMap((part) => (isAttachment(part) ? [part.filename] : [])))
+
+  const free = (count: number): string => {
+    const name = count === 1 ? "Pasted text.txt" : `Pasted text ${count}.txt`
+
+    return taken.has(name) ? free(count + 1) : name
+  }
+
+  return free(1)
+}
+
+export function largePaste(text: string) {
   if (text.length >= 8000) return true
 
   return text.split("\n").length - 1 >= 120

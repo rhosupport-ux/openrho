@@ -1,26 +1,40 @@
 export * as SkillInstructions from "./instructions.js"
 
-import { makeLocationNode } from "@opencode/util/effect/app-node"
+import { makeLocationNode } from "@openrho/util/effect/app-node"
 import { Context, Effect, Layer, Schema } from "effect"
 import type { PermissionPolicy } from "../permission/policy.js"
 import { Skill } from "../skill.js"
+import { Config } from "../config.js"
 import { Instructions } from "../instructions/index.js"
 
 const Summary = Schema.Struct({
   id: Skill.ID,
   name: Skill.Name,
+  // Empty for a skill the engine chooses by itself: the model only needs to know it can be asked for.
   description: Schema.String,
 })
 type Summary = typeof Summary.Type
 
-const entries = (skills: ReadonlyArray<Summary>) =>
-  skills.flatMap((skill) => [
-    "  <skill>",
-    `    <id>${skill.id}</id>`,
-    `    <name>${skill.name}</name>`,
-    `    <description>${skill.description}</description>`,
-    "  </skill>",
-  ])
+const entries = (skills: ReadonlyArray<Summary>) => {
+  const chosen = skills.filter((skill) => skill.description === "")
+  return [
+    ...skills
+      .filter((skill) => skill.description !== "")
+      .flatMap((skill) => [
+        "  <skill>",
+        `    <id>${skill.id}</id>`,
+        `    <name>${skill.name}</name>`,
+        `    <description>${skill.description}</description>`,
+        "  </skill>",
+      ]),
+    ...(chosen.length === 0
+      ? []
+      : [
+          "  Design skills. The ones that fit a request are already in the conversation; load another only if the person asks for what it names:",
+          `  ${chosen.map((skill) => skill.id).join(", ")}`,
+        ]),
+  ]
+}
 
 const render = (skills: ReadonlyArray<Summary>) =>
   [
@@ -50,20 +64,28 @@ export interface Interface {
   readonly load: (policy: PermissionPolicy.Policy) => Effect.Effect<Instructions.List>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/SkillInstructions") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/SkillInstructions") {}
 
 const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const skills = yield* Skill.Service
+    const config = yield* Config.Service
 
     return Service.of({
       load: Effect.fn("SkillInstructions.load")(function* (policy) {
+        const picks = Config.latest(yield* config.entries(), "pick_skills") ?? true
         const available = Skill.available(yield* skills.list(), policy)
           .flatMap((skill) =>
             skill.description === undefined || skill.autoinvoke === false
               ? []
-              : [{ id: skill.id, name: skill.name, description: skill.description }],
+              : [
+                  {
+                    id: skill.id,
+                    name: skill.name,
+                    description: picks && skill.signals && skill.signals.category !== "job" ? "" : skill.description,
+                  },
+                ],
           )
           .toSorted((a, b) => a.id.localeCompare(b.id))
         return Instructions.make<ReadonlyArray<Summary>>({
@@ -81,4 +103,4 @@ const layer = Layer.effect(
   }),
 )
 
-export const node = makeLocationNode({ service: Service, layer, deps: [Skill.node] })
+export const node = makeLocationNode({ service: Service, layer, deps: [Skill.node, Config.node] })

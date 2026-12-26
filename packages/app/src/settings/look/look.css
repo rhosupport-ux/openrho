@@ -1,0 +1,121 @@
+.or-wave {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.or-look-see {
+  position: relative;
+  display: grid;
+  padding-bottom: var(--rb-space-4);
+  border-radius: var(--rb-radius-l);
+  background: var(--rb-card);
+  overflow: hidden;
+}
+.or-look-see .or-empty {
+  height: 340px;
+}
+.or-look-see .or-empty canvas {
+  width: 320px;
+}
+.or-look-see .or-empty h1 {
+  font-size: 24px;
+}
+.or-look-see .or-empty p {
+  font-size: 15px;
+}
+.or-look-wave {
+  height: 96px;
+  margin: 0 var(--rb-space-5) var(--rb-space-3);
+}
+.or-look-see > .rb-btn {
+  justify-self: center;
+}
+.or-look-pictures,
+.or-look-waves {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: var(--rb-space-2);
+}
+:is(.or-look-pictures, .or-look-waves, .or-look-buttons) > :is(button, label) {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: var(--rb-space-1);
+  padding: var(--rb-space-2);
+  border: 2px solid transparent;
+  border-radius: var(--rb-radius-m);
+  background: var(--rb-card);
+  color: var(--rb-ink);
+  font: inherit;
+  cursor: pointer;
+}
+:is(.or-look-pictures, .or-look-waves, .or-look-buttons) > button[aria-checked="true"] {
+  background: color-mix(in srgb, var(--rb-ink) 14%, var(--rb-card));
+}
+:is(.or-look-pictures, .or-look-waves, .or-look-buttons) > button[aria-checked="true"] small {
+  color: var(--rb-ink);
+}
+.or-look-buttons {
+  display: flex;
+  gap: var(--rb-space-2);
+}
+.or-look-buttons > button {
+  padding: var(--rb-space-3);
+}
+.or-look-button {
+  padding: var(--rb-space-2) var(--rb-space-5);
+  border-radius: var(--rb-radius-pill);
+  font-weight: 600;
+}
+:is(.or-look-pictures, .or-look-waves, .or-look-buttons) small {
+  color: var(--rb-muted);
+  font-size: var(--rb-size-s);
+}
+/* The name says it too, for whoever does not see the color. */
+:is(.or-look-pictures, .or-look-waves) > button[aria-checked="true"] small {
+  color: var(--rb-ink);
+  font-weight: var(--rb-weight-strong);
+}
+.or-look-pictures :is(canvas, .or-look-orb, .or-look-own span) {
+  width: 72px;
+  height: 72px;
+}
+.or-look-orb canvas {
+  object-fit: contain;
+}
+.or-look-own span {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--rb-press);
+}
+.or-look-own input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.or-look-own:has(input:focus-visible) {
+  box-shadow: var(--rb-focus);
+}
+.or-look-waves .or-wave {
+  height: 48px;
+}
+.or-look .rb-li input[type="range"] {
+  width: 180px;
+}
+.or-inks {
+  display: flex;
+  gap: var(--rb-space-2);
+}
+.or-inks button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--rb-ground);
+  cursor: pointer;
+}

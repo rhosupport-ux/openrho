@@ -14,6 +14,7 @@ export const motion = {
   stagger: { digit: 40, item: 35, word: 30, line: 60 },
   blur: { s: 2, m: 4, l: 8, xl: 12 },
   distance: { nudge: 4, rise: 10, shake: 10 },
+  scale: { press: 0.95, lift: 1.05 },
   ease: { out: [0.2, 0, 0, 1], in: [0.4, 0, 1, 1], inout: [0.4, 0, 0.2, 1], gravity: [0.333, 0, 0.667, 0.333] },
   spring: {
     bouncy: { stiffness: 330, damping: 18, mass: 1 },
@@ -275,9 +276,12 @@ export function textSwap(el, text, opts = {}) {
 // the rest fall past. Modelled as a fall from rest one area-height above the top: `fall` (1600 ms) is that whole
 // two-height drop, so a piece crosses the visible area in about 470 ms; negative delays put it mid-fall at the click.
 // It falls through the window, or through opts.within; opts.random replaces Math.random (tests pass a seeded one).
-// Use it for a first purchase only (MOTION.md, "Payments").
+// Use it for a first purchase, and with opts.size for a proven first connection (MOTION.md, "Success moment"):
+//   'big'   70 pieces over the whole window, each seen for its whole fall; it outlives the dialog it came from.
+//   'small' 18 pieces out of the anchor's middle, gone in 700 ms.
 export function confetti(anchor, opts = {}) {
   if (prefersReduced(opts) || !canAnimate(anchor)) return result([]);
+  if (opts.size) return celebrate(anchor, opts);
   const count = opts.count ?? 70, r = anchor.getBoundingClientRect(), rand = opts.random || Math.random;
   const area = opts.within ? opts.within.getBoundingClientRect()
     : { left: 0, top: 0, right: document.documentElement.clientWidth, bottom: document.documentElement.clientHeight };
@@ -307,6 +311,40 @@ export function confetti(anchor, opts = {}) {
       if (lands) {
         anims.push(bit.animate([{ opacity: 1 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }],
           { duration: 1500, delay: delay + t, fill: 'forwards' }));
+      }
+    }
+  } catch {
+    anims.forEach(a => a.cancel()); layer.remove();
+    return result([]);
+  }
+  return result(anims, () => layer.remove());
+}
+
+function celebrate(anchor, opts) {
+  const big = opts.size === 'big', count = opts.count ?? (big ? 70 : 18), rand = opts.random || Math.random;
+  const r = anchor.getBoundingClientRect(), w = document.documentElement.clientWidth, h = window.innerHeight, anims = [];
+  const layer = make('div', 'rb-confetti rb-confetti-top');
+  layer.setAttribute('aria-hidden', 'true');
+  // the layer hangs on the body, so the app's own colours come along by hand
+  const look = getComputedStyle(anchor);
+  for (let i = 1; i <= 5; i++) { const c = look.getPropertyValue(`--rb-confetti-${i}`).trim(); if (c) layer.style.setProperty(`--rb-confetti-${i}`, c); }
+  document.body.append(layer);
+  // over an open modal dialog too: the top layer, where the browser has it
+  if (typeof layer.showPopover === 'function') { layer.setAttribute('popover', 'manual'); try { layer.showPopover(); } catch { layer.removeAttribute('popover'); } }
+  const at = (x, y, turn) => `translate(${px(x)}, ${px(y)}) rotate(${Math.round(turn)}deg)`;
+  try {
+    for (let i = 0; i < count; i++) {
+      const bit = make('span', 'rb-confetti-bit'), turn = rand() * 360, spin = (rand() - 0.5) * 900;
+      layer.append(bit);
+      if (big) {   // started mid-fall, so the first pieces are there as the circle closes
+        const x = (i + rand()) / count * w, drift = (rand() - 0.5) * 120, up = 20 + rand() * h * 0.03;
+        anims.push(bit.animate([{ transform: at(x, -up, turn), easing: ease('gravity') }, { transform: at(x + drift, h + 20, turn + spin) }],
+          { duration: motion.duration.fall, delay: rand() * motion.duration.pop - 250, fill: 'both' }));
+      } else {
+        const way = (i + rand() * 0.8) / count * Math.PI * 2, far = r.width * (0.7 + rand() * 0.45), x = r.left + r.width / 2, y = r.top + r.height / 2;
+        const tx = x + Math.cos(way) * far, ty = y + Math.sin(way) * far;
+        anims.push(bit.animate([{ transform: at(x, y, turn), opacity: 1, easing: ease('out') }, { transform: at(tx, ty, turn + spin * 0.7), opacity: 1, offset: 0.6, easing: ease('in') },
+          { transform: at(tx, ty + 24, turn + spin), opacity: 0 }], { duration: 700, fill: 'both' }));
       }
     }
   } catch {
@@ -773,6 +811,58 @@ export function likeBurst(heart, opts = {}) {
 // with a keyboard and before any script loads.
 // 19, measured f1440-f1450: the chevron moves right about 4 px and its arms open taller, in about 100 ms.
 // 20, measured f1538-f1548: the box fills in about 70 ms while the tick draws itself in about 100 ms.
+
+// ---- selected ---------------------------------------------------------------------------------------------------
+// The house set (2026-12-22): what is selected is one soft fill (components.css draws it as the item's ::before), and
+// it slides to the next item instead of jumping. One observer for the whole page or app: call it once, with the root.
+// It works however the page changes what is selected (a class, an aria attribute, a set drawn again from a string),
+// starts from where the fill is on the screen when it is still on its way, and leaves nothing in the DOM.
+const PICKED = '.rb-on, [aria-selected="true"], [aria-pressed="true"], [aria-current]:not([aria-current="false"])';
+const ITEM = ':is(.rb-seg, .rb-tabs, .rb-chips, [data-rb-slide]) > *, .rb-nv';
+export function slideSelected(root = document, opts = {}) {
+  if (typeof MutationObserver !== 'function' || !root) return () => {};
+  const bySet = new WeakMap(), byName = new Map(), moving = new Set();
+  const box = n => ({ x: n.offsetLeft, y: n.offsetTop, w: n.offsetWidth, h: n.offsetHeight });
+  const look = set => {
+    const items = [...set.children].filter(n => n.matches(ITEM)), on = items.filter(n => n.matches(PICKED));
+    const name = [set.getAttribute('aria-label'), ...items.map(n => n.textContent.trim() || n.getAttribute('aria-label'))].join('|');
+    const was = bySet.get(set) || byName.get(name);
+    if (on.length !== 1 || !on[0].offsetWidth) { bySet.delete(set); byName.delete(name); return; }   // none, several or hidden: no one place to come from
+    const [item] = on, to = box(item), index = items.indexOf(item), now = { index, box: to, from: null, anim: null };
+    bySet.set(set, now); byName.set(name, now);
+    if (!was || prefersReduced(opts) || !canAnimate(item)) return;
+    if (was.index === index) { now.from = was.from; now.anim = was.anim; return; }
+    // its last item where that is now, or the part of the way it had come
+    const last = items[was.index]?.offsetWidth ? box(items[was.index]) : was.box;
+    const part = was.anim?.effect?.getComputedTiming().progress;
+    const from = part == null ? last : Object.fromEntries(Object.keys(last).map(k => [k, was.from[k] + (last[k] - was.from[k]) * part]));
+    was.anim?.cancel();
+    const inset = [from.y - to.y, to.x + to.w - from.x - from.w, to.y + to.h - from.y - from.h, from.x - to.x].map(px).join(' ');
+    now.from = from;
+    now.anim = item.animate([{ inset }, { inset: '0px' }], { duration: motion.duration.base, easing: ease('out'), pseudoElement: '::before' });
+    moving.add(now.anim);
+    const done = () => moving.delete(now.anim);
+    now.anim.finished.then(done, done);
+  };
+  const sets = (node, found = new Set()) => {
+    if (node.nodeType !== 1 && node.nodeType !== 9) return found;
+    if (node.matches?.(ITEM)) found.add(node.parentElement);
+    node.querySelectorAll(ITEM).forEach(n => found.add(n.parentElement));
+    return found;
+  };
+  const watch = new MutationObserver(changes => {
+    const found = new Set();
+    for (const c of changes) {
+      if (c.type === 'attributes') { if (c.target.matches(ITEM)) found.add(c.target.parentElement); } else c.addedNodes.forEach(n => sets(n, found));
+    }
+    found.forEach(set => { if (set?.isConnected) look(set); });
+  });
+  sets(root).forEach(look);
+  watch.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'aria-selected', 'aria-pressed', 'aria-current'] });
+  const touch = () => {};   // Safari shows :active, the house's press, only on a page that listens for touches
+  document.addEventListener('touchstart', touch, { passive: true });
+  return () => { watch.disconnect(); document.removeEventListener('touchstart', touch); moving.forEach(a => a.cancel()); };
+}
 
 // The registry: what each of the 20 is and how it runs. The demo page and the tests walk it.
 export const components = [

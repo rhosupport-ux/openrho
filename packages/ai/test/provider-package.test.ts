@@ -1,6 +1,6 @@
 import { internal } from "../src/api-internal.js"
 import { describe, expect, test } from "bun:test"
-import { model } from "@opencode/ai/providers/openai"
+import { model } from "@openrho/ai/providers/openai"
 import { ai, type LanguageModel } from "../src/effect.js"
 import { Endpoint } from "../src/route/endpoint.js"
 import { inProcessEnv } from "./lib/env.js"
@@ -21,10 +21,10 @@ const failure = (make: () => LanguageModel) => {
 describe("provider package entrypoints", () => {
   test("maps Alibaba API entrypoints onto explicit regional routes", async () => {
     const modules = await Promise.all([
-      import("@opencode/ai/providers/alibaba"),
-      import("@opencode/ai/providers/alibaba/chat"),
-      import("@opencode/ai/providers/alibaba/messages"),
-      import("@opencode/ai/providers/alibaba/responses"),
+      import("@openrho/ai/providers/alibaba"),
+      import("@openrho/ai/providers/alibaba/chat"),
+      import("@openrho/ai/providers/alibaba/messages"),
+      import("@openrho/ai/providers/alibaba/responses"),
     ])
     const settings = {
       region: "eu-central-1",
@@ -48,10 +48,10 @@ describe("provider package entrypoints", () => {
 
   test("maps Moonshot API entrypoints onto provider-owned routes", async () => {
     const modules = await Promise.all([
-      import("@opencode/ai/providers/moonshot"),
-      import("@opencode/ai/providers/moonshot/chat"),
-      import("@opencode/ai/providers/moonshot/messages"),
-      import("@opencode/ai/providers/moonshot/responses"),
+      import("@openrho/ai/providers/moonshot"),
+      import("@openrho/ai/providers/moonshot/chat"),
+      import("@openrho/ai/providers/moonshot/messages"),
+      import("@openrho/ai/providers/moonshot/responses"),
     ])
     const settings = {
       apiKey: "fixture",
@@ -76,19 +76,19 @@ describe("provider package entrypoints", () => {
         "openrouter",
         "https://openrouter.ai/api/v1",
         "openrouter-responses",
-        await import("@opencode/ai/providers/openrouter/responses"),
+        await import("@openrho/ai/providers/openrouter/responses"),
       ],
       [
         "digitalocean",
         "https://inference.do-ai.run/v1",
         "open-responses",
-        await import("@opencode/ai/providers/digitalocean/responses"),
+        await import("@openrho/ai/providers/digitalocean/responses"),
       ],
       [
         "venice",
         "https://api.venice.ai/api/v1",
         "open-responses",
-        await import("@opencode/ai/providers/venice/responses"),
+        await import("@openrho/ai/providers/venice/responses"),
       ],
     ] as const
     const settings = {
@@ -118,8 +118,8 @@ describe("provider package entrypoints", () => {
 
   test("maps Cohere entrypoints onto native and compatibility routes", async () => {
     const modules = await Promise.all([
-      import("@opencode/ai/providers/cohere"),
-      import("@opencode/ai/providers/cohere/chat"),
+      import("@openrho/ai/providers/cohere"),
+      import("@openrho/ai/providers/cohere/chat"),
     ])
     const settings = { apiKey: "fixture", headers: { "x-test": "fixture" }, body: { future_option: true } }
     const routes = [
@@ -137,15 +137,15 @@ describe("provider package entrypoints", () => {
 
   test("maps MiniMax API entrypoints onto provider-owned routes", async () => {
     const modules = await Promise.all([
-      import("@opencode/ai/providers/minimax"),
-      import("@opencode/ai/providers/minimax/messages"),
-      import("@opencode/ai/providers/minimax/chat"),
-      import("@opencode/ai/providers/minimax/responses"),
+      import("@openrho/ai/providers/minimax"),
+      import("@openrho/ai/providers/minimax/messages"),
+      import("@openrho/ai/providers/minimax/chat"),
+      import("@openrho/ai/providers/minimax/responses"),
     ])
     const settings = {
       apiKey: "fixture",
       baseURL: "https://gateway.example/v1",
-      headers: { "x-application": "opencode" },
+      headers: { "x-application": "openrho" },
       body: { service_tier: "priority" },
     }
     const routes = ["messages", "messages", "chat-completions", "responses"]
@@ -161,12 +161,12 @@ describe("provider package entrypoints", () => {
 
   test("maps ZAI and Coding Plan entrypoints onto distinct provider-owned routes", async () => {
     const modules = await Promise.all([
-      import("@opencode/ai/providers/zai"),
-      import("@opencode/ai/providers/zai/chat"),
-      import("@opencode/ai/providers/zai-coding-plan"),
-      import("@opencode/ai/providers/zai-coding-plan/chat"),
-      import("@opencode/ai/providers/zai-coding-plan/messages"),
-      import("@opencode/ai/providers/zai-coding-plan/responses"),
+      import("@openrho/ai/providers/zai"),
+      import("@openrho/ai/providers/zai/chat"),
+      import("@openrho/ai/providers/zai-coding-plan"),
+      import("@openrho/ai/providers/zai-coding-plan/chat"),
+      import("@openrho/ai/providers/zai-coding-plan/messages"),
+      import("@openrho/ai/providers/zai-coding-plan/responses"),
     ])
     const routes = [
       "chat-completions",
@@ -193,11 +193,11 @@ describe("provider package entrypoints", () => {
   })
 
   test("maps DeepInfra package settings onto its native executable model", async () => {
-    const DeepInfra = await import("@opencode/ai/providers/deepinfra")
+    const DeepInfra = await import("@openrho/ai/providers/deepinfra")
     const settings = {
       apiKey: "fixture",
       baseURL: "https://provider.example.test/v1/",
-      headers: { "x-application": "opencode" },
+      headers: { "x-application": "openrho" },
       body: { service_tier: "priority" },
       reasoningEffort: "high" as const,
     }
@@ -212,8 +212,8 @@ describe("provider package entrypoints", () => {
 
   test("maps Cloudflare package settings onto provider-owned models", async () => {
     const [gateway, workers] = await Promise.all([
-      import("@opencode/ai/providers/cloudflare-ai-gateway"),
-      import("@opencode/ai/providers/cloudflare-workers-ai"),
+      import("@openrho/ai/providers/cloudflare-ai-gateway"),
+      import("@openrho/ai/providers/cloudflare-workers-ai"),
     ])
     const cases = [
       [gateway.model, gateway.cloudflareAIGateway],
@@ -224,25 +224,25 @@ describe("provider package entrypoints", () => {
       const selected = entrypoint("provider-model", {
         accountId: "account",
         apiKey: "fixture",
-        headers: { "x-application": "opencode" },
+        headers: { "x-application": "openrho" },
         body: { custom: true },
         reasoningEffort: "high",
       })
       expect(selected.provider).toBe(configured.id)
       expect(selected.api.baseURL).toBe(configured.model("provider-model").api.baseURL)
-      expect(selected.options?.http?.headers).toMatchObject({ "x-application": "opencode" })
+      expect(selected.options?.http?.headers).toMatchObject({ "x-application": "openrho" })
       expect(selected.options?.http?.body).toEqual({ custom: true })
       expect(selected.options?.native).toEqual({ reasoningEffort: "high" })
     }
   })
 
   test("maps OpenRouter and xAI package settings onto executable models", async () => {
-    const OpenRouter = await import("@opencode/ai/providers/openrouter")
-    const XAI = await import("@opencode/ai/providers/xai")
+    const OpenRouter = await import("@openrho/ai/providers/openrouter")
+    const XAI = await import("@openrho/ai/providers/xai")
     const settings = {
       apiKey: "fixture",
       baseURL: "https://provider.example.test/v1",
-      headers: { "x-application": "opencode" },
+      headers: { "x-application": "openrho" },
       body: { service_tier: "priority" },
     }
     const openrouter = OpenRouter.model("anthropic/claude-sonnet-4", {
@@ -267,23 +267,23 @@ describe("provider package entrypoints", () => {
     const selected = model("gpt-5", {
       apiKey: "fixture",
       baseURL: "https://api.openai.test/v1",
-      headers: { "x-application": "opencode" },
+      headers: { "x-application": "openrho" },
       body: { service_tier: "priority" },
       unrelatedInheritedSetting: true,
     })
 
     expect(selected.api.name).toBe("responses")
-    expect(selected.options?.http?.headers).toEqual({ "x-application": "opencode" })
+    expect(selected.options?.http?.headers).toEqual({ "x-application": "openrho" })
     expect(selected.options?.http?.body).toEqual({ service_tier: "priority" })
   })
 
   test("maps OpenAI-compatible Responses settings onto the executable model", async () => {
-    const OpenAICompatibleResponses = await import("@opencode/ai/providers/openai-compatible/responses")
+    const OpenAICompatibleResponses = await import("@openrho/ai/providers/openai-compatible/responses")
     const selected = OpenAICompatibleResponses.model("custom-model", {
       apiKey: "fixture",
       baseURL: "https://responses.example.test/v1",
       provider: "example",
-      headers: { "x-application": "opencode" },
+      headers: { "x-application": "openrho" },
       body: { service_tier: "priority" },
       reasoningEffort: "low",
       store: true,
@@ -295,7 +295,7 @@ describe("provider package entrypoints", () => {
       baseURL: "https://responses.example.test/v1",
       path: "/responses",
     })
-    expect(selected.options?.http?.headers).toEqual({ "x-application": "opencode" })
+    expect(selected.options?.http?.headers).toEqual({ "x-application": "openrho" })
     expect(selected.options?.http?.body).toEqual({ service_tier: "priority" })
     expect(selected.options?.native).toEqual({
       reasoningEffort: "low",
@@ -305,12 +305,12 @@ describe("provider package entrypoints", () => {
   })
 
   test("maps Anthropic-compatible settings onto the executable model", async () => {
-    const AnthropicCompatible = await import("@opencode/ai/providers/anthropic-compatible")
+    const AnthropicCompatible = await import("@openrho/ai/providers/anthropic-compatible")
     const selected = AnthropicCompatible.model("compatible-model", {
       apiKey: "fixture",
       baseURL: "https://messages.example.test/v1",
       provider: "example",
-      headers: { "x-application": "opencode" },
+      headers: { "x-application": "openrho" },
       body: { metadata: { user_id: "user_1" } },
       effort: "low",
     })
@@ -328,13 +328,13 @@ describe("provider package entrypoints", () => {
         body: {},
       }).toString(),
     ).toBe("https://messages.example.test/v1/messages")
-    expect(selected.options?.http?.headers).toEqual({ "x-application": "opencode" })
+    expect(selected.options?.http?.headers).toEqual({ "x-application": "openrho" })
     expect(selected.options?.http?.body).toEqual({ metadata: { user_id: "user_1" } })
     expect(selected.options?.native).toEqual({ effort: "low" })
   })
 
   test("maps Anthropic provider options onto the executable model", async () => {
-    const Anthropic = await import("@opencode/ai/providers/anthropic")
+    const Anthropic = await import("@openrho/ai/providers/anthropic")
     const selected = Anthropic.model("claude-sonnet-4-6", {
       apiKey: "fixture",
       thinking: { type: "adaptive" },
@@ -345,7 +345,7 @@ describe("provider package entrypoints", () => {
   })
 
   test("requires an Anthropic-compatible base URL when the model is made", async () => {
-    const AnthropicCompatible = await import("@opencode/ai/providers/anthropic-compatible")
+    const AnthropicCompatible = await import("@openrho/ai/providers/anthropic-compatible")
     const selected = () =>
       // oxlint-disable-next-line no-restricted-globals -- This test intentionally bypasses static required-option checks.
       Reflect.apply(AnthropicCompatible.model, undefined, ["compatible-model", { apiKey: "fixture" }])
@@ -355,7 +355,7 @@ describe("provider package entrypoints", () => {
   })
 
   test("requires an OpenAI-compatible base URL when the model is made", async () => {
-    const OpenAICompatible = await import("@opencode/ai/providers/openai-compatible")
+    const OpenAICompatible = await import("@openrho/ai/providers/openai-compatible")
     // oxlint-disable-next-line no-restricted-globals -- This test intentionally bypasses static required-option checks.
     const selected = () => Reflect.apply(OpenAICompatible.model, undefined, ["compatible-model", { apiKey: "fixture" }])
     expect(await failure(selected)).toEqual(
@@ -364,8 +364,8 @@ describe("provider package entrypoints", () => {
   })
 
   test("rejects conflicting Anthropic-compatible auth settings when the model is made", async () => {
-    const Anthropic = await import("@opencode/ai/providers/anthropic")
-    const AnthropicCompatible = await import("@opencode/ai/providers/anthropic-compatible")
+    const Anthropic = await import("@openrho/ai/providers/anthropic")
+    const AnthropicCompatible = await import("@openrho/ai/providers/anthropic-compatible")
     expect(
       await failure(() =>
         // oxlint-disable-next-line no-restricted-globals -- This test intentionally passes a statically invalid option combination.
@@ -401,13 +401,13 @@ describe("provider package entrypoints", () => {
   })
 
   test("selects Azure API entrypoints with the same model contract", async () => {
-    const Azure = await import("@opencode/ai/providers/azure")
-    const AzureChat = await import("@opencode/ai/providers/azure/chat")
-    const AzureResponses = await import("@opencode/ai/providers/azure/responses")
+    const Azure = await import("@openrho/ai/providers/azure")
+    const AzureChat = await import("@openrho/ai/providers/azure/chat")
+    const AzureResponses = await import("@openrho/ai/providers/azure/responses")
     const settings = {
       apiKey: "fixture",
-      resourceName: "opencode-test",
-      headers: { "x-application": "opencode" },
+      resourceName: "openrho-test",
+      headers: { "x-application": "openrho" },
       body: { service_tier: "priority" },
     }
 
@@ -416,17 +416,17 @@ describe("provider package entrypoints", () => {
 
     expect(Azure.model("deployment", settings).api.name).toBe("responses")
     expect(responses.api.name).toBe("responses")
-    expect(responses.api.baseURL).toBe("https://opencode-test.openai.azure.com/openai/v1")
-    expect(responses.options?.http?.headers).toEqual({ "x-application": "opencode" })
+    expect(responses.api.baseURL).toBe("https://openrho-test.openai.azure.com/openai/v1")
+    expect(responses.options?.http?.headers).toEqual({ "x-application": "openrho" })
     expect(responses.options?.http?.body).toEqual({ service_tier: "priority" })
     expect(chat.api.name).toBe("chat-completions")
   })
 
   test("constructs Azure deployment URLs and preserves custom gateway URLs", async () => {
-    const Azure = await import("@opencode/ai/providers/azure")
+    const Azure = await import("@openrho/ai/providers/azure")
     const deployment = Azure.model("custom-deployment", {
       apiKey: "fixture",
-      resourceName: "opencode-test",
+      resourceName: "openrho-test",
       apiVersion: "2025-01-01-preview",
       useDeploymentBasedUrls: true,
     })
@@ -436,7 +436,7 @@ describe("provider package entrypoints", () => {
     })
 
     expect(internal(deployment.api)).toMatchObject({
-      baseURL: "https://opencode-test.openai.azure.com/openai/deployments/custom-deployment",
+      baseURL: "https://openrho-test.openai.azure.com/openai/deployments/custom-deployment",
       query: { "api-version": "2025-01-01-preview" },
     })
     expect(
@@ -445,26 +445,26 @@ describe("provider package entrypoints", () => {
         body: {},
       }).toString(),
     ).toBe(
-      "https://opencode-test.openai.azure.com/openai/deployments/custom-deployment/responses?api-version=2025-01-01-preview",
+      "https://openrho-test.openai.azure.com/openai/deployments/custom-deployment/responses?api-version=2025-01-01-preview",
     )
     expect(gateway.api.baseURL).toBe("https://gateway.example/azure")
     expect(internal(gateway.api).query).toBeUndefined()
   })
 
   test("maps Google package settings onto the Gemini model", async () => {
-    const Google = await import("@opencode/ai/providers/google")
-    const GoogleInteractions = await import("@opencode/ai/providers/google/interactions")
+    const Google = await import("@openrho/ai/providers/google")
+    const GoogleInteractions = await import("@openrho/ai/providers/google/interactions")
     const selected = Google.model("gemini-2.5-flash", {
       apiKey: "fixture",
       baseURL: "https://generativelanguage.test/v1beta",
-      headers: { "x-application": "opencode" },
+      headers: { "x-application": "openrho" },
       body: { safetySettings: [] },
       thinkingConfig: { thinkingBudget: 1_024 },
     })
 
     expect(selected.api.name).toBe("generate-content")
     expect(selected.api.baseURL).toBe("https://generativelanguage.test/v1beta")
-    expect(selected.options?.http?.headers).toEqual({ "x-application": "opencode" })
+    expect(selected.options?.http?.headers).toEqual({ "x-application": "openrho" })
     expect(selected.options?.http?.body).toEqual({ safetySettings: [] })
     expect(selected.options?.native).toEqual({ thinkingConfig: { thinkingBudget: 1_024 } })
     const interactions = GoogleInteractions.model("gemini-3.8-flash", {
@@ -482,13 +482,13 @@ describe("provider package entrypoints", () => {
   })
 
   test("selects Vertex entrypoints with the same model contract", async () => {
-    const GoogleVertex = await import("@opencode/ai/providers/google-vertex")
-    const GoogleVertexChat = await import("@opencode/ai/providers/google-vertex/chat")
-    const GoogleVertexResponses = await import("@opencode/ai/providers/google-vertex/responses")
-    const GoogleVertexMessages = await import("@opencode/ai/providers/google-vertex/messages")
+    const GoogleVertex = await import("@openrho/ai/providers/google-vertex")
+    const GoogleVertexChat = await import("@openrho/ai/providers/google-vertex/chat")
+    const GoogleVertexResponses = await import("@openrho/ai/providers/google-vertex/responses")
+    const GoogleVertexMessages = await import("@openrho/ai/providers/google-vertex/messages")
     const gemini = GoogleVertex.model("gemini-3.5-flash", {
       apiKey: "fixture",
-      headers: { "x-application": "opencode" },
+      headers: { "x-application": "openrho" },
       body: { safetySettings: [] },
     })
     const messages = GoogleVertexMessages.model("claude-sonnet-4-6", {
@@ -510,7 +510,7 @@ describe("provider package entrypoints", () => {
     expect(gemini.api.name).toBe("generate-content")
     expect(internal(gemini.api).protocol.id).toBe("gemini")
     expect(gemini.api.baseURL).toBe("https://aiplatform.googleapis.com/v1/publishers/google")
-    expect(gemini.options?.http?.headers).toEqual({ "x-application": "opencode" })
+    expect(gemini.options?.http?.headers).toEqual({ "x-application": "openrho" })
     expect(gemini.options?.http?.body).toEqual({ safetySettings: [] })
     expect(
       GoogleVertex.model("gemini-3.5-flash", {
@@ -543,12 +543,12 @@ describe("provider package entrypoints", () => {
   })
 
   test("maps Vertex Interactions package settings onto the shared protocol", async () => {
-    const GoogleVertexInteractions = await import("@opencode/ai/providers/google-vertex/interactions")
+    const GoogleVertexInteractions = await import("@openrho/ai/providers/google-vertex/interactions")
     const selected = GoogleVertexInteractions.model("gemini-3.8-flash", {
       accessToken: "fixture",
       project: "vertex-project",
       location: "global",
-      headers: { "x-application": "opencode" },
+      headers: { "x-application": "openrho" },
       body: { generation_config: { temperature: 0.5 } },
       thinkingLevel: "low",
       store: false,
@@ -560,17 +560,17 @@ describe("provider package entrypoints", () => {
       path: "/interactions",
       query: { alt: "sse" },
     })
-    expect(selected.options?.http?.headers).toEqual({ "x-application": "opencode" })
+    expect(selected.options?.http?.headers).toEqual({ "x-application": "openrho" })
     expect(selected.options?.http?.body).toEqual({ generation_config: { temperature: 0.5 } })
     expect(selected.options?.native).toEqual({ thinkingLevel: "low", store: false })
   })
 
   test("rejects conflicting Vertex auth settings when the model is made", async () => {
-    const GoogleVertex = await import("@opencode/ai/providers/google-vertex")
-    const GoogleVertexChat = await import("@opencode/ai/providers/google-vertex/chat")
-    const GoogleVertexMessages = await import("@opencode/ai/providers/google-vertex/messages")
-    const GoogleVertexResponses = await import("@opencode/ai/providers/google-vertex/responses")
-    const Providers = await import("@opencode/ai/providers")
+    const GoogleVertex = await import("@openrho/ai/providers/google-vertex")
+    const GoogleVertexChat = await import("@openrho/ai/providers/google-vertex/chat")
+    const GoogleVertexMessages = await import("@openrho/ai/providers/google-vertex/messages")
+    const GoogleVertexResponses = await import("@openrho/ai/providers/google-vertex/responses")
+    const Providers = await import("@openrho/ai/providers")
     expect(
       await failure(() =>
         // oxlint-disable-next-line no-restricted-globals -- This test intentionally passes a statically invalid option combination.
@@ -666,8 +666,8 @@ const keys = { accessKeyId: "AKIDEXAMPLE", secretAccessKey: "secret" }
 
 describe("provider package settings", () => {
   test("reads Bedrock regions from settings, then credentials, then the environment", async () => {
-    const Bedrock = await import("@opencode/ai/providers/amazon-bedrock")
-    const Mantle = await import("@opencode/ai/providers/amazon-bedrock/mantle/chat")
+    const Bedrock = await import("@openrho/ai/providers/amazon-bedrock")
+    const Mantle = await import("@openrho/ai/providers/amazon-bedrock/mantle/chat")
     const converse = (settings: Record<string, unknown>) =>
       loose(Bedrock.model, "anthropic.claude-sonnet-4-6", settings)
     const runtime = (region: string) => `https://bedrock-runtime.${region}.amazonaws.com`
@@ -697,8 +697,8 @@ describe("provider package settings", () => {
   })
 
   test("checks Bedrock auth modes against apiKey and AWS_BEARER_TOKEN_BEDROCK", async () => {
-    const Bedrock = await import("@opencode/ai/providers/amazon-bedrock")
-    const Mantle = await import("@opencode/ai/providers/amazon-bedrock/mantle")
+    const Bedrock = await import("@openrho/ai/providers/amazon-bedrock")
+    const Mantle = await import("@openrho/ai/providers/amazon-bedrock/mantle")
     const converse = (settings: Record<string, unknown>) =>
       loose(Bedrock.model, "anthropic.claude-sonnet-4-6", settings)
 
@@ -723,7 +723,7 @@ describe("provider package settings", () => {
   })
 
   test("reads Vertex projects, locations and Express Mode keys with the previous precedence", async () => {
-    const Vertex = await import("@opencode/ai/providers/google-vertex")
+    const Vertex = await import("@openrho/ai/providers/google-vertex")
     const gemini = (settings: Record<string, unknown>) => loose(Vertex.model, "gemini-3.5-flash", settings)
     const publisher = (host: string, project: string, location: string) =>
       `https://${host}/v1beta1/projects/${project}/locations/${location}/publishers/google`
@@ -773,10 +773,10 @@ describe("provider package settings", () => {
   })
 
   test("keeps the previous connection keys", async () => {
-    const Groq = await import("@opencode/ai/providers/groq")
-    const OpenAI = await import("@opencode/ai/providers/openai")
-    const Alibaba = await import("@opencode/ai/providers/alibaba")
-    const Bedrock = await import("@opencode/ai/providers/amazon-bedrock")
+    const Groq = await import("@openrho/ai/providers/groq")
+    const OpenAI = await import("@openrho/ai/providers/openai")
+    const Alibaba = await import("@openrho/ai/providers/alibaba")
+    const Bedrock = await import("@openrho/ai/providers/amazon-bedrock")
 
     // Only apiKey, baseURL, headers and body are connection settings; a "query" key is a provider option.
     const groq = loose(Groq.model, "llama-3.3-70b", { apiKey: "k", query: { q: "1" } })

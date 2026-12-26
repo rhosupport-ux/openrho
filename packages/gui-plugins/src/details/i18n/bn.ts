@@ -54,9 +54,6 @@ export default {
   "mcp.error.status": "সংযোগ ব্যর্থ হয়েছে",
   "mcp.error.actionLabel": "{{name}}-এর বিবরণ",
   "mcp.signIn.open": "{{name}}-এ সাইন ইন করুন",
-  "mcp.signIn.description":
-    "{{name}}-এ সাইন ইন করার জন্য আপনার ব্রাউজার খুলবে। এটি যদি OpenRho চালানো মেশিনে পৌঁছাতে না পারে, তবে যে URL-এ রিডাইরেক্ট করা হয়েছে সেটি নিচে পেস্ট করুন।",
-  "mcp.signIn.waiting": "অনুমোদনের জন্য অপেক্ষা করা হচ্ছে…",
   "mcp.signIn.failed": "অনুমোদন ব্যর্থ হয়েছে: {{error}}",
   "mcp.signIn.expired": "অনুমোদনের মেয়াদ শেষ হয়েছে",
   "mcp.signIn.openBrowser": "ব্রাউজার খুলুন",

@@ -1,9 +1,10 @@
-import { DialogProvider, useDialog } from "@opencode/ui/context/dialog"
+import type { PasswordItem, PasswordState } from "./passwords/ipc"
+import { DialogProvider, useDialog } from "@openrho/ui/context/dialog"
 import type { Component, JSX } from "solid-js"
 import { createStore, produce } from "solid-js/store"
 import { render } from "solid-js/web"
-import { liveAccessor, PluginContext } from "@opencode/plugin/gui/host"
-import type { ConfirmOptions, Context, SetupContext, Ui } from "@opencode/plugin/gui"
+import { liveAccessor, PluginContext } from "@openrho/plugin/gui/host"
+import type { ConfirmOptions, Context, SetupContext, Ui } from "@openrho/plugin/gui"
 import browserEn from "./i18n/en"
 import type definition from "./index"
 import type { ExtensionAccess, ExtensionCompatibility, ImportResult, InstallResult, ProfileSource } from "./profile/ipc"
@@ -47,8 +48,8 @@ const sampleExtensionEntries: readonly (readonly [string, readonly SampleExtensi
         access: ["allSites", "cookies"],
       },
       {
-        id: "opencodebrowseextension000000000",
-        name: "OpenCode Browse",
+        id: "openrhobrowseextension000000000",
+        name: "OpenRho Browse",
         version: "1.0.2",
         icon: badge("#1f2328", "#ffffff", '<rect x="5" y="5" width="10" height="10" rx="2" fill="none" stroke="FG" stroke-width="1.8"/>'),
         compatibility: { level: "unsupported", cause: "startup", missing: ["native", "sidePanel"] },
@@ -96,6 +97,8 @@ export function mountBrowserSettings(input: {
   historyKept?: boolean
   clearFails?: boolean
   file?: { imported: number; failed: number } | "unreadable"
+  /** The saved sign-ins the page lists. */
+  passwords?: readonly PasswordItem[]
 }) {
   const host = document.createElement("main")
   host.dataset.testid = "browser-settings-fixture"
@@ -142,8 +145,28 @@ export function mountBrowserSettings(input: {
       }))
     : []
 
+  const [saved, setSaved] = createStore<{ items: readonly PasswordItem[] }>({ items: input.passwords ?? [] })
+
+  const passwords: PasswordState = {
+    safe: input.passwords ? "ready" : "loading",
+    offer: true,
+    agent: "ask",
+    passkeys: false,
+    passkeysHere: false,
+    quiet: 0,
+    items: [],
+  }
+
   const client = {
-    state: () => ({ extensions: initialInstalled, remoteSignIns: false, decisions: [] }),
+    state: () => ({
+      ...passwords,
+      items: saved.items,
+      extensions: initialInstalled,
+      remoteSignIns: false,
+      decisions: [],
+    }),
+    prepare: async () => undefined,
+    remove: async (item: { id: string }) => setSaved("items", (items) => items.filter((entry) => entry.id !== item.id)),
     on: () => () => undefined,
     sources: async () => (input.extensions ? [...sampleSources] : []),
     summary: async () => ({ cookies: 0, persistent: true }),

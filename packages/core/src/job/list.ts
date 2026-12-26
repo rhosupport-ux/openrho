@@ -1,6 +1,6 @@
 export * as JobList from "./list.js"
 
-import { Job } from "@opencode/schema/job"
+import { Job } from "@openrho/schema/job"
 import { asc } from "drizzle-orm"
 import { Effect, Schema, SynchronizedRef } from "effect"
 import type { Database } from "../database/database.js"
@@ -23,6 +23,8 @@ function toItem(input: {
   readonly status: Job.Status
   readonly title?: string | null
   readonly started: number
+  readonly output?: string | null
+  readonly error?: string | null
   readonly completed?: number
   readonly recovery: Recovery
 }): Job.Info {
@@ -32,6 +34,9 @@ function toItem(input: {
     ...(input.completed !== undefined ? { completed: input.completed } : {}),
   }
   const recovery = input.recovery
+  const output = input.output ?? undefined
+  const error = input.error ?? undefined
+  const result = { ...(output !== undefined ? { output } : {}), ...(error !== undefined ? { error } : {}) }
   if (recovery.kind === "codemode")
     return {
       kind: "codemode",
@@ -39,6 +44,7 @@ function toItem(input: {
       sessionID: recovery.sessionID,
       status: input.status,
       time,
+      ...result,
       ...(title !== undefined ? { title } : {}),
     }
   if (recovery.kind === "shell") {
@@ -49,6 +55,7 @@ function toItem(input: {
       status: input.status,
       ...(title !== undefined ? { title } : {}),
       time,
+      ...result,
       shellID: recovery.shellID,
       command: recovery.command,
     }
@@ -61,6 +68,7 @@ function toItem(input: {
       status: input.status,
       ...(title !== undefined ? { title } : {}),
       time,
+      ...result,
       childSessionID: recovery.childSessionID,
       agent: recovery.agent,
       description: recovery.description,
@@ -74,6 +82,7 @@ function toItem(input: {
       status: input.status,
       ...(title !== undefined ? { title } : {}),
       time,
+      ...result,
       path: recovery.path,
     }
   return {
@@ -83,6 +92,7 @@ function toItem(input: {
     status: input.status,
     ...(title !== undefined ? { title } : {}),
     time,
+    ...result,
     path: recovery.path,
     model: recovery.model,
   }
@@ -96,6 +106,8 @@ export function item(info: Info, recovery: Recovery): Job.Info {
     title: info.title,
     started: info.started_at,
     completed: info.completed_at,
+    output: info.output,
+    error: info.error,
     recovery,
   })
 }
@@ -136,6 +148,8 @@ export function read<Entry extends Live>(
           title: sameGeneration && live.info.title !== undefined ? live.info.title : row.title,
           started: row.time_created,
           completed,
+          output: sameGeneration ? live.info.output : row.output,
+          error: sameGeneration ? live.info.error : row.error,
           recovery: recovery.value,
         }),
       )
@@ -151,6 +165,8 @@ export function read<Entry extends Live>(
           title: live.info.title,
           started: live.info.started_at,
           completed: live.info.completed_at,
+          output: live.info.output,
+          error: live.info.error,
           recovery: live.recovery,
         }),
       )

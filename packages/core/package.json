@@ -1,12 +1,12 @@
 {
   "$schema": "https://json.schemastore.org/package.json",
   "version": "2.5.1",
-  "name": "@opencode/core",
+  "name": "@openrho/core",
   "type": "module",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/anomalyco/opencode.git",
+    "url": "git+https://github.com/rhobear75/rho.git",
     "directory": "packages/core"
   },
   "publishConfig": {
@@ -64,6 +64,10 @@
       "node": "./src/filesystem/fff.node.ts",
       "default": "./src/filesystem/fff.bun.ts"
     },
+    "#watcher-room": {
+      "bun": "./src/filesystem/watcher-room.bun.ts",
+      "default": "./src/filesystem/watcher-room.ts"
+    },
     "#photon-wasm": {
       "workerd": "./src/image/photon-wasm.workerd.ts",
       "bun": "./src/image/photon-wasm.bun.ts",
@@ -81,6 +85,10 @@
       "bun": "./src/effect/websocket-constructor/websocket-constructor.bun.ts",
       "node": "./src/effect/websocket-constructor/websocket-constructor.node.ts",
       "default": "./src/effect/websocket-constructor/websocket-constructor.node.ts"
+    },
+    "#dpapi": {
+      "bun": "./src/rho/dpapi.bun.ts",
+      "default": "./src/rho/dpapi.ts"
     },
     "#config-host": {
       "bun": "./src/config/host.bun.ts",
@@ -109,7 +117,7 @@
     "@number0/iroh-linux-x64-musl": "1.2.0",
     "@number0/iroh-win32-arm64-msvc": "1.2.0",
     "@number0/iroh-win32-x64-msvc": "1.2.0",
-    "@opencode/http-recorder": "workspace:*",
+    "@openrho/http-recorder": "workspace:*",
     "@parcel/watcher-darwin-arm64": "2.5.1",
     "@parcel/watcher-darwin-x64": "2.5.1",
     "@parcel/watcher-linux-arm64-glibc": "2.5.1",
@@ -120,11 +128,15 @@
     "@parcel/watcher-win32-x64": "2.5.1",
     "@tsconfig/bun": "catalog:",
     "@types/bun": "catalog:",
+    "@types/cross-spawn": "catalog:",
     "@types/node": "catalog:",
+    "@types/pacote": "11.1.8",
+    "@types/semver": "catalog:",
     "@types/which": "3.0.4",
     "drizzle-kit": "catalog:",
     "fast-check": "catalog:",
-    "miniflare": "4.20260708.1"
+    "miniflare": "4.20260708.1",
+    "tar": "7.5.1"
   },
   "dependencies": {
     "@ai-sdk/provider": "3.0.19",
@@ -138,17 +150,18 @@
     "@modelcontextprotocol/client": "2.4.0",
     "@modelcontextprotocol/core": "2.4.0",
     "@modelcontextprotocol/server": "2.4.0",
+    "@openrho/ai": "workspace:*",
+    "@openrho/codemode": "workspace:*",
+    "@openrho/plugin": "workspace:*",
+    "@openrho/plugin-browser": "workspace:*",
     "@opencode/pty": "0.6.0",
-    "@opencode/ai": "workspace:*",
-    "@opencode/codemode": "workspace:*",
-    "@opencode/plugin": "workspace:*",
-    "@opencode/plugin-browser": "workspace:*",
-    "@opencode/schema": "workspace:*",
-    "@opencode/util": "workspace:*",
+    "@openrho/schema": "workspace:*",
+    "@openrho/util": "workspace:*",
     "@parcel/watcher": "2.5.1",
     "@silvia-odwyer/photon-node": "0.3.4",
     "@standard-schema/spec": "catalog:",
     "bun-pty": "0.4.11",
+    "cross-spawn": "catalog:",
     "diff": "catalog:",
     "drizzle-orm": "catalog:",
     "effect": "catalog:",
@@ -162,8 +175,11 @@
     "jose": "6.0.11",
     "jsonc-parser": "3.3.1",
     "mime-types": "3.0.2",
+    "pacote": "21.5.1",
+    "semver": "catalog:",
     "undici": "8.12.3",
     "which": "6.0.1",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "zod": "catalog:"
   },
   "optionalDependencies": {

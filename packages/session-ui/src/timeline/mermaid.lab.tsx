@@ -5,7 +5,7 @@ import { CurrentSessionProviders } from "../lab/current-session-lab"
 import { SessionTimeline } from "./session-timeline"
 
 export default {
-  title: "OpenCode/Conversation/Mermaid diagrams",
+  title: "OpenRho/Conversation/Mermaid diagrams",
   id: "current-session-mermaid",
   component: SessionTimeline,
   parameters: { layout: "fullscreen" },

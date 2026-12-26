@@ -6,7 +6,7 @@ import { resolveExternalURL } from "../files/external-url"
 import { windowArguments } from "./bootstrap"
 import { WINDOW_IDS_KEY } from "../storage/keys"
 import { getStore } from "../storage/store"
-import { platformFrame, storedBackgroundColor, storedZoomLevel, tone } from "./defaults"
+import { keepMenuBarAway, platformFrame, storedBackgroundColor, storedZoomLevel, tone } from "./defaults"
 import {
   initialEarlyWindowState,
   isEarlyWindowClosed,
@@ -95,7 +95,6 @@ export function createEarlyWindow() {
     width: state.width,
     height: state.height,
     show: !deferReveal,
-    autoHideMenuBar: true,
     title: APP_NAME,
     icon: path.join(icons, `icon.${process.platform === "win32" ? "ico" : "png"}`),
     backgroundColor: storedBackgroundColor(),
@@ -123,6 +122,7 @@ export function createEarlyWindow() {
   // page needs before its first request is wired here; the IPC port arrives once the layers are up.
   registerRendererProtocol(path.join(root, "../renderer"))
   allowRendererPermissions(win)
+  keepMenuBarAway(win)
   wireNavigationPolicy(win, (url) => dispatch({ type: "external.opened", entry, url }))
   wireRendererHeaders(win)
   loadWindow(win, "index.html")

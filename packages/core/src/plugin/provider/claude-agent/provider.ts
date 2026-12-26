@@ -1,7 +1,7 @@
 export * as ClaudeProvider from "./provider.js"
 
 import type { AccountInfo } from "@anthropic-ai/claude-agent-sdk"
-import type { Context } from "@opencode/plugin/effect/plugin"
+import type { Context } from "@openrho/plugin/effect/plugin"
 import { Effect, Option, Schema, Stream, SubscriptionRef } from "effect"
 import { Model } from "../../../model.js"
 import { Provider } from "../../../provider.js"
@@ -11,9 +11,9 @@ import { ClaudeQueryOptions } from "./claude/query-options.js"
 import type { ClaudeStatus } from "./claude/status.js"
 
 export const ID = Provider.ID.claudeAgent
-export const PACKAGE = "@opencode/claude-agent"
+export const PACKAGE = "@openrho/claude-agent"
 
-// The model list we keep between starts, so opencode can list models without running `claude`
+// The model list we keep between starts, so openrho can list models without running `claude`
 const CatalogModel = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
@@ -30,7 +30,7 @@ const Catalog = Schema.Struct({
 type Catalog = typeof Catalog.Type
 const CATALOG_KEY = "models"
 
-// Mantle is Bedrock serving Anthropic's API, and opencode drops most of its `anthropic.…` IDs from Bedrock's list,
+// Mantle is Bedrock serving Anthropic's API, and openrho drops most of its `anthropic.…` IDs from Bedrock's list,
 // so it uses Anthropic's prices.
 const PRICE_SOURCES: Partial<Record<NonNullable<AccountInfo["apiProvider"]>, Provider.ID>> = {
   firstParty: Provider.ID.anthropic,
@@ -42,24 +42,33 @@ const PRICE_SOURCES: Partial<Record<NonNullable<AccountInfo["apiProvider"]>, Pro
   foundry: Provider.ID.azure,
 }
 
+const savedCatalog = Effect.fn("ClaudeProvider.savedCatalog")(function* (ctx: Context) {
+  return Schema.decodeUnknownOption(Catalog)(yield* ctx.storage.get(CATALOG_KEY))
+})
+
+const INFO = { id: ID, name: "Claude Agent", activation: "auto", package: Provider.aisdk(PACKAGE) } as const
+
+/** Only the models a person's chats were begun on: they keep their names, and no picker offers them. */
+export const registerSaved = Effect.fn("ClaudeProvider.registerSaved")(function* (ctx: Context) {
+  const saved = Option.getOrElse(yield* savedCatalog(ctx), (): Catalog => ({ models: [] }))
+  yield* ctx.provider.transform((editor) => {
+    editor.add({ info: INFO, models: saved.models.map((model) => toModel({ ...model, hidden: true }, undefined)) })
+  })
+})
+
 export const register = Effect.fn("ClaudeProvider.register")(function* (
   ctx: Context,
   status: ClaudeStatus.Interface,
   io: ClaudeIO.Interface,
 ) {
-  const saved = Schema.decodeUnknownOption(Catalog)(yield* ctx.storage.get(CATALOG_KEY))
+  const saved = yield* savedCatalog(ctx)
   const current = { catalog: Option.getOrElse(saved, (): Catalog => ({ models: [] })) }
 
   yield* ctx.provider.transform((editor) => {
     const source = current.catalog.priceSource
     const prices = source ? editor.get(source)?.models : undefined
     editor.add({
-      info: {
-        id: ID,
-        name: "Claude Agent",
-        activation: "auto",
-        package: Provider.aisdk(PACKAGE),
-      },
+      info: INFO,
       models: current.catalog.models.map((model) => toModel(model, prices)),
     })
   })
@@ -71,7 +80,7 @@ export const register = Effect.fn("ClaudeProvider.register")(function* (
         if (state.type !== "ready") return
         const baseURL = (yield* connection(ctx)).ANTHROPIC_BASE_URL ?? io.env().ANTHROPIC_BASE_URL
         // Another project folder may have saved IDs since this one loaded
-        const stored = Schema.decodeUnknownOption(Catalog)(yield* ctx.storage.get(CATALOG_KEY))
+        const stored = yield* savedCatalog(ctx)
         const next = {
           priceSource: priceSource(state.probe.account, baseURL),
           models: fromClaude(state.probe.models, Option.getOrElse(stored, () => current.catalog).models),
@@ -116,7 +125,7 @@ export const configDirs = Effect.fn("ClaudeProvider.configDirs")(function* (ctx:
 // ID keeps it when Claude Code lists it under another.
 // Context windows only come from the full check, so a chat's startup report keeps the saved ones.
 function fromClaude(models: readonly ClaudeProbe.Model[], saved: readonly CatalogModel[]): CatalogModel[] {
-  // "default" follows Claude Code's own default, which can change under a running opencode session
+  // "default" follows Claude Code's own default, which can change under a running openrho session
   const listed = models.filter((model) => model.value !== "default")
   const result = new Map<string, CatalogModel>()
   for (const model of listed) {
@@ -165,14 +174,14 @@ function toModel(model: CatalogModel, prices: ReadonlyMap<string, Model.Info> | 
   return {
     ...defaults,
     name: model.name,
-    // The SDK reports context windows before a prompt, but not output limits. 0 means unknown in OpenCode.
+    // The SDK reports context windows before a prompt, but not output limits. 0 means unknown in OpenRho.
     limit: { context: model.contextWindow ?? defaults.limit.context, output: 0 },
-    // OpenCode picks the title model by family (Model.small).
+    // OpenRho picks the title model by family (Model.small).
     family: model.id.includes("haiku") ? Model.Family.make("claude-haiku") : undefined,
     capabilities: { tools: true, input: ["text", "image", "pdf"], output: ["text"] },
     variants: model.efforts.map((effort) => ({ id: Model.VariantID.make(effort), settings: { effort } })),
     cost: priced?.cost ?? [],
-    // opencode keeps a deprecated model out of its pickers and still runs chats on it
+    // openrho keeps a deprecated model out of its pickers and still runs chats on it
     status: model.hidden ? "deprecated" : defaults.status,
   }
 }

@@ -1,0 +1,199 @@
+/* For You: the row in the left bar and the one card its page shows. Tokens only, light and night. */
+
+/* The row sits between New chat and the chats, in the places' own look. */
+.openrho-for-you {
+  margin: 0 0 var(--rb-space-2);
+  flex: none;
+  min-height: 34px;
+  font-weight: var(--rb-weight-strong);
+}
+.openrho-for-you .or-g {
+  width: 18px;
+  height: 18px;
+}
+.openrho-for-you span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.openrho-for-you-count {
+  font-size: var(--rb-size-xs);
+  color: var(--rb-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.openrho-for-you-left {
+  margin: 0;
+}
+
+.openrho-for-you-card {
+  gap: var(--rb-space-3);
+  outline: none;
+}
+.openrho-for-you-card:focus-visible {
+  box-shadow: var(--rb-focus);
+}
+.openrho-for-you-head {
+  display: flex;
+  align-items: center;
+  gap: var(--rb-space-2);
+  min-width: 0;
+}
+.openrho-for-you-chat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: var(--rb-size-s);
+  color: var(--rb-accent);
+  cursor: pointer;
+}
+.openrho-for-you-chat span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.openrho-for-you-head .rb-chat-state {
+  margin-inline-start: auto;
+  flex: none;
+}
+.openrho-for-you-card h2 {
+  font-size: 24px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  font-weight: var(--rb-weight-strong);
+  margin: 0;
+}
+.openrho-for-you-text {
+  margin: 0;
+  color: var(--rb-muted);
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+.openrho-for-you-media {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rb-space-2);
+}
+.openrho-for-you-picture {
+  display: block;
+  max-width: 100%;
+  border-radius: var(--rb-radius-s);
+  object-fit: contain;
+}
+/* A card that asks keeps its answers in view: its picture takes no more than this. */
+.openrho-for-you-card[data-asks] .openrho-for-you-picture {
+  max-height: 220px;
+}
+.openrho-for-you-film {
+  display: block;
+  max-width: 100%;
+  max-height: 320px;
+  border-radius: var(--rb-radius-s);
+}
+.openrho-for-you-sound {
+  display: block;
+  width: 100%;
+}
+.openrho-for-you-file {
+  margin: 0;
+  padding: var(--rb-space-2) var(--rb-space-3);
+  border-radius: var(--rb-radius-s);
+  background: var(--rb-press);
+  color: var(--rb-muted);
+  font-size: var(--rb-size-s);
+}
+.openrho-for-you-page {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  color: var(--rb-accent);
+  font-size: var(--rb-size-s);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.openrho-for-you-page:hover {
+  text-decoration: underline;
+}
+.openrho-for-you-page:focus-visible {
+  outline: 0;
+  box-shadow: var(--rb-focus);
+  border-radius: var(--rb-radius-s);
+}
+.openrho-for-you-choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rb-space-2);
+}
+.openrho-for-you-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  padding: var(--rb-space-3) var(--rb-space-4);
+  border: 0;
+  font: inherit;
+  text-align: start;
+  color: var(--rb-ink);
+  cursor: pointer;
+}
+.openrho-for-you-choice:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.openrho-for-you-choice-top {
+  display: flex;
+  align-items: center;
+  gap: var(--rb-space-2);
+}
+.openrho-for-you-choice-top b {
+  flex: 1;
+  font-weight: var(--rb-weight-strong);
+}
+.openrho-for-you-choice small {
+  color: var(--rb-muted);
+  font-size: var(--rb-size-s);
+}
+.openrho-for-you-own {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rb-space-2);
+}
+/* The card's box is the chat's box: it attaches nothing, and the answer is the words. */
+.openrho-for-you-box [data-action="composer-attach"] {
+  display: none;
+}
+/* Speaking is the quickest answer: on a card the microphone is the big button beside the box. */
+.openrho-for-you-box .dictation-button {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+}
+.openrho-for-you-box .dictation-button:not([data-listening]) {
+  background: var(--rb-brush), var(--rb-metal), var(--rb-fill);
+  color: var(--rb-on-accent);
+  box-shadow: var(--rb-metal-edge);
+}
+.openrho-for-you-box .dictation-button :is(svg, [data-slot="icon-svg"]) {
+  width: 22px;
+  height: 22px;
+}
+.openrho-for-you-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--rb-space-2);
+}
+.openrho-for-you-actions .rb-btn:first-child {
+  margin-inline-end: auto;
+}
+.openrho-for-you-problem {
+  margin: 0;
+  color: var(--rb-red);
+  font-size: var(--rb-size-s);
+}

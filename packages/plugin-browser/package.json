@@ -1,13 +1,13 @@
 {
   "$schema": "https://json.schemastore.org/package.json",
-  "name": "@opencode/plugin-browser",
+  "name": "@openrho/plugin-browser",
   "version": "2.5.1",
   "description": "OpenRho's desktop browser plugin",
   "type": "module",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/anomalyco/opencode.git",
+    "url": "git+https://github.com/rhobear75/rho.git",
     "directory": "packages/plugin-browser"
   },
   "publishConfig": {
@@ -33,9 +33,9 @@
     "test": "bun test"
   },
   "dependencies": {
-    "@opencode/plugin": "workspace:*",
-    "@opencode/schema": "workspace:*",
-    "@opencode/util": "workspace:*",
+    "@openrho/plugin": "workspace:*",
+    "@openrho/schema": "workspace:*",
+    "@openrho/util": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

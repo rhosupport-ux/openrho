@@ -134,7 +134,7 @@ test("a terminal another client creates joins the strip without taking it over",
   const { persistentPty } = await openSession(page, { name: "Terminals", persistentPty: {} })
 
   await openSide(page)
-  await side(page).getByRole("button", { name: /^Open file/ }).click()
+  await side(page).locator('[data-choice="file:open"]').click()
   await expect(side(page).getByRole("tab", { name: "Open file", exact: true })).toHaveAttribute("aria-selected", "true")
   persistentPty.add({ id: "pty_remote", sessionID: SESSION, title: "Remote shell", output: "from-elsewhere\r\n" })
 
@@ -160,7 +160,7 @@ test("a new terminal opens focused, takes control, and streams input and output"
     "true",
   )
   expect(persistentPty.created.map((info) => ({ title: info.title, cwd: info.cwd }))).toEqual([
-    { title: "Terminal 1", cwd: "C:/OpenCode/Terminals" },
+    { title: "Terminal 1", cwd: "C:/OpenRho/Terminals" },
   ])
   const id = persistentPty.created[0]!.id
   await expect(terminalScreen(page, id).locator("textarea")).toBeFocused()
@@ -463,7 +463,7 @@ test("a server without persistent terminals offers no terminal commands", async 
 
   await openSide(page)
   const launchers = side(page)
-  await expect(launchers.getByRole("button", { name: /^Open file/ })).toBeVisible()
+  await expect(launchers.locator('[data-choice="file:open"]')).toBeVisible()
   await expect(launchers.getByRole("button", { name: /^Terminal/ })).toHaveCount(0)
 
   await editor.click()
@@ -587,7 +587,7 @@ test("a server whose terminal service cannot rename yet keeps the old name and s
   await field.press("Enter")
 
   await expect(
-    page.getByText("Terminal renaming will be available after OpenCode's terminal service restarts", { exact: true }),
+    page.getByText("Terminal renaming will be available after OpenRho's terminal service restarts", { exact: true }),
   ).toBeVisible()
   await expect(strip.getByRole("tab", { name: "Terminal 1", exact: true })).toBeVisible()
   await expect(strip.getByRole("tab", { name: "Dev server", exact: true })).toHaveCount(0)
@@ -603,7 +603,7 @@ test.describe("narrow screens", () => {
       persistentPty: { initial: [{ id: "pty_mobile", sessionID: SESSION, title: "Build", output: "on-mobile\r\n" }] },
     })
 
-    const tabs = page.getByRole("tablist", { name: "Session view", exact: true })
+    const tabs = page.getByRole("tablist", { name: "Chat view", exact: true })
     const views = page.getByRole("dialog", { name: "More options", exact: true })
     await tabs.getByRole("tab", { name: "More...", exact: true }).click()
     await views.getByRole("button", { name: "Terminal", exact: true }).click()
@@ -618,7 +618,7 @@ test.describe("narrow screens", () => {
   test("an empty session's Terminal view starts its first terminal", async ({ page }) => {
     const { persistentPty } = await openSession(page, { name: "Terminals", persistentPty: {} })
 
-    await page.getByRole("tablist", { name: "Session view", exact: true }).getByRole("tab", { name: "More..." }).click()
+    await page.getByRole("tablist", { name: "Chat view", exact: true }).getByRole("tab", { name: "More..." }).click()
     await page
       .getByRole("dialog", { name: "More options", exact: true })
       .getByRole("button", { name: "Terminal" })
@@ -637,7 +637,7 @@ test.describe("narrow screens", () => {
       persistentPty: { initial: [{ id: "pty_mobile", sessionID: SESSION, title: "Build" }] },
     })
 
-    await page.getByRole("tablist", { name: "Session view", exact: true }).getByRole("tab", { name: "More..." }).click()
+    await page.getByRole("tablist", { name: "Chat view", exact: true }).getByRole("tab", { name: "More..." }).click()
     await page
       .getByRole("dialog", { name: "More options", exact: true })
       .getByRole("button", { name: "Terminal" })

@@ -1,14 +1,15 @@
 export * as ProviderStanding from "./provider-standing.js"
 
 import { Context, Effect, Layer, Schema, Stream } from "effect"
-import type { AIError } from "@opencode/ai/effect"
-import { Credential } from "@opencode/schema/credential"
-import { Provider } from "@opencode/schema/provider"
-import type { SessionError } from "@opencode/schema/session-error"
-import { SessionEvent } from "@opencode/schema/session-event"
-import { makeGlobalNode } from "@opencode/util/effect/app-node"
+import type { AIError } from "@openrho/ai/effect"
+import { Credential } from "@openrho/schema/credential"
+import { Provider } from "@openrho/schema/provider"
+import type { SessionError } from "@openrho/schema/session-error"
+import { SessionEvent } from "@openrho/schema/session-event"
+import { makeGlobalNode } from "@openrho/util/effect/app-node"
 import { Bus } from "./bus.js"
 import { KV } from "./kv.js"
+import { FreeChat } from "./rho/free-chat.js"
 
 const PREFIX = "provider-standing/"
 
@@ -26,17 +27,22 @@ export interface Interface {
   readonly answered: (providerID: Provider.ID) => Effect.Effect<void>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/ProviderStanding") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/ProviderStanding") {}
+
+// A model that comes with a RHOBEAR plan is never paid from credit (the cloud's four words for it).
+const refusedPlan = (body: string | undefined) => /"plan_(only|payment_due|credits_low|credits_used)"/.test(body ?? "")
 
 /** A 403 is about one model or feature, so only a rejected key and an account without credit count. */
 export function refusal(error: AIError | SessionError.Error): Provider.RefusalReason | undefined {
   if ("reason" in error) {
     if (error.reason._tag === "Authentication" && error.reason.http?.status !== 403) return "key"
-    if (error.reason._tag === "QuotaExceeded") return "credit"
+    // Free chat that waits for a card or for the next month says nothing about the account's credit, nor does a plan's no.
+    if (error.reason._tag === "QuotaExceeded")
+      return FreeChat.refusedFree(error.reason.body) || refusedPlan(error.reason.body) ? undefined : "credit"
     return
   }
   if (error.type === "provider.auth" && error.status !== 403) return "key"
-  if (error.type === "provider.quota") return "credit"
+  if (error.type === "provider.quota") return refusedPlan(error.response?.body) ? undefined : "credit"
 }
 
 const layer = Layer.effect(

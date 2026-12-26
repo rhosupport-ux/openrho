@@ -13,15 +13,15 @@ import { ThemeProvider } from "../../../src/context/theme"
 import { DialogProvider } from "../../../src/ui/dialog"
 import { ToastProvider, useToast } from "../../../src/ui/toast"
 import { SessionLocationMissing } from "../../../src/routes/session/location-missing"
-import { emptyThemeSource } from "../../fixture/fixture"
+import { cardQuiet, emptyThemeSource } from "../../fixture/fixture"
 import { createApi, createEventStream, createFetch, json } from "../../fixture/tui-client"
 import { TestTuiContexts } from "../../fixture/tui-environment"
 import { createTuiResolvedConfig } from "../../fixture/tui-runtime"
 
-const main = "/tmp/opencode/main"
-const clone = "/tmp/opencode/other-clone"
-const linked = "/tmp/opencode/linked"
-const created = "/tmp/opencode/proj_t/fresh"
+const main = "/tmp/openrho/main"
+const clone = "/tmp/openrho/other-clone"
+const linked = "/tmp/openrho/linked"
+const created = "/tmp/openrho/proj_t/fresh"
 
 test.each([
   { name: "a cached session in another clone", directory: clone, warm: true },
@@ -63,7 +63,7 @@ test.each([
 
 test.each([
   { name: "another clone", launch: main },
-  { name: "another project", launch: "/tmp/opencode/elsewhere", launchProjectID: "proj_launch" },
+  { name: "another project", launch: "/tmp/openrho/elsewhere", launchProjectID: "proj_launch" },
 ])("uses Home's selected location instead of launch in $name", async (input) => {
   const fixture = await renderMove({ ...input, directory: `${clone}/packages/tui`, home: true })
   try {
@@ -180,6 +180,7 @@ test("choosing a directory recovers the session when its location is unavailable
   const fixture = await renderMove({ directory: clone, unavailable: "location", showMissingLocation: true })
   try {
     await fixture.app.waitForFrame((frame) => frame.includes("Session location unavailable"))
+    await cardQuiet()
     fixture.app.mockInput.pressEnter()
     await fixture.app.waitForFrame((frame) => frame.includes("Worktrees") && frame.includes(linked))
     await fixture.app.waitFor(() => fixture.app.renderer.currentFocusedEditor instanceof InputRenderable)
@@ -200,6 +201,7 @@ test("creating a worktree recovers the session without reading its removed locat
   const fixture = await renderMove({ directory: clone, unavailable: "location", showMissingLocation: true })
   try {
     await fixture.app.waitForFrame((frame) => frame.includes("Session location unavailable"))
+    await cardQuiet()
     fixture.app.mockInput.pressEnter()
     await fixture.app.waitForFrame((frame) => frame.includes("Worktrees") && frame.includes(linked))
     fixture.app.mockInput.pressKey("a", { ctrl: true })
@@ -222,6 +224,7 @@ test("failed recovery does not navigate away from the session", async () => {
   const fixture = await renderMove({ directory: clone, unavailable: "location", showMissingLocation: true, moveFails: true })
   try {
     await fixture.app.waitForFrame((frame) => frame.includes("Session location unavailable"))
+    await cardQuiet()
     fixture.app.mockInput.pressEnter()
     await fixture.app.waitForFrame((frame) => frame.includes("Worktrees") && frame.includes(linked))
     await fixture.app.waitFor(() => fixture.app.renderer.currentFocusedEditor instanceof InputRenderable)

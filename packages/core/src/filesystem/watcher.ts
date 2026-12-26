@@ -3,14 +3,15 @@ export * as Watcher from "./watcher.js"
 // @ts-ignore
 import { createWrapper } from "@parcel/watcher/wrapper.js"
 import type ParcelWatcher from "@parcel/watcher"
-import { makeGlobalNode } from "@opencode/util/effect/app-node"
-import { FSUtil } from "@opencode/util/fs-util"
-import { isRecord } from "@opencode/util/record"
+import { makeGlobalNode } from "@openrho/util/effect/app-node"
+import { FSUtil } from "@openrho/util/fs-util"
+import { isRecord } from "@openrho/util/record"
 import { Cause, Context, Effect, FiberSet, Layer, PubSub, RcMap, Stream } from "effect"
 import { lazy } from "../util/lazy.js"
 import { watch } from "node:fs"
 import path from "path"
 import loadBinding from "./watcher-binding.js"
+import { WatcherRoom } from "#watcher-room"
 
 const SUBSCRIBE_TIMEOUT_MS = 10_000
 
@@ -57,7 +58,7 @@ export interface NativeInterface {
 }
 
 /** Uses fs.watch for immediate entries and Parcel for recursive directories. */
-export class Native extends Context.Service<Native, NativeInterface>()("@opencode/Watcher/Native") {}
+export class Native extends Context.Service<Native, NativeInterface>()("@openrho/Watcher/Native") {}
 
 export interface Interface {
   /** onReady runs after native acquisition and listener registration, when the stream is consumed. */
@@ -68,7 +69,7 @@ export interface Options {
   readonly enabled?: boolean
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/Watcher") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/Watcher") {}
 
 interface TestInterface extends Interface {
   /** Delivers one update to every active watch whose target covers `update.path`. */
@@ -77,7 +78,7 @@ interface TestInterface extends Interface {
   readonly subscriptions: () => Effect.Effect<readonly WatchInput[]>
 }
 
-export class Test extends Context.Service<Test, TestInterface>()("@opencode/Watcher/Test") {}
+export class Test extends Context.Service<Test, TestInterface>()("@openrho/Watcher/Test") {}
 
 export const layer = (options?: Options) =>
   Layer.effect(
@@ -247,6 +248,10 @@ export function configured(options?: Options) {
 
 export const node = configured()
 
+/** Parcel keeps one inotify watcher for the whole process while a folder is watched; only a new one needs room. */
+let watching = 0
+const opening = new Set<Promise<unknown>>()
+
 function subscribeDirectory(
   native: typeof ParcelWatcher | undefined,
   backend: ParcelWatcher.BackendType | undefined,
@@ -264,18 +269,50 @@ function subscribeDirectory(
     if (error) runFork(Effect.logError("watcher callback failed", { error }))
     for (const update of updates) publish(update)
   }
-  // Copy `ignore`: it aliases the RcMap key, whose structural hash is cached,
-  // so the array handed to native code must never be the mutable original.
-  const pending = native.subscribe(directory, callback, { ignore: [...ignore], backend })
-  return Effect.promise(() => pending).pipe(
-    Effect.map((subscription) => ({ unsubscribe: () => subscription.unsubscribe(), backend })),
-    // Interruption (including the timeout below) abandons the pending native
-    // subscription, so close it once it eventually resolves.
-    Effect.onInterrupt(() =>
-      Effect.sync(() => {
-        pending.then((subscription) => subscription.unsubscribe()).catch(() => {})
-      }),
-    ),
+  const subscribe = Effect.suspend(() => {
+    // Copy `ignore`: it aliases the RcMap key, whose structural hash is cached,
+    // so the array handed to native code must never be the mutable original.
+    const pending = native.subscribe(directory, callback, { ignore: [...ignore], backend }).then((subscription) => {
+      watching += 1
+
+      return {
+        backend,
+        unsubscribe: () => {
+          watching -= 1
+
+          return subscription.unsubscribe()
+        },
+      }
+    })
+    opening.add(pending)
+    const opened = () => opening.delete(pending)
+    pending.then(opened, opened)
+
+    return Effect.promise(() => pending).pipe(
+      // Interruption (including the timeout below) abandons the pending native
+      // subscription, so close it once it eventually resolves.
+      Effect.onInterrupt(() =>
+        Effect.sync(() => {
+          pending.then((subscription) => subscription.unsubscribe()).catch(() => {})
+        }),
+      ),
+    )
+  })
+  const room = Effect.suspend(() => {
+    if (backend !== "inotify" || watching || WatcherRoom.inotify()) return Effect.succeed(true)
+
+    // Another folder may be taking the last one at this moment, and then this folder shares it.
+    return Effect.promise(() => Promise.allSettled(opening)).pipe(Effect.map(() => watching > 0))
+  })
+  return Effect.gen(function* () {
+    if (yield* room) return yield* subscribe
+    yield* Effect.logError("failed to subscribe", {
+      directory,
+      cause:
+        "Linux has no file watcher left for this user (fs.inotify.max_user_instances) or this process (open files)",
+    })
+    return undefined
+  }).pipe(
     Effect.timeout(SUBSCRIBE_TIMEOUT_MS),
     Effect.catchCause((cause) =>
       Effect.logError("failed to subscribe", {

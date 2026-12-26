@@ -1,7 +1,8 @@
-import type { OpenCodeClient } from "@opencode/client/promise"
-import { uuid } from "@opencode/util/uuid"
+import type { OpenRhoClient } from "@openrho/client/promise"
+import { uuid } from "@openrho/util/uuid"
+import { microphoneFailure, type MicrophoneFailure } from "@/dictation/microphone"
 import { decodeEvent, type VoiceEvent } from "./protocol"
-import { delegatorInstructions, liveInstructions, tools } from "./spec"
+import { delegatorInstructions, liveInstructions, toolsFor } from "./spec"
 import {
   canJoinVoiceTransport,
   canSendVoiceTransport,
@@ -29,6 +30,11 @@ export type VoiceClientEvent =
   | { type: "response.item.create"; item: { type: "function_call_output"; call_id: string; output: string } }
   | { type: "session.commentary.append"; delegation_id: null; content: string }
 
+/** The voice models OpenRho can hold a talk with by themselves. */
+export function isTalker(model: { readonly engine: string; readonly transports: readonly string[] }) {
+  return model.engine === "openai-live" && model.transports.includes("webrtc")
+}
+
 /** One join of a WebRTC Live session; `transport-machine.ts` owns its lifecycle. */
 export class VoiceTransport {
   private readonly abort = new AbortController()
@@ -53,10 +59,16 @@ export class VoiceTransport {
 
   constructor(
     private readonly inputOptions: {
-      voice: OpenCodeClient["experimental"]["voice"]
+      voice: Pick<OpenRhoClient["experimental"]["voice"], "models" | "session">
       event: (event: VoiceEvent) => void
       levels: (input: number, output: number) => void
       dropped: () => void
+      /** A call started anew for a muted one: the microphone goes on the line already silent. */
+      muted?: boolean
+      /** The one the person chose. */
+      model?: string
+      /** The folders the talk may look into; the folder tools exist only once one is chosen. */
+      folders?: () => readonly string[]
     },
   ) {
     // A media element pulls the remote track in Chromium. A Web Audio-only
@@ -87,6 +99,19 @@ export class VoiceTransport {
 
   get canSend() {
     return canSendVoiceTransport(this.state)
+  }
+
+  /** Live's data channel carries sound, not pictures: nothing the person shows can reach this model. */
+  canSee() {
+    return false
+  }
+
+  /** Says one line through Live, without asking the model. */
+  line(text: string) {
+    this.inputOptions.event({ type: "session.output_transcript.delta", delta: text })
+
+    if (this.channel.readyState !== "open") return
+    this.send({ type: "session.commentary.append", delegation_id: null, content: text })
   }
 
   join(viewing: VoiceJoinTarget, tail: string) {
@@ -240,9 +265,8 @@ export class VoiceTransport {
     const offered = await this.inputOptions.voice.models({ signal: this.abort.signal })
 
     // The server lists models newest first.
-    const live = offered.models.find(
-      (model) => model.engine === "openai-live" && model.available && model.transports.includes("webrtc"),
-    )
+    const able = offered.models.filter((model) => model.available && isTalker(model))
+    const live = able.find((model) => model.model === this.inputOptions.model) ?? able[0]
 
     if (!live) return this.dispatch({ type: "step.failed", step: "offer", reason: "unavailable" })
     this.model = live.model
@@ -264,7 +288,7 @@ export class VoiceTransport {
             responses: {
               model: "gpt-6.1-sol",
               instructions: delegatorInstructions(viewing, tail),
-              tools,
+              tools: toolsFor(this.inputOptions.folders?.() ?? []),
               reasoning: { effort: "low" },
             },
           },
@@ -281,17 +305,27 @@ export class VoiceTransport {
   }
 
   private async acquireMic() {
+    let missing: MicrophoneFailure = "microphone"
+
     const stream = await navigator.mediaDevices
       .getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false })
-      .catch(() => undefined)
+      .catch((error) => {
+        missing = microphoneFailure(error)
 
-    if (!stream) return this.dispatch({ type: "step.failed", step: "mic", reason: "microphone" })
+        return undefined
+      })
+
+    if (!stream) return this.dispatch({ type: "step.failed", step: "mic", reason: missing })
 
     // A permission granted after End or the join timeout must not keep the microphone on.
     if (!isAcquiringMicVoiceTransport(this.state)) return stream.getTracks().forEach((track) => track.stop())
 
     this.stream = stream
     this.input = this.analyser(stream)
+    // The line is already up here: audio would run until the join settles and `mute` can be said.
+    stream.getAudioTracks().forEach((track) => {
+      track.enabled = !this.inputOptions.muted
+    })
     await this.sender.replaceTrack(stream.getAudioTracks()[0])
     this.dispatch({ type: "mic.ready" })
   }

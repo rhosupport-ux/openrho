@@ -4,6 +4,14 @@ export const PERMISSION_REPLIED_LIMIT = 256
 
 export type PermissionDecision = "once" | "always" | "reject"
 
+/** The decision with what a person can add: a word to the agent, where a yes holds, how far it goes elsewhere. */
+export type PermissionAnswer = {
+  readonly decision: PermissionDecision
+  readonly message?: string
+  readonly scope?: "chat" | "folder" | "server" | "connector" | "everywhere"
+  readonly level?: "look" | "change"
+}
+
 // One permission request's manual reply from the dock. `attempt` advances on each try, so a late failure or timeout
 // from an earlier click cannot move a newer one. `replied` is terminal: an answered request never re-enables or
 // resurfaces before `permission.replied` removes it from the store.
@@ -18,7 +26,7 @@ export type PermissionReplyState =
   | { readonly status: "replied" }
 
 export type PermissionReplyEvent =
-  | { readonly type: "decide"; readonly sessionID: string; readonly decision: PermissionDecision }
+  | ({ readonly type: "decide"; readonly sessionID: string } & PermissionAnswer)
   | { readonly type: "reply.succeeded"; readonly attempt: number }
   | { readonly type: "reply.failed"; readonly attempt: number; readonly error: string }
   | { readonly type: "reply.timed-out"; readonly attempt: number }
@@ -33,6 +41,8 @@ export type PermissionReplyEffect =
       readonly sessionID: string
       readonly decision: PermissionDecision
       readonly timeoutMs: number
+      /** What was added to the decision, if anything. */
+      readonly more?: Omit<PermissionAnswer, "decision">
     }
   | { readonly type: "abort" }
   | { readonly type: "toast-failed"; readonly error?: string }
@@ -56,6 +66,7 @@ export function transitionPermissionReply(
   if (event.type === "decide") {
     if (state.status !== "idle") return unchanged(state)
     const attempt = state.attempt + 1
+    const { type: _, sessionID: __, decision: ___, ...more } = event
 
     return {
       state: { status: "responding", attempt, sessionID: event.sessionID, decision: event.decision },
@@ -66,6 +77,7 @@ export function transitionPermissionReply(
           sessionID: event.sessionID,
           decision: event.decision,
           timeoutMs: PERMISSION_REPLY_TIMEOUT_MS,
+          ...(Object.keys(more).length ? { more } : {}),
         },
       ],
     }

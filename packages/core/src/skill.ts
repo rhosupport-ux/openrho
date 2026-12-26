@@ -1,10 +1,10 @@
 export * as Skill from "./skill.js"
 
-import { makeLocationNode } from "@opencode/util/effect/app-node"
-import { FSUtil } from "@opencode/util/fs-util"
+import { makeLocationNode } from "@openrho/util/effect/app-node"
+import { FSUtil } from "@openrho/util/fs-util"
 import path from "path"
 import { Brand, Context, Effect, Layer, Schema, Types } from "effect"
-import { Skill } from "@opencode/schema/skill"
+import { Skill } from "@openrho/schema/skill"
 import { Bus } from "./bus.js"
 import { PermissionPolicy } from "./permission/policy.js"
 import { State } from "./state.js"
@@ -24,12 +24,14 @@ export type Source = Skill.Source
 
 export const Info = Skill.Info
 export type Info = Skill.Info
+export type Signals = Skill.Signals
+export type Draft = Skill.Draft
 export const ID = Skill.ID
 export type ID = Skill.ID
 export const Name = Skill.Name
 export type Name = Skill.Name
 
-export { Event } from "@opencode/schema/skill"
+export { Event } from "@openrho/schema/skill"
 
 export class NotFoundError extends Schema.TaggedError<NotFoundError>()("Skill.NotFoundError", {
   skill: Schema.String,
@@ -234,7 +236,7 @@ export interface Interface extends State.Transformable<Editor> {
   readonly instructions: (id: ID) => Effect.Effect<string, LoadError>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/Skill") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/Skill") {}
 
 const layer = Layer.effect(
   Service,
@@ -250,7 +252,16 @@ const layer = Layer.effect(
         add: (skill, files, origin) => {
           const content = skill.content
           editor.entries.set(skill.id, {
-            info: { ...skill, content: typeof content === "string" ? content : "" },
+            info: {
+              ...skill,
+              signals: skill.signals && {
+                category: skill.signals.category,
+                triggers: [...skill.signals.triggers],
+                subjects: [...skill.signals.subjects],
+                requires: [...skill.signals.requires],
+              },
+              content: typeof content === "string" ? content : "",
+            },
             ...(typeof content === "string" ? {} : { load: content }),
             // Files are named by whoever adds the skill, so unsafe paths are dropped here.
             files: new Map(

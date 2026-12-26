@@ -1,6 +1,6 @@
-@import "@opencode/ui/styles/tailwind";
-@import "@opencode/session-ui/styles";
-@import "@opencode/ui/styles/tokens";
+@import "@openrho/ui/styles/tailwind";
+@import "@openrho/session-ui/styles";
+@import "@openrho/ui/styles/tokens";
 @import "tw-animate-css";
 
 /* Set on the timeline viewport and changed on every frame while the composer region grows. Neither inherits, so a change
@@ -572,4 +572,10 @@
     height: 24px;
     padding-block: 0;
   }
+}
+
+/* The hand-drawn place signs (rhobear-design parts/place-signs) are inked for a white ground; at night the ink turns
+   over. */
+[data-color-scheme="dark"] img[src*="rb-sign"] {
+  filter: invert(0.9);
 }

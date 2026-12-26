@@ -1,7 +1,7 @@
-import { PersistentPty } from "@opencode/schema/persistent-pty"
-import { Pty } from "@opencode/schema/pty"
-import { PtyTicket } from "@opencode/schema/pty-ticket"
-import { Session } from "@opencode/schema/session"
+import { PersistentPty } from "@openrho/schema/persistent-pty"
+import { Pty } from "@openrho/schema/pty"
+import { PtyTicket } from "@openrho/schema/pty-ticket"
+import { Session } from "@openrho/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 import {
@@ -53,6 +53,17 @@ export const PersistentPtyGroup = HttpApiGroup.make("server.experimental")
       success: Schema.Struct({ data: Schema.Array(PersistentPty.Info) }),
       error: errors,
     }).annotateMerge(OpenApi.annotations({ identifier: "experimental.persistentPty.list" })),
+  )
+  .add(
+    HttpApiEndpoint.get("persistentPty.all", "/api/experimental/persistent-pty", {
+      success: Schema.Struct({ data: Schema.Array(PersistentPty.Info) }),
+      error: [ServiceUnavailableError],
+    }).annotateMerge(
+      OpenApi.annotations({
+        identifier: "experimental.persistentPty.all",
+        description: "Every open terminal, whichever chat it belongs to.",
+      }),
+    ),
   )
   .add(
     HttpApiEndpoint.post("persistentPty.create", "/api/experimental/session/:sessionID/terminal", {

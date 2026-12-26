@@ -2,20 +2,17 @@ export * as PushSender from "./sender.js"
 
 import { Context, Effect, Layer, Option, Schema, Scope } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
-import type { Push } from "@opencode/schema/push"
-import { makeGlobalNode } from "@opencode/util/effect/app-node"
-import { httpClient } from "@opencode/util/effect/app-node-platform"
+import type { Push } from "@openrho/schema/push"
+import { makeGlobalNode } from "@openrho/util/effect/app-node"
+import { httpClient } from "@openrho/util/effect/app-node-platform"
 import { KV } from "../kv.js"
+import { NoticeRules } from "../notice-rules.js"
 import { PushCrypto } from "./crypto.js"
 import { PushList } from "./list.js"
 
-export interface Notification {
+interface Content {
   /** What a later `clear` names: the permission request, the form, the session for a finished turn, or a plugin's id. */
   readonly id: string
-  readonly type: "turn" | "form" | "permission" | "plugin"
-  /** The session to open: the top-level one, or the one a plugin named. And the folder it works in. */
-  readonly sessionID: string
-  readonly directory: string
   /** When the event happened, in ms since the epoch. */
   readonly time: number
   readonly title: string
@@ -25,22 +22,53 @@ export interface Notification {
   readonly attention: boolean
 }
 
+/** A notification about a chat here. */
+export interface Notification extends Content {
+  readonly type: "turn" | "form" | "permission" | "plugin"
+  /** The session to open: the top-level one, or the one a plugin named. And the folder it works in. */
+  readonly sessionID: string
+  readonly directory: string
+}
+
+/** A notification about an agent or a terminal of this computer: not a chat here, so it has no session or folder. */
+export interface AgentNotification extends Content {
+  readonly type: "agent" | "terminal"
+  readonly sessionID?: undefined
+  readonly directory?: undefined
+  /** For a terminal with an agent in it: what a phone that is told of no terminals is told about that agent. */
+  readonly instead?: AgentNotification
+  /** For a terminal whose bell did not ring: a phone that left out other agents does not get it either. */
+  readonly agentOnly?: boolean
+  /** The same wait as before, told another way: only the phones that have not got it are told. */
+  readonly again?: boolean
+}
+
+export type AnyNotification = Notification | AgentNotification
+
 export interface Interface {
   /** Sends to every phone that wants it, in the background. */
-  readonly send: (notification: Notification) => Effect.Effect<void>
-  /** Removes the notifications sent under these ids from the phones that got them, in the background. */
-  readonly clear: (ids: ReadonlyArray<string>, time: number) => Effect.Effect<void>
+  readonly send: (notification: AnyNotification) => Effect.Effect<void>
+  /**
+   * Removes the notifications sent under these ids from the phones that got them, in the background. What some phones
+   * got instead goes with them, unless its id is in `asking`: then it still waits, now by itself.
+   */
+  readonly clear: (ids: ReadonlyArray<string>, time: number, asking?: ReadonlyArray<string>) => Effect.Effect<void>
   /** Removes every notification sent for this session, for when the session is deleted. */
   readonly clearSession: (sessionID: string, time: number) => Effect.Effect<void>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/PushSender") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/PushSender") {}
 
 const maxMessageBytes = 2600
 const maxBodyChars = 200
 const attempts = 3
-// Which phones were sent a notification, so a clear goes only to them.
-const Sent = Schema.Struct({ sessionID: Schema.String, devices: Schema.Array(Schema.String) })
+// Which phones were sent a notification, so a clear goes only to them. An agent's has no session. `instead` is the id
+// other phones got the same news under.
+const Sent = Schema.Struct({
+  sessionID: Schema.String.pipe(Schema.optional),
+  devices: Schema.Array(Schema.String),
+  instead: Schema.String.pipe(Schema.optional),
+})
 const decodeSent = Schema.decodeUnknownOption(Sent)
 const sentKey = (id: string) => `push:sent:${id}`
 const sentPrefix = "push:sent:"
@@ -119,7 +147,7 @@ const steps: ReadonlyArray<Step> = [
  * The JSON the phone decrypts, cut so the box stays within the relay's limit. Anything cut or left out of `data` sets
  * `truncated: true`. Ids, the title and the body are never cut. The format is described in specs/v2/push.md.
  */
-export const message = (notification: Notification) => {
+export const message = (notification: AnyNotification) => {
   const chars = Array.from(notification.body)
   const body = chars.length > maxBodyChars ? chars.slice(0, maxBodyChars - 1).join("") + "…" : notification.body
   const make = (data: Push.Data, directory?: string) =>
@@ -128,7 +156,7 @@ export const message = (notification: Notification) => {
       type: notification.type,
       id: notification.id,
       time: notification.time,
-      sessionID: notification.sessionID,
+      ...(notification.sessionID !== undefined && { sessionID: notification.sessionID }),
       directory,
       ...(notification.attention && { attention: true }),
       title: notification.title,
@@ -157,6 +185,9 @@ export const message = (notification: Notification) => {
     messageID: data.messageID,
     idleMessageID: data.idleMessageID,
     background: data.background,
+    harness: data.harness,
+    reason: data.reason,
+    externalID: data.externalID,
     truncated: true,
   })
 }
@@ -164,11 +195,21 @@ export const message = (notification: Notification) => {
 export const level = (device: PushList.Stored, sessions: Record<string, Push.Bell>, sessionID: string) =>
   device.sessions[sessionID]?.level ?? sessions[sessionID]?.level ?? device.settings.default
 
+/** The kind a phone may leave out. A plugin message has none, so every phone gets it. */
+const kind = (notification: AnyNotification): Push.OffKind | undefined => {
+  if (notification.type === "permission" || notification.type === "form") return "needs-you"
+  if (notification.type === "agent") return "other-agents"
+  if (notification.type === "terminal") return "terminals"
+  if (notification.type !== "turn") return undefined
+  return notification.data.outcome === "failed" ? "failed" : "finished"
+}
+
 const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const list = yield* PushList.Service
     const kv = yield* KV.Service
+    const rules = yield* NoticeRules.Service
     const http = yield* HttpClient.HttpClient
     const scope = yield* Scope.Scope
 
@@ -201,27 +242,76 @@ const layer = Layer.effect(
       return Option.getOrUndefined(decodeSent(yield* kv.get(sentKey(id))))
     })
 
-    const deliver = Effect.fn("PushSender.deliver")(function* (notification: Notification) {
+    /** Asked of the server's list of phones. One it does not know, or not yet, is told of no terminal. */
+    const hasTerminals = Effect.fnUntraced(function* (id: string) {
+      if ((yield* kv.get(PushList.doorKey(id))) !== undefined) return false
+      const owner = yield* kv.get(PushList.ownerKey(id))
+      return typeof owner === "string" && (yield* kv.get(PushList.terminalsOffKey(owner))) !== true
+    })
+
+    const deliver = Effect.fn("PushSender.deliver")(function* (notification: AnyNotification) {
+      // As on this computer: what comes in the quiet hours is not told later either. It waits where it happened.
+      if (yield* rules.quietNow) return
       const targets = yield* list.targets()
       if (targets.settings.paused) return
-      const devices = targets.devices.filter((device) => {
+      const barred =
+        notification.type === "terminal"
+          ? yield* Effect.filter(targets.devices, (device) => hasTerminals(device.id).pipe(Effect.map((has) => !has)))
+          : []
+      const wants = (device: PushList.Stored, notification: AnyNotification) => {
         if (device.paused) return false
-        const wanted = level(device, targets.sessions, notification.sessionID)
+        if (notification.type === "terminal" && barred.includes(device)) return false
+        // Without a chat there is no bell to look at: the phone's own default counts.
+        const wanted =
+          notification.sessionID === undefined
+            ? device.settings.default
+            : level(device, targets.sessions, notification.sessionID)
         if (wanted === "none") return false
         if (wanted === "attention" && !notification.attention) return false
-        return true
+        if (notification.type === "terminal" && notification.agentOnly && device.settings.off?.includes("other-agents"))
+          return false
+        const off = kind(notification)
+        return off === undefined || !device.settings.off?.includes(off)
+      }
+      const again = (notification.type === "terminal" || notification.type === "agent") && notification.again
+      const got = Effect.fnUntraced(function* (id: string) {
+        return again ? ((yield* getSent(id))?.devices ?? []) : []
       })
-      if (devices.length === 0) return
-      const previous = yield* getSent(notification.id)
-      // Recorded before pushing, so a clear that comes while the pushes are in flight still reaches these phones.
-      yield* kv.set(sentKey(notification.id), {
-        sessionID: notification.sessionID,
-        devices: Array.from(new Set([...(previous?.devices ?? []), ...devices.map((device) => device.id)])),
+      const instead = notification.type === "terminal" ? notification.instead : undefined
+      const wanting = targets.devices.filter((device) => wants(device, notification))
+      const had = yield* got(notification.id)
+      const devices = wanting.filter((device) => !had.includes(device.id))
+      const hadInstead = instead ? yield* got(instead.id) : []
+      const others = instead
+        ? targets.devices.filter(
+            (device) => !wanting.includes(device) && !hadInstead.includes(device.id) && wants(device, instead),
+          )
+        : []
+      if (devices.length === 0 && others.length === 0) return
+      const record = Effect.fnUntraced(function* (
+        item: AnyNotification,
+        devices: ReadonlyArray<PushList.Stored>,
+        instead?: string,
+      ) {
+        const previous = yield* getSent(item.id)
+        const other = instead ?? previous?.instead
+        yield* kv.set(sentKey(item.id), {
+          ...(item.sessionID !== undefined && { sessionID: item.sessionID }),
+          devices: Array.from(new Set([...(previous?.devices ?? []), ...devices.map((device) => device.id)])),
+          ...(other !== undefined && { instead: other }),
+        })
       })
+      // Recorded before pushing, so a clear that comes while the pushes are in flight still reaches these phones. The
+      // other id comes first: a clear finds it through this one.
+      if (instead && others.length > 0) yield* record(instead, others)
+      yield* record(notification, devices, others.length > 0 ? instead?.id : undefined)
       const text = message(notification)
       yield* Effect.forEach(
-        devices,
-        (device) =>
+        [
+          ...devices.map((device) => ({ device, text })),
+          ...(instead ? others.map((device) => ({ device, text: message(instead) })) : []),
+        ],
+        ({ device, text }) =>
           push(device, text, false).pipe(
             Effect.ignoreCause({ log: "Warn", message: "Failed to send a push notification" }),
           ),
@@ -229,12 +319,19 @@ const layer = Layer.effect(
       )
     })
 
-    const clear = Effect.fn("PushSender.clear")(function* (ids: ReadonlyArray<string>, time: number) {
+    const clear = Effect.fn("PushSender.clear")(function* (
+      ids: ReadonlyArray<string>,
+      time: number,
+      asking: ReadonlyArray<string> = [],
+    ) {
       const cleared: (typeof Sent.Type & { id: string })[] = []
-      for (const id of ids) {
+      const names = [...ids]
+      for (const id of names) {
         const sent = yield* getSent(id)
         yield* kv.remove(sentKey(id))
-        if (sent) cleared.push({ id, ...sent })
+        if (!sent) continue
+        cleared.push({ id, ...sent })
+        if (sent.instead !== undefined && !asking.includes(sent.instead)) names.push(sent.instead)
       }
       if (cleared.length === 0) return
       const targets = yield* list.targets()
@@ -260,11 +357,15 @@ const layer = Layer.effect(
 
     return Service.of({
       send: (notification) => deliver(notification).pipe(Effect.forkIn(scope), Effect.asVoid),
-      clear: (ids, time) =>
-        ids.length === 0 ? Effect.void : clear(ids, time).pipe(Effect.forkIn(scope), Effect.asVoid),
+      clear: (ids, time, asking) =>
+        ids.length === 0 ? Effect.void : clear(ids, time, asking).pipe(Effect.forkIn(scope), Effect.asVoid),
       clearSession: (sessionID, time) => clearSession(sessionID, time).pipe(Effect.forkIn(scope), Effect.asVoid),
     })
   }),
 )
 
-export const node = makeGlobalNode({ service: Service, layer, deps: [PushList.node, KV.node, httpClient] })
+export const node = makeGlobalNode({
+  service: Service,
+  layer,
+  deps: [PushList.node, KV.node, NoticeRules.node, httpClient],
+})

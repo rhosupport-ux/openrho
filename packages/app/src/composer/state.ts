@@ -37,6 +37,7 @@ export type {
   QuoteContextItem,
   SkillPart,
   SessionPart,
+  SecretPart,
   TextPart,
 } from "./schema"
 
@@ -115,6 +116,7 @@ export interface ComposerStateValue {
     remove(key: string): void
     removeComment(commentID: string): void
     updateComment(commentID: string, next: { readonly comment?: string; readonly preview?: string }): void
+    updateQuote(commentID: string, text: string): void
     replace(items: ContextItem[]): void
     replaceComments(items: ContextItem[]): void
   }
@@ -198,6 +200,10 @@ function createComposerStateValue(store: ComposerStore, setStore: SetStoreFuncti
             return { ...value, key: contextItemKey(value) }
           },
         )
+      },
+      /** Rewrites the quoted words themselves; an open comment editor stays as it is. */
+      updateQuote(commentID: string, text: string) {
+        setStore("context", "items", (item) => item.type === "quote" && item.commentID === commentID, { text })
       },
       /** Replaces every item, as restoring a sent prompt replaces the whole draft. */
       replace(items: ContextItem[]) {

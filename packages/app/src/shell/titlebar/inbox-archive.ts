@@ -1,4 +1,4 @@
-import type { SessionInfo } from "@opencode/client/promise"
+import type { SessionInfo } from "@openrho/client/promise"
 import { rawTime } from "@/runtime/server/data"
 
 type Cache = SessionInfo[] | undefined

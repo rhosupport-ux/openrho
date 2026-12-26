@@ -54,9 +54,6 @@ export default {
   "mcp.error.status": "დაკავშირება ვერ მოხერხდა",
   "mcp.error.actionLabel": "{{name}}-ის დეტალები",
   "mcp.signIn.open": "შესვლა {{name}}-ში",
-  "mcp.signIn.description":
-    "გაიხსნება ბრაუზერი, რომ შეხვიდეთ {{name}}-ში. თუ ის ვერ უკავშირდება OpenRho-ის გამშვებ კომპიუტერს, ქვემოთ ჩასვით URL, რომელზეც გადამისამართდა.",
-  "mcp.signIn.waiting": "ავტორიზაციის მოლოდინი…",
   "mcp.signIn.failed": "ავტორიზაცია ვერ მოხერხდა: {{error}}",
   "mcp.signIn.expired": "ავტორიზაციას ვადა გაუვიდა",
   "mcp.signIn.openBrowser": "ბრაუზერის გახსნა",

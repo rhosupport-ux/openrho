@@ -1,12 +1,12 @@
-import { Badge } from "@opencode/ui/badge"
-import { useI18n } from "@opencode/ui/context/i18n"
-import { TextShimmer } from "@opencode/ui/text-shimmer"
-import { getFilename } from "@opencode/util/path"
+import { Badge } from "@openrho/ui/badge"
+import { useI18n } from "@openrho/ui/context/i18n"
+import { TextShimmer } from "@openrho/ui/text-shimmer"
+import { getFilename } from "@openrho/util/path"
 import { Predicate } from "effect"
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import { BasicTool } from "../../components/basic-tool"
 import { ConsoleCopy, toolInput, type ToolProps } from "../../tools/tool-renderer"
-import { repeatCountOf, splitToolNamespace } from "../codemode"
+import { repeatCountOf, splitToolNamespace } from "../../timeline/codemode"
 
 /** Compact ×N count badge for consecutive identical calls collapsed from a Code Mode loop. */
 export function RepeatBadge(props: { count?: number }) {
@@ -278,7 +278,7 @@ export function CodeModeSearchTool(props: ToolProps) {
     return Predicate.isString(value) && value.trim() ? value.trim() : undefined
   })
 
-  const marker = "__OPENCODE_LOADED_TOOLS__"
+  const marker = "__OPENRHO_LOADED_TOOLS__"
   const loadedParts = createMemo(() => i18n.t("ui.timeline.codemode.loadedTools", { name: marker }).split(marker))
 
   return (

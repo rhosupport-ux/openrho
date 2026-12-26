@@ -76,3 +76,22 @@ export const CreateInput = Schema.Struct({
   value: Value,
   activate: optional(Schema.Boolean),
 }).annotate({ identifier: "Credential.CreateInput" })
+
+/**
+ * Where a server keeps its credentials: sealed with a key in the operating system's key store, or readable in its own
+ * database, with why ("off": this server was not asked to use one). A reason beside "system" means they are sealed and
+ * that key cannot be got now, so they cannot be used.
+ */
+export type Store = Schema.Schema.Type<typeof Store>
+export const Store = Schema.Union([
+  Schema.Struct({
+    store: Schema.Literal("system"),
+    reason: optional(Schema.Literals(["missing-tool", "no-bus", "locked", "other"])),
+  }),
+  Schema.Struct({
+    store: Schema.Literal("plain"),
+    reason: Schema.Literals(["missing-tool", "no-bus", "locked", "other", "off"]),
+  }),
+])
+  .pipe(Schema.toTaggedUnion("store"))
+  .annotate({ identifier: "Credential.Store" })

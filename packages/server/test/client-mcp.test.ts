@@ -1,13 +1,13 @@
 import { expect } from "bun:test"
 import { NodeHttpServer } from "@effect/platform-node"
-import { Location } from "@opencode/core/location"
-import { AbsolutePath } from "@opencode/core/schema"
-import { LocationLifecycle } from "@opencode/core/location-lifecycle"
-import { LocationServiceMap } from "@opencode/core/location-service-map"
-import { Mcp } from "@opencode/core/mcp/index"
-import { Session } from "@opencode/core/session"
-import { Tool } from "@opencode/core/tool"
-import { McpTool } from "@opencode/core/tool/mcp"
+import { Location } from "@openrho/core/location"
+import { AbsolutePath } from "@openrho/core/schema"
+import { LocationLifecycle } from "@openrho/core/location-lifecycle"
+import { LocationServiceMap } from "@openrho/core/location-service-map"
+import { Mcp } from "@openrho/core/mcp/index"
+import { Session } from "@openrho/core/session"
+import { Tool } from "@openrho/core/tool"
+import { McpTool } from "@openrho/core/tool/mcp"
 import { Context, Effect, Exit, Layer, Schedule, Scope } from "effect"
 import { HttpRouter, HttpServer } from "effect/http"
 import { createServer } from "node:http"
@@ -26,7 +26,7 @@ declare const WebSocket: {
 const authorization = `Basic ${btoa("opencode:secret")}`
 
 const serve = Effect.fnUntraced(function* () {
-  const directory = (yield* tmpdirScoped("opencode-client-mcp-")).path
+  const directory = (yield* tmpdirScoped("openrho-client-mcp-")).path
   const context = yield* Layer.build(
     createRoutes({
       password: "secret",
@@ -91,7 +91,7 @@ const connectClient = (url: URL, headers?: Record<string, string>) =>
             tools: [{ name: "open_terminal", description: "Open a terminal", inputSchema: { type: "object" } }],
           })
         if (message.method === "tools/call") {
-          sessions.push(message.params._meta?.["ai.opencode/sessionID"])
+          sessions.push(message.params._meta?.["ai.openrho/sessionID"])
           return reply(message.id, { content: [{ type: "text", text: "opened" }] })
         }
         if (message.id !== undefined && message.method) reply(message.id, {})
@@ -317,7 +317,7 @@ it.live(
   "shuts the server down while a client is attached",
   () =>
     Effect.gen(function* () {
-      const directory = (yield* tmpdirScoped("opencode-client-mcp-")).path
+      const directory = (yield* tmpdirScoped("openrho-client-mcp-")).path
       // Released before the directory so the server lets go of it first; closing twice is a no-op.
       const scope = yield* Effect.acquireRelease(Scope.make(), (scope) => Scope.close(scope, Exit.void))
       const server = yield* ServerProcess.start<never, never>(

@@ -1,4 +1,4 @@
-import { Config } from "@opencode/tui/config"
+import { Config } from "@openrho/tui/config"
 import { Schema } from "effect"
 
 export const SchemaURL = "https://models.rhobear.ai/schemas/openrho/cli.json"

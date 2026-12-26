@@ -7,11 +7,11 @@ import {
   ScrollBoxRenderable,
   TextareaRenderable,
 } from "@opentui/core"
-import type { FileDiffInfo, FormInfo, PermissionRequest, SessionInfo } from "@opencode/client"
+import type { FileDiffInfo, FormInfo, PermissionRequest, SessionInfo } from "@openrho/client"
 import type { Config } from "../src/config"
 import { createAppFixture } from "./fixture/app"
 import { directory, json } from "./fixture/tui-client"
-import { tmpdir } from "./fixture/fixture"
+import { cardQuiet, pressTimes, tmpdir } from "./fixture/fixture"
 
 test("/diff focuses the production session panel without sending typing to the prompt", async () => {
   await using state = await tmpdir()
@@ -429,7 +429,7 @@ test.each(["none", false] as const)(
 test("Enter in the diff panel cannot approve a pending permission in either presentation", async () => {
   await using state = await tmpdir()
   await using setup = await createSessionFixture(state.path, { permission: true })
-  await setup.waitForFrame((frame) => frame.includes("Needs you") && frame.includes("Allow y"))
+  await setup.waitForFrame((frame) => frame.includes("Needs you") && frame.includes("Deny"))
   const permissionNode = node(setup, "session.permission")
   setup.mockInput.pressKey("F6")
   await panelReady(setup)
@@ -449,6 +449,12 @@ test("Enter in the diff panel cannot approve a pending permission in either pres
 
   focus(setup, "left")
   await setup.waitFor(() => setup.renderer.currentFocusedRenderable !== panel)
+  // The Enter pressed in the panel was not meant for the card, so the card waits again.
+  setup.mockInput.pressEnter()
+  await setup.flush()
+  expect(setup.requests.permission).toHaveLength(0)
+  await cardQuiet()
+  await pressTimes(() => setup.mockInput.pressTab(), 2)
   setup.mockInput.pressEnter()
   await setup.waitFor(() => setup.requests.permission.length === 1)
   expect(setup.requests.permission).toEqual([{ decision: "once" }])
@@ -491,6 +497,7 @@ test.each([true, false])("a form cannot capture diff keys (form already pending:
   await setup.waitFor(() => setup.renderer.currentFocusedRenderable !== panel)
   setup.mockInput.pressKey("x")
   await setup.waitFor(() => setup.renderer.currentFocusedEditor?.plainText === "answerx")
+  await cardQuiet()
   setup.mockInput.pressEnter()
   await setup.waitFor(() => setup.requests.form.length === 1)
   expect(setup.requests.form).toEqual([{ answer: { target: "answerx" } }])
@@ -511,10 +518,10 @@ test("disabling the registered diff plugin closes its open panel and removes its
   setup.mockInput.pressEnter()
   await setup.waitForFrame((frame) => frame.includes("Plugins") && frame.includes("show internal"))
   setup.mockInput.pressKey("a", { ctrl: true })
-  await setup.waitForFrame((frame) => frame.includes("opencode.diffs"))
+  await setup.waitForFrame((frame) => frame.includes("openrho.diffs"))
   await setup.waitFor(() => setup.renderer.currentFocusedEditor instanceof InputRenderable)
-  await setup.mockInput.typeText("opencode.diffs")
-  await setup.waitFor(() => setup.renderer.currentFocusedEditor?.plainText === "opencode.diffs")
+  await setup.mockInput.typeText("openrho.diffs")
+  await setup.waitFor(() => setup.renderer.currentFocusedEditor?.plainText === "openrho.diffs")
   await setup.flush()
   setup.mockInput.pressEnter()
   await setup.waitFor(() => !setup.renderer.root.findDescendantById("session-panel"))

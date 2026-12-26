@@ -1,5 +1,5 @@
-import { Button } from "@opencode/ui/button"
-import { useDialog } from "@opencode/ui/context/dialog"
+import { Button } from "@openrho/ui/button"
+import { useDialog } from "@openrho/ui/context/dialog"
 import { createMemo, For, Show, type Component } from "solid-js"
 import { ServerRowMenu } from "@/servers/registry/row-menu"
 import { ServerHealthIndicator } from "@/servers/registry/row"
@@ -7,11 +7,12 @@ import { PluginServerRow } from "@/servers/registry/plugin-row"
 import { AddServerMenu } from "@/servers/registry/add-menu"
 import { useLanguage } from "@/runtime/i18n/language"
 import { ServerConnection } from "@/runtime/server/registry"
+import { reach } from "@/runtime/server/reach"
 import { useServerCollectionController } from "@/servers/registry/controller"
 import { DialogServer } from "@/servers/connect/dialog"
 import { SettingsList } from "@/settings/list"
-import { ShellSetting } from "@/settings/general/general"
-import { createServerShellController } from "@/settings/general/controllers"
+import { SearchServiceSetting, ShellSetting } from "@/settings/general/general"
+import { createServerSearchController, createServerShellController } from "@/settings/general/controllers"
 import type { SettingsServer } from "./inventory"
 import { serverPagesConnection, unauthorizedHttpServer } from "./machine"
 import "@/settings/settings.css"
@@ -32,12 +33,16 @@ export const SettingsServerGeneral: Component<{ entry: SettingsServer; onAddServ
           </SettingsList>
         </section>
 
-        <Show when={serverPagesConnection(props.entry.availability)} keyed>
+        <Show
+          when={reach(props.entry.key).settings ? serverPagesConnection(props.entry.availability) : undefined}
+          keyed
+        >
           {(server) => (
             <section class="settings-section">
               <h3 class="settings-section-title">{language.t("settings.tab.preferences")}</h3>
               <SettingsList>
                 <ServerShell server={server} />
+                <ServerSearch server={server} />
               </SettingsList>
             </section>
           )}
@@ -156,7 +161,11 @@ function ServerConnectionRow(props: {
                   )}
                 </Show>
                 <Show
-                  when={props.shellMenu && serverPagesConnection(props.entry.availability)}
+                  when={
+                    props.shellMenu &&
+                    reach(props.entry.key).settings &&
+                    serverPagesConnection(props.entry.availability)
+                  }
                   keyed
                   fallback={<ServerRowMenu server={server()} domain={controller} onEdit={edit} />}
                 >
@@ -179,6 +188,12 @@ function ServerConnectionRow(props: {
       {(key) => <PluginServerRow server={key} controller={controller} />}
     </Show>
   )
+}
+
+function ServerSearch(props: { server: ServerConnection.Any }) {
+  const controller = createServerSearchController(() => props.server)
+
+  return <SearchServiceSetting controller={controller} />
 }
 
 function ServerShell(props: { server: ServerConnection.Any }) {

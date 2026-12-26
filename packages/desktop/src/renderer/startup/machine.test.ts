@@ -187,7 +187,7 @@ describe("desktop startup", () => {
       { type: "check-first-launch" },
       { type: "preload-locale" },
       { type: "await-sidecar" },
-      { type: "start-timer", timer: "sidecar", timeoutMs: 300_000 },
+      { type: "start-timer", timer: "sidecar", timeoutMs: 1_800_000 },
     ])
     expect(result.effects).toEqual([
       [],

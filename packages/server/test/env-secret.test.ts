@@ -1,28 +1,27 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 import { expect } from "bun:test"
-import { OpenCode } from "@opencode/client"
+import { OpenRho } from "@openrho/client"
 import { Effect } from "effect"
 import { tmpdirScoped } from "../../core/test/fixture/tmpdir"
 import { it } from "../../core/test/lib/effect"
 import { ServerFetch } from "../src/fetch"
 
 const client = (handler: (request: Request) => Promise<Response>) =>
-  OpenCode.make({
-    baseUrl: "http://opencode.local",
+  OpenRho.make({
+    baseUrl: "http://openrho.local",
     fetch: Object.assign((input: string | URL | Request, init?: RequestInit) => handler(new Request(input, init)), {
       preconnect: fetch.preconnect,
     }),
   })
 
-it.live("gates env secrets behind experimental.env_secrets and supports write-only CRUD once enabled", () =>
+it.live("locks env secrets when experimental.env_secrets is off and supports write-only CRUD while it is on", () =>
   Effect.gen(function* () {
-    const dir = (yield* tmpdirScoped("opencode-secret-api-")).path
+    const dir = (yield* tmpdirScoped("openrho-secret-api-")).path
     const global = path.join(dir, "global")
     const projectDir = path.join(dir, "project")
     yield* Effect.promise(() => Promise.all([global, projectDir].map((item) => fs.mkdir(item, { recursive: true }))))
 
-    // Release channel defaults experimental flags off until opted in via experimental.env_secrets.
     const handler = yield* ServerFetch.make({
       app: { version: "1.0.0", channel: "latest" },
       database: { path: ":memory:" },
@@ -40,13 +39,13 @@ it.live("gates env secrets behind experimental.env_secrets and supports write-on
     const rotatedValue = "sk_project_rotated_9999"
 
     yield* Effect.promise(async () => {
-      // Disabled by default on release channel.
+      // Turned off in the global config (PATCH /api/experimental/config).
+      await api.experimental.config.update({ experimental: { env_secrets: false } })
       await expect(api.experimental.secret.list({ projectID })).rejects.toMatchObject({ _tag: "ForbiddenError" })
       await expect(
         api.experimental.secret.set({ name: "ELEVENLABS_API_KEY", value: globalValue, scope: "global" }),
       ).rejects.toMatchObject({ _tag: "ForbiddenError" })
 
-      // Opt in with experimental.env_secrets in the global config (PATCH /api/experimental/config).
       await api.experimental.config.update({ experimental: { env_secrets: true } })
 
       const createdGlobal = await api.experimental.secret.set({
@@ -83,6 +82,19 @@ it.live("gates env secrets behind experimental.env_secrets and supports write-on
       expect(serialized).not.toContain(globalValue)
       expect(serialized).not.toContain(projectValue)
       expect(serialized).not.toContain(rotatedValue)
+
+      // A key pasted into a chat never takes the place of another one, and the same key keeps its name.
+      const pasted = {
+        name: "ELEVENLABS_API_KEY",
+        value: "sk_project_pasted_7777",
+        scope: "project",
+        projectID,
+        unique: true,
+      } as const
+      const second = await api.experimental.secret.set(pasted)
+      expect(second.name).toBe("PASTED_ELEVENLABS_API_KEY")
+      expect(await api.experimental.secret.set(pasted)).toEqual(second)
+      await api.experimental.secret.remove({ name: second.name, scope: "project", projectID })
 
       await api.experimental.secret.remove({
         name: "ELEVENLABS_API_KEY",

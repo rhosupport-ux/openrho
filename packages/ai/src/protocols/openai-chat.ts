@@ -1,5 +1,5 @@
 import { Effect, Option, Schema } from "effect"
-import { Tool } from "@opencode/schema/tool"
+import { Tool } from "@openrho/schema/tool"
 import { Api } from "../api.js"
 import { Framing } from "../route/framing.js"
 import { HttpTransport } from "../route/transport/http.js"
@@ -953,6 +953,17 @@ const mapUsage = (usage: OpenAIChatEvent["usage"], metadataKey: string, frame: O
   })
 }
 
+/**
+ * A gateway may end the stream with a frame of its own whose usage counts nothing, such as only a balance. It must not
+ * replace the counts that came before it; a cost it reports is added to them.
+ */
+const keepCounts = (before: Usage | undefined, usage: Usage | undefined) => {
+  if (!before || !usage || usage.totalTokens !== undefined) return usage
+  if (usage.inputTokens !== undefined || usage.outputTokens !== undefined) return usage
+
+  return usage.cost ? new Usage({ ...before, cost: usage.cost }) : before
+}
+
 const toolIndexByID = (
   tools: ParserState["tools"],
   pendingTools: ParserState["pendingTools"],
@@ -1083,8 +1094,8 @@ const step = (state: ParserState, event: OpenAIChatEvent) =>
     // Moonshot (and a few other OpenAI-compatible providers) attach usage to
     // `choice.usage` instead of the top-level `usage` field.
     const usage =
-      mapUsage(event.usage, state.metadataKey, event) ??
-      mapUsage(choice?.usage, state.metadataKey, event) ??
+      keepCounts(state.usage, mapUsage(event.usage, state.metadataKey, event)) ??
+      keepCounts(state.usage, mapUsage(choice?.usage, state.metadataKey, event)) ??
       state.usage
     const rawFinishReason = choice?.finish_reason
     const finish = rawFinishReason

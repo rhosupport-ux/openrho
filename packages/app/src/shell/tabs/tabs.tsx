@@ -1,6 +1,6 @@
-import type { SessionInfo, SessionMessageUser } from "@opencode/client/promise"
+import type { SessionInfo, SessionMessageUser } from "@openrho/client/promise"
 import type { ComposerSelection } from "@/composer/adapter"
-import { createSimpleContext } from "@opencode/ui/context"
+import { createSimpleContext } from "@openrho/ui/context"
 import { produce } from "solid-js/store"
 import { Persist, persisted, removePersisted, draftPersistedKeys } from "@/runtime/persistence/storage"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
@@ -19,7 +19,7 @@ import type { NewSessionStartView } from "@/new-session/machine"
 import { useLocation, useNavigate } from "@solidjs/router"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useSettings } from "@/settings/model"
-import { uuid } from "@opencode/util/uuid"
+import { uuid } from "@openrho/util/uuid"
 import { SessionTabsRemovedDetail } from "@/shell/titlebar/session-events"
 import { sessionHref } from "@/shell/routes/session"
 import { createTabMemory } from "./memory"
@@ -41,6 +41,7 @@ import {
 import { appendPrompt, promptLength } from "@/composer/prompt-parts"
 import { TabStorage } from "./schema"
 import { useCurrentRoute, type LayoutRoute } from "@/shell/state/layout"
+import { ALL_CHATS } from "@/openrho/home-start"
 import {
   INITIAL_TAB_PROMOTION_STATE,
   pendingPromotion,
@@ -67,8 +68,9 @@ export type Tab = typeof TabStorage.Tab.Type
 
 export type PendingSession = {
   draft: DraftTab
-  message: SessionMessageUser
-  selection: ComposerSelection
+  /** The first prompt; a chat opened for what stands beside it has none yet. */
+  message?: SessionMessageUser
+  selection?: ComposerSelection
   composer: ComposerState
   view: Accessor<NewSessionStartView>
 }
@@ -487,6 +489,7 @@ export const { use: useTabs, provider: TabsProvider } = createSimpleContext({
 
     // A sidebar that lists sessions in its own order, rather than as tabs, picks where the route goes when the session
     // it shows is removed. It answers false to leave the choice to the tab order.
+    let starting: Promise<DraftTab> | undefined
     let removedSessionSuccessor: ((input: SessionTabsRemovedDetail) => boolean) | undefined
 
     const actions = {
@@ -645,6 +648,25 @@ export const { use: useTabs, provider: TabsProvider } = createSimpleContext({
 
         return tab
       },
+      /**
+       * The new chat the app starts on: the last one still open of that side, with whatever was typed in it, else a new
+       * one. Callers that ask at the same moment (the first launch and the start address) get the same chat.
+       */
+      startChat(draft: Omit<DraftTab, "type" | "draftID">) {
+        const open = visibleTabs().findLast((tab) => tab.type === "draft" && !!tab.chat === !!draft.chat)
+
+        if (open?.type === "draft") {
+          navigateTab(open)
+
+          return Promise.resolve(open)
+        }
+
+        starting ??= actions.newDraft(draft).finally(() => {
+          starting = undefined
+        })
+
+        return starting
+      },
       updateDraft(draftID: string, draft: Partial<Omit<DraftTab, "type" | "draftID">>) {
         void startTransition(() => {
           setStore(
@@ -709,6 +731,7 @@ export const { use: useTabs, provider: TabsProvider } = createSimpleContext({
 
         return {
           ready,
+          composer,
           async complete(target: ComposerTarget) {
             await ready
 
@@ -961,12 +984,12 @@ export const { use: useTabs, provider: TabsProvider } = createSimpleContext({
 
         if (input.current) {
           if (input.current !== preview.current()) setRecentKey(tabKey(input.current))
-          navigate("/")
+          navigate(ALL_CHATS)
 
           return
         }
 
-        navigate("/")
+        navigate(ALL_CHATS)
       },
       toggleAutomations(input: { automations: boolean; current?: Tab }) {
         if (input.automations) {

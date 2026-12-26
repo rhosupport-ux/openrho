@@ -1,14 +1,15 @@
 import { describe, expect } from "bun:test"
 import fs from "fs/promises"
 import path from "path"
+import * as xlsx from "xlsx"
 import { pathToFileURL } from "url"
-import { Environment } from "@opencode/core/environment/index"
-import { AbsolutePath } from "@opencode/core/schema"
-import { ReadTool } from "@opencode/core/tool/plugin/read"
-import { ReadToolFileSystem } from "@opencode/core/tool/read-filesystem"
-import { CrossSpawnSpawner } from "@opencode/util/cross-spawn-spawner"
-import { LayerNodePlatform } from "@opencode/util/effect/app-node-platform"
-import { LayerNode } from "@opencode/util/effect/layer-node"
+import { Environment } from "@openrho/core/environment/index"
+import { AbsolutePath } from "@openrho/core/schema"
+import { ReadTool } from "@openrho/core/tool/plugin/read"
+import { ReadToolFileSystem } from "@openrho/core/tool/read-filesystem"
+import { CrossSpawnSpawner } from "@openrho/util/cross-spawn-spawner"
+import { LayerNodePlatform } from "@openrho/util/effect/app-node-platform"
+import { LayerNode } from "@openrho/util/effect/layer-node"
 import { Effect, FileSystem } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import { testEffect } from "./lib/effect"
@@ -42,6 +43,31 @@ const synthetic = (size: number, slice: (offset: number, length: number) => Uint
       ReadToolFileSystem.read(files, absolute(path.resolve("synthetic.txt")), "synthetic.txt", page),
   }
 }
+
+describe("ReadToolFileSystem office files", () => {
+  it.effect("a long workbook is read page by page, and one that is plain text in truth as it is", () =>
+    Effect.gen(function* () {
+      const current = yield* fixture
+      const book = xlsx.utils.book_new()
+      const rows = Array.from({ length: 3_000 }, (_, index) => [`Row ${index + 1}`])
+      xlsx.utils.book_append_sheet(book, xlsx.utils.aoa_to_sheet(rows), "Long")
+      const file = absolute(path.join(current.directory, "long.xlsx"))
+      yield* current.files.writeFile(file, new Uint8Array(xlsx.write(book, { type: "buffer" })))
+      const read = (page: ReadToolFileSystem.PageInput) =>
+        ReadToolFileSystem.read(current.environment, file, "long.xlsx", page)
+
+      expect(yield* read({ limit: 6 })).toMatchObject({ type: "text", offset: 1, next: 7 })
+      expect(yield* read({ offset: -1 })).toMatchObject({ type: "text", content: "A3000: Row 3000" })
+
+      const plain = absolute(path.join(current.directory, "plain.xls"))
+      yield* current.files.writeFile(plain, new TextEncoder().encode("Item\tPrice\n"))
+      expect(yield* ReadToolFileSystem.read(current.environment, plain, "plain.xls")).toMatchObject({
+        type: "text",
+        content: "Item\tPrice\n",
+      })
+    }),
+  )
+})
 
 describe("ReadToolFileSystem scan ranges", () => {
   for (const sample of [

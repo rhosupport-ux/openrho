@@ -4,12 +4,13 @@ import {
   parseThemeDocument,
   type ThemeDocument,
   type ModeDefinition,
-} from "@opencode/theme/tui"
+} from "@openrho/theme/tui"
 import { resolveThemeColors } from "./resolve"
 import { DEFAULT_THEMES, type Theme, type ThemeV1Json } from "./v1"
-import opencodeClassic from "./assets/v2/opencode-classic.json" with { type: "json" }
-import opencode from "./assets/v2/opencode.json" with { type: "json" }
+import openrhoClassic from "./assets/v2/openrho-classic.json" with { type: "json" }
+import openrho from "./assets/v2/openrho.json" with { type: "json" }
 import rhobear from "./assets/v2/rhobear.json" with { type: "json" }
+import skins from "./assets/v2/skins.json" with { type: "json" }
 
 export { DEFAULT_THEMES, type Theme, type ThemeV1Json } from "./v1"
 
@@ -23,11 +24,12 @@ type BothModes = ThemeDocument & {
   readonly light: ModeDefinition
   readonly dark: ModeDefinition
 }
-let opencodeTheme: BothModes | undefined
-let opencodeClassicTheme: BothModes | undefined
+let openrhoTheme: BothModes | undefined
+let openrhoClassicTheme: BothModes | undefined
 let rhobearTheme: BothModes | undefined
+let skinThemes: Record<string, BothModes> | undefined
 
-/** rho starts in the RHOBEAR house theme; the OpenCode themes stay in the list. */
+/** rho starts in the RHOBEAR house theme; the OpenRho themes stay in the list. */
 export const DEFAULT_THEME = "rhobear"
 
 /** The RHOBEAR house theme (rhobear-design tokens, light and night). */
@@ -36,25 +38,44 @@ export function getRhobearTheme() {
   return rhobearTheme
 }
 
-/** The default "opencode" theme. */
-export function getOpenCodeTheme() {
-  opencodeTheme ??= parseThemeDocument(opencode, "opencode") as BothModes
-  return opencodeTheme
+/**
+ * Our other skins (Violet, Graphite, Pink and Clear colors, as in the app): the house theme in other colours. The house's
+ * own accent is black by day and silver at night; a skin's accent is its purple scale.
+ */
+export function getSkinThemes() {
+  skinThemes ??= Object.fromEntries(
+    Object.entries({ violet: { light: {}, dark: {} }, ...skins }).map(([id, hues]) => {
+      const mode = (name: "light" | "dark") => ({
+        ...rhobear[name],
+        hue: { ...rhobear[name].hue, accent: "$hue.purple", interactive: "$hue.purple", ...hues[name] },
+      })
+
+      return [id, parseThemeDocument({ ...rhobear, light: mode("light"), dark: mode("dark") }, id) as BothModes]
+    }),
+  )
+  return skinThemes
 }
 
-/** The previous "opencode" theme, offered as "opencode-classic". */
-export function getOpenCodeClassicTheme() {
-  opencodeClassicTheme ??= parseThemeDocument(opencodeClassic, "opencode-classic") as BothModes
-  return opencodeClassicTheme
+/** The default "openrho" theme. */
+export function getOpenRhoTheme() {
+  openrhoTheme ??= parseThemeDocument(openrho, "openrho") as BothModes
+  return openrhoTheme
+}
+
+/** The previous "openrho" theme, offered as "openrho-classic". */
+export function getOpenRhoClassicTheme() {
+  openrhoClassicTheme ??= parseThemeDocument(openrhoClassic, "openrho-classic") as BothModes
+  return openrhoClassicTheme
 }
 
 function listThemes(): Record<string, ThemeDocumentSource> {
   // Priority: defaults < custom files < generated system.
   const themes: Record<string, ThemeDocumentSource> = {
     ...DEFAULT_THEMES,
-    opencode: getOpenCodeTheme(),
-    "opencode-classic": getOpenCodeClassicTheme(),
+    openrho: getOpenRhoTheme(),
+    "openrho-classic": getOpenRhoClassicTheme(),
     rhobear: getRhobearTheme(),
+    ...getSkinThemes(),
     ...customThemes,
   }
   return {

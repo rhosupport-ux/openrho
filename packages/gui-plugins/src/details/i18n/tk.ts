@@ -54,9 +54,6 @@ export default {
   "mcp.error.status": "Birikme şowsuz",
   "mcp.error.actionLabel": "{{name}} üçin jikme-jiklikler",
   "mcp.signIn.open": "{{name}} ulgamyna giriň",
-  "mcp.signIn.description":
-    "{{name}} ulgamyna girmegiňiz üçin brauzeriňiz açylýar. Eger ol OpenRho işleýän kompýutere ýetip bilmese, gönükdirilen URL-i aşakda ýelmäň.",
-  "mcp.signIn.waiting": "Ygtyýarlandyrma garaşylýar…",
   "mcp.signIn.failed": "Ygtyýarlandyrma şowsuz: {{error}}",
   "mcp.signIn.expired": "Ygtyýarlandyrmanyň möhleti geçdi",
   "mcp.signIn.openBrowser": "Brauzeri açyň",

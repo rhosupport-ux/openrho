@@ -42,8 +42,8 @@ test("serverRelativeUrl keeps the server's base path for a ticketed read", () =>
   expect(serverRelativeUrl({ url: "https://host.example:4096", password: "secret" }, url)).toBe(
     `https://host.example:4096${url}`,
   )
-  expect(serverRelativeUrl({ url: "https://host.example/opencode", password: "secret" }, url)).toBe(
-    `https://host.example/opencode${url}`,
+  expect(serverRelativeUrl({ url: "https://host.example/openrho", password: "secret" }, url)).toBe(
+    `https://host.example/openrho${url}`,
   )
 })
 

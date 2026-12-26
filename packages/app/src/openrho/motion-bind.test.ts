@@ -4,8 +4,11 @@ import { stateSwap } from "./motion-bind"
 type Pending = { frames: Keyframe[]; duration: number; done: () => void }
 
 let pending: Pending[] = []
+
 let seen: Pending[] = []
+
 const originalAnimate = HTMLElement.prototype.animate
+
 const originalMatchMedia = globalThis.matchMedia
 
 // happy-dom has no Web Animations: each animation stays pending until settle(), and cancel() rejects like a browser
@@ -13,6 +16,7 @@ function stubAnimate() {
   HTMLElement.prototype.animate = function (frames: Keyframe[], options: KeyframeAnimationOptions) {
     let resolve!: () => void
     let reject!: (error: Error) => void
+
     const finished = new Promise<void>((res, rej) => {
       resolve = res
       reject = rej
@@ -23,6 +27,7 @@ function stubAnimate() {
 
     pending.push(entry)
     seen.push(entry)
+
     const animation = {
       finished,
       playState: "running",
@@ -52,12 +57,14 @@ async function settle() {
     pending = []
     batch.forEach((item) => item.done())
     await new Promise((resolve) => setTimeout(resolve, 0))
+
     if (pending.length === 0) return
   }
 }
 
 const moves = (calls: Pending[]) =>
   calls.some((call) => call.frames.some((frame) => "transform" in frame || "filter" in frame))
+
 const fadeOnly = (calls: Pending[]) =>
   calls.length > 0 &&
   calls.every(
@@ -74,6 +81,7 @@ beforeEach(() => {
   stubAnimate()
   systemReduced(false)
 })
+
 afterEach(() => {
   HTMLElement.prototype.animate = originalAnimate
   globalThis.matchMedia = originalMatchMedia
@@ -84,6 +92,7 @@ function label() {
   const el = document.createElement("span")
 
   document.body.append(el)
+
   return el
 }
 

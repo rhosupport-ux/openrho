@@ -1,17 +1,17 @@
 export * as Snapshot from "./snapshot.js"
 
-import { makeLocationNode } from "@opencode/util/effect/app-node"
+import { makeLocationNode } from "@openrho/util/effect/app-node"
 import path from "path"
 import { Clock, Context, Effect, Fiber, Layer, Schema, Scope } from "effect"
-import { FileDiff } from "@opencode/schema/file-diff"
-import { FSUtil } from "@opencode/util/fs-util"
+import { FileDiff } from "@openrho/schema/file-diff"
+import { FSUtil } from "@openrho/util/fs-util"
 import { Environment } from "./environment/index.js"
 import { Git } from "./git.js"
-import { Global } from "@opencode/util/global"
+import { Global } from "@openrho/util/global"
 import { Location } from "./location.js"
 import { AbsolutePath, RelativePath } from "./schema.js"
-import { ID } from "@opencode/schema/snapshot"
-import { Hash } from "@opencode/util/hash"
+import { ID } from "@openrho/schema/snapshot"
+import { Hash } from "@openrho/util/hash"
 import { State } from "./state.js"
 
 export { ID }
@@ -68,7 +68,7 @@ export interface Interface extends State.Transformable<Editor> {
   readonly restore: (input: RestoreInput) => Effect.Effect<void, Error>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/Snapshot") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/Snapshot") {}
 
 const noop: Interface = {
   transform: () => Effect.succeed({ dispose: Effect.void }),

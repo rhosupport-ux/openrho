@@ -215,6 +215,7 @@ export const dict = {
   "ui.tool.shell.timeout": "ბრძანების დრო ამოიწურა",
   "ui.tool.shell.cancelled": "ბრძანება გაუქმდა",
   "ui.message.thought": "აზრი",
+  "ui.message.thoughtFor": "აზრი · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "გადართვა მოდელზე {{model}}",
   "ui.sessionTurn.retry.attemptLabel": "მცდელობა {{attempt}}",
   "ui.sessionTurn.retry.attemptRetrying": "მცდელობა {{attempt}} - {{line}}",

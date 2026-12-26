@@ -1,16 +1,16 @@
 //! The TUI shell, route lifecycle, and application keymap.
 
-use opencode_api::client::Client;
-use opencode_api::events::{self, Connection};
-use opencode_local::cli_config::{CliConfig, Info, Resolved, ThemeMode as ConfigMode};
-use opencode_local::paths::Paths;
-use opencode_local::storage::Storage;
-use opencode_store::{Data, Options, Unwoken};
-use opencode_ui::dialog::{DialogKeymap, Dialogs, focus_path};
-use opencode_ui::help;
-use opencode_ui::keymap::{COMMAND_PALETTE_COMMAND, Keybinds, Slash};
-use opencode_ui::theme::{Effect, ModeSetting, TerminalColors, ThemeMode, ThemeState, ThemeStateOptions};
-use opencode_ui::toast::Toasts;
+use openrho_api::client::Client;
+use openrho_api::events::{self, Connection};
+use openrho_local::cli_config::{CliConfig, Info, Resolved, ThemeMode as ConfigMode};
+use openrho_local::paths::Paths;
+use openrho_local::storage::Storage;
+use openrho_store::{Data, Options, Unwoken};
+use openrho_ui::dialog::{DialogKeymap, Dialogs, focus_path};
+use openrho_ui::help;
+use openrho_ui::keymap::{COMMAND_PALETTE_COMMAND, Keybinds, Slash};
+use openrho_ui::theme::{Effect, ModeSetting, TerminalColors, ThemeMode, ThemeState, ThemeStateOptions};
+use openrho_ui::toast::Toasts;
 use opentui::app::ProxyError;
 use opentui::widget::Textarea;
 
@@ -28,7 +28,7 @@ pub struct Deps {
     pub events: bool,
     /// Renderer plugins in registration order: Mermaid, then LaTeX. The shell receives them from the caller to avoid
     /// depending on the renderers.
-    pub builtins: Vec<opencode_plugin::Builtin>,
+    pub builtins: Vec<openrho_plugin::Builtin>,
 }
 
 pub struct Roots {
@@ -49,7 +49,7 @@ pub struct Launch {
 /// The shared context. Held as `Rc<Tui>`; widget callbacks keep a [`Weak`].
 pub struct Tui {
     pub app: App,
-    pub router: opencode_plugin::interact::Router,
+    pub router: openrho_plugin::interact::Router,
     pub plugin_overlays: View,
     pub data: Data,
     pub keymap: Rc<DialogKeymap>,
@@ -92,7 +92,7 @@ pub struct Tui {
     /// The channel feature flags resolve with: the TUI storage channel, or `test` without roots, as TypeScript's test
     /// fixtures name it.
     flag_channel: String,
-    /// `OPENCODE_FLAGS` when the TUI started.
+    /// `OPENRHO_FLAGS` when the TUI started.
     flag_overrides: Option<String>,
     /// Inbox items with a pending action in flight ([`crate::routes::session::queued::mutate`]).
     pub(crate) pending_actions: RefCell<std::collections::HashSet<String>>,
@@ -109,7 +109,7 @@ pub struct Tui {
     /// A sync of the store's changes is deferred to the end of this turn.
     sync_due: Cell<bool>,
     /// The store's changes this sync took, kept for their buffers.
-    dirty: Cell<opencode_store::Dirty>,
+    dirty: Cell<openrho_store::Dirty>,
     /// [`Tui::hold_sync`].
     held: Cell<bool>,
     followers: RefCell<Vec<Follower>>,
@@ -136,7 +136,7 @@ struct StoreMail;
 struct StatusChanged(events::State);
 
 impl Tui {
-    /// `useRichMedia`: the `rich_media` feature flag, resolved from this TUI's config, channel and `OPENCODE_FLAGS`.
+    /// `useRichMedia`: the `rich_media` feature flag, resolved from this TUI's config, channel and `OPENRHO_FLAGS`.
     pub fn rich_media(&self) -> bool {
         crate::media::rich_media(&self.settings.config().info, self.flag_channel(), self.flag_overrides())
     }
@@ -146,7 +146,7 @@ impl Tui {
         &self.flag_channel
     }
 
-    /// `OPENCODE_FLAGS`, read once at startup (`Args::flags`).
+    /// `OPENRHO_FLAGS`, read once at startup (`Args::flags`).
     pub fn flag_overrides(&self) -> Option<&str> {
         self.flag_overrides.as_deref()
     }
@@ -266,7 +266,7 @@ impl Tui {
         let view = routes::mount(self, &route);
         drop(old);
         self.frame.main().add(&view.root());
-        view.sync(self, &opencode_store::Changes::everything(&self.data));
+        view.sync(self, &openrho_store::Changes::everything(&self.data));
         crate::frame::mount_app(self, remount);
         // A remount under an open dialog (a theme change, a plugin toggled in `/plugins`) must not take the dialog's
         // focus; the new view takes it once the dialog closes, as the old one would have.
@@ -350,7 +350,7 @@ impl Tui {
             crate::features::events::deltas(self);
             let changes = Changes::new(&dirty, &self.data);
             if !changes.is_empty() {
-                opencode_plugin::ticking(true, || self.sync_changes(&changes));
+                openrho_plugin::ticking(true, || self.sync_changes(&changes));
             }
             self.dirty.set(dirty);
         }
@@ -403,18 +403,18 @@ impl Tui {
     /// Syncs the route view with everything, after state outside the store changed.
     pub(crate) fn resync(&self) {
         if let Some(view) = self.view.borrow().as_ref() {
-            view.sync(self, &opencode_store::Changes::everything(&self.data));
+            view.sync(self, &openrho_store::Changes::everything(&self.data));
         }
-        crate::frame::sync_app(self, &opencode_store::Changes::everything(&self.data));
+        crate::frame::sync_app(self, &openrho_store::Changes::everything(&self.data));
         self.app.request_redraw();
     }
 
     /// Refresh the route for a view change outside the store.
     pub(crate) fn sync_view(&self) {
         if let Some(view) = self.view.borrow().as_ref() {
-            view.sync(self, &opencode_store::Changes::nothing(&self.data));
+            view.sync(self, &openrho_store::Changes::nothing(&self.data));
         }
-        crate::frame::sync_app(self, &opencode_store::Changes::nothing(&self.data));
+        crate::frame::sync_app(self, &openrho_store::Changes::nothing(&self.data));
         self.app.request_redraw();
     }
 
@@ -436,7 +436,7 @@ impl Tui {
                 self.app.runtime().spawn_blocking(move || persist(&files, effects));
             }
         }
-        // The plugins read the selected theme's name, which can change with the palette the same (`opencode` and
+        // The plugins read the selected theme's name, which can change with the palette the same (`openrho` and
         // `system` without a terminal palette), so it is not a repaint that tells them.
         let selected = self.theme.borrow().selected().to_owned();
         if *self.theme_selected.borrow() != selected {
@@ -489,7 +489,7 @@ impl Drop for Tui {
     }
 }
 
-impl opencode_ui::bind::WeakRef for Tui {
+impl openrho_ui::bind::WeakRef for Tui {
     type Target = Tui;
     fn weak_ref(&self) -> Weak<Tui> {
         self.weak()
@@ -533,7 +533,7 @@ pub fn mount_with(app: &App, deps: Deps, args: Args) -> Rc<Tui> {
     let theme = ThemeState::new(theme_options(app, &deps.config.info, files.as_ref()));
     // Video files copied out of refs and data URIs for playback; without roots, as in tests, a private directory.
     let media_directory = files.as_ref().map_or_else(
-        || std::env::temp_dir().join(format!("opencode-media-{}", std::process::id())),
+        || std::env::temp_dir().join(format!("openrho-media-{}", std::process::id())),
         |files| files.cache.join("media"),
     );
 
@@ -544,7 +544,7 @@ pub fn mount_with(app: &App, deps: Deps, args: Args) -> Rc<Tui> {
     });
     let keymap = Rc::new(DialogKeymap::new(
         keybinds,
-        opencode_ui::keymap::Options {
+        openrho_ui::keymap::Options {
             leader_timeout: deps.config.leader_timeout,
             textarea_enabled: textarea_focused(app, &textarea),
             textarea_run: {
@@ -560,7 +560,7 @@ pub fn mount_with(app: &App, deps: Deps, args: Args) -> Rc<Tui> {
         },
     ));
 
-    opencode_ui::motion::set_running(app, opencode_ui::motion::enabled(deps.config.info.animations));
+    openrho_ui::motion::set_running(app, openrho_ui::motion::enabled(deps.config.info.animations));
     let page = theme.theme().page();
     app.set_theme(app_theme(&page));
     let shell = View::new(app).column().grow(1.0).basis(Length::Auto);
@@ -575,7 +575,7 @@ pub fn mount_with(app: &App, deps: Deps, args: Args) -> Rc<Tui> {
         .height(Length::percent(100.0))
         .visible(false);
     // Before the plugin behaviors' hook, which stays the root's last child.
-    opencode_ui::root::add(app, &plugin_overlays);
+    openrho_ui::root::add(app, &plugin_overlays);
     let local_files = deps.roots.as_ref().map(|roots| crate::local::Files { state: roots.paths.state.clone() });
 
     let plugins = crate::plugins::host::registry(&deps.config.info, deps.builtins);
@@ -713,7 +713,7 @@ pub fn run(mut launch: Launch) -> opentui::Result<()> {
     }
     // Around the hook `App::new` installed, which restores the terminal: a plugin's panic its catch stops is not the
     // end of the app.
-    opencode_plugin::contain::filter_panics();
+    openrho_plugin::contain::filter_panics();
     // Only the TUI on the real terminal plays sounds out loud; tests and harnesses mix them without a device.
     run_on(app, launch, |tui| {
         tui.attention.sound.set_output(crate::features::attention::sound::Output::Device);
@@ -757,7 +757,7 @@ fn route_keys(tui: &Rc<Tui>) {
         if result.handled || result.stop_propagation {
             cx.stop_propagation();
         }
-        opencode_plugin::flush();
+        openrho_plugin::flush();
     });
 }
 
@@ -775,8 +775,8 @@ fn close_plugin_surface(tui: &Tui) -> bool {
     }
     // The reserved chord returns focus from a plugin field to the composer without clearing its draft or exiting.
     if tui.router.surface_focused(tui) && !matches!(&*tui.route(), Route::Plugin { .. }) {
-        opencode_plugin::Host::focus_composer(tui);
-        if opencode_plugin::Host::composer_focused(tui) {
+        openrho_plugin::Host::focus_composer(tui);
+        if openrho_plugin::Host::composer_focused(tui) {
             // The plugins' layers stop holding at the composer too, until the focus moves again.
             tui.router.escape(tui);
             return true;
@@ -800,7 +800,7 @@ fn install_keys(tui: &Rc<Tui>) {
     let weak = tui.weak();
     tui.app.on_key_capture(move |cx, key| {
         let Some(tui) = weak.upgrade() else { return };
-        if !key.matches(opencode_plugin::abi::interact::RESERVED) {
+        if !key.matches(openrho_plugin::abi::interact::RESERVED) {
             return;
         }
         tui.router.escape(&*tui);
@@ -816,7 +816,7 @@ fn install_keys(tui: &Rc<Tui>) {
     crate::features::selection::install(tui);
     crate::terminal::install_keys(tui);
     route_keys(tui);
-    tui.layers.borrow_mut().push(opencode_ui::dialog::expire_leader(&tui.app, &tui.keymap));
+    tui.layers.borrow_mut().push(openrho_ui::dialog::expire_leader(&tui.app, &tui.keymap));
 
     tui.keymap.set_first_layer(app_commands());
     // Keep commands globally available to the palette over dialogs; bind their keys in separate layers.
@@ -876,7 +876,7 @@ fn install_keys(tui: &Rc<Tui>) {
         .bindings(["app.exit"]);
     let layers = [
         commands,
-        KeymapLayer::default().bindings([COMMAND_PALETTE_COMMAND, "help.show", "opencode.settings"]),
+        KeymapLayer::default().bindings([COMMAND_PALETTE_COMMAND, "help.show", "openrho.settings"]),
         // Not while the media viewer is open: it shows one session's media, over that session.
         KeymapLayer::global(Vec::new())
             .enabled(Condition::when(bind!(tui, |tui| !tui.media.viewer_open())))
@@ -920,14 +920,14 @@ fn app_commands() -> Vec<String> {
             "variant.list",
             "agent.cycle.reverse",
             "provider.connect",
-            "opencode.highlights",
-            "opencode.settings",
-            "opencode.status",
-            "opencode.update",
+            "openrho.highlights",
+            "openrho.settings",
+            "openrho.status",
+            "openrho.update",
             "server.pair",
             "service.restart",
             "location.reload",
-            "opencode.debug",
+            "openrho.debug",
             "theme.switch",
             "theme.switch_mode",
             "theme.mode.lock",
@@ -978,19 +978,19 @@ fn install_theme(tui: &Rc<Tui>) {
 /// then applies them. One worker runs every `prepare` (a theme's write) and scan in the order asked, and only the
 /// last scan asked for applies, so an earlier one that finishes later does not drop a theme a later write added.
 pub(crate) fn discover_themes(tui: &Tui, prepare: impl FnOnce(&std::path::Path) + Send + 'static) {
-    static WORKER: std::sync::OnceLock<opencode_local::serial::Serial> = std::sync::OnceLock::new();
+    static WORKER: std::sync::OnceLock<openrho_local::serial::Serial> = std::sync::OnceLock::new();
     let Some(files) = &tui.files else {
         tui.theme_changed();
         return;
     };
     let config = files.config.path().parent().unwrap_or(files.config.path()).to_path_buf();
-    let directories = opencode_ui::theme::config_directories(&config, std::path::Path::new(&tui.directory));
+    let directories = openrho_ui::theme::config_directories(&config, std::path::Path::new(&tui.directory));
     let scan = tui.theme_scans.get() + 1;
     tui.theme_scans.set(scan);
     let (send, scanned) = tokio::sync::oneshot::channel();
-    WORKER.get_or_init(|| opencode_local::serial::Serial::new("themes")).run(move || {
+    WORKER.get_or_init(|| openrho_local::serial::Serial::new("themes")).run(move || {
         prepare(&config);
-        let _ = send.send(opencode_ui::theme::discover(&directories).ok());
+        let _ = send.send(openrho_ui::theme::discover(&directories).ok());
     });
     tui.app.spawn(
         async move { scanned.await.ok().flatten() },
@@ -1052,7 +1052,7 @@ async fn post<M: Clone + Send + 'static>(proxy: &AppProxy, message: M) -> bool {
 }
 
 fn connect(tui: &Rc<Tui>) -> tokio::sync::watch::Receiver<events::State> {
-    let (connection, _task) = opencode_store::connection::connect(&tui.data, events::Options::default());
+    let (connection, _task) = openrho_store::connection::connect(&tui.data, events::Options::default());
     let state = connection.watch();
     *tui.connection.borrow_mut() = Some(connection);
     state

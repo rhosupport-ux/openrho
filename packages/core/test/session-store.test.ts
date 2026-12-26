@@ -1,27 +1,27 @@
 import { describe, expect } from "bun:test"
 import { asc, eq } from "drizzle-orm"
 import { Effect } from "effect"
-import { Bus } from "@opencode/core/bus"
-import { Config } from "@opencode/core/config"
-import { Database } from "@opencode/core/database/database"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { ProjectTable } from "@opencode/core/project/sql"
-import { SessionProjector } from "@opencode/core/session/projector"
-import { SessionHistory } from "@opencode/core/session/history"
-import { SessionMessageTable, SessionPartTable } from "@opencode/core/session/sql"
-import { SessionStore } from "@opencode/core/session/store"
-import { Agent } from "@opencode/schema/agent"
-import { Document, Info } from "@opencode/schema/config"
-import { ConfigExperimental } from "@opencode/schema/config/experimental"
-import { Event } from "@opencode/schema/event"
-import { Model } from "@opencode/schema/model"
-import { Project } from "@opencode/schema/project"
-import { Provider } from "@opencode/schema/provider"
-import { AbsolutePath } from "@opencode/schema/schema"
-import { Session } from "@opencode/schema/session"
-import { SessionEvent } from "@opencode/schema/session-event"
-import { SessionMessage } from "@opencode/schema/session-message"
-import { LayerNode } from "@opencode/util/effect/layer-node"
+import { Bus } from "@openrho/core/bus"
+import { Config } from "@openrho/core/config"
+import { Database } from "@openrho/core/database/database"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { ProjectTable } from "@openrho/core/project/sql"
+import { SessionProjector } from "@openrho/core/session/projector"
+import { SessionHistory } from "@openrho/core/session/history"
+import { SessionMessageTable, SessionPartTable } from "@openrho/core/session/sql"
+import { SessionStore } from "@openrho/core/session/store"
+import { Agent } from "@openrho/schema/agent"
+import { Document, Info } from "@openrho/schema/config"
+import { ConfigExperimental } from "@openrho/schema/config/experimental"
+import { Event } from "@openrho/schema/event"
+import { Model } from "@openrho/schema/model"
+import { Project } from "@openrho/schema/project"
+import { Provider } from "@openrho/schema/provider"
+import { AbsolutePath } from "@openrho/schema/schema"
+import { Session } from "@openrho/schema/session"
+import { SessionEvent } from "@openrho/schema/session-event"
+import { SessionMessage } from "@openrho/schema/session-message"
+import { LayerNode } from "@openrho/util/effect/layer-node"
 import { testEffect } from "./lib/effect"
 
 const it = testEffect(
@@ -170,7 +170,7 @@ describe("SessionStore", () => {
     Effect.gen(function* () {
       yield* seedSessions([
         { id: "ses_cyrillic", updated: 10, title: "Тестова сесия" },
-        { id: "ses_ascii", updated: 20, title: "OpenCode notes" },
+        { id: "ses_ascii", updated: 20, title: "Orchard notes" },
         { id: "ses_percent", updated: 30, title: "100% done" },
         { id: "ses_underscore", updated: 40, title: "file_name [draft]" },
       ])
@@ -180,10 +180,10 @@ describe("SessionStore", () => {
 
       expect(yield* search("тестова")).toEqual(["ses_cyrillic"])
       expect(yield* search("ТЕСТОВА СЕСИЯ")).toEqual(["ses_cyrillic"])
-      expect(yield* search("opencode")).toEqual(["ses_ascii"])
-      expect(yield* search("OPENCODE")).toEqual(["ses_ascii"])
+      expect(yield* search("orchard")).toEqual(["ses_ascii"])
+      expect(yield* search("ORCHARD")).toEqual(["ses_ascii"])
       expect(yield* search("тест%сия")).toEqual(["ses_cyrillic"])
-      expect(yield* search("OP_NCODE")).toEqual(["ses_ascii"])
+      expect(yield* search("ORCH_RD")).toEqual(["ses_ascii"])
       expect(yield* search("100%")).toEqual(["ses_percent"])
       expect(yield* search("file_name")).toEqual(["ses_underscore"])
       expect(yield* search("[DRAFT]")).toEqual(["ses_underscore"])

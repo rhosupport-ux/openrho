@@ -1,5 +1,5 @@
 import { expect, sourceURL, test } from "../../lab/playwright/test"
-import type { Entry } from "@opencode/plugin/gui/host"
+import type { Entry } from "@openrho/plugin/gui/host"
 
 const source = (path: string) => sourceURL(new URL(path, import.meta.url))
 

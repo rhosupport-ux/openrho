@@ -1,5 +1,5 @@
 /** @jsxImportSource @opentui/solid */
-import type { PermissionRequest } from "@opencode/client"
+import type { PermissionRequest } from "@openrho/client"
 import type { TextareaRenderable } from "@opentui/core"
 import { testRender, type JSX } from "@opentui/solid"
 import { expect, test } from "bun:test"
@@ -10,12 +10,13 @@ import { DataProvider, useData, type FormWithLocation } from "../../../src/conte
 import { Keymap } from "../../../src/context/keymap"
 import { InteractivityProvider } from "../../../src/context/interactivity"
 import { LocationProvider } from "../../../src/context/location"
+import { PromptRefProvider } from "../../../src/context/prompt"
 import { ThemeProvider } from "../../../src/context/theme"
 import { FormPrompt, FORM_MODE } from "../../../src/routes/session/form"
 import { PermissionPrompt } from "../../../src/routes/session/permission"
 import { DialogProvider } from "../../../src/ui/dialog"
 import { ToastProvider } from "../../../src/ui/toast"
-import { emptyThemeSource, tmpdir } from "../../fixture/fixture"
+import { cardQuiet, emptyThemeSource, pressTimes, tmpdir } from "../../fixture/fixture"
 import { createApi, createEventStream, createFetch, json } from "../../fixture/tui-client"
 import { TestTuiContexts } from "../../fixture/tui-environment"
 import { createTuiResolvedConfig } from "../../fixture/tui-runtime"
@@ -83,7 +84,9 @@ async function mountPanes(root: string, render: () => JSX.Element, parentID?: st
                   <ThemeProvider mode="dark" source={emptyThemeSource}>
                     <ToastProvider>
                       <DialogProvider>
-                        <Panes />
+                        <PromptRefProvider>
+                          <Panes />
+                        </PromptRefProvider>
                       </DialogProvider>
                     </ToastProvider>
                   </ThemeProvider>
@@ -144,6 +147,8 @@ test("an inactive form leaves Enter, navigation, and paste with the focused peer
 
     panes.setActive(true)
     expect(panes.keymap.mode.current()).toBe(FORM_MODE)
+    await cardQuiet()
+    await pressTimes(() => panes.app.mockInput.pressTab(), 1)
     panes.app.mockInput.pressEnter()
     await panes.app.waitFor(() => panes.replies.length === 1)
     expect(panes.replies).toEqual([{ answer: { target: "staging" } }])
@@ -184,7 +189,10 @@ test("a form textarea mounts inactive and restores its draft focus after scope a
 
     panes.setActive(true)
     expect(panes.app.renderer.currentFocusedEditor?.id).toBe(input?.id)
+    await cardQuiet()
     panes.app.mockInput.pressEnter()
+    await panes.app.waitForFrame((frame) => frame.includes("Enter to submit"))
+    await pressTimes(() => panes.app.mockInput.pressTab(), 1)
     panes.app.mockInput.pressEnter()
     await panes.app.waitFor(() => panes.replies.length === 1)
     expect(panes.replies).toEqual([{ answer: { notes: "draft answer" } }])
@@ -224,6 +232,7 @@ test("inactive custom forms cannot intercept a peer using the same form mode", a
     expect(panes.app.renderer.currentFocusedEditor?.id).toBe(panes.peer.id)
     panes.setActive(true)
     expect(panes.app.renderer.currentFocusedEditor?.plainText).toBe("production target")
+    await cardQuiet()
     panes.app.mockInput.pressEnter()
     await panes.app.waitFor(() => panes.replies.length === 1)
     expect(panes.replies).toEqual([{ answer: { target: "production target" } }])
@@ -244,6 +253,8 @@ test("permission layers leave the focused peer's Enter and navigation alone unti
     expect(panes.app.renderer.currentFocusedEditor?.id).toBe(panes.peer.id)
 
     panes.setActive(true)
+    await cardQuiet()
+    await pressTimes(() => panes.app.mockInput.pressTab(), 2)
     panes.app.mockInput.pressEnter()
     await panes.app.waitFor(() => panes.replies.length === 1)
     expect(panes.replies).toEqual([{ decision: "once" }])
@@ -258,6 +269,7 @@ test("permission rejection text keeps its draft and regains focus when its scope
   const panes = await mountPanes(tmp.path, () => <PermissionPrompt request={request} />, "ses_parent")
   try {
     panes.setActive(true)
+    await cardQuiet()
     panes.app.mockInput.pressEscape()
     await panes.app.waitForFrame((frame) => frame.includes("Reject permission"))
     const input = panes.app.renderer.currentFocusedEditor

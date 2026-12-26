@@ -13,10 +13,10 @@ test("shows a running automatic compaction as one Compacting divider", async ({ 
   await expect(divider).toHaveAttribute("data-state", "running")
   await expect(divider).toBeDisabled()
   await expect(divider).toHaveAttribute("aria-busy", "true")
-  await expect(divider).toHaveAccessibleName("Compacting")
+  await expect(divider).toHaveAccessibleName("Shortening the chat")
   await expect(divider).not.toHaveAttribute("aria-expanded")
   await expect(message.locator('[data-slot="session-compaction-running"]')).toHaveCSS("opacity", "1")
-  await expect(message).not.toContainText("Session compaction started")
+  await expect(message).not.toContainText("Started shortening the chat")
   await expect(message).not.toContainText("Restore compaction output")
   await expect(message.locator('[data-component="text-part"]')).toHaveCount(0)
 })
@@ -41,7 +41,7 @@ test("opens a finished automatic compaction's summary from its divider", async (
   await expect(message).not.toHaveAttribute("data-enter")
   await expect(divider).toHaveAttribute("data-state", "done")
   await expect(message.locator('[data-slot="session-compaction-done"]')).toHaveCSS("opacity", "1")
-  await expect(divider).toHaveAccessibleName("Compacted")
+  await expect(divider).toHaveAccessibleName("Shortened the chat")
   await expect(divider).toHaveAttribute("aria-expanded", "false")
   await expect(divider).not.toHaveAttribute("aria-controls")
   await expect(summary).toHaveCount(0)
@@ -76,7 +76,7 @@ test("fades in an instant automatic compaction as Compacted", async ({ mount }) 
   await expect(message).toHaveAttribute("data-enter", "now")
   await expect(divider).toHaveAttribute("data-state", "done")
   await expect(divider).toHaveCSS("animation-name", "session-compaction-enter")
-  await expect(divider).toHaveAccessibleName("Compacted")
+  await expect(divider).toHaveAccessibleName("Shortened the chat")
   await expect(message.locator('[data-slot="session-compaction-light"]').first()).toBeHidden()
 })
 
@@ -192,9 +192,9 @@ test("keeps the full record for a manual compaction", async ({ mount }) => {
   const message = timeline.locator('[data-component="session-compaction-message"]')
 
   await expect(message).not.toHaveAttribute("data-quiet")
-  await expect(message).toContainText("Session compaction started")
+  await expect(message).toContainText("Started shortening the chat")
   await expect(message).toContainText("The Session timeline now consumes current nested assistant content.")
-  await expect(message).toContainText("Session compacted · 11.9K in · 508 out")
+  await expect(message).toContainText("Shortened the chat · 11.9K in · 508 out")
 })
 
 test("shows only the failed divider and error for a failed automatic compaction", async ({ mount }) => {
@@ -202,8 +202,8 @@ test("shows only the failed divider and error for a failed automatic compaction"
   const message = timeline.locator('[data-component="session-compaction-message"]')
 
   await expect(message).not.toHaveAttribute("data-quiet")
-  await expect(message).not.toContainText("Session compaction started")
-  await expect(message).toContainText("Session compaction failed")
+  await expect(message).not.toContainText("Started shortening the chat")
+  await expect(message).toContainText("Could not shorten the chat")
   await expect(message.locator('[data-component="card"]')).toContainText(
     "The provider rejected the compaction request.",
   )

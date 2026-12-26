@@ -10,7 +10,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use futures_util::StreamExt;
 use futures_util::future::BoxFuture;
 use futures_util::stream::BoxStream;
-use opencode_util::lock;
+use openrho_util::lock;
 use tokio::sync::{Notify, mpsc, watch};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -725,17 +725,17 @@ mod tests {
         assert_eq!(batches.recv().await.unwrap(), vec![ev(CONNECTED, 0)]);
     }
 
-    /// Opt-in live check (`OPENCODE_LIVE=1`): subscribes to the running service's event stream through
+    /// Opt-in live check (`OPENRHO_LIVE=1`): subscribes to the running service's event stream through
     /// the SSE reader and the connection loop, and prints the first event types. The URL and password
-    /// come from `opencode service status` and `opencode service get password`, as `script/live.sh` does.
+    /// come from `openrho service status` and `openrho service get password`, as `script/live.sh` does.
     #[tokio::test]
     async fn live_event_stream() {
-        if std::env::var("OPENCODE_LIVE").as_deref() != Ok("1") {
+        if std::env::var("OPENRHO_LIVE").as_deref() != Ok("1") {
             return;
         }
         let command = |args: &[&str]| {
-            let output = std::process::Command::new("opencode").args(args).output().expect("opencode runs");
-            assert!(output.status.success(), "opencode {args:?} failed");
+            let output = std::process::Command::new("openrho").args(args).output().expect("openrho runs");
+            assert!(output.status.success(), "openrho {args:?} failed");
             String::from_utf8(output.stdout).unwrap().trim().to_owned()
         };
         let server = command(&["service", "status"]);

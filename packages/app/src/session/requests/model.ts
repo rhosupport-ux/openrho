@@ -4,8 +4,8 @@ import {
   type FormInfo,
   type JobInfo,
   type PermissionRequest,
-} from "@opencode/client/promise"
-import { abort } from "@opencode/util/abort"
+} from "@openrho/client/promise"
+import { abort } from "@openrho/util/abort"
 import { useParams } from "@solidjs/router"
 import { showToast } from "@/shell/notifications/toast"
 import { useServerSDK } from "@/runtime/server/client"
@@ -29,7 +29,7 @@ import {
   isPermissionResponding,
   PERMISSION_REPLIED_LIMIT,
   transitionPermissionReply,
-  type PermissionDecision,
+  type PermissionAnswer,
   type PermissionReplyEffect,
   type PermissionReplyEvent,
   type PermissionReplyState,
@@ -120,6 +120,13 @@ export function createSessionRequestModel() {
     events: serverSDK.event,
   })
 
+  const signInRequest = createMemo(() => {
+    if (websearch.request()) return
+    const form = formRequest()
+
+    return form?.metadata?.kind === "rhobear-signin" ? form : undefined
+  })
+
   const questionRequest = createMemo(() => {
     if (websearch.request()) return
     const form = formRequest()
@@ -181,6 +188,7 @@ export function createSessionRequestModel() {
       !!questionRequest() ||
       !!secretRequest() ||
       !!elicitationRequest() ||
+      !!signInRequest() ||
       !!websearch.request()
     )
   })
@@ -278,11 +286,11 @@ export function createSessionRequestModel() {
     return !!id && isPermissionResponding(replyState(id))
   })
 
-  const decide = (decision: PermissionDecision) => {
+  const decide = (answer: PermissionAnswer) => {
     const perm = permissionRequest()
 
     if (!perm) return
-    dispatch(perm.id, { type: "decide", sessionID: perm.sessionID, decision })
+    dispatch(perm.id, { type: "decide", sessionID: perm.sessionID, ...answer })
   }
 
   function dispatch(requestID: string, event: PermissionReplyEvent) {
@@ -321,7 +329,10 @@ export function createSessionRequestModel() {
     })
     // A request another client or the TUI already answered counts as replied.
     void serverSDK.api.permission
-      .reply({ sessionID: effect.sessionID, requestID, decision: effect.decision }, { signal: controller.signal })
+      .reply(
+        { sessionID: effect.sessionID, requestID, decision: effect.decision, ...effect.more },
+        { signal: controller.signal },
+      )
       .then(
         () => dispatch(requestID, { type: "reply.succeeded", attempt: effect.attempt }),
         (error) =>
@@ -344,6 +355,7 @@ export function createSessionRequestModel() {
     secretRequest,
     elicitationRequest,
     websearch,
+    signInRequest,
     permissionRequest,
     permissionResponding,
     background: {

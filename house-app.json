@@ -1,0 +1,78 @@
+{
+  "app": "OpenRho",
+  "parts": {
+    "1": {
+      "state": "yes",
+      "proof": "packages/core/src/guard.ts"
+    },
+    "2": {
+      "state": "yes",
+      "proof": "packages/app/src/openrho/box/pills.tsx"
+    },
+    "3": {
+      "state": "yes",
+      "proof": "packages/app/src/voice/talk.tsx"
+    },
+    "4": {
+      "state": "yes",
+      "proof": "packages/app/src/openrho/local-providers.ts"
+    },
+    "5": {
+      "state": "yes",
+      "proof": "packages/cli/src/commands/handlers/mcp/sharing.ts"
+    },
+    "6": {
+      "state": "yes",
+      "proof": "packages/app/src/openrho/command-items.tsx"
+    },
+    "7": {
+      "state": "yes",
+      "proof": "packages/app/src/openrho/market/market.tsx"
+    },
+    "8": {
+      "state": "yes",
+      "proof": "packages/app/src/openrho/offers.ts"
+    },
+    "9": {
+      "state": "yes",
+      "proof": "packages/app/src/openrho/moment.tsx"
+    },
+    "10": {
+      "state": "yes",
+      "proof": "packages/app/src/openrho/sign-in.tsx"
+    },
+    "11": {
+      "state": "yes",
+      "proof": "packages/app/src/openrho/design-sheet.test.ts"
+    },
+    "12": {
+      "state": "yes",
+      "proof": "packages/app/src/openrho/working-line.tsx"
+    },
+    "13": {
+      "state": "yes",
+      "proof": "packages/app/src/openrho/visible-brand.test.ts"
+    },
+    "14": {
+      "state": "yes",
+      "proof": "packages/app/src/openrho/first-minute/first-minute.tsx"
+    },
+    "15": {
+      "state": "yes",
+      "proof": "packages/app/src/openrho/market/front.tsx"
+    },
+    "16": {
+      "state": "yes",
+      "proof": "packages/app/src/openrho/brand.test.ts"
+    },
+    "17": {
+      "state": "yes",
+      "proof": "packages/app/src/openrho/look/look.ts"
+    },
+    "18": {
+      "state": "later",
+      "date": "2027-01-31",
+      "who": "RHOBEAR"
+    }
+  }
+}

@@ -1,6 +1,6 @@
-export { withoutParentSpan } from "@opencode/util/observability/tracing"
+export { withoutParentSpan } from "@openrho/util/observability/tracing"
 
-import { MACHINE_FILE_TICKET_QUERY } from "@opencode/protocol/groups/machine"
+import { MACHINE_FILE_TICKET_QUERY } from "@openrho/protocol/groups/machine"
 import { UrlParams } from "effect/http"
 import { AUTH_TOKEN_QUERY } from "./middleware/authorization"
 

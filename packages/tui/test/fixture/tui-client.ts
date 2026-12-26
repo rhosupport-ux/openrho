@@ -1,6 +1,6 @@
-import { OpenCode, type OpenCodeEvent } from "@opencode/client"
+import { OpenRho, type OpenRhoEvent } from "@openrho/client"
 
-export const worktree = "/tmp/opencode"
+export const worktree = "/tmp/openrho"
 export const directory = `${worktree}/packages/tui`
 
 export function json(data: unknown, init?: ResponseInit) {
@@ -51,7 +51,7 @@ export function createEventStream() {
   }
 
   return {
-    emit(event: OpenCodeEvent) {
+    emit(event: OpenRhoEvent) {
       send(v2, pending, event)
     },
     v2() {
@@ -156,11 +156,7 @@ export function createFetch(override?: FetchHandler, events?: ReturnType<typeof 
         location: { directory, project: { id: "proj_test", directory: worktree, canonical: worktree } },
         data: [{ id: "provider", integrationID: "provider", name: "Provider" }],
       })
-    if (
-      ["/api/agent", "/api/model", "/api/integration", "/api/command", "/api/skill"].includes(
-        url.pathname,
-      )
-    )
+    if (["/api/agent", "/api/model", "/api/integration", "/api/command", "/api/skill"].includes(url.pathname))
       return json({
         location: { directory, project: { id: "proj_test", directory: worktree, canonical: worktree } },
         data: [],
@@ -183,10 +179,15 @@ export function createFetch(override?: FetchHandler, events?: ReturnType<typeof 
     if (url.pathname === "/provider") return json({ all: [], default: {}, connected: [] })
     if (url.pathname === "/session") return json([])
     if (url.pathname === "/vcs") return json({ branch: "main" })
+    // The sign at the bottom counts them.
+    if (url.pathname === "/api/question") return json({ data: [] })
+    if (url.pathname === "/api/guard/folder") return json({ data: [] })
     if (url.pathname === "/api/experimental/job") return json({ data: [] })
     if (url.pathname === "/api/experimental/migration/v1") return json({ status: "completed" })
     // The prompt footer reads the routed session's goal from the goal plugin's RPC; no fixture sets one.
-    if (url.pathname === "/api/rpc/opencode.goal/get") return json({ output: null })
+    // The footer also asks whether the open chat is on the phone; signed out it is not.
+    if (url.pathname.startsWith("/api/experimental/rhobear/remote/chat/")) return json(null)
+    if (url.pathname === "/api/rpc/openrho.goal/get") return json({ output: null })
     throw new Error(`unexpected request: ${url.pathname}`)
   }
   fetch.preconnect = () => {}
@@ -194,5 +195,5 @@ export function createFetch(override?: FetchHandler, events?: ReturnType<typeof 
 }
 
 export function createApi(fetch: typeof globalThis.fetch) {
-  return OpenCode.make({ baseUrl: "http://test", fetch })
+  return OpenRho.make({ baseUrl: "http://test", fetch })
 }

@@ -1,8 +1,8 @@
 import { execFile } from "node:child_process"
 import { powerSaveBlocker } from "electron"
 import { Schema } from "effect"
-import { builtinMainContext } from "@opencode/plugin/gui/builtin"
-import type { Plugin } from "@opencode/plugin/gui/main"
+import { builtinMainContext } from "@openrho/plugin/gui/builtin"
+import type { Plugin } from "@openrho/plugin/gui/main"
 import { Pairing } from "./contract"
 import { createDispatch } from "./dispatch"
 import {
@@ -17,7 +17,7 @@ import { parseTailscaleCheck, parseTailscaleError, parseTailscaleLogin, parseTai
 import type { TailscaleStep } from "./machine"
 
 type Waiter = {
-  resolve: (value: boolean | TailscaleStep | undefined) => void
+  resolve: (value: TailscaleStep | undefined) => void
   reject: (error: Error) => void
 }
 
@@ -25,11 +25,12 @@ type Waiter = {
 const tailscaleCommand = process.platform === "win32" ? "tailscale.exe" : "tailscale"
 
 const setup: Plugin.MainSetup = (ctx) => {
+  const builtin = builtinMainContext(ctx)
   // Whether main keeps the display awake; stored before in the desktop's own settings namespace.
-  const stored = builtinMainContext(ctx).storage.store("keepScreenActive", {
+  const stored = builtin.storage.store("keepScreenActive", {
     schema: Schema.Boolean,
     initial: false,
-    from: { state: ["opencode.settings", "keepScreenActive"] },
+    from: { state: ["openrho.settings", "keepScreenActive"] },
   })
 
   const cli = ctx.cli
@@ -85,10 +86,9 @@ const setup: Plugin.MainSetup = (ctx) => {
       return waiter?.reject(new Error(effect.message))
     }
 
-    // Remote access is a setting of the background service, so it changes through the CLI the app runs, as with
-    // `opencode pair --remote`. The Tailscale commands run their own binary the same way, so no key of ours ever
-    // exists: the sign-up and the sign-in are Tailscale's. A hung command ends at its timeout, so the next one
-    // always runs.
+    // The password is a setting of the background service, so it changes through the CLI the app runs. The Tailscale
+    // commands run their own binary the same way, so no key of ours ever exists: the sign-up and the sign-in are
+    // Tailscale's. A hung command ends at its timeout, so the next one always runs.
     const attempt = effect.attempt
     const controller = new AbortController()
 
@@ -119,7 +119,7 @@ const setup: Plugin.MainSetup = (ctx) => {
 
     commands.set(attempt, controller)
     execFile(
-      cli.command[0] ?? "opencode",
+      cli.command[0] ?? "openrho",
       [...cli.command.slice(1), "service", ...effect.args],
       { signal: AbortSignal.any([ctx.signal, controller.signal]), timeout: effect.timeoutMs, windowsHide: true },
       (error, stdout, stderr) => {
@@ -132,13 +132,13 @@ const setup: Plugin.MainSetup = (ctx) => {
     )
   }
 
-  // Queues a command. A read stops when its caller goes away; a change goes on.
+  // Queues a command. A Tailscale one stops when its caller goes away; a new password goes on.
   const service = (request: ServiceRequest, signal?: AbortSignal) => {
     current.waiter += 1
     const waiter = current.waiter
     const cancel = () => dispatch({ type: "waiter.cancelled", waiter })
 
-    return new Promise<boolean | TailscaleStep | undefined>((resolve, reject) => {
+    return new Promise<TailscaleStep | undefined>((resolve, reject) => {
       waiters.set(waiter, { resolve, reject })
       signal?.addEventListener("abort", cancel, { once: true })
       dispatch({ type: "service.requested", waiter, request })
@@ -153,23 +153,17 @@ const setup: Plugin.MainSetup = (ctx) => {
     signal?: AbortSignal,
   ): Promise<TailscaleStep> =>
     service(request, signal).then((value) => {
-      // The machine answers service jobs with true or false and a closed main with undefined; a Tailscale command
-      // always answers with the state it parsed, so the other answers are failures the caller sees.
-      if (value === undefined || value === true || value === false)
-        throw new Error("Pairing tailscale command answered without a value")
+      // A Tailscale command always answers with the state it parsed, so no answer is a failure the caller sees.
+      if (value === undefined) throw new Error("Pairing tailscale command answered without a value")
 
       return value
     })
 
   if (stored.value) dispatch({ type: "screen.set", enabled: true, started: false })
   ctx.onCleanup(() => dispatch({ type: "disposed" }))
-
   ctx.provide(Pairing, {
-    remote: async (_, caller) => (await service({ kind: "get-remote" }, caller.signal)) === true,
-    // Changing the setting stops the service, and starting it again brings it back. A window that closes meanwhile
-    // does not cancel the change.
-    setRemote: async (enabled) => {
-      await service({ kind: "set-remote", enabled })
+    resetPassword: async () => {
+      await service({ kind: "reset-password" })
     },
     screenActive,
     setScreenActive: (enabled) => dispatch({ type: "screen.set", enabled, started: screenActive() }),

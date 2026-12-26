@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import os from "os"
 import path from "path"
-import { Global } from "@opencode/util/global"
-import { cliName } from "@opencode/util/brand"
+import { Global } from "@openrho/util/global"
+import { cliName } from "@openrho/util/brand"
 
 describe("Core test environment", () => {
   test("disables public npm security audits", () => {
@@ -10,7 +10,7 @@ describe("Core test environment", () => {
   })
 
   test("isolates global home and XDG roots", () => {
-    const home = process.env.OPENCODE_TEST_HOME
+    const home = process.env.OPENRHO_TEST_HOME
     expect(home).toBeDefined()
     if (!home) return
 
@@ -21,9 +21,9 @@ describe("Core test environment", () => {
     expect(Global.Path.cache).toBe(path.join(home, ".cache", cliName))
     expect(Global.Path.state).toBe(path.join(home, ".local", "state", cliName))
     expect(os.tmpdir()).toBe(path.join(home, "tmp"))
-    expect(process.env.OPENCODE_CONFIG_DIR).toBe(Global.Path.config)
-    expect(process.env.OPENCODE_CONFIG).toBeUndefined()
-    expect(process.env.OPENCODE_CONFIG_CONTENT).toBeUndefined()
+    expect(process.env.OPENRHO_CONFIG_DIR).toBe(Global.Path.config)
+    expect(process.env.OPENRHO_CONFIG).toBeUndefined()
+    expect(process.env.OPENRHO_CONFIG_CONTENT).toBeUndefined()
     expect(process.env.AWS_REGION).toBeUndefined()
     expect(process.env.GOOGLE_VERTEX_PROJECT).toBeUndefined()
     expect(process.env.NPM_CONFIG_REGISTRY).toBeUndefined()
@@ -38,7 +38,7 @@ describe("Core test environment", () => {
         "--preload",
         "./test/preload.ts",
         "-e",
-        'import { Global } from "@opencode/util/global"; console.log(JSON.stringify({ home: Global.Path.home, config: Global.Path.config, data: Global.Path.data, envHome: process.env.OPENCODE_TEST_HOME }))',
+        'import { Global } from "@openrho/util/global"; console.log(JSON.stringify({ home: Global.Path.home, config: Global.Path.config, data: Global.Path.data, envHome: process.env.OPENRHO_TEST_HOME }))',
       ],
       cwd: path.resolve(import.meta.dir, ".."),
       env: {

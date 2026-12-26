@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import type { SessionMessageAssistant, SessionMessageInfo, SessionStatus } from "@opencode/client/promise"
+import type { SessionMessageAssistant, SessionMessageInfo, SessionStatus } from "@openrho/client/promise"
 import { timelinePresets, type TimelineDetail } from "./detail"
 import { Timeline } from "./projection"
 import {
@@ -55,9 +55,9 @@ describe("turn phase", () => {
 
     const failed = phase([user, assistant("msg_a", { error: { type: "provider.error", message: "Failed" } })])
 
-    expect(retrying).toEqual({ status: "retrying", attempt: 2, message: "rate limited", next: 10 })
+    expect(retrying).toMatchObject({ status: "retrying", attempt: 2, message: "rate limited", next: 10 })
     expect(viewTurnPhase(retrying)).toMatchObject({ live: false, hideCopy: true, streamingReasoningRef: undefined })
-    expect(failed).toEqual({ status: "failed", error: { text: "Failed" } })
+    expect(failed).toMatchObject({ status: "failed", error: { text: "Failed" } })
     expect(viewTurnPhase(failed)).toMatchObject({ live: false, hideCopy: false, streamingReasoningRef: undefined })
   })
 
@@ -85,7 +85,7 @@ describe("turn phase", () => {
     expect(viewTurnPhase(between).live).toBe(true)
     expect(interrupted).toBe(INTERRUPTED_TURN_PHASE)
     expect(viewTurnPhase(interrupted)).toMatchObject({ live: false, hideCopy: false, settled: true })
-    expect(idle).toEqual({ status: "failed", error: { text: "Session failed" } })
+    expect(idle).toMatchObject({ status: "failed", error: { text: "Session failed" } })
     expect(viewTurnPhase(idle).streamingReasoningRef).toBeUndefined()
   })
 

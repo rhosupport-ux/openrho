@@ -22,6 +22,7 @@ async function open(
     historyKept?: boolean
     clearFails?: boolean
     file?: { imported: number; failed: number } | "unreadable"
+    passwords?: { id: string; site: string; username: string; agent: boolean }[]
   },
 ) {
   await page.evaluate(
@@ -42,6 +43,7 @@ async function open(
         installed: input.options?.installed,
         historyKept: input.options?.historyKept,
         file: input.options?.file,
+        passwords: input.options?.passwords,
       })
     },
     { modules, options },
@@ -94,8 +96,8 @@ test("no setting decides what an import brings: the import section has its brows
   await expect(section.getByRole("button", { name: "Import", exact: true })).toHaveCount(2)
   await expect(section.locator("p")).toHaveCount(0)
   await expect(view.advanced).toHaveAttribute("aria-expanded", "true")
-  // Advanced holds two switches, neither of them about importing.
-  await expect(view.root.getByRole("switch")).toHaveCount(3)
+  // Advanced holds two switches and the saved passwords one of their own, none of them about importing.
+  await expect(view.root.getByRole("switch")).toHaveCount(4)
   await expect(view.root.getByRole("switch", { name: /history/i })).toHaveCount(0)
   await expect(view.stored).not.toContainText("importHistory")
 })
@@ -106,7 +108,7 @@ test("each switch is named by its row's title, and each row says what it does in
 
   // The switch's accessible name is the row's title, so a screen reader hears what the row shows.
   for (const [id, title, description] of [
-    ["settings-browser-links", "Open links in OpenCode", "Hold Shift and click a link to use your default browser"],
+    ["settings-browser-links", "Open links in OpenRho", "Hold Shift and click a link to use your default browser"],
     ["settings-browser-remote", "Share sign-ins with remote servers", "Only turn on for servers you trust, since they can access your signed\u2011in sites"],
     ["settings-browser-agent-pages", "Open browser automatically", "Show the tab when the agent opens a page or file for you"],
   ] as const) {
@@ -128,10 +130,10 @@ test("the red button asks first: Cancel, Escape, Enter on Cancel and a click out
   const cancel = view.confirm.getByRole("button", { name: "Cancel", exact: true })
   const confirm = view.confirm.getByRole("button", { name: "Clear data", exact: true })
 
-  await expect(view.data.getByText("0 cookies. Sign-ins are shared across sessions", { exact: true })).toBeVisible()
+  await expect(view.data.getByText("0 cookies. Sign-ins are shared across chats", { exact: true })).toBeVisible()
   await view.clear.click()
   // One title, one line, two buttons: no close button, as the app's other confirmations.
-  await expect(view.confirm.getByText("This signs you out of all sites and deletes history in OpenCode, leaving your other browsers untouched.", { exact: true })).toBeVisible()
+  await expect(view.confirm.getByText("This signs you out of all sites and deletes history in OpenRho, leaving your other browsers untouched.", { exact: true })).toBeVisible()
   await expect(view.confirm.getByRole("button")).toHaveText(["Cancel", "Clear data"])
   // As the app's destructive confirmations do, it opens on Cancel, so Enter does not clear by accident.
   await expect(cancel).toBeFocused()
@@ -156,7 +158,7 @@ test("the red button asks first: Cancel, Escape, Enter on Cancel and a click out
   }
 
   // Nothing ran: the row still shows the count, the window's last pages are there, and the button is ready again.
-  await expect(view.data.getByText("0 cookies. Sign-ins are shared across sessions", { exact: true })).toBeVisible()
+  await expect(view.data.getByText("0 cookies. Sign-ins are shared across chats", { exact: true })).toBeVisible()
   await expect(view.visits).toHaveText("1")
   await expect(view.clear).toBeEnabled()
 
@@ -204,7 +206,8 @@ for (const [name, file, line] of [
 
     await expect(view.root.getByText("Import cookie file", { exact: true })).toBeVisible()
     await expect(view.root.getByText("Supports cookies.txt or JSON from browser extensions or Playwright", { exact: true })).toBeVisible()
-    await view.root.getByRole("button", { name: "Choose file", exact: true }).click()
+    // Saved passwords have a button of the same name, off here while their safe has not been looked at.
+    await view.root.getByRole("button", { name: "Choose file", exact: true, disabled: false }).click()
     await expect(view.root.getByText(line, { exact: true })).toBeVisible()
   })
 
@@ -269,7 +272,7 @@ test("Add an extension aligns controls without top clipping and switches cleanly
 
   // Unsupported extensions offer "Add anyway" in the confirmation footer.
   await dialog.getByRole("button", { name: "Add anyway" }).click()
-  const unsupported = page.getByRole("dialog", { name: 'Add "OpenCode Browse"?' })
+  const unsupported = page.getByRole("dialog", { name: 'Add "OpenRho Browse"?' })
   await expect(unsupported).toBeVisible()
   await expect(unsupported.getByText("Not supported")).toBeVisible()
   await expect(unsupported.getByRole("button", { name: "Add anyway" })).toBeVisible()
@@ -312,4 +315,25 @@ test("installed extension rows stack compatibility under the name and align cont
   expect(metrics.map((row) => row.compatInCopy)).toEqual([true, true, false])
   expect(new Set(metrics.map((row) => row.trashLeft)).size).toBe(1)
   expect(new Set(metrics.map((row) => row.toggleRight)).size).toBe(1)
+})
+
+test("deleting a saved password asks first, and Cancel keeps it", async ({ page }) => {
+  await page.goto("/")
+
+  const { root } = await open(page, {
+    passwords: [{ id: "one", site: "https://alpha.example", username: "bear", agent: false }],
+  })
+
+  const trash = root.getByRole("button", { name: "Delete the password for alpha.example", exact: true })
+  const ask = page.getByRole("dialog", { name: "Delete the password for alpha.example?", exact: true })
+  await trash.click()
+  await expect(ask.getByText("bear. It is gone for good", { exact: false })).toBeVisible()
+  await expect(ask.getByRole("button", { name: "Cancel", exact: true })).toBeFocused()
+  await ask.getByRole("button", { name: "Cancel", exact: true }).click()
+  await expect(ask).toBeHidden()
+  await expect(trash).toBeVisible()
+
+  await trash.click()
+  await ask.getByRole("button", { name: "Delete the password", exact: true }).click()
+  await expect(trash).toHaveCount(0)
 })

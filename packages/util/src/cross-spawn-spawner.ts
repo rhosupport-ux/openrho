@@ -35,6 +35,12 @@ import { makeGlobalNode } from "./effect/app-node.js"
 import { filesystem, path } from "./effect/app-node-platform.js"
 import { Teardown } from "./teardown.js"
 
+/** `cmd /d /s /c "line"`: cmd does not understand the `\"` other programs' arguments are escaped with. */
+const forCmd = (command: ChildProcess.StandardCommand) =>
+  process.platform === "win32" &&
+  /(?:^|[\\/])cmd(?:\.exe)?$/i.test(command.command) &&
+  command.args.slice(0, 3).join(" ") === "/d /s /c"
+
 /** Closing a child's scope escalates to SIGKILL after this, unless the command sets its own `forceKillAfter`. */
 export const RELEASE_FORCE_KILL_AFTER = "3 seconds"
 
@@ -573,6 +579,7 @@ const makeCrossSpawnSpawner = Effect.gen(function* () {
               detached: command.options.detached ?? process.platform !== "win32",
               shell: command.options.shell,
               windowsHide: process.platform === "win32",
+              windowsVerbatimArguments: forCmd(command),
             }),
             Effect.fnUntraced(
               function* ([proc, closed, exited, stopOutput]) {
@@ -700,7 +707,7 @@ const layer: Layer.Layer<ChildProcessSpawner, never, FileSystem.FileSystem | Pat
   makeCrossSpawnSpawner,
 )
 
-export const CaptureDeadline = Context.Reference<Duration.Input>("@opencode/CrossSpawnSpawner/CaptureDeadline", {
+export const CaptureDeadline = Context.Reference<Duration.Input>("@openrho/CrossSpawnSpawner/CaptureDeadline", {
   defaultValue: () => "1 second",
 })
 

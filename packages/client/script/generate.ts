@@ -1,5 +1,5 @@
 import { NodeFileSystem } from "@effect/platform-node"
-import { compile, emitEffectImported, emitEffectShape, emitPromise, write } from "@opencode/httpapi-codegen"
+import { compile, emitEffectImported, emitEffectShape, emitPromise, write } from "@openrho/httpapi-codegen"
 import {
   ClientApi,
   clientNamespace,
@@ -7,54 +7,57 @@ import {
   effectOmitEndpoints,
   groupNames,
   promiseOmitEndpoints,
-} from "@opencode/protocol/client"
-import { Agent } from "@opencode/schema/agent"
-import { Artifact } from "@opencode/schema/artifact"
-import { Automation } from "@opencode/schema/automation"
-import { BlobStore } from "@opencode/schema/blob-store"
-import { Command } from "@opencode/schema/command"
-import { Config } from "@opencode/schema/config"
-import { Credential } from "@opencode/schema/credential"
-import { EnvSecret } from "@opencode/schema/env-secret"
-import { Event } from "@opencode/schema/event"
-import { EventLog } from "@opencode/schema/event-log"
-import { FileDiff } from "@opencode/schema/file-diff"
-import { FileSystem } from "@opencode/schema/filesystem"
-import { Form } from "@opencode/schema/form"
-import { Generate } from "@opencode/schema/generate"
-import { Instruction } from "@opencode/schema/instruction"
-import { InstructionEntry } from "@opencode/schema/instruction-entry"
-import { Integration } from "@opencode/schema/integration"
-import { Job } from "@opencode/schema/job"
-import { Location } from "@opencode/schema/location"
-import { Mcp } from "@opencode/schema/mcp"
-import { Model } from "@opencode/schema/model"
-import { Money } from "@opencode/schema/money"
-import { Permission } from "@opencode/schema/permission"
-import { PermissionSaved } from "@opencode/schema/permission-saved"
-import { Plugin } from "@opencode/schema/plugin"
-import { Project } from "@opencode/schema/project"
-import { Worktree } from "@opencode/schema/worktree"
-import { AgentAttachment, FileAttachment, Prompt, PromptMention } from "@opencode/schema/prompt"
-import { PromptInput } from "@opencode/schema/prompt-input"
-import { Provider } from "@opencode/schema/provider"
-import { Pty } from "@opencode/schema/pty"
-import { Push } from "@opencode/schema/push"
-import { PtyTicket } from "@opencode/schema/pty-ticket"
-import { Question } from "@opencode/schema/question"
-import { Reference } from "@opencode/schema/reference"
-import { AbsolutePath, RelativePath } from "@opencode/schema/schema"
-import { Session } from "@opencode/schema/session"
-import { SessionContextUsage } from "@opencode/schema/session-context-usage"
-import { SessionMessage } from "@opencode/schema/session-message"
-import { SessionInbox } from "@opencode/schema/session-inbox"
-import { Shell } from "@opencode/schema/shell"
-import { Skill } from "@opencode/schema/skill"
-import { Snapshot } from "@opencode/schema/snapshot"
-import { UsageLimits } from "@opencode/schema/usage-limits"
-import { Vcs } from "@opencode/schema/vcs"
-import { WebSearch } from "@opencode/schema/websearch"
-import { Workspace } from "@opencode/schema/workspace"
+} from "@openrho/protocol/client"
+import { Agent } from "@openrho/schema/agent"
+import { Artifact } from "@openrho/schema/artifact"
+import { Automation } from "@openrho/schema/automation"
+import { BlobStore } from "@openrho/schema/blob-store"
+import { Command } from "@openrho/schema/command"
+import { Config } from "@openrho/schema/config"
+import { Credential } from "@openrho/schema/credential"
+import { EnvSecret } from "@openrho/schema/env-secret"
+import { Event } from "@openrho/schema/event"
+import { EventLog } from "@openrho/schema/event-log"
+import { FileDiff } from "@openrho/schema/file-diff"
+import { FileSystem } from "@openrho/schema/filesystem"
+import { Form } from "@openrho/schema/form"
+import { Generate } from "@openrho/schema/generate"
+import { Guard } from "@openrho/schema/guard"
+import { Instruction } from "@openrho/schema/instruction"
+import { InstructionEntry } from "@openrho/schema/instruction-entry"
+import { Integration } from "@openrho/schema/integration"
+import { Job } from "@openrho/schema/job"
+import { Location } from "@openrho/schema/location"
+import { Mcp } from "@openrho/schema/mcp"
+import { Model } from "@openrho/schema/model"
+import { Money } from "@openrho/schema/money"
+import { Permission } from "@openrho/schema/permission"
+import { PermissionSaved } from "@openrho/schema/permission-saved"
+import { Plugin } from "@openrho/schema/plugin"
+import { Project } from "@openrho/schema/project"
+import { Worktree } from "@openrho/schema/worktree"
+import { AgentAttachment, FileAttachment, Prompt, PromptMention } from "@openrho/schema/prompt"
+import { PromptInput } from "@openrho/schema/prompt-input"
+import { Provider } from "@openrho/schema/provider"
+import { Pty } from "@openrho/schema/pty"
+import { Push } from "@openrho/schema/push"
+import { PtyTicket } from "@openrho/schema/pty-ticket"
+import { Question } from "@openrho/schema/question"
+import { QuestionList } from "@openrho/schema/question-list"
+import { Reference } from "@openrho/schema/reference"
+import { Room } from "@openrho/schema/room"
+import { AbsolutePath, RelativePath } from "@openrho/schema/schema"
+import { Session } from "@openrho/schema/session"
+import { SessionContextUsage } from "@openrho/schema/session-context-usage"
+import { SessionMessage } from "@openrho/schema/session-message"
+import { SessionInbox } from "@openrho/schema/session-inbox"
+import { Shell } from "@openrho/schema/shell"
+import { Skill } from "@openrho/schema/skill"
+import { Snapshot } from "@openrho/schema/snapshot"
+import { UsageLimits } from "@openrho/schema/usage-limits"
+import { Vcs } from "@openrho/schema/vcs"
+import { WebSearch } from "@openrho/schema/websearch"
+import { Workspace } from "@openrho/schema/workspace"
 import { Effect, Schema } from "effect"
 import { fileURLToPath } from "url"
 
@@ -71,58 +74,61 @@ const effectContract = compile(ClientApi, {
   aliases: deprecatedClientPaths,
 })
 const effectTypeReferences = [
-  ...namespaceTypes("Agent", "@opencode/schema/agent", Agent),
-  ...namespaceTypes("Artifact", "@opencode/schema/artifact", Artifact),
-  ...namespaceTypes("BlobStore", "@opencode/schema/blob-store", BlobStore),
-  ...namespaceTypes("Automation", "@opencode/schema/automation", Automation),
-  ...namespaceTypes("Command", "@opencode/schema/command", Command),
-  ...namespaceTypes("Config", "@opencode/schema/config", Config),
-  ...namespaceTypes("Credential", "@opencode/schema/credential", Credential),
-  ...namespaceTypes("EnvSecret", "@opencode/schema/env-secret", EnvSecret),
-  ...namespaceTypes("Event", "@opencode/schema/event", Event),
-  ...namespaceTypes("EventLog", "@opencode/schema/event-log", EventLog),
-  ...namespaceTypes("FileDiff", "@opencode/schema/file-diff", FileDiff),
-  ...namespaceTypes("FileSystem", "@opencode/schema/filesystem", FileSystem),
-  ...namespaceTypes("Form", "@opencode/schema/form", Form),
-  ...namespaceTypes("Generate", "@opencode/schema/generate", Generate),
-  ...namespaceTypes("Instruction", "@opencode/schema/instruction", Instruction),
-  ...namespaceTypes("InstructionEntry", "@opencode/schema/instruction-entry", InstructionEntry),
-  ...namespaceTypes("Integration", "@opencode/schema/integration", Integration),
-  ...namespaceTypes("Job", "@opencode/schema/job", Job),
-  typeReference("Location.PublicRef", "@opencode/schema/location", Location.PublicRef),
-  typeReference("Location.PublicInfo", "@opencode/schema/location", Location.PublicInfo),
-  ...namespaceTypes("Mcp", "@opencode/schema/mcp", Mcp),
-  ...namespaceTypes("Model", "@opencode/schema/model", Model),
-  ...namespaceTypes("Money", "@opencode/schema/money", Money),
-  ...namespaceTypes("Permission", "@opencode/schema/permission", Permission),
-  ...namespaceTypes("PermissionSaved", "@opencode/schema/permission-saved", PermissionSaved),
-  ...namespaceTypes("Plugin", "@opencode/schema/plugin", Plugin),
-  ...namespaceTypes("Project", "@opencode/schema/project", Project),
-  ...namespaceTypes("Worktree", "@opencode/schema/worktree", Worktree),
-  ...namespaceTypes("PromptInput", "@opencode/schema/prompt-input", PromptInput),
-  ...namespaceTypes("Provider", "@opencode/schema/provider", Provider),
-  ...namespaceTypes("Pty", "@opencode/schema/pty", Pty),
-  ...namespaceTypes("Push", "@opencode/schema/push", Push),
-  ...namespaceTypes("PtyTicket", "@opencode/schema/pty-ticket", PtyTicket),
-  ...namespaceTypes("Question", "@opencode/schema/question", Question),
-  ...namespaceTypes("Reference", "@opencode/schema/reference", Reference),
-  ...namespaceTypes("Session", "@opencode/schema/session", Session),
-  ...namespaceTypes("SessionContextUsage", "@opencode/schema/session-context-usage", SessionContextUsage),
-  ...namespaceTypes("SessionMessage", "@opencode/schema/session-message", SessionMessage),
-  ...namespaceTypes("SessionInbox", "@opencode/schema/session-inbox", SessionInbox),
-  ...namespaceTypes("Shell", "@opencode/schema/shell", Shell),
-  ...namespaceTypes("Skill", "@opencode/schema/skill", Skill),
-  ...namespaceTypes("Snapshot", "@opencode/schema/snapshot", Snapshot),
-  ...namespaceTypes("UsageLimits", "@opencode/schema/usage-limits", UsageLimits),
-  ...namespaceTypes("Vcs", "@opencode/schema/vcs", Vcs),
-  ...namespaceTypes("WebSearch", "@opencode/schema/websearch", WebSearch),
-  ...namespaceTypes("Workspace", "@opencode/schema/workspace", Workspace),
-  typeReference("Prompt", "@opencode/schema/prompt", Prompt),
-  typeReference("PromptMention", "@opencode/schema/prompt", PromptMention),
-  typeReference("FileAttachment", "@opencode/schema/prompt", FileAttachment),
-  typeReference("AgentAttachment", "@opencode/schema/prompt", AgentAttachment),
-  typeReference("AbsolutePath", "@opencode/schema/schema", AbsolutePath),
-  typeReference("RelativePath", "@opencode/schema/schema", RelativePath),
+  ...namespaceTypes("Agent", "@openrho/schema/agent", Agent),
+  ...namespaceTypes("Artifact", "@openrho/schema/artifact", Artifact),
+  ...namespaceTypes("Guard", "@openrho/schema/guard", Guard),
+  ...namespaceTypes("QuestionList", "@openrho/schema/question-list", QuestionList),
+  ...namespaceTypes("Room", "@openrho/schema/room", Room),
+  ...namespaceTypes("BlobStore", "@openrho/schema/blob-store", BlobStore),
+  ...namespaceTypes("Automation", "@openrho/schema/automation", Automation),
+  ...namespaceTypes("Command", "@openrho/schema/command", Command),
+  ...namespaceTypes("Config", "@openrho/schema/config", Config),
+  ...namespaceTypes("Credential", "@openrho/schema/credential", Credential),
+  ...namespaceTypes("EnvSecret", "@openrho/schema/env-secret", EnvSecret),
+  ...namespaceTypes("Event", "@openrho/schema/event", Event),
+  ...namespaceTypes("EventLog", "@openrho/schema/event-log", EventLog),
+  ...namespaceTypes("FileDiff", "@openrho/schema/file-diff", FileDiff),
+  ...namespaceTypes("FileSystem", "@openrho/schema/filesystem", FileSystem),
+  ...namespaceTypes("Form", "@openrho/schema/form", Form),
+  ...namespaceTypes("Generate", "@openrho/schema/generate", Generate),
+  ...namespaceTypes("Instruction", "@openrho/schema/instruction", Instruction),
+  ...namespaceTypes("InstructionEntry", "@openrho/schema/instruction-entry", InstructionEntry),
+  ...namespaceTypes("Integration", "@openrho/schema/integration", Integration),
+  ...namespaceTypes("Job", "@openrho/schema/job", Job),
+  typeReference("Location.PublicRef", "@openrho/schema/location", Location.PublicRef),
+  typeReference("Location.PublicInfo", "@openrho/schema/location", Location.PublicInfo),
+  ...namespaceTypes("Mcp", "@openrho/schema/mcp", Mcp),
+  ...namespaceTypes("Model", "@openrho/schema/model", Model),
+  ...namespaceTypes("Money", "@openrho/schema/money", Money),
+  ...namespaceTypes("Permission", "@openrho/schema/permission", Permission),
+  ...namespaceTypes("PermissionSaved", "@openrho/schema/permission-saved", PermissionSaved),
+  ...namespaceTypes("Plugin", "@openrho/schema/plugin", Plugin),
+  ...namespaceTypes("Project", "@openrho/schema/project", Project),
+  ...namespaceTypes("Worktree", "@openrho/schema/worktree", Worktree),
+  ...namespaceTypes("PromptInput", "@openrho/schema/prompt-input", PromptInput),
+  ...namespaceTypes("Provider", "@openrho/schema/provider", Provider),
+  ...namespaceTypes("Pty", "@openrho/schema/pty", Pty),
+  ...namespaceTypes("Push", "@openrho/schema/push", Push),
+  ...namespaceTypes("PtyTicket", "@openrho/schema/pty-ticket", PtyTicket),
+  ...namespaceTypes("Question", "@openrho/schema/question", Question),
+  ...namespaceTypes("Reference", "@openrho/schema/reference", Reference),
+  ...namespaceTypes("Session", "@openrho/schema/session", Session),
+  ...namespaceTypes("SessionContextUsage", "@openrho/schema/session-context-usage", SessionContextUsage),
+  ...namespaceTypes("SessionMessage", "@openrho/schema/session-message", SessionMessage),
+  ...namespaceTypes("SessionInbox", "@openrho/schema/session-inbox", SessionInbox),
+  ...namespaceTypes("Shell", "@openrho/schema/shell", Shell),
+  ...namespaceTypes("Skill", "@openrho/schema/skill", Skill),
+  ...namespaceTypes("Snapshot", "@openrho/schema/snapshot", Snapshot),
+  ...namespaceTypes("UsageLimits", "@openrho/schema/usage-limits", UsageLimits),
+  ...namespaceTypes("Vcs", "@openrho/schema/vcs", Vcs),
+  ...namespaceTypes("WebSearch", "@openrho/schema/websearch", WebSearch),
+  ...namespaceTypes("Workspace", "@openrho/schema/workspace", Workspace),
+  typeReference("Prompt", "@openrho/schema/prompt", Prompt),
+  typeReference("PromptMention", "@openrho/schema/prompt", PromptMention),
+  typeReference("FileAttachment", "@openrho/schema/prompt", FileAttachment),
+  typeReference("AgentAttachment", "@openrho/schema/prompt", AgentAttachment),
+  typeReference("AbsolutePath", "@openrho/schema/schema", AbsolutePath),
+  typeReference("RelativePath", "@openrho/schema/schema", RelativePath),
 ]
 
 await Effect.runPromise(
@@ -147,8 +153,8 @@ await Effect.runPromise(
           typeReferences: effectTypeReferences,
           outputTypes: {
             "event.subscribe": {
-              name: "OpenCodeEvent",
-              import: 'import type { OpenCodeEvent } from "@opencode/protocol/groups/event"',
+              name: "OpenRhoEvent",
+              import: 'import type { OpenRhoEvent } from "@openrho/protocol/groups/event"',
             },
           },
         }),

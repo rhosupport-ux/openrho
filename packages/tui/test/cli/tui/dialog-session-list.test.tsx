@@ -25,7 +25,7 @@ import { TestTuiContexts } from "../../fixture/tui-environment"
 import { createTuiResolvedConfig } from "../../fixture/tui-runtime"
 
 test("scopes sessions to the active session location", async () => {
-  const active = "/tmp/opencode/project-b"
+  const active = "/tmp/openrho/project-b"
   const events = createEventStream()
   const requestedProjects: string[] = []
   const calls = createFetch((url) => {
@@ -40,18 +40,27 @@ test("scopes sessions to the active session location", async () => {
     if (parentID && parentID !== "null") return json({ data: [], cursor: {} })
     const project = url.searchParams.get("project") ?? ""
     requestedProjects.push(project)
+    const row = (id: string, title: string, metadata?: object) => ({
+      id,
+      projectID: project,
+      cost: 0,
+      tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+      time: { created: 1, updated: 2 },
+      title,
+      location: { directory: project === "proj_b" ? active : process.cwd() },
+      ...(metadata ? { metadata } : {}),
+    })
     return json({
-      data: [
-        {
-          id: project === "proj_b" ? "ses_b" : "ses_a",
-          projectID: project,
-          cost: 0,
-          tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
-          time: { created: 1, updated: 2 },
-          title: project === "proj_b" ? "Project B session" : "Project A session",
-          location: { directory: project === "proj_b" ? active : process.cwd() },
-        },
-      ],
+      data:
+        project === "proj_b"
+          ? [
+              row("ses_started", "Started by B", {
+                "openrho/startedBy": { sessionID: "ses_b", title: "Project B session" },
+              }),
+              row("ses_beside", "Beside them", { "openrho/startedIn": { id: "gorho", name: "GoRho" } }),
+              row("ses_b", "Project B session"),
+            ]
+          : [row("ses_a", "Project A session")],
       cursor: {},
     })
   }, events)
@@ -123,6 +132,14 @@ test("scopes sessions to the active session location", async () => {
     const frame = await app.waitForFrame((value) => value.includes("Project B session"))
     expect(frame).not.toContain("Project A session")
     expect(requestedProjects.at(-1)).toBe("proj_b")
+    // A chat a program started says which one.
+    expect(frame).toMatch(/Beside them.*Started in GoRho/)
+    // Who started whom: the started chat stands right below its starter, one step in.
+    expect(frame.match(/(└ )?(Started by B|Beside them|Project B session)/g)).toEqual([
+      "Beside them",
+      "Project B session",
+      "└ Started by B",
+    ])
   } finally {
     app.renderer.destroy()
     await storage.flush()
@@ -132,7 +149,7 @@ test("scopes sessions to the active session location", async () => {
 
 test("finds and opens a session by exact ID", async () => {
   const sessionID = "ses_dc99b02a4ffewLjRLvd2CpSsmr"
-  const remote = { directory: "/tmp/opencode/remote", workspaceID: "ws_remote" }
+  const remote = { directory: "/tmp/openrho/remote", workspaceID: "ws_remote" }
   const events = createEventStream()
   const calls = createFetch((url) => {
     if (url.pathname === "/api/location") {

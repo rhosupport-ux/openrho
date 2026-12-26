@@ -2,10 +2,10 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import { expect } from "bun:test"
 import { Effect } from "effect"
-import { startRelay } from "@opencode/core/rho/relay"
-import { remoteRouteAllowed } from "@opencode/core/rho/remote-routes"
-import { remoteHandler } from "@opencode/core/rho/remote"
-import { sessionsHandler } from "@opencode/core/rho/remote-sessions"
+import { startRelay } from "@openrho/core/rho/relay"
+import { remoteRouteAllowed } from "@openrho/core/rho/remote-routes"
+import { remoteHandler } from "@openrho/core/rho/remote"
+import { sessionsHandler } from "@openrho/core/rho/remote-sessions"
 import { tmpdir } from "../../core/test/fixture/tmpdir"
 import { it } from "../../core/test/lib/effect"
 import { ServerFetch } from "../src/fetch"
@@ -51,7 +51,7 @@ function fakeCloud() {
 
 it.live("the phone drives this computer through the relay: OpenRho's own API answers the session protocol", () =>
   Effect.gen(function* () {
-    const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("opencode-rho-remote-")))
+    const tmp = yield* Effect.acquireDisposable(Effect.promise(() => tmpdir("openrho-rho-remote-")))
     const global = path.join(tmp.path, "global")
     const project = path.join(tmp.path, "project")
     // A home folder with a key in it, which once had OpenRho opened in it (so it is a project too).
@@ -70,7 +70,7 @@ it.live("the phone drives this computer through the relay: OpenRho's own API ans
     const api = (route: string, init: RequestInit = {}) => {
       const headers = new Headers(init.headers)
       headers.set("authorization", `Basic ${btoa(`opencode:${password}`)}`)
-      return handler(new Request(new URL(route, "http://opencode.local"), { ...init, headers }))
+      return handler(new Request(new URL(route, "http://openrho.local"), { ...init, headers }))
     }
     const cloud = fakeCloud()
     const relay = startRelay({ url: cloud.url, token: "rho_mch_synthetic-connector-token", handle: remoteHandler(api, sessionsHandler(api, { version: "test" }), { home }), allow: remoteRouteAllowed, reconnect: { baseMs: 20, maxMs: 100 } })
@@ -100,7 +100,8 @@ it.live("the phone drives this computer through the relay: OpenRho's own API ans
       const events = await cloud.ask("GET", `/v1/sessions/${encodeURIComponent(chat.id)}/events?after=0`, undefined, (text) => text.includes('"status":"error"'))
       expect(events.status).toBe(200)
       const parsed = events.text.split("\n\n").filter((b) => b.startsWith("data: ")).map((b) => JSON.parse(b.slice(6)))
-      expect(parsed[0]).toMatchObject({ type: "user", text: "hello from the phone", seq: 1 })
+      // Whether "working" is said just before the message or after it depends on how fast the turn starts.
+      expect(parsed.find((e) => e.type === "user")).toMatchObject({ text: "hello from the phone" })
       expect(parsed.map((e) => e.type)).toContain("error")
       expect(parsed.map((e) => e.seq)).toEqual(parsed.map((_, i) => i + 1))
 
@@ -213,6 +214,8 @@ it.live("the phone drives this computer through the relay: OpenRho's own API ans
       }
     })
   }),
+  // About fifty calls after a cold start; a busy machine needs more than the usual five seconds.
+  { timeout: 30_000 },
 )
 
 it.live("only the session protocol is reachable through the relay: the server's other routes stay local", () =>

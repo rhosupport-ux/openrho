@@ -1,9 +1,9 @@
 export * as ConfigObservers from "./observers.js"
 
-import { define } from "@opencode/plugin/effect/plugin"
-import type { Context, Plugin } from "@opencode/plugin/effect/plugin"
-import type { Entry } from "@opencode/schema/config"
-import { Global } from "@opencode/util/global"
+import { define } from "@openrho/plugin/effect/plugin"
+import type { Context, Plugin } from "@openrho/plugin/effect/plugin"
+import type { Entry } from "@openrho/schema/config"
+import { Global } from "@openrho/util/global"
 import { Effect, type Scope } from "effect"
 import path from "path"
 import { Config } from "../../config.js"
@@ -41,7 +41,7 @@ function observer<Domain extends { readonly reload: () => Effect.Effect<void> },
 }
 
 export const image = observer({
-  id: "opencode.config.image",
+  id: "openrho.config.image",
   service: () => Image.Service,
   apply: (image, loaded) =>
     image.transform((editor) => {
@@ -60,7 +60,7 @@ export const image = observer({
 })
 
 export const compaction = observer({
-  id: "opencode.config.compaction",
+  id: "openrho.config.compaction",
   service: () => SessionCompaction.Service,
   apply: (compaction, loaded) =>
     compaction.transform((editor) => {
@@ -71,13 +71,14 @@ export const compaction = observer({
           ...(entry.info.compaction.background === undefined ? {} : { background: entry.info.compaction.background }),
           ...(entry.info.compaction.buffer === undefined ? {} : { buffer: entry.info.compaction.buffer }),
           ...(entry.info.compaction.keep?.tokens === undefined ? {} : { keep: entry.info.compaction.keep.tokens }),
+          ...(entry.info.compaction.at === undefined ? {} : { at: entry.info.compaction.at }),
         })
       }
     }),
 })
 
 export const toolOutput = observer({
-  id: "opencode.config.tool-output",
+  id: "openrho.config.tool-output",
   service: () => ToolOutput.Service,
   apply: (output, loaded) =>
     output.transform((editor) => {
@@ -91,7 +92,7 @@ export const toolOutput = observer({
 })
 
 export const snapshot = observer({
-  id: "opencode.config.snapshot",
+  id: "openrho.config.snapshot",
   service: () => Snapshot.Service,
   apply: (snapshot, loaded) =>
     snapshot.transform((editor) => {
@@ -102,7 +103,7 @@ export const snapshot = observer({
 })
 
 export const shell = observer({
-  id: "opencode.config.shell",
+  id: "openrho.config.shell",
   service: () => ShellSelect.Service,
   apply: (shell, loaded) =>
     shell.transform((editor) => {
@@ -112,7 +113,7 @@ export const shell = observer({
 })
 
 export const websearch = observer({
-  id: "opencode.config.websearch",
+  id: "openrho.config.websearch",
   service: (ctx) => Effect.succeed(ctx.websearch),
   apply: (websearch, loaded) =>
     websearch.transform((editor) => {
@@ -123,7 +124,7 @@ export const websearch = observer({
 })
 
 export const locationWatcher = observer({
-  id: "opencode.config.location-watcher",
+  id: "openrho.config.location-watcher",
   service: () => LocationWatcherPolicy.Service,
   apply: (policy, loaded) =>
     policy.transform((editor) => {
@@ -135,7 +136,7 @@ export const locationWatcher = observer({
 })
 
 export const worktree = observer({
-  id: "opencode.config.worktree",
+  id: "openrho.config.worktree",
   service: () => WorktreeStrategies.Service,
   apply: (worktrees, loaded) =>
     Effect.gen(function* () {

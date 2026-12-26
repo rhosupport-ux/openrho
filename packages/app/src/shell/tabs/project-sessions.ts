@@ -1,8 +1,9 @@
 import { batch, startTransition } from "solid-js"
-import type { SessionInfo } from "@opencode/client/promise"
+import type { SessionInfo } from "@openrho/client/promise"
 import { useGlobal, type ServerCtx } from "@/runtime/server/runtime"
 import { ServerConnection } from "@/runtime/server/registry"
 import type { Project } from "@/runtime/server/types"
+import { isChatFolder } from "@/openrho/chat-side-model"
 import { pathKey } from "@/workspaces/path-key"
 import { tabKey, useTabs, type Tab } from "./tabs"
 
@@ -13,7 +14,8 @@ export function tabProjectDirectory(ctx: ServerCtx | undefined, tab: Tab, cached
 
   const directory = tab.type === "draft" ? tab.directory : (session?.location.directory ?? cached)
 
-  if (!directory) return
+  // A chat's own folder is no project: the next new chat must not start in it.
+  if (!directory || isChatFolder(directory)) return
 
   return (
     (session && ctx?.projects.forSession(session)?.worktree) ||

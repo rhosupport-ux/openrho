@@ -21,6 +21,10 @@ import { LocationEvent } from "./location-event.js"
 import { McpEvent } from "./mcp-event.js"
 import { Model } from "./model.js"
 import { ModelsDev } from "./models-dev.js"
+import { Guard } from "./guard.js"
+import { NoticeRules } from "./notice-rules.js"
+import { QuestionList } from "./question-list.js"
+import { Room } from "./room.js"
 import { Permission } from "./permission.js"
 import { PersistentPty } from "./persistent-pty.js"
 import { Plugin } from "./plugin.js"
@@ -34,6 +38,7 @@ import { Shell } from "./shell.js"
 import { Skill } from "./skill.js"
 import { SessionEvent } from "./session-event.js"
 import { SessionStatusEvent } from "./session-status-event.js"
+import { Terminals } from "./terminals.js"
 import { TuiEvent } from "./tui-event.js"
 import { VcsEvent } from "./vcs-event.js"
 import { WorkspaceEvent } from "./workspace-event.js"
@@ -58,6 +63,10 @@ const featureDefinitions = Event.inventory(
   ...FileSystem.Event.Definitions,
   ...Reference.Event.Definitions,
   ...Permission.Event.Definitions,
+  ...Guard.Event.Definitions,
+  ...NoticeRules.Event.Definitions,
+  ...QuestionList.Event.Definitions,
+  ...Room.Event.Definitions,
   ...Plugin.Event.Definitions,
   ...Project.Event.Definitions,
   ...Worktree.Event.Definitions,
@@ -66,6 +75,7 @@ const featureDefinitions = Event.inventory(
   ...Skill.Event.Definitions,
   ...Pty.Event.Definitions,
   ...PersistentPty.Event.Definitions,
+  ...Terminals.Event.Definitions,
   ...Shell.Event.Definitions,
   ...Job.Event.Definitions,
   ...Form.Event.Definitions,

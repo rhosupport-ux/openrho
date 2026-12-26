@@ -1,15 +1,15 @@
 import type {
   SessionMessageAssistant,
   SessionMessageAssistantTool,
+  SessionMessageCompaction,
   SessionMessageInfo,
   SessionMessageUser,
   SessionStatus,
-} from "@opencode/client/promise"
-import { useI18n } from "@opencode/ui/context/i18n"
-import { SessionTurn } from "@opencode/util/session-turn"
+} from "@openrho/client/promise"
+import { useI18n } from "@openrho/ui/context/i18n"
+import { SessionTurn } from "@openrho/util/session-turn"
 import { Predicate } from "effect"
 import {
-  For,
   Match,
   Show,
   Switch,
@@ -22,10 +22,10 @@ import {
   type Accessor,
   type JSX,
 } from "solid-js"
-import { DiffChanges } from "@opencode/ui/diff-changes"
-import { Icon } from "@opencode/ui/icon"
-import { Spring, frameLoop, prefersReducedMotion } from "@opencode/ui/motion"
-import { springStyle } from "@opencode/ui/motion/solid"
+import { DiffChanges } from "@openrho/ui/diff-changes"
+import { Icon } from "@openrho/ui/icon"
+import { Spring, frameLoop, prefersReducedMotion } from "@openrho/ui/motion"
+import { springStyle } from "@openrho/ui/motion/solid"
 import { Dynamic } from "solid-js/web"
 import type { SessionUserActions, SessionUserAttachmentReference, SessionUserComment } from "../actions"
 import { useData } from "../context"
@@ -58,9 +58,9 @@ import {
   shouldSnapUserRun,
   transitionSteerArrival,
 } from "../timeline/steer-arrival-machine"
-import { Badge } from "@opencode/ui/badge"
+import { Badge } from "@openrho/ui/badge"
 import { attached } from "../components/message-file"
-import { findSourceExecute } from "./codemode"
+import { findSourceExecute } from "../timeline/codemode"
 import { CompactionMessage, CompactionQueued } from "./compaction"
 import { unwrapErrorMessage } from "./errors"
 import { TimelineEventItem, TimelineEventRow } from "./event-row"
@@ -78,6 +78,7 @@ import { FileGroup } from "./tools/file-group"
 import { PatchTool } from "./tools/patch"
 import { ShellMessage } from "./tools/shell"
 import { ThoughtRow } from "./tools/thought"
+import { ownInstructions } from "../timeline/instructions-notice"
 
 const emptyAssistantMessages: SessionMessageAssistant[] = []
 
@@ -119,6 +120,8 @@ export function createNextTimelineRowRenderer(input: {
   revealPart?: (target: string) => boolean
   /** Flatten Code Mode scripts into native rows even when `full_codemode` is on. */
   flattenCodeMode?: Accessor<boolean>
+  /** A line the app has for a compaction it named, such as a picture clean-up. */
+  compactionLabel?: (message: SessionMessageCompaction) => string | undefined
 }) {
   const i18n = useI18n()
   const data = useData()
@@ -331,7 +334,7 @@ export function createNextTimelineRowRenderer(input: {
     Array.from(input.projection.assistantMessagesByParent().keys()).findLast((id) => !!copyContentID(id)),
   )
 
-  const padding = () => input.padding?.() ?? "px-4 md:px-6"
+  const padding = () => input.padding?.() ?? "px-session"
 
   const indexGroupContents = (refs: PartRef[]) => {
     const result = new Map<string, Map<string, SessionMessageAssistant["content"][number]>>()
@@ -456,7 +459,7 @@ export function createNextTimelineRowRenderer(input: {
 
               return key
             }}
-            reasoningDefaultOpen={thoughtOpens(input.timelineDetail(), false)}
+            reasoningDefaultOpen={thoughtOpens(input.timelineDetail())}
             reasoningOpen={(id) => input.disclosure.value(id)}
             onReasoningOpenChange={(id, open) => input.disclosure.set(id, open)}
             toolDefaultOpen={(tool) => placeContent(tool, input.timelineDetail(), "next").opens}
@@ -500,7 +503,7 @@ export function createNextTimelineRowRenderer(input: {
         <ThoughtRow
           parts={parts()}
           streaming={false}
-          defaultOpen={thoughtOpens(input.timelineDetail(), false)}
+          defaultOpen={thoughtOpens(input.timelineDetail())}
           open={input.disclosure.value(key())}
           onOpenChange={(open) => input.disclosure.set(key(), open)}
           onContentRendered={onSizeChange}
@@ -778,7 +781,7 @@ export function createNextTimelineRowRenderer(input: {
         : undefined
 
       if (message.metadata?.notice === "instructions" && sources?.length)
-        return { label: i18n.t("ui.sessionTimeline.notice.instructionsUpdated"), items: sources }
+        return ownInstructions(sources) ? { label: i18n.t("ui.sessionTimeline.notice.instructionsUpdated") } : undefined
       const prefix = "Instructions updated: "
 
       if (message.description?.startsWith(prefix)) {
@@ -788,10 +791,7 @@ export function createNextTimelineRowRenderer(input: {
           .map((s) => s.trim())
           .filter(Boolean)
 
-        return {
-          label: i18n.t("ui.sessionTimeline.notice.instructionsUpdated"),
-          items: keys,
-        }
+        return ownInstructions(keys) ? { label: i18n.t("ui.sessionTimeline.notice.instructionsUpdated") } : undefined
       }
 
       return { label: message.description ?? message.text }
@@ -803,9 +803,13 @@ export function createNextTimelineRowRenderer(input: {
 
     if (message.description === "Continuing after restart")
       return { label: i18n.t("ui.sessionTimeline.notice.restart") }
+
+    // The server's own name for it (core's plugin/fork-notice.ts).
+    if (message.description === "Fork notice") return { label: i18n.t("ui.sessionTimeline.notice.fork") }
     const source = message.metadata?.source
 
-    if (source === "subagent" || source === "shell") {
+    // A quiet helper is still at work: its line says so in its own words.
+    if ((source === "subagent" && message.metadata?.state !== "quiet") || source === "shell") {
       const agent = message.metadata?.agent
 
       const actor =
@@ -1069,7 +1073,11 @@ export function createNextTimelineRowRenderer(input: {
           {(message) => (
             <div data-slot="session-turn-message-container" class={`w-full ${inset()}`}>
               <div data-slot="session-turn-compaction">
-                <CompactionMessage message={message()} error={compactionError()} />
+                <CompactionMessage
+                  message={message()}
+                  error={compactionError()}
+                  label={input.compactionLabel?.(message())}
+                />
               </div>
             </div>
           )}
@@ -1082,65 +1090,39 @@ export function createNextTimelineRowRenderer(input: {
               fallback={
                 <Show when={content()}>
                   {(content) => (
-                    <Show
-                      when={content().items?.length}
-                      fallback={
-                        <Dynamic
-                          component={href() ? "a" : "div"}
-                          data-slot="session-timeline-notice"
-                          data-outcome={content().outcome}
-                          class={`block w-full truncate text-13-regular leading-text-compact text-v2-text-text-faint ${inset()}`}
-                          classList={{ "cursor-pointer hover:text-v2-text-text-base": clickable() }}
-                          href={href()}
-                          role={clickable() && !href() ? (shellID() ? "button" : "link") : undefined}
-                          tabIndex={clickable() && !href() ? 0 : undefined}
-                          onClick={navigate}
-                          onKeyDown={navigateKey}
-                        >
-                          <Show when={content().icon}>
-                            {(icon) => (
-                              <Icon
-                                name={icon()}
-                                size="normal"
-                                class={`inline-block align-top me-1.5 ${outcomeNoticeColor(content().outcome)}`}
-                              />
-                            )}
-                          </Show>
-                          <bdi dir="auto" class={`font-[530] ${outcomeNoticeColor(content().outcome)}`}>
-                            {content().label}
-                          </bdi>
-                          <Show when={content().data}>
-                            {(data) => (
-                              <span>
-                                {" · "}
-                                <bdi dir="auto">{data()}</bdi>
-                              </span>
-                            )}
-                          </Show>
-                        </Dynamic>
-                      }
+                    <Dynamic
+                      component={href() ? "a" : "div"}
+                      data-slot="session-timeline-notice"
+                      data-outcome={content().outcome}
+                      class={`block w-full truncate text-13-regular leading-text-compact text-v2-text-text-faint ${inset()}`}
+                      classList={{ "cursor-pointer hover:text-v2-text-text-base": clickable() }}
+                      href={href()}
+                      role={clickable() && !href() ? (shellID() ? "button" : "link") : undefined}
+                      tabIndex={clickable() && !href() ? 0 : undefined}
+                      onClick={navigate}
+                      onKeyDown={navigateKey}
                     >
-                      <div data-slot="session-timeline-notice" class={`w-full ${inset()}`}>
-                        <div class="flex min-h-4 min-w-0 items-center gap-2 overflow-hidden">
-                          <bdi
-                            dir="auto"
-                            class="shrink-0 text-[13px] font-[530] leading-text-compact tracking-[-0.04px] text-v2-text-text-faint"
-                          >
-                            {content().label}
-                          </bdi>
-                          <For each={content().items}>
-                            {(item) => (
-                              <bdi
-                                dir="auto"
-                                class="min-w-0 truncate text-[13px] font-[440] leading-text-compact tracking-[-0.04px] text-v2-text-text-faint"
-                              >
-                                {item}
-                              </bdi>
-                            )}
-                          </For>
-                        </div>
-                      </div>
-                    </Show>
+                      <Show when={content().icon}>
+                        {(icon) => (
+                          <Icon
+                            name={icon()}
+                            size="normal"
+                            class={`inline-block align-top me-1.5 ${outcomeNoticeColor(content().outcome)}`}
+                          />
+                        )}
+                      </Show>
+                      <bdi dir="auto" class={`font-[530] ${outcomeNoticeColor(content().outcome)}`}>
+                        {content().label}
+                      </bdi>
+                      <Show when={content().data}>
+                        {(data) => (
+                          <span>
+                            {" · "}
+                            <bdi dir="auto">{data()}</bdi>
+                          </span>
+                        )}
+                      </Show>
+                    </Dynamic>
                   )}
                 </Show>
               }
@@ -1494,8 +1476,8 @@ export function createNextTimelineRowRenderer(input: {
                 <ThoughtRow
                   parts={parts()}
                   streaming
-                  defaultOpen={thoughtOpens(input.timelineDetail(), true)}
-                  open={input.disclosure.value(disclosureKey()) ?? thoughtOpens(input.timelineDetail(), true)}
+                  defaultOpen={thoughtOpens(input.timelineDetail())}
+                  open={input.disclosure.value(disclosureKey()) ?? thoughtOpens(input.timelineDetail())}
                   onOpenChange={(open) => input.disclosure.set(disclosureKey(), open)}
                   onContentRendered={onSizeChange}
                 />
@@ -1581,6 +1563,10 @@ export function createNextTimelineRowRenderer(input: {
             <SessionRetry
               status={{ type: "retry", attempt: current().attempt, message: current().message, next: current().next }}
               show={input.projection.activeMessageID() === current().userMessageID}
+              cause={current().cause}
+              provider={current().provider}
+              at={current().at}
+              onStop={input.actions?.interrupt}
             />
           </div>
         </Frame>
@@ -1657,7 +1643,23 @@ export function createNextTimelineRowRenderer(input: {
     return (
       <Frame row={current()}>
         <div data-slot="session-turn-message-container" class={`w-full ${padding()}`}>
-          <Switch fallback={<SessionError message={current().text} />}>
+          <Switch
+            fallback={
+              <SessionError
+                message={current().text}
+                cause={current().cause}
+                provider={current().provider}
+                at={current().at}
+                {...(input.projection.activeMessageID() === current().userMessageID
+                  ? {
+                      onRetry: input.actions?.retry,
+                      onGoOn: input.actions?.goOnWith,
+                      onChooseModel: input.actions?.chooseModel,
+                    }
+                  : {})}
+              />
+            }
+          >
             <Match when={budgetLimit()}>
               {(notice) => (
                 <div

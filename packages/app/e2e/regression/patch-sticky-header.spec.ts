@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test"
-import { timelinePresets } from "@opencode/session-ui/timeline/detail"
+import { timelinePresets } from "@openrho/session-ui/timeline/detail"
 import { createTwoFilesPatch } from "diff"
 import { assistantMessage, setupTimeline, textPart, toolPart, userMessage } from "../utils/timeline"
-import { skipWhatTheFrameReplaces } from "../utils/openrho-frame"
+import { openStep, skipWhatTheFrameReplaces } from "../utils/openrho-frame"
 
 skipWhatTheFrameReplaces()
 
@@ -66,7 +66,8 @@ const scenarios = [
       ),
     ],
     files: ["a"],
-    title: false,
+    title: true,
+    open: ["a"],
     offsets: [0, 120, 240, 360, 480],
   },
   {
@@ -83,6 +84,7 @@ const scenarios = [
     tools: [toolPart("prt_sticky_write", "write", "completed", { path: "src/a.ts", content: after })],
     files: ["a"],
     title: false,
+    open: ["a"],
     offsets: [0],
   },
   {
@@ -108,7 +110,8 @@ const scenarios = [
       ),
     ],
     files: ["a", "b", "c"],
-    title: false,
+    title: true,
+    open: ["a", "b"],
     offsets: [0],
   },
   {
@@ -150,7 +153,7 @@ const scenarios = [
 
 for (const scenario of scenarios) {
   for (const [width, direction] of [
-    [1400, "ltr"],
+    [760, "ltr"],
     [390, "rtl"],
   ] as const) {
     test(`${scenario.name}: file headers stay flush at ${width}px in ${direction}`, async ({ page }, info) => {
@@ -170,12 +173,11 @@ for (const scenario of scenarios) {
       })
       await page.evaluate((direction) => (document.documentElement.dir = direction), direction)
 
-      if (scenario.placement === "grouped") {
-        await page.locator('[data-component="context-tool-group-trigger"]').click()
-      }
+      // OpenRho's frame folds the steps at every width; opened, a step shows upstream's own row.
+      for (const tool of scenario.tools) await openStep(page, tool.id)
 
       const patch = page.locator('[data-scope="apply-patch"]')
-      await expect(patch).toHaveCount(1)
+      await expect(patch).toHaveCount(scenario.tools.length)
       const scroller = page.locator('[data-slot="session-timeline-scroll"] .scroll-view__viewport')
       const toolTitle = scroller.locator('[data-slot="collapsible-trigger"][data-locked]')
       await expect(toolTitle).toHaveCount(scenario.title ? 1 : 0)
@@ -186,8 +188,11 @@ for (const scenario of scenarios) {
         const name = new RegExp(`${file}\\.ts`)
         const trigger = patch.getByRole("button", { name })
         const header = patch.getByRole("heading", { name })
-        await expect(trigger).toHaveAttribute("aria-expanded", "false")
-        await trigger.click()
+        // An opened step shows its written or edited file at once; the files of a patch wait for a press.
+        const open = "open" in scenario && scenario.open.some((item) => item === file)
+        await expect(trigger).toHaveAttribute("aria-expanded", String(open))
+
+        if (!open) await trigger.click()
         await expect(trigger).toHaveAttribute("aria-expanded", "true")
         const content = patch.getByRole("region", { name })
         await expect
@@ -253,7 +258,6 @@ for (const scenario of scenarios) {
             )
             .toEqual({ gap: 0, groupGap: 0, titleGap: 0, clickable: true })
         }
-
       }
 
       await scroller.evaluate((element) => (element.scrollTop = element.scrollHeight))

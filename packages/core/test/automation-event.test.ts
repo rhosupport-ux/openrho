@@ -1,31 +1,31 @@
 import { expect } from "bun:test"
-import { Automation } from "@opencode/core/automation"
-import { AutomationTable } from "@opencode/core/automation/sql"
-import { Agent } from "@opencode/core/agent"
-import { Bus } from "@opencode/core/bus"
-import { Config } from "@opencode/core/config"
-import { Database } from "@opencode/core/database/database"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { LocationServiceMap } from "@opencode/core/location-service-map"
-import { LocationLifecycle } from "@opencode/core/location-lifecycle"
-import { LocationActivity } from "@opencode/core/location-activity"
-import { Mcp } from "@opencode/core/mcp/index"
-import { McpClient } from "@opencode/core/mcp/client"
-import { Plugin } from "@opencode/core/plugin"
-import { PluginHooks } from "@opencode/core/plugin/hooks"
-import { PluginSupervisor } from "@opencode/core/plugin/supervisor"
-import { Session } from "@opencode/core/session"
-import { SessionExecution } from "@opencode/core/session/execution"
-import { SessionProjector } from "@opencode/core/session/projector"
-import { SessionMessage } from "@opencode/core/session/message"
-import { Permission } from "@opencode/core/permission"
-import { SessionInboxTable, SessionTable } from "@opencode/core/session/sql"
-import { AbsolutePath } from "@opencode/schema/schema"
-import { Tool } from "@opencode/schema/tool"
-import { Tool as ToolRegistry } from "@opencode/core/tool"
-import { Document, Info } from "@opencode/schema/config"
-import { ConfigExperimental } from "@opencode/schema/config/experimental"
-import { LayerNode } from "@opencode/util/effect/layer-node"
+import { Automation } from "@openrho/core/automation"
+import { AutomationTable } from "@openrho/core/automation/sql"
+import { Agent } from "@openrho/core/agent"
+import { Bus } from "@openrho/core/bus"
+import { Config } from "@openrho/core/config"
+import { Database } from "@openrho/core/database/database"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { LocationServiceMap } from "@openrho/core/location-service-map"
+import { LocationLifecycle } from "@openrho/core/location-lifecycle"
+import { LocationActivity } from "@openrho/core/location-activity"
+import { Mcp } from "@openrho/core/mcp/index"
+import { McpClient } from "@openrho/core/mcp/client"
+import { Plugin } from "@openrho/core/plugin"
+import { PluginHooks } from "@openrho/core/plugin/hooks"
+import { PluginSupervisor } from "@openrho/core/plugin/supervisor"
+import { Session } from "@openrho/core/session"
+import { SessionExecution } from "@openrho/core/session/execution"
+import { SessionProjector } from "@openrho/core/session/projector"
+import { SessionMessage } from "@openrho/core/session/message"
+import { Permission } from "@openrho/core/permission"
+import { SessionInboxTable, SessionTable } from "@openrho/core/session/sql"
+import { AbsolutePath } from "@openrho/schema/schema"
+import { Tool } from "@openrho/schema/tool"
+import { Tool as ToolRegistry } from "@openrho/core/tool"
+import { Document, Info } from "@openrho/schema/config"
+import { ConfigExperimental } from "@openrho/schema/config/experimental"
+import { LayerNode } from "@openrho/util/effect/layer-node"
 import { Clock, Context, Duration, Effect, Fiber, Latch, Layer, Schedule, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { eq } from "drizzle-orm"
@@ -593,7 +593,7 @@ it.effect("validates permission, push capability and arguments before creating a
       sessionID,
       permissions: [
         {
-          action: "opencode_watch_mcp_event",
+          action: "openrho_watch_mcp_event",
           resource: "ci",
           effect: "deny",
         },
@@ -690,14 +690,14 @@ it.effect("records a failed code run, moves past its event and stays active", ()
     yield* f.event(stream.id, "one", "broken")
     expect(yield* f.settled(watch.id, (row) => row.lastOutcome === "failed")).toMatchObject({
       status: "active",
-      runCount: 0,
+      runCount: 1,
       lastOutput: "Error: bad build\n    at <program>:1:49",
     })
     const { db } = yield* Database.Service
     expect((yield* db.select().from(AutomationTable).get())?.event_position?.cursor).toBe("one")
 
     yield* f.event(stream.id, "two", "pending")
-    expect(yield* f.settled(watch.id, (row) => row.runCount === 1)).toMatchObject({
+    expect(yield* f.settled(watch.id, (row) => row.runCount === 2)).toMatchObject({
       status: "active",
       lastOutcome: "fired",
       state: "two",
@@ -771,7 +771,7 @@ for (const stop of ["terminated", "permission revoked", "expired"]) {
             sessionID,
             permissions: [
               {
-                action: "opencode_watch_mcp_event",
+                action: "openrho_watch_mcp_event",
                 resource: "ci",
                 effect: "deny",
               },
@@ -796,3 +796,31 @@ for (const stop of ["terminated", "permission revoked", "expired"]) {
     }),
   )
 }
+
+it.effect("stop takes back every unread prompt an event watch left", () =>
+  Effect.gen(function* () {
+    const f = yield* setup()
+    const watch = yield* f.create({
+      name: "Triage",
+      action: { type: "prompt", prompt: "triage", to: { session: sessionID } },
+    })
+    yield* f.start
+    const stream = yield* f.opened
+    yield* f.event(stream.id, "p1", "pending")
+    yield* f.settled(watch.id, (row) => row.runCount === 1)
+    yield* f.event(stream.id, "t2", "success")
+    yield* f.settled(watch.id, (row) => row.runCount === 2)
+    const { db } = yield* Database.Service
+    expect(yield* db.select({ id: SessionInboxTable.id }).from(SessionInboxTable).all()).toHaveLength(2)
+
+    expect((yield* f.automations.stop(watch.id)).status).toBe("paused")
+    // Both prompts are taken back, and both runs are known to have spent nothing.
+    expect(yield* db.select({ id: SessionInboxTable.id }).from(SessionInboxTable).all()).toEqual([])
+    const history = yield* f.automations.runHistory(watch.id)
+    expect(history).toMatchObject({ unknown: 0, total: { cost: 0 } })
+    expect(history.runs.map((run) => [run.run, run.outcome])).toEqual([
+      [2, "stopped"],
+      [1, "stopped"],
+    ])
+  }),
+)

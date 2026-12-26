@@ -1,4 +1,5 @@
 import type { ServerConnection } from "@/runtime/server/registry"
+import { reach } from "@/runtime/server/reach"
 import { toggleHomeProjectSelection } from "@/shell/layout/helpers"
 import type { HomeProjectSelection } from "@/shell/state/layout"
 import { pathKey } from "@/workspaces/path-key"
@@ -14,7 +15,8 @@ export type HomeServerSnapshot = {
   readonly connected: boolean
   /** The server's project list loaded, and the directories an older build listed for it are migrated. */
   readonly projectsReady: boolean
-  readonly usedProjects: readonly HomeProjectItem[]
+  /** The projects Home lists for it: the used ones, or, for a computer, every project it knows. */
+  readonly projects: readonly HomeProjectItem[]
 }
 
 export type HomeEnvSnapshot = {
@@ -279,7 +281,8 @@ function worktreeTarget(state: LiveState) {
   const current = selectHomeSelection(state)
   const entry = state.servers.find((server) => server.key === current.server)
 
-  if (!entry?.connected || !current.directory) return
+  // A computer opened through the account's door has its worktree routes refused by the relay; asking would fail.
+  if (!entry?.connected || !current.directory || !reach(entry.key).worktrees) return
   const project = findProject(entry, current.directory)
 
   if (!project) return
@@ -320,10 +323,9 @@ function sameServers(a: readonly HomeServerSnapshot[], b: readonly HomeServerSna
         item.failed === other.failed &&
         item.connected === other.connected &&
         item.projectsReady === other.projectsReady &&
-        item.usedProjects.length === other.usedProjects.length &&
-        item.usedProjects.every(
-          (project, at) =>
-            project.id === other.usedProjects[at]!.id && project.worktree === other.usedProjects[at]!.worktree,
+        item.projects.length === other.projects.length &&
+        item.projects.every(
+          (project, at) => project.id === other.projects[at]!.id && project.worktree === other.projects[at]!.worktree,
         )
       )
     })
@@ -333,7 +335,7 @@ function sameServers(a: readonly HomeServerSnapshot[], b: readonly HomeServerSna
 function findProject(server: HomeServerSnapshot, directory: string) {
   const key = pathKey(directory)
 
-  return server.usedProjects.find((project) => pathKey(project.worktree) === key)
+  return server.projects.find((project) => pathKey(project.worktree) === key)
 }
 
 // A new object every time: `layout.home.setSelection` reconciles it into the layout store.

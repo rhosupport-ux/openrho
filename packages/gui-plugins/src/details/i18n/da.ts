@@ -54,9 +54,6 @@ export default {
   "mcp.error.status": "Forbindelsen mislykkedes",
   "mcp.error.actionLabel": "Detaljer for {{name}}",
   "mcp.signIn.open": "Log ind på {{name}}",
-  "mcp.signIn.description":
-    "Din browser åbnes, så du kan logge ind på {{name}}. Hvis den ikke kan nå den maskine, der kører OpenRho, så indsæt den URL, den blev omdirigeret til, nedenfor.",
-  "mcp.signIn.waiting": "Venter på godkendelse…",
   "mcp.signIn.failed": "Godkendelse mislykkedes: {{error}}",
   "mcp.signIn.expired": "Godkendelsen er udløbet",
   "mcp.signIn.openBrowser": "Åbn browser",

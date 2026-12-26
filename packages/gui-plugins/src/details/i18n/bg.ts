@@ -55,9 +55,6 @@ export default {
   "mcp.error.status": "Неуспешна връзка",
   "mcp.error.actionLabel": "Подробности за {{name}}",
   "mcp.signIn.open": "Вход в {{name}}",
-  "mcp.signIn.description":
-    "Браузърът ви ще се отвори, за да влезете в {{name}}. Ако няма достъп до машината, на която работи OpenRho, поставете по-долу URL адреса, към който е бил пренасочен.",
-  "mcp.signIn.waiting": "Изчакване на оторизация…",
   "mcp.signIn.failed": "Неуспешна оторизация: {{error}}",
   "mcp.signIn.expired": "Оторизацията е изтекла",
   "mcp.signIn.openBrowser": "Отваряне на браузъра",

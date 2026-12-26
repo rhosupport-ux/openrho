@@ -1,7 +1,11 @@
-import { useDialog } from "@opencode/ui/context/dialog"
+import { isIntegrationAttemptNotFoundError } from "@openrho/client"
+import { useDialog } from "@openrho/ui/context/dialog"
 import { createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js"
 import { useIntegrations } from "@/providers/catalog/integrations"
+import { locked } from "@/providers/catalog/locked"
 import { useProviders } from "@/providers/catalog/providers"
+import { celebrate } from "@/openrho/moment"
+import { keyProblem, tryKey } from "@/openrho/try-key"
 import type { ModelSelection } from "@/providers/models/selection"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
@@ -12,7 +16,6 @@ import { ServerConnection } from "@/runtime/server/registry"
 import { useGlobal } from "@/runtime/server/runtime"
 import { useProviderAccountActions } from "@/settings/providers/account-actions"
 import { providerAccounts, type ProviderAccount } from "@/settings/providers/accounts"
-import { showToast } from "@/shell/notifications/toast"
 import { useTabs } from "@/shell/tabs/tabs"
 import {
   CLAUDE_AGENT_INTEGRATION,
@@ -33,6 +36,8 @@ export function createProviderDialogController(options: {
   standalone: boolean
   /** The caller's selected provider opens at its accounts when it has any. */
   accounts?: boolean
+  /** The caller's selected provider starts its first sign-in by itself. */
+  signIn?: boolean
   /** The caller's selected provider; the dialog follows it and writes its own selection back. */
   selected: () => string | undefined
   onSelect: (provider: string | undefined) => void
@@ -60,6 +65,8 @@ export function createProviderDialogController(options: {
   // The machine decides when polling and the Claude check stop; these only hold the timers.
   let pollTimer: ReturnType<typeof setTimeout> | undefined
   let claudeTimer: ReturnType<typeof setTimeout> | undefined
+  // What the last try of a key left behind, by provider: trying again replaces it.
+  const kept = new Map<string, readonly string[]>()
 
   const provider = createMemo(() => {
     const state = machine()
@@ -225,15 +232,14 @@ export function createProviderDialogController(options: {
     if (effect.type === "connected.notify") return options.onConnected?.(effect.provider)
 
     if (effect.type === "toast.connected") {
+      // The person is still in the browser the sign-in finished in.
+      void platform.comeForward?.().catch(() => undefined)
       const name = providerName()
-      showToast({
-        variant: "success",
-        icon: "circle-check",
+      const models = connectionModels().length
+      celebrate({
+        kind: "provider",
         title: language.t("provider.connect.toast.connected.title", { provider: name }),
-        description:
-          connectionModels().length > 0
-            ? language.t("provider.connect.toast.connected.description", { provider: name })
-            : undefined,
+        proof: models > 0 ? language.plural("openrho.key.ready", models) : undefined,
       })
 
       return
@@ -271,22 +277,25 @@ export function createProviderDialogController(options: {
         .get({ integrationID, location })
         .then((response) => response.data)
         .catch(() => undefined)
-        .then((integration) =>
-          result({
+        .then((integration) => {
+          const methods = integration ? connectMethods(integration) : undefined
+          const first = options.signIn ? methods?.find((method) => method.type === "oauth") : undefined
+
+          return result({
             type: "integration.loaded",
             attempt: effect.attempt,
             // An integration the server could not describe can still take an API key; one it describes
             // without interactive methods (environment only) has nothing to connect here.
             catalog: {
               integration,
-              methods: integration
-                ? connectMethods(integration)
-                : [{ type: "key", label: language.t("provider.connect.method.apiKey") }],
+              methods: first
+                ? [first]
+                : (methods ?? [{ type: "key", label: language.t("provider.connect.method.apiKey") }]),
             },
             // The dialog machine decides from its step whether a lone method starts on its own.
             manual: false,
-          }),
-        )
+          })
+        })
 
       return
     }
@@ -360,6 +369,33 @@ export function createProviderDialogController(options: {
     }
 
     if (effect.type === "submit") {
+      const failed = (error: string) => result({ type: "submit.failed", attempt: effect.attempt, error })
+
+      // Saved is not connected: only a model that answered with this key says so. A search service has no model to ask.
+      const source = integrations.list().find((item) => item.id === integrationID)?.metadata?.source
+
+      if (effect.signIn.kind === "key" && source !== "websearch") {
+        void tryKey(serverSDK.api, {
+          integrationID,
+          directory: options.directory,
+          key: effect.value,
+          answer: effect.answer,
+          kept: kept.get(integrationID),
+        }).then(
+          (tried) => {
+            kept.set(integrationID, tried.ok ? [] : tried.kept)
+
+            if (tried.ok) return result({ type: "submit.succeeded", attempt: effect.attempt })
+            // The key may be saved all the same, and the lists behind the dialog show what there is.
+            void sync()
+            failed(keyProblem(tried, providerName(), language.t))
+          },
+          (error) => failed(formatServerError(error, language.t)),
+        )
+
+        return
+      }
+
       const request: Promise<unknown> =
         effect.signIn.kind === "key"
           ? serverSDK.api.integration.connect.key({ integrationID, location, key: effect.value, answer: effect.answer })
@@ -373,12 +409,7 @@ export function createProviderDialogController(options: {
       const fallback = effect.signIn.kind === "code" ? language.t("provider.connect.oauth.code.invalid") : undefined
       void request.then(
         () => result({ type: "submit.succeeded", attempt: effect.attempt }),
-        (error) =>
-          result({
-            type: "submit.failed",
-            attempt: effect.attempt,
-            error: formatServerError(error, language.t, fallback),
-          }),
+        (error) => failed(formatServerError(error, language.t, fallback)),
       )
 
       return
@@ -486,10 +517,12 @@ export function createProviderDialogController(options: {
           })
         },
         (error) =>
-          polled({
-            status: "unreachable",
-            error: formatServerError(error, language.t),
-          }),
+          // The server no longer knows this attempt, so asking again can't help: Try again starts a new sign-in.
+          polled(
+            isIntegrationAttemptNotFoundError(error)
+              ? { status: "failed", error: language.t("provider.connect.oauth.expired") }
+              : { status: "unreachable", error: formatServerError(error, language.t) },
+          ),
       )
   }
 
@@ -573,6 +606,7 @@ export function createProviderDialogController(options: {
     connectionModels,
     connectionGroups,
     claudeProblem,
+    locked: () => locked(integrations.list().find((row) => row.id === provider())),
     // Sorted by name so rows stay put when the server moves the active account first.
     accounts: () => {
       const id = provider()

@@ -1,4 +1,4 @@
-import type { SessionMessageAssistant, SessionMessageInfo } from "@opencode/client/promise"
+import type { SessionMessageAssistant, SessionMessageInfo } from "@openrho/client/promise"
 import { expect, test, type Page } from "@playwright/test"
 import { sessionHref } from "../utils/app"
 import { trackPageErrors } from "../utils/errors"
@@ -147,7 +147,7 @@ test.describe("timeline history", () => {
     const requests: (string | undefined)[] = []
     await openSession(page, {
       name: "HistoryRestore",
-      sessions: [{ id }, { id: other, directory: "C:/OpenCode/HistoryOther" }],
+      sessions: [{ id }, { id: other, directory: "C:/OpenRho/HistoryOther" }],
       pageMessages: (session, _limit, before) => {
         if (session === other)
           return { items: [userMessage([textPart("prt_other", "Other session")], { id: "msg_other" })] }
@@ -174,7 +174,7 @@ test.describe("timeline history", () => {
     await expect(page.getByText("Other session", { exact: true })).toBeVisible()
     await openChatAt(page, sessionHref(id))
     await expect(page.locator("[data-timeline-virtual-content]")).toHaveCSS("visibility", "visible")
-    // Outlast the delayed leading-turn enrichment. OpenCode ran a fake clock for this; under OpenRho's frame the page
+    // Outlast the delayed leading-turn enrichment. upstream ran a fake clock for this; under OpenRho's frame the page
     // fires no scroll events while one is installed, so the upward gesture below would never be seen.
     await page.waitForTimeout(1_000)
     expect(requests).toEqual([undefined, "older"])
@@ -184,7 +184,7 @@ test.describe("timeline history", () => {
       element.scrollTop = 0
     })
     await expect.poll(() => requests).toEqual([undefined, "older", "oldest"])
-    // The prepend keeps the row that was on top in place. OpenCode's header inset left room above it for the loaded
+    // The prepend keeps the row that was on top in place. OpenRho's header inset left room above it for the loaded
     // prompt; OpenRho's frame has none, so the prompt sits just above the top until the reader scrolls to it.
     await scroller.evaluate((element) => (element.scrollTop = 0))
     await expect(page.getByText("Original prompt", { exact: true })).toBeInViewport()
@@ -452,7 +452,9 @@ test.describe("timeline history", () => {
     await expect.poll(positions).toEqual(before)
   })
 
-  test("mounts every part once and in order while paging to the start", async ({ page }) => {
+  test("mounts every part once and in order while paging to the start", async ({ page, browser }) => {
+    // Chromium 148 itself crashes part of the way. The app brings 152, which gets to the start, and so does 161.
+    test.skip(Number(browser.version().split(".")[0]) < 152, "needs the browser the app brings, or a newer one")
     test.setTimeout(240_000)
     const errors = trackPageErrors(page)
     const held: (() => void)[] = []
@@ -600,7 +602,7 @@ test.describe("timeline history", () => {
         scenario.error
           ? {
               attached: [],
-              visible: [spacer, { selector: '[data-slot="session-timeline-notice-label"]', text: "Interrupted" }],
+              visible: [spacer, { selector: '[data-slot="session-timeline-notice-label"]', text: "You stopped it" }],
             }
           : { attached: [actionsSelector], visible: [spacer] },
       )
@@ -614,7 +616,7 @@ test.describe("timeline history", () => {
         }
 
         if (event === message && scenario.error)
-          await expect(page.getByText("Interrupted", { exact: true })).toBeVisible()
+          await expect(page.getByText("You stopped it", { exact: true })).toBeVisible()
         await expect(page.locator("[data-timeline-virtual-content]")).toHaveCount(1)
         await expect(page.locator("[data-timeline-key]")).not.toHaveCount(0)
       }
@@ -622,7 +624,7 @@ test.describe("timeline history", () => {
       await expect(page.getByRole("button", { name: "Stop" })).toHaveCount(0)
       await expect(page.locator('[data-timeline-row="bottom-spacer"]')).toBeVisible()
 
-      if (scenario.error) await expect(page.getByText("Interrupted", { exact: true })).toBeVisible()
+      if (scenario.error) await expect(page.getByText("You stopped it", { exact: true })).toBeVisible()
       // The DOM can settle before the sampler's next frame; `hidden` is complete once a sample has shown the final state.
       await expect.poll(() => page.evaluate(() => window.__historyRootProbe!.settled)).toBe(true)
       expect(await page.evaluate(() => window.__historyRootProbe!.hidden)).toBe(false)
@@ -935,6 +937,13 @@ function visibleTimeline(page: Page) {
         (id): id is string => !!id,
       )
 
+    // A thought's own line stands inside the group that already names it: one part, mounted once.
+    const ownIDs = (element: HTMLElement) => {
+      const group = element.parentElement?.closest<HTMLElement>("[data-timeline-part-ids]")
+
+      return partIDs(element).filter((id) => !group || !partIDs(group).includes(id))
+    }
+
     const messages = [...scroller.querySelectorAll<HTMLElement>("[data-message-id]")]
     const messageIDs = (elements: HTMLElement[]) => [...new Set(elements.map((element) => element.dataset.messageId!))]
 
@@ -943,8 +952,8 @@ function visibleTimeline(page: Page) {
     )
 
     return {
-      parts: parts.flatMap(partIDs),
-      visibleParts: parts.filter(inView).flatMap(partIDs),
+      parts: parts.flatMap(ownIDs),
+      visibleParts: parts.filter(inView).flatMap(ownIDs),
       messages: messageIDs(messages),
       visibleMessages: messageIDs(messages.filter(inView)),
       scrollTop: Math.round(scroller.scrollTop),
@@ -956,7 +965,7 @@ function visibleTimeline(page: Page) {
       signature: JSON.stringify([
         Math.round(scroller.scrollTop),
         Math.round(scroller.scrollHeight),
-        parts.flatMap(partIDs),
+        parts.flatMap(ownIDs),
       ]),
     }
   })

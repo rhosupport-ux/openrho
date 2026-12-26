@@ -1,37 +1,39 @@
-import { Message, SystemPart } from "@opencode/ai/effect"
+import { Message, SystemPart } from "@openrho/ai/effect"
 import type { LanguageModelV3, LanguageModelV3Prompt } from "@ai-sdk/provider"
 import type { AccountInfo } from "@anthropic-ai/claude-agent-sdk"
-import { AISDK } from "@opencode/core/aisdk"
-import { Agent } from "@opencode/core/agent"
-import { Bus } from "@opencode/core/bus"
-import type { ClaudeIO } from "@opencode/core/plugin/provider/claude-agent/claude/io"
-import { ClaudeSessions } from "@opencode/core/plugin/provider/claude-agent/claude/sessions"
-import { RequestKind } from "@opencode/core/plugin/provider/claude-agent/language-model/request-kind"
-import { ClaudeSystemPrompt } from "@opencode/core/plugin/provider/claude-agent/language-model/system-prompt"
-import { ClaudeIntegration } from "@opencode/core/plugin/provider/claude-agent/integration"
-import { ClaudeProvider } from "@opencode/core/plugin/provider/claude-agent/provider"
-import { Credential } from "@opencode/core/credential"
-import { Database } from "@opencode/core/database/database"
-import { Environment } from "@opencode/core/environment/index"
-import { Integration } from "@opencode/core/integration"
-import { KV } from "@opencode/core/kv"
-import { Location } from "@opencode/core/location"
-import { Model } from "@opencode/core/model"
-import { Money } from "@opencode/schema/money"
-import { Plugin } from "@opencode/core/plugin"
-import { PluginHooks } from "@opencode/core/plugin/hooks"
-import { PluginHost } from "@opencode/core/plugin/host"
-import { ID, make } from "@opencode/core/plugin/provider/claude-agent/index"
-import { Provider } from "@opencode/core/provider"
-import { Session } from "@opencode/core/session"
-import { SessionInbox } from "@opencode/core/session/inbox"
+import { AISDK } from "@openrho/core/aisdk"
+import { Agent } from "@openrho/core/agent"
+import { Bus } from "@openrho/core/bus"
+import type { ClaudeIO } from "@openrho/core/plugin/provider/claude-agent/claude/io"
+import { ClaudeSessions } from "@openrho/core/plugin/provider/claude-agent/claude/sessions"
+import { RequestKind } from "@openrho/core/plugin/provider/claude-agent/language-model/request-kind"
+import { ClaudeSystemPrompt } from "@openrho/core/plugin/provider/claude-agent/language-model/system-prompt"
+import { ClaudeIntegration } from "@openrho/core/plugin/provider/claude-agent/integration"
+import { ClaudeProvider } from "@openrho/core/plugin/provider/claude-agent/provider"
+import { Credential } from "@openrho/core/credential"
+import { Database } from "@openrho/core/database/database"
+import { Environment } from "@openrho/core/environment/index"
+import { Integration } from "@openrho/core/integration"
+import { KV } from "@openrho/core/kv"
+import { Location } from "@openrho/core/location"
+import { Model } from "@openrho/core/model"
+import { Money } from "@openrho/schema/money"
+import { Plugin } from "@openrho/core/plugin"
+import { PluginHooks } from "@openrho/core/plugin/hooks"
+import { PluginHost } from "@openrho/core/plugin/host"
+import { ID, make } from "@openrho/core/plugin/provider/claude-agent/index"
+import { Provider } from "@openrho/core/provider"
+import { Session } from "@openrho/core/session"
+import { SessionInbox } from "@openrho/core/session/inbox"
 import { describe, expect } from "bun:test"
 import { Effect } from "effect"
+import { chmod } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { FakeClaude } from "./lib/fake-claude"
 import { FakeIO } from "./lib/fake-io"
 import { TestSessions } from "./lib/sessions"
+import { tmpdirScoped } from "../../../fixture/tmpdir"
 import { eventually } from "../../../lib/eventually"
 import { testEffect } from "../../../lib/effect"
 import { PluginTestLayer } from "../../fixture"
@@ -40,7 +42,7 @@ const it = testEffect(PluginTestLayer)
 const integrationID = Integration.ID.make(ClaudeProvider.ID)
 const haiku = Model.Ref.make({ providerID: ClaudeProvider.ID, id: Model.ID.make("haiku") })
 
-// The registry outlives the plugin's scope in opencode, so each test closes its own, as an exiting opencode would.
+// The registry outlives the plugin's scope in openrho, so each test closes its own, as an exiting openrho would.
 const addPlugin = Effect.fn(function* (io: ClaudeIO.Interface) {
   const registry = ClaudeSessions.registry()
   yield* Effect.addFinalizer(() => registry.close())
@@ -118,7 +120,7 @@ const sonnetCost = Effect.fn(function* (account: AccountInfo, env?: Record<strin
 })
 
 describe("ClaudeAgentPlugin", () => {
-  it.live("skips where opencode cannot start local processes", () =>
+  it.live("skips where openrho cannot start local processes", () =>
     Effect.gen(function* () {
       const claude = FakeClaude.make([])
       yield* addPlugin(FakeIO.make({ claude })).pipe(Effect.provideService(Environment.Service, Environment.bare()))
@@ -154,6 +156,56 @@ describe("ClaudeAgentPlugin models", () => {
       const store = yield* storage
       expect(yield* store.get("models")).toHaveProperty("models.length", models.length)
       claude.check()
+    }),
+  )
+
+  it.live("one button runs claude's own sign-in, keeps nothing it prints, and then checks the account", () =>
+    Effect.gen(function* () {
+      const folder = (yield* tmpdirScoped()).path
+      const program = path.join(folder, "claude")
+      const told = path.join(folder, "told")
+      yield* Effect.promise(() => Bun.write(program, `#!/bin/sh\necho "$@" > "${told}"\necho sk-not-for-us\n`))
+      yield* Effect.promise(() => chmod(program, 0o755))
+      const onConnect = FakeClaude.expectStartup()
+      const claude = FakeClaude.make([onConnect])
+      yield* addPlugin({ ...FakeIO.make({ claude }), which: () => program })
+
+      const integrations = yield* Integration.Service
+      const method = (yield* integrations.get(integrationID))?.methods[0]
+      if (method?.type !== "command") throw new Error("Expected the one-button sign-in first")
+      const attempt = yield* integrations.command.connect({ integrationID, methodID: method.id })
+      yield* eventually(
+        integrations.command.status({ integrationID, attemptID: attempt.attemptID }),
+        (status) => status.status === "complete",
+      )
+
+      expect(yield* Effect.promise(() => Bun.file(told).text())).toBe("auth login\n")
+      const saved = yield* (yield* Credential.Service).list(integrationID)
+      expect(saved.map((credential) => credential.value)).toEqual([
+        Credential.External.make({ type: "external", methodID: method.id }),
+      ])
+      yield* Effect.promise(() => claude.reached(onConnect))
+      expect((yield* eventually(claudeModels, (models) => models.length > 0)).length).toBeGreaterThan(0)
+      claude.check()
+    }),
+  )
+
+  it.live("a sign-in given up in claude saves nothing", () =>
+    Effect.gen(function* () {
+      const program = path.join((yield* tmpdirScoped()).path, "claude")
+      yield* Effect.promise(() => Bun.write(program, `#!/bin/sh\necho "Login failed" >&2\nexit 1\n`))
+      yield* Effect.promise(() => chmod(program, 0o755))
+      yield* addPlugin({ ...FakeIO.make({ claude: FakeClaude.make([]) }), which: () => program })
+
+      const integrations = yield* Integration.Service
+      const methodID = Integration.MethodID.make(ClaudeIntegration.SIGN_IN_ID)
+      const attempt = yield* integrations.command.connect({ integrationID, methodID })
+      const status = yield* eventually(
+        integrations.command.status({ integrationID, attemptID: attempt.attemptID }),
+        (status) => status.status !== "pending",
+      )
+      expect(status).toMatchObject({ status: "failed", message: "Login failed" })
+      expect(yield* (yield* Credential.Service).list(integrationID)).toEqual([])
     }),
   )
 
@@ -512,7 +564,7 @@ describe("ClaudeAgentPlugin session hooks", () => {
         undefined,
       ])
 
-      // Compaction keeps OpenCode's summary budget.
+      // Compaction keeps OpenRho's summary budget.
       const compaction = yield* hooks.trigger("session", "compaction", hookEvent(session.id))
       expect(compaction.options.maxTokens).toBe(32_000)
     }),
@@ -533,14 +585,14 @@ describe("ClaudeAgentPlugin session hooks", () => {
     }),
   )
 
-  it.live("passes opencode's instructions to Claude, except the date and environment Claude Code writes itself", () =>
+  it.live("passes openrho's instructions to Claude, except the date and environment Claude Code writes itself", () =>
     Effect.gen(function* () {
       yield* addPlugin(FakeIO.make({ claude: FakeClaude.make([]) }))
       yield* addAgents
       const hooks = yield* PluginHooks.Service
       const event = hookEvent((yield* newSession).id)
       event.system = [
-        SystemPart.make("OPENCODE-PROMPT"),
+        SystemPart.make("OPENRHO-PROMPT"),
         {
           ...SystemPart.make("JOINED-INSTRUCTIONS"),
           metadata: {
@@ -631,7 +683,7 @@ describe("ClaudeAgentPlugin provider config", () => {
       )
       expect(TestSessions.text(yield* Effect.promise(() => TestSessions.collect(result.stream)))).toBe("COPPER-OTTER")
 
-      // Model settings override the provider's, and only configured headers are sent, not opencode's own
+      // Model settings override the provider's, and only configured headers are sent, not openrho's own
       const chat = claude.runs.find((run) => run.args.includes("--include-partial-messages"))!.env
       expect(chat.ANTHROPIC_BASE_URL).toBe("https://haiku-gateway.example")
       expect(chat.CLAUDE_CONFIG_DIR).toBe(path.join(os.homedir(), ".claude-work"))

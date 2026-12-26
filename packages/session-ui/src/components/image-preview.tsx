@@ -1,6 +1,6 @@
-import { useDialog } from "@opencode/ui/context/dialog"
-import { useI18n } from "@opencode/ui/context/i18n"
-import { ImagePreview } from "@opencode/ui/image-preview"
+import { useDialog } from "@openrho/ui/context/dialog"
+import { useI18n } from "@openrho/ui/context/i18n"
+import { ImagePreview } from "@openrho/ui/image-preview"
 import { createMemo, createSignal } from "solid-js"
 
 // Marks an element that opens a preview: the image itself, or a tile that holds one.
@@ -69,7 +69,7 @@ export function createImagePreview() {
   }
 
   return (root: HTMLElement) => {
-    root.querySelectorAll<HTMLImageElement>("img:not([data-markdown-favicon])").forEach((image) => {
+    root.querySelectorAll<HTMLImageElement>("img").forEach((image) => {
       image.setAttribute("role", "button")
       image.setAttribute("aria-haspopup", "dialog")
       image.setAttribute("aria-label", image.alt || i18n.t("ui.imagePreview.alt"))

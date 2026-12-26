@@ -1,9 +1,10 @@
 import type { Page } from "@playwright/test"
-import type { OpenCodeEvent, AutomationInfo, SessionMessageInfo } from "@opencode/client/promise"
-import { Permission } from "@opencode/schema/permission"
-import { artifactKind, artifactMime } from "@opencode/util/artifact"
-import { Model } from "@opencode/schema/model"
-import { Worktree } from "@opencode/schema/worktree"
+import type { OpenRhoEvent, AutomationInfo, AutomationRuns, SessionMessageInfo } from "@openrho/client/promise"
+import { NoticeRules } from "@openrho/schema/notice-rules"
+import { Permission } from "@openrho/schema/permission"
+import { artifactKind, artifactMime } from "@openrho/util/artifact"
+import { Model } from "@openrho/schema/model"
+import { Worktree } from "@openrho/schema/worktree"
 import { Effect, Layer, Option, Predicate, Schema } from "effect"
 import { HttpRouter, HttpServer, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder, HttpApiSchema } from "effect/http-api"
@@ -58,6 +59,12 @@ export interface MockServerConfig {
   onCredentialUpdate?: (credentialID: string, body: { label?: string }) => void
   // Runs on POST /api/integration/:id/connect/key; returning `{ error }` rejects the key with a 400 and that message.
   onConnectKey?: (input: { integrationID: string; body: unknown }) => void | { error: string }
+  // The chats local memory keeps (`/api/experimental/memory`); a rewritten or deleted one changes in this list.
+  memory?: { note: string; title: string; project: string; at: number; parts: { role: string; text: string }[] }[]
+  // How agents may reach the person (`/api/experimental/notice-rules`) as the engine starts; changes stay in the mock.
+  noticeRules?: NoticeRules.Rules
+  // The names of the kept keys (`/api/experimental/secret`); deleting one removes it from this list.
+  secrets?: { id: string; name: string; scope: "global"; timeCreated: number; timeUpdated: number }[]
   // Terminal shells the settings offer (`/api/config/shell`).
   shells?: unknown[]
   // Background shell commands (`GET /api/shell`).
@@ -96,18 +103,22 @@ export interface MockServerConfig {
   vcsDiff?: unknown[] | ((input: { mode?: string; directory: string; context?: string }) => unknown[])
   beforeMessagesResponse?: (input: { sessionID: string; before?: string }) => Promise<void>
   beforeAgentsResponse?: () => Promise<void>
+  /** Agents beside Build, as the person made them; read anew at each list. */
+  ownAgents?: readonly Record<string, unknown>[]
   onMessages?: (input: { sessionID: string; before?: string; phase: "start" | "end" }) => void
   message?: (sessionID: string, messageID: string) => SessionMessageInfo | undefined
   onMessage?: (input: { sessionID: string; messageID: string }) => void
   onRevertStage?: (input: { sessionID: string; messageID: string }) => void
   onSession?: (sessionID: string) => void
-  events?: () => OpenCodeEvent[]
+  events?: () => OpenRhoEvent[]
   eventRetry?: number
   // Idle event streams send a comment every 15 s like the real server. Set false only to test the client's stall watchdog.
   keepalive?: boolean
   permissions?: unknown[] | (() => unknown[])
   // Requests only listed by `/api/session/:id/permission`, keyed by session ID.
   sessionPermissions?: Record<string, unknown[]>
+  /** Background jobs, such as a helper's work. None unless the scenario has some. */
+  jobs?: unknown[]
   // Returning true fails the next `/api/permission/request` listing with a 500.
   permissionListFailures?: () => boolean
   // Without it, permission replies answer 501 MockUnsupported.
@@ -119,6 +130,8 @@ export interface MockServerConfig {
   websearchProviders?: Resolvable<unknown[]>
   // Server feature flags (`GET /api/experimental/flag`), all off by default.
   flags?: Record<string, boolean>
+  /** The signed-in account's API credit, read while a payment is open; 0 when not given. */
+  rhobearCredit?: () => number
   // MCP servers. A list serves every workspace; a function receives the requested directory.
   mcp?: unknown[] | ((directory: string) => unknown[])
   // Connect/disconnect record the server's new status in that workspace (`connected`/`disabled`); the hook may return
@@ -157,6 +170,8 @@ export interface MockServerConfig {
   // Records POST /api/session/:id/command (204). Without it, commands answer 501 MockUnsupported.
   onCommand?: (input: { sessionID: string; body: unknown }) => void
   fileList?: (path: string) => unknown[] | Promise<unknown[]>
+  // The home folder the server names. "" is a server that names none: the folder picker then starts in the project.
+  home?: string
   fileContent?: (path: string) => MockFileContent | Promise<MockFileContent>
   // Paths become directory entries.
   findFiles?: (input: { query: string; dirs?: string; limit?: number; directory: string }) => unknown[]
@@ -167,11 +182,17 @@ export interface MockServerConfig {
   // POST /api/session/:id/fork creates `<id>_fork` in the same directory. The hook may hold the request, or return an
   // answer to replace the response.
   onFork?: (input: { sessionID: string; body: Schema.JsonObject }) => void | MockAnswer | Promise<void | MockAnswer>
+  // The one short try of a key nobody chose (`POST /api/experimental/generate/text`); it answers at once by default.
+  onTry?: () => Promise<void | { text: string }>
   generate?: (input: { sessionID: string; prompt: string }) => { text: string } | Promise<{ text: string }>
   onInboxChange?: (input: { sessionID: string; inboxID: string; action: "cancel" | "steer" | "queue" }) => void
   onBackground?: (input: { sessionID: string }) => void
   // Serves `/api/experimental/automation*`; defaults to an empty list.
   automations?: AutomationInfo[]
+  // Answers a selected automation's runs; without it, an automation has run nothing.
+  automationRuns?: (input: { automationID: string }) => AutomationRuns
+  // The other programs found on the computer, such as Claude Code; defaults to none.
+  programs?: { id: "claude" | "codex" | "pi" | "kimi" | "grok"; name: string; path: string }[]
   // Serves the session-scoped persistent PTY routes and their connect WebSockets (`e2e/utils/persistent-pty.ts`).
   // Without it, the server has a working daemon and no terminals; `capability: false` makes the routes answer 503.
   persistentPty?: MockPersistentPtyConfig
@@ -204,7 +225,7 @@ type MockStreamWindow = Window & {
   __mockServerStreams?: Record<string, MockStream>
 }
 
-export async function mockOpenCodeServer(page: Page, config: MockServerConfig) {
+export async function mockOpenRhoServer(page: Page, config: MockServerConfig) {
   const server = config.server ?? SERVER
 
   mockedOrigins(page).add(server)
@@ -326,7 +347,7 @@ export async function mockOpenCodeServer(page: Page, config: MockServerConfig) {
 
   if (config.events) {
     // Batches stay queued until the page accepts them; failures other than a missing document fail the test.
-    const pending: OpenCodeEvent[] = []
+    const pending: OpenRhoEvent[] = []
     const pump = { busy: false, pending }
 
     const timer = setInterval(() => {
@@ -502,7 +523,7 @@ export async function mockServers(page: Page, servers: Record<string, Omit<MockS
           keepalive: config.keepalive,
         })
 
-        const mock = await mockOpenCodeServer(page, { ...config, server: origin })
+        const mock = await mockOpenRhoServer(page, { ...config, server: origin })
 
         return [origin, { transport, persistentPty: mock.persistentPty }] as const
       }),
@@ -644,6 +665,14 @@ function mockHandlers(
   },
 ) {
   const noContent = Effect.succeed(HttpApiSchema.NoContent.make())
+
+  let rules: NoticeRules.Rules = config.noticeRules ?? {
+    agents: [],
+    kinds: { call: { on: true }, note: { on: true } },
+    quiet: { on: false, from: 1320, to: 420 },
+  }
+
+  const bigThingsAsk = { now: { mode: "big" }, from: "everything", chosen: true }
   const configEntries = config.configEntries ?? []
 
   // Without a persistent PTY config the mock is a server with a working daemon and no terminals, since the desktop
@@ -651,7 +680,7 @@ function mockHandlers(
   const persistentPtyEnabled = Effect.suspend(() =>
     state.persistentPty.capability !== false
       ? Effect.void
-      : Effect.fail(new MockServiceUnavailable({ message: "opencode-pty is not available", service: "opencode-pty" })),
+      : Effect.fail(new MockServiceUnavailable({ message: "openrho-pty is not available", service: "openrho-pty" })),
   )
 
   const findPersistentPty = (id: string) =>
@@ -836,7 +865,7 @@ function mockHandlers(
             pid: 1,
             hostname: config.hostname,
             urls: config.server ? [config.server] : [],
-            paths: { tmp: "/tmp/opencode" },
+            paths: { tmp: "/tmp/openrho" },
             capabilities:
               state.persistentPty.capability === undefined
                 ? undefined
@@ -847,7 +876,7 @@ function mockHandlers(
         // `beforeAgentsResponse` holds the Location's agent list, as a cold Location does while its plugins activate.
         agent: (ctx) =>
           Effect.promise(async () => config.beforeAgentsResponse?.()).pipe(
-            Effect.as({
+            Effect.map(() => ({
               location: location(config, requestDirectory(config, ctx.request)),
               data: [
                 {
@@ -858,16 +887,20 @@ function mockHandlers(
                   request: { settings: {}, headers: {}, body: {} },
                   permissions: [],
                 },
+                ...(config.ownAgents ?? []),
               ],
-            }),
+            })),
           ),
         provider: () =>
           Effect.succeed({ location: location(config), data: currentProviders(resolve(config.provider)) }),
         model: () => Effect.succeed({ location: location(config), data: currentModels(resolve(config.provider)) }),
         modelDefault: () =>
           Effect.succeed({ location: location(config), data: currentDefaultModel(resolve(config.provider)) }),
-        integrationList: () =>
-          Effect.sync(() => ({ location: location(config), data: scenarioIntegrations(config) })),
+        integrationList: (ctx) =>
+          Effect.sync(() => ({
+            location: location(config, requestDirectory(config, ctx.request)),
+            data: scenarioIntegrations(config),
+          })),
         integrationGet: (ctx) =>
           Effect.sync(() => ({
             location: location(config),
@@ -950,7 +983,7 @@ function mockHandlers(
 
             return {
               location: location(config, directory),
-              data: Predicate.isFunction(config.commands) ? config.commands(directory) : config.commands ?? [],
+              data: Predicate.isFunction(config.commands) ? config.commands(directory) : (config.commands ?? []),
             }
           }),
         skill: () => Effect.sync(() => ({ location: location(config), data: resolve(config.skills ?? []) })),
@@ -990,7 +1023,7 @@ function mockHandlers(
         configUpdate: () => noContent,
         websearchProviders: () =>
           Effect.sync(() => ({ location: location(config), data: resolve(config.websearchProviders ?? []) })),
-        // No scenario signs in to an OpenCode Console workspace, so none has usage limits.
+        // No scenario signs in to an Upstream Console workspace, so none has usage limits.
         usageLimits: () => Effect.succeed({ location: location(config), data: null }),
         // Every flag is off unless the scenario turns it on.
         flagList: (ctx) =>
@@ -998,12 +1031,47 @@ function mockHandlers(
             location: location(config, requestDirectory(config, ctx.request)),
             data: config.flags ?? {},
           })),
-        // No scenario runs background jobs (Code Mode scripts or subagent work), so none is running.
-        jobList: () => Effect.succeed({ data: [] }),
+        jobList: () => Effect.sync(() => ({ data: config.jobs ?? [] })),
         // OpenRho's sidebar counts the RHOBEAR account's keys, MCP calls and servers; the account has none of them.
         rhobearKeys: () => Effect.succeed({ keys: [] }),
+        // No other agent works on this computer.
+        // A roomy computer, so no card about memory shows.
+        machineMemory: () => Effect.succeed({ total: 64e9, available: 48e9, working: 0, chats: [] }),
+        // Nor is another program installed that a chat could go on in.
+        harnessPrograms: () => Effect.succeed({ data: { programs: config.programs ?? [] } }),
+        harnessLive: () => Effect.succeed({ data: { agents: [], plans: [] } }),
+        harnessSessions: () => Effect.succeed({ data: { sessions: [], offer: { pending: false } } }),
         rhobearMcp: () => Effect.succeed({ tools: [] }),
         rhobearServers: () => Effect.succeed({ servers: [] }),
+        chatConnectors: () =>
+          Effect.succeed({ location: location(config), data: { connectors: [], most: 0, finding: 0 } }),
+        rhobearComputers: () => Effect.succeed({ computers: [] }),
+        rhobearPages: () => Effect.succeed({ pages: [] }),
+        rhobearServerOrder: () => Effect.succeed(null),
+        // The app hands a new chat its note about answer panels; no scenario reads it back.
+        instructionsEntryPut: () => noContent,
+        rhobearRemote: () => Effect.succeed(null),
+        // No shared key door on this computer.
+        keyDoor: () => Effect.succeed(null),
+        serverPaired: () => Effect.succeed({ devices: [] }),
+        rhobearRemoteOld: () => Effect.succeed({ gone: false }),
+        rhobearKeepRunning: () => Effect.succeed([]),
+        rhobearKeepServers: () => Effect.succeed([]),
+        githubPulls: () => Effect.succeed({ access: "no_gh", items: [] }),
+        rhobearProfile: () => Effect.succeed(null),
+        rhobearAccount: () => Effect.succeed({ email: "e2e@rhobear.test" }),
+        configFound: () => Effect.succeed([]),
+        configProblems: () => Effect.succeed([]),
+        harnessLive: () => Effect.succeed({ data: { agents: [], plans: [] } }),
+        // Nothing is taken in from other tools, and nobody has said yes to it.
+        harnessIntake: () => Effect.succeed({ data: { agreed: false, on: false, taken: 0 } }),
+        generateText: () => Effect.promise(async () => ({ data: (await config.onTry?.()) ?? { text: "OK" } })),
+        providerRefused: () => Effect.succeed({ data: [] }),
+        providerBalances: () => Effect.succeed({ data: [] }),
+        rhobearCredit: () => Effect.sync(() => ({ balanceUsd: config.rhobearCredit?.() ?? 0 })),
+        rhobearFreeChat: () => Effect.succeed(null),
+        rhobearOwned: () => Effect.sync(() => ({ value: config.rhobearCredit?.() ?? 0 })),
+        rhobearCheckout: () => Effect.succeed({ url: "https://checkout.stripe.com/c/pay/cs_e2e" }),
         automationList: (ctx) =>
           Effect.sync(() => {
             const list = config.automations ?? []
@@ -1016,8 +1084,15 @@ function mockHandlers(
             const list = config.automations ?? []
             const index = list.findIndex((item) => item.id === ctx.params.automationID)
 
-            if (index === -1) return Effect.fail(new MockNotFound({ message: `Automation not found: ${ctx.params.automationID}` }))
-            const updated: AutomationInfo = { ...list[index]!, status: "paused", time: { ...list[index]!.time, updated: Date.now() } }
+            if (index === -1)
+              return Effect.fail(new MockNotFound({ message: `Automation not found: ${ctx.params.automationID}` }))
+
+            const updated: AutomationInfo = {
+              ...list[index]!,
+              status: "paused",
+              time: { ...list[index]!.time, updated: Date.now() },
+            }
+
             list[index] = updated
 
             return Effect.succeed({ data: updated })
@@ -1027,8 +1102,15 @@ function mockHandlers(
             const list = config.automations ?? []
             const index = list.findIndex((item) => item.id === ctx.params.automationID)
 
-            if (index === -1) return Effect.fail(new MockNotFound({ message: `Automation not found: ${ctx.params.automationID}` }))
-            const updated: AutomationInfo = { ...list[index]!, status: "active", time: { ...list[index]!.time, updated: Date.now() } }
+            if (index === -1)
+              return Effect.fail(new MockNotFound({ message: `Automation not found: ${ctx.params.automationID}` }))
+
+            const updated: AutomationInfo = {
+              ...list[index]!,
+              status: "active",
+              time: { ...list[index]!.time, updated: Date.now() },
+            }
+
             list[index] = updated
 
             return Effect.succeed({ data: updated })
@@ -1038,7 +1120,8 @@ function mockHandlers(
             const list = config.automations ?? []
             const index = list.findIndex((item) => item.id === ctx.params.automationID)
 
-            if (index === -1) return Effect.fail(new MockNotFound({ message: `Automation not found: ${ctx.params.automationID}` }))
+            if (index === -1)
+              return Effect.fail(new MockNotFound({ message: `Automation not found: ${ctx.params.automationID}` }))
 
             const item = list[index]!
 
@@ -1056,12 +1139,59 @@ function mockHandlers(
 
             return Effect.succeed({ data: updated })
           }),
+        automationStop: (ctx) =>
+          Effect.suspend(() => {
+            const list = config.automations ?? []
+            const index = list.findIndex((item) => item.id === ctx.params.automationID)
+
+            if (index === -1)
+              return Effect.fail(new MockNotFound({ message: `Automation not found: ${ctx.params.automationID}` }))
+
+            const { running: _running, ...rest } = list[index]!
+
+            const updated: AutomationInfo = {
+              ...rest,
+              status: "paused",
+              lastOutcome: "stopped",
+              time: { ...rest.time, updated: Date.now() },
+            }
+
+            list[index] = updated
+
+            return Effect.succeed({ data: updated })
+          }),
+        automationRuns: (ctx) =>
+          Effect.suspend(() => {
+            const list = config.automations ?? []
+            const item = list.find((row) => row.id === ctx.params.automationID)
+
+            if (!item)
+              return Effect.fail(new MockNotFound({ message: `Automation not found: ${ctx.params.automationID}` }))
+
+            return Effect.succeed({
+              data:
+                config.automationRuns?.({ automationID: ctx.params.automationID }) ??
+                // A fixture that ran before this version answers like the server: counted, not kept, no total.
+                (item.runCount > 0
+                  ? { runs: [], unknown: 0, earlier: item.runCount }
+                  : {
+                      runs: [],
+                      total: {
+                        tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+                        cost: 0,
+                      },
+                      unknown: 0,
+                      earlier: 0,
+                    }),
+            })
+          }),
         automationDelete: (ctx) =>
           Effect.suspend(() => {
             const list = config.automations ?? []
             const index = list.findIndex((item) => item.id === ctx.params.automationID)
 
-            if (index === -1) return Effect.fail(new MockNotFound({ message: `Automation not found: ${ctx.params.automationID}` }))
+            if (index === -1)
+              return Effect.fail(new MockNotFound({ message: `Automation not found: ${ctx.params.automationID}` }))
             list.splice(index, 1)
 
             return noContent
@@ -1095,6 +1225,57 @@ function mockHandlers(
 
             return location(config, requested || config.directory)
           }),
+        locationInstructions: () => Effect.succeed({ readable: true }),
+        locationHome: () => Effect.succeed({ home: config.home ?? "/home/server" }),
+        memoryGet: () =>
+          Effect.succeed({
+            location: location(config),
+            data: { enabled: true, folder: "/memory", rules: "/memory/RULES.md" },
+          }),
+        memoryFolders: () => Effect.succeed({ location: location(config), data: [] }),
+        memorySearch: (ctx) =>
+          Effect.sync(() => ({
+            location: location(config),
+            data: (config.memory ?? [])
+              .filter((row) =>
+                JSON.stringify(row)
+                  .toLowerCase()
+                  .includes((ctx.query.query ?? "").toLowerCase()),
+              )
+              .map((row) => ({
+                note: row.note,
+                kind: "chat" as const,
+                title: row.title,
+                project: row.project,
+                at: row.at,
+                excerpt: row.parts[0]?.text ?? "",
+              })),
+          })),
+        memoryEntry: (ctx) =>
+          Effect.sync(() => ({ location: location(config), data: remembered(config, ctx.query.note) })),
+        memoryEditEntry: (ctx) =>
+          Effect.sync(() => {
+            const row = remembered(config, ctx.query.note)
+            row.parts = [{ role: "note", text: ctx.payload.text }]
+
+            return { location: location(config), data: row }
+          }),
+        memoryForgetEntry: (ctx) =>
+          Effect.sync(() => {
+            config.memory?.splice(config.memory.indexOf(remembered(config, ctx.query.note)), 1)
+
+            return { location: location(config), data: { erased: 1 } }
+          }),
+        secretList: () => Effect.sync(() => ({ data: config.secrets ?? [] })),
+        secretRemove: (ctx) =>
+          Effect.sync(() => {
+            const name = new URL(ctx.request.url, "http://mock").searchParams.get("name")
+            const index = config.secrets?.findIndex((item) => item.name === name) ?? -1
+
+            if (index >= 0) config.secrets?.splice(index, 1)
+          }).pipe(Effect.andThen(noContent)),
+        credentialStore: () => Effect.succeed({ store: "system" }),
+        locationInstructionsRetry: () => Effect.succeed({ readable: true }),
         permissionRequests: () =>
           Effect.suspend(() =>
             config.permissionListFailures?.()
@@ -1275,7 +1456,7 @@ function mockHandlers(
                 ? Effect.fail(
                     new MockPtyFeatureUnsupported({
                       feature: "rename",
-                      message: "Terminal renaming will be available after OpenCode's terminal service restarts",
+                      message: "Terminal renaming will be available after OpenRho's terminal service restarts",
                     }),
                   )
                 : Effect.sync(() => ({ data: state.persistentPty.update(found.id, ctx.payload) })),
@@ -1341,13 +1522,16 @@ function mockHandlers(
         },
         // The goal plugin's pill reads each routed session's goal; no scenario sets one.
         rpcCall: (ctx) =>
-          ctx.params.rpcID === "opencode.goal" && ctx.params.method === "get"
+          ctx.params.rpcID === "openrho.goal" && ctx.params.method === "get"
             ? Effect.succeed({ output: null })
             : Effect.fail(
                 new MockUnsupported({
                   message: `The mock server has no ${ctx.params.rpcID}.${ctx.params.method} RPC`,
                 }),
               ),
+        sessionNextAsks: () => Effect.succeed({ data: [] }),
+        questionList: () => Effect.succeed({ data: [] }),
+        terminalNames: () => Effect.succeed({ data: [] }),
         sessionActive: () => {
           const status = resolve(config.sessionStatus ?? {})
 
@@ -1475,6 +1659,21 @@ function mockHandlers(
           ).pipe(Effect.andThen(noContent)),
         sessionSwitchAgent: () => noContent,
         sessionSwitchModel: () => noContent,
+        guard: () => Effect.succeed({ state: bigThingsAsk, servers: [] }),
+        noticeRules: () => Effect.sync(() => rules),
+        noticeRulesAgent: (ctx) =>
+          Effect.sync(() => {
+            const { agent, ring } = ctx.payload
+            const others = rules.agents.filter((item) => item.agent !== agent)
+
+            return (rules = { ...rules, agents: ring ? [...others, { agent, ring }] : others })
+          }),
+        noticeRulesKind: (ctx) =>
+          Effect.sync(() => (rules = { ...rules, kinds: { ...rules.kinds, [ctx.params.kind]: ctx.payload } })),
+        noticeRulesQuiet: (ctx) => Effect.sync(() => (rules = { ...rules, quiet: ctx.payload })),
+        guardFolders: () => Effect.succeed({ data: [] }),
+        sessionGuard: () => Effect.succeed(bigThingsAsk),
+        vcsPushed: () => Effect.succeed({ access: "not_asked", items: [] }),
         // Only the session's own list; location requests (`permissions`) come from `/api/permission/request`.
         sessionPermission: (ctx) =>
           Effect.sync(() => ({
@@ -1614,6 +1813,14 @@ function mockHandlers(
 }
 
 // The requested workspace (directory) inside its listed project, else inside the configured project.
+function remembered(config: MockServerConfig, note: string) {
+  const row = config.memory?.find((item) => item.note === note)
+
+  if (!row) throw new Error(`Memory has no ${note}`)
+
+  return row
+}
+
 function location(config: MockServerConfig, directory = config.directory) {
   const listed = (config.projects ? resolve(config.projects) : [])
     .flatMap((item) => Option.toArray(decodeProject(item)))
@@ -1730,6 +1937,7 @@ export function currentSession(session: MockSession, fallbackDirectory?: string)
     cost: session.cost ?? 0,
     tokens: session.tokens ?? { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
     ...decodeSessionOutcome(session),
+    state: session.state,
     time: { created: seed.time?.created ?? 0, updated: seed.time?.updated ?? 0, ...seed.time },
     title: session.title ?? session.id,
     location: { directory: seed.location?.directory ?? seed.directory ?? fallbackDirectory },

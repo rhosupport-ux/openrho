@@ -6,9 +6,9 @@ import { Accessibility, Feedback, PointerActivationConstraints } from "@dnd-kit/
 import { RestrictToVerticalAxis } from "@dnd-kit/abstract/modifiers"
 import { DragDropProvider, PointerSensor } from "@dnd-kit/solid"
 import { isSortable, useSortable } from "@dnd-kit/solid/sortable"
-import type { SessionInfo } from "@opencode/client/promise"
-import { useDialog } from "@opencode/ui/context/dialog"
-import { Menu } from "@opencode/ui/menu"
+import type { SessionInfo } from "@openrho/client/promise"
+import { useDialog } from "@openrho/ui/context/dialog"
+import { Menu } from "@openrho/ui/menu"
 import { arrayMove } from "@/runtime/array-move"
 import { useLanguage } from "@/runtime/i18n/language"
 import { Persistence } from "@/runtime/persistence/schema"
@@ -16,6 +16,7 @@ import { Persist, persisted } from "@/runtime/persistence/storage"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { useGlobal, type ServerCtx } from "@/runtime/server/runtime"
 import { createSessionExporter } from "@/session/commands/export-session"
+import { useCopySessionChat } from "@/session/commands/copy-chat-session"
 import { useSessionTitleRegenerator } from "@/session/commands/regenerate-title"
 import { sessionTreeIDs } from "@/session/requests/session-request-tree"
 import { SessionCopyMenu } from "@/session/session-copy-menu"
@@ -339,6 +340,8 @@ export function PinnedSessionRow(props: {
 
   const exporter = createSessionExporter()
 
+  const copySessionChat = useCopySessionChat()
+
   const titleRegenerator = useSessionTitleRegenerator()
 
   const sortable = useSortable({
@@ -430,6 +433,7 @@ export function PinnedSessionRow(props: {
       </Menu.Item>
       <Menu.Separator />
       <SessionCopyMenu server={props.item.server} session={props.item.session} />
+      <Menu.Item onSelect={() => void copySessionChat(exportTarget())}>{language.t("common.copyChat")}</Menu.Item>
       <Menu.Item disabled={exporter.exporting(exportTarget())} onSelect={() => exporter.export(exportTarget())}>
         {language.t("common.export")}…
       </Menu.Item>

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import { missingSteps, transferAnswers } from "./about-you-model"
-import type { Profile } from "@opencode/schema/rho-profile"
+import { answered, missingSteps, transferAnswers } from "./about-you-model"
+import type { Profile } from "@openrho/schema/rho-profile"
 
 const profile: Profile = {
   role: "student", role_other: null, view_mode: null,
@@ -17,4 +17,18 @@ test("moving device answers fills gaps without overwriting an account choice", (
   expect(transferAnswers(account, { ...profile, view_mode: "builder" })).toEqual({
     view_mode: "builder", answers: { work: "games" },
   })
+})
+
+test("a record that only says skipped is nothing to take along", () => {
+  const skipped: Profile = {
+    ...profile,
+    role: null,
+    role_other: null,
+    view_mode: null,
+    answers: { openrho: { completed: true } },
+  }
+
+  expect(answered(skipped)).toBe(false)
+  expect(answered({ ...skipped, role: "student" })).toBe(true)
+  expect(answered({ ...skipped, view_mode: "results" })).toBe(true)
 })

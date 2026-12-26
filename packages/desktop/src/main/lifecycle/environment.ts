@@ -3,6 +3,8 @@ import http from "node:http"
 import { getCACertificates, setDefaultCACertificates } from "node:tls"
 import { app, shell } from "electron"
 import { Effect, Path } from "effect"
+import { LINK_SCHEMES } from "../../shared/deep-links"
+import { oldLinkScheme } from "../../shared/legacy-name"
 import { APP_USER_MODEL_ID } from "../constants"
 import { isCollidingDevShortcut } from "../identity"
 import { DesktopPaths } from "../paths"
@@ -51,9 +53,9 @@ export const preferApplicationEnvironment = Effect.gen(function* () {
     if (!shellEnv?.XDG_STATE_HOME) delete process.env.XDG_STATE_HOME
     Object.assign(process.env, {
       ...shellEnv,
-      OPENCODE_EXPERIMENTAL_ICON_DISCOVERY: "true",
-      OPENCODE_EXPERIMENTAL_FILEWATCHER: "true",
-      OPENCODE_CLIENT: "desktop",
+      OPENRHO_EXPERIMENTAL_ICON_DISCOVERY: "true",
+      OPENRHO_EXPERIMENTAL_FILEWATCHER: "true",
+      OPENRHO_CLIENT: "desktop",
     })
   })
 })
@@ -62,8 +64,13 @@ export const prepareDesktop = Effect.gen(function* () {
   const path = yield* Path.Path
   const paths = yield* DesktopPaths.resolve
 
-  if (app.isPackaged || process.env.OPENCODE_DESKTOP_DISABLE_PROTOCOL_REGISTRATION !== "1")
-    app.setAsDefaultProtocolClient("opencode")
+  if (app.isPackaged || process.env.OPENRHO_DESKTOP_DISABLE_PROTOCOL_REGISTRATION !== "1") {
+    for (const scheme of LINK_SCHEMES) app.setAsDefaultProtocolClient(scheme)
+
+    // An earlier release claimed this one; it is let go where it still points at us.
+    app.removeAsDefaultProtocolClient(oldLinkScheme)
+  }
+
   const runFork = Effect.runForkWith(yield* Effect.context())
   setProtocolReporter((level, message, data) =>
     runFork(scoped("protocol", level === "error" ? Effect.logError(message, data) : Effect.logWarning(message, data))),
@@ -74,8 +81,8 @@ export const prepareDesktop = Effect.gen(function* () {
   yield* removeCollidingDevShortcut
 })
 
-// Earlier unpackaged dev runs shared `ai.opencode.desktop.dev`, so Electron's Windows toast
-// activator wrote a Start Menu `Electron.lnk` that shadows the installed OpenCode Dev shortcut and
+// Earlier unpackaged dev runs shared `ai.openrho.desktop.dev`, so Electron's Windows toast
+// activator wrote a Start Menu `Electron.lnk` that shadows the installed OpenRho Dev shortcut and
 // routes notification clicks to bare `electron.exe`. Remove it if it still claims this channel's AUMID.
 const removeCollidingDevShortcut = Effect.gen(function* () {
   if (process.platform !== "win32" || !app.isPackaged) return

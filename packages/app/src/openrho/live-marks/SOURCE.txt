@@ -1,0 +1,15 @@
+Marks shown beside agent names. Only owners whose rules allow it (RHOBEAR logo list, 2026-12-23); others get a letter tile.
+OpenAI (API, ChatGPT plan)
+Source: https://openai.com/brand/
+Read and fetched: 2026-12-23
+Rule: Do use the logo only when it directly relates to OpenAI services.
+Files are byte for byte as the owner (or our design repo) publishes them.
+OAI_OpenAI-Blossom_Black.svg  sha256 75c1e9fffa5e8c437bec1d67197a73992bca45d166c6ff23215185dea8fae92a
+OAI_OpenAI-Blossom_White.svg  sha256 01d158767c4eec0e47bd617e67759c33da0accd1438be1a8d29dfdb99ce87285
+xAI / Grok (now SpaceXSI)
+Source: https://spacexsi.com/legal/brand-guidelines
+Read and fetched: 2026-12-23
+Rule: Use our Marks only to accurately refer to us or our services.
+Files are byte for byte as the owner (or our design repo) publishes them.
+spacex-symbol-black.svg  sha256 d9e1339d67d2e685a29b98a09a667c3668b0c254e8f5973b8242434ec5f74b68
+spacex-symbol-white.svg  sha256 3067edfa5f0143c908d219c8132661f4d44f6e57978de679fd133d564e013b7e

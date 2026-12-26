@@ -180,6 +180,33 @@ describe("createModelPaint", () => {
     },
   )
 
+  test("a press on another control in the row leaves the switch alone and reaches the control", () => {
+    const view = mountList("settings", SAMPLE)
+    const row = view.rowElement(SAMPLE[0])
+    const chooser = document.createElement("button")
+    let opened = 0
+
+    chooser.dataset.action = "settings-sum-up"
+    chooser.append(document.createElement("span"))
+    chooser.addEventListener("click", () => opened++)
+    row.querySelector("[data-model-paint-key]")!.before(chooser)
+
+    chooser.firstElementChild!.dispatchEvent(pointer("pointerdown", { pointerType: "mouse" }))
+    expect(view.paint.painting()).toBe(false)
+    window.dispatchEvent(pointer("pointerup", { pointerType: "mouse", buttons: 0 }))
+    chooser.firstElementChild!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }))
+
+    expect(view.calls).toHaveLength(0)
+    expect(opened).toBe(1)
+
+    // A drag that began on another row still paints this one, wherever it crosses it.
+    view.rowElement(SAMPLE[1]).dispatchEvent(pointer("pointerdown", { pointerType: "mouse" }))
+    view.state.set("ollama:llama3:8b", false)
+    pointAt(chooser)
+    window.dispatchEvent(pointer("pointermove", { pointerType: "mouse", clientX: 10, clientY: 5 }))
+    expect(view.state.get("ollama:llama3:8b")).toBe(true)
+  })
+
   test("single mouse click on a manage-models row toggles once without double-toggling", () => {
     const view = mountList("manage", SAMPLE)
     const row = view.rowElement(SAMPLE[0])

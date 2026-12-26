@@ -1,4 +1,4 @@
-import type { SessionInfo } from "@opencode/client/promise"
+import type { SessionInfo } from "@openrho/client/promise"
 import { createMemoryHistory, MemoryRouter, Route } from "@solidjs/router"
 import { createEffect, on, Show } from "solid-js"
 import {
@@ -104,13 +104,13 @@ function TabsLab(props: { position: "top" | "side"; width: number; collapsed?: b
 
   const storage = createMemoryStorage()
 
-  storage("opencode.window.navigation-tabs.dat").setItem("tabs", JSON.stringify(tabs))
-  storage("opencode.window.navigation-tabs.dat").setItem(
+  storage("openrho.window.navigation-tabs.dat").setItem("tabs", JSON.stringify(tabs))
+  storage("openrho.window.navigation-tabs.dat").setItem(
     "navigation.tabs",
     JSON.stringify({ collapsed: props.collapsed ? { docs: true } : {} }),
   )
-  storage("opencode.global.dat").setItem("navigation.groups", JSON.stringify(groups))
-  storage("opencode.global.dat").setItem(
+  storage("openrho.global.dat").setItem("navigation.groups", JSON.stringify(groups))
+  storage("openrho.global.dat").setItem(
     "navigation.pins",
     JSON.stringify({ items: [{ type: "session", server, sessionId: "ses_pinned" }], collapsed: {} }),
   )

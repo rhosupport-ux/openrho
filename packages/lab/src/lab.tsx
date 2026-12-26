@@ -50,5 +50,5 @@ function StandaloneLab() {
   )
 }
 
-document.title = "OpenCode Lab"
+document.title = "OpenRho Lab"
 render(StandaloneLab, document.getElementById("lab-root")!)

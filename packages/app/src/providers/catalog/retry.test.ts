@@ -1,5 +1,5 @@
 import { describe, expect, jest, test } from "bun:test"
-import { ClientError } from "@opencode/client"
+import { ClientError } from "@openrho/client"
 import { isRetryableCatalogError, retryCatalog } from "./retry"
 
 const timeout = () => new DOMException("Timed out waiting for the server to respond", "TimeoutError")
@@ -81,4 +81,13 @@ describe("catalog retry", () => {
       jest.useRealTimers()
     }
   })
+})
+
+test("an engine that is still starting or stopping is worth another read", () => {
+  // The body the engine answers with (server/src/process.ts), thrown by the client as an Error with these fields.
+  const answer = (code: string) => Object.assign(new Error(undefined), { code })
+
+  expect(isRetryableCatalogError(answer("service_starting"))).toBe(true)
+  expect(isRetryableCatalogError(answer("service_stopping"))).toBe(true)
+  expect(isRetryableCatalogError(answer("service_failed"))).toBe(false)
 })

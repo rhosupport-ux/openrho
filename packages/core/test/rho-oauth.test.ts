@@ -164,6 +164,7 @@ function browserCloud(started: Record<string, unknown> = {}) {
       return Response.json({ handoff: `rho_app_hand_rho.${body.port}.synthetic`, secret: "rho_app_secret_synthetic", method: body.method,
         ...(body.method === "email" ? { sent: true } : { url: `https://auth.example.test/auth/${body.method}/start` }), ...started })
     }
+    if (url.pathname === "/v1/auth/rhobear/cancel") return Response.json({ ok: true })
     if (url.pathname === "/v1/auth/rhobear/finish") {
       if (body.secret !== "rho_app_secret_synthetic" || body.code !== "rho_app_code_synthetic") return Response.json({ error: "sign_in_not_finished" }, { status: 400 })
       return Response.json({ accessToken: "synthetic-session-secret", email: "person@example.test", signedInWith: "github" })
@@ -223,6 +224,24 @@ test("an emailed sign-in link comes back to this computer too", async () => {
       yield* Effect.promise(() => landOn(port, `handoff=${encodeURIComponent(`rho_app_hand_rho.${port}.synthetic`)}&code=rho_app_code_synthetic`))
       yield* Fiber.join(fiber)
     })))
+  } finally { await rm(home, { recursive: true, force: true }) }
+})
+
+test("a sign-in that stops waiting tells the cloud, and one that came back does not", async () => {
+  const home = await mkdtemp(join(tmpdir(), "rho-oauth-test-"))
+  try {
+    const { calls, send } = browserCloud()
+    const oauth = makeRhoBrowserOAuth({ home, vault: vault(), send, label: "Studio" }, "email")
+    const before = Date.now()
+    const attempt = await Effect.runPromise(Effect.scoped(oauth.authorize({ email: "person@example.test" })))
+    // It listens a little longer than it told the cloud, so the cloud is the one that says "too late".
+    expect(calls[0]!.body.waits).toBe(3600)
+    expect(attempt.expiresAt).toBeGreaterThan(before + 3600_000)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const port = calls[0]!.body.port
+    expect(calls.slice(1)).toEqual([
+      { path: "/v1/auth/rhobear/cancel", body: { handoff: `rho_app_hand_rho.${port}.synthetic`, secret: "rho_app_secret_synthetic" } },
+    ])
   } finally { await rm(home, { recursive: true, force: true }) }
 })
 
@@ -288,7 +307,7 @@ test("a second account cannot silently adopt the existing account session", asyn
 
 /** Holds the real account lifecycle lock the way a slow disconnect in another process does. */
 async function holdLifecycleLock(home: string) {
-  const { Flock } = await import("@opencode/util/flock")
+  const { Flock } = await import("@openrho/util/flock")
   return Flock.acquire("rho-account-lifecycle", { dir: join(home, ".locks"), timeoutMs: 20_000 })
 }
 

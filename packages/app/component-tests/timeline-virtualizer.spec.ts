@@ -3,7 +3,7 @@ import { expect, sourceURL, test } from "../../lab/playwright/test"
 const fixture = sourceURL(new URL("./timeline-virtualizer.fixture.tsx", import.meta.url))
 
 test.beforeEach(async ({ mount }) => {
-  const component = await mount("opencode-composer-flow--mixed-attachments")
+  const component = await mount("openrho-composer-flow--mixed-attachments")
   await expect(component.getByRole("textbox", { name: "Prompt", exact: true })).toBeVisible()
 })
 

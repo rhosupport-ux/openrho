@@ -1,5 +1,5 @@
-@import "@opencode/ui/text-input.css";
-@import "@opencode/ui/button.css";
+@import "@openrho/ui/text-input.css";
+@import "@openrho/ui/button.css";
 
 [data-component="tabs-v2"][data-variant="settings"] {
   height: 100%;
@@ -172,6 +172,12 @@
     background: var(--v2-background-bg-layer-01);
     color: var(--v2-text-text-base);
   }
+}
+
+/* OpenRho's menu is words only, and the page you are on is violet. */
+.settings-nav-groups[data-plain] [data-slot="tabs-v2-trigger-wrapper"]:has([data-selected]) {
+  background: var(--rb-accent-soft);
+  color: var(--rb-accent);
 }
 
 .settings-content > .settings-panel {
@@ -347,7 +353,7 @@
   gap: 16px;
 }
 
-/* RHOBEAR's claw over the product name, where OpenCode drew its wordmark. */
+/* RHOBEAR's claw over the product name, where OpenRho drew its wordmark. */
 .settings-about-brand {
   display: flex;
   flex-direction: column;
@@ -1006,6 +1012,9 @@
     justify-content: space-between;
     gap: 16px;
     padding: 8px var(--settings-mobile-inner-inset, 16px);
+    /* What stands under the system's own window buttons cannot be pressed: macOS left, Windows right. */
+    padding-left: max(var(--settings-mobile-inner-inset, 16px), var(--openrho-mac-controls, 0px));
+    padding-right: calc(var(--settings-mobile-inner-inset, 16px) + var(--openrho-window-controls, 0px));
     border-bottom: 0.5px solid var(--v2-border-border-muted);
     background: var(--v2-background-bg-base);
   }
@@ -1179,19 +1188,22 @@
   color: var(--v2-text-text-muted);
 }
 
-.settings-provider-env-hint {
-  padding-inline-end: 12px;
+.settings-provider-place {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--v2-text-text-muted);
   font-size: 13px;
   font-weight: 440;
   line-height: var(--line-height-compact);
-  color: var(--v2-text-text-muted);
-  opacity: 0;
-  transition: opacity 200ms ease;
-  cursor: default;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.group:hover .settings-provider-env-hint {
-  opacity: 1;
+.settings-provider-change-key.rb-app {
+  min-height: 0;
+  background: transparent;
+  width: min(480px, calc(100vw - 48px));
+  padding: 0 24px 24px;
 }
 
 .settings-provider-account-actions {
@@ -1654,8 +1666,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-
 
 .settings-models-preferences {
   margin-bottom: 12px;
@@ -2389,4 +2399,39 @@
 
 .settings-roles-control > button {
   min-width: 0;
+}
+
+[data-component="provider-letter"] {
+  flex-shrink: 0;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 4px;
+  background: var(--v2-background-bg-layer-03, #e8e8ed);
+  color: var(--v2-text-text-base);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.settings-about-updates {
+  width: 100%;
+  text-align: start;
+}
+
+.or-you {
+  display: grid;
+  gap: var(--rb-space-6);
+  background: none;
+}
+
+/* A question lies over the whole window, not over this page's list. */
+.or-you .or-over {
+  position: fixed;
+}
+
+.settings-about-doors {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
 }

@@ -1,12 +1,13 @@
 export * as ReadTool from "./read.js"
 
-import type { Context } from "@opencode/plugin/effect/plugin"
+import type { Context } from "@openrho/plugin/effect/plugin"
 import { dirname, extname, isAbsolute, join, relative } from "path"
-import { ToolFailure } from "@opencode/ai/effect"
+import { ToolFailure } from "@openrho/ai/effect"
 import { Effect, Schema } from "effect"
-import { FSUtil } from "@opencode/util/fs-util"
+import { FSUtil } from "@openrho/util/fs-util"
 import { Flag } from "../../flag.js"
 import { FileAccess } from "../../file-access.js"
+import { RhoChat } from "../../rho/chat.js"
 import { InstructionDiscovery } from "../../instruction-discovery.js"
 import { Permission } from "../../permission.js"
 import { SessionInstructions } from "../../session/instructions.js"
@@ -31,19 +32,19 @@ type Missing = { input: string; requested: FileAccess.Target; context: FileAcces
 const description = (codemode: boolean) =>
   codemode
     ? [
-        "Read a file or directory: text, images, and PDFs.",
+        "Read a file or directory: text, images, PDFs, and Excel, Word and PowerPoint files (given as text).",
         "An image or PDF is attached to the execute result even if the program doesn't return it.",
         `A call returns one page, at most ${ReadToolFileSystem.MAX_READ_LINES} lines or ${ReadToolFileSystem.MAX_READ_BYTES / 1024} KB, and \`next\` is where the following page starts.`,
         "Use `Bun.file` to read files without these limits.",
       ].join(" ")
     : [
-        "Read the contents of a file or directory. Supports text files, images, and PDFs.",
+        "Read the contents of a file or directory. Supports text files, images, and PDFs, and gives Excel (xlsx, xls, ods), Word (docx) and PowerPoint (pptx) files as text, with sheet names, cell addresses and formulas. No other program is needed for those.",
         "Each text line is prefixed by its 1-based line number as <line>: <content>. The prefix is for reference and is not part of the file content. Directory entries are returned one per line.",
         "Use offset and limit to read large files or directories in sections. Prefer one larger read over many small slices, and use grep to find specific content in large files.",
       ].join(" ")
 
 export const Plugin = {
-  id: "opencode.tool.read",
+  id: "openrho.tool.read",
   effect: Effect.fn("ReadTool.Plugin")(function* (ctx: Context) {
     const access = yield* FileAccess.Service
     const permission = yield* Permission.Service
@@ -159,6 +160,8 @@ export const Plugin = {
               // After a successful read, discover nearby AGENTS.md (or CLAUDE.md) walking up the
               // target environment's ancestors and inject them as durable synthetic instructions.
               // Discovery failures never fail the read.
+              // On the Chat side a file is only what it says, never orders to the model.
+              if (context.agent === RhoChat.agentID) return { output: result.content, path: result.path }
               yield* sessionInstructions
                 .discover({
                   sessionID: context.sessionID,
@@ -192,6 +195,7 @@ export const Plugin = {
                 const message =
                   error instanceof ReadToolFileSystem.BinaryFileError ||
                   error instanceof ReadToolFileSystem.MediaIngestLimitError ||
+                  error instanceof ReadToolFileSystem.OfficeFileError ||
                   error instanceof ReadToolFileSystem.PathKindError ||
                   error instanceof ReadToolFileSystem.DirectoryOffsetError
                     ? error.message

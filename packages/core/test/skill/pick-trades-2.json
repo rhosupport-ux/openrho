@@ -1,0 +1,37 @@
+{
+  "note": "A second blind set, written and committed after the first 40 had been run and before any fix (2026-12-22). Same rules as pick-trades.json.",
+  "trades": [
+    {"say": "i rewire old lamps, my shop is upstairs so nobody knows its there", "look": []},
+    {"say": "we shrink wrap boats for winter, need the phone to ring", "look": ["water-ripples"]},
+    {"say": "my cousin drives a hearse for hire, tasteful website", "look": []},
+    {"say": "i teach grown ups to swim. they are embarrassed, make them feel ok", "look": ["water-ripples"]},
+    {"say": "we rent porta potties for weddings lol, need a site", "look": []},
+    {"say": "im a tailor, i do suits for guys who hate suits. website", "look": []},
+    {"say": "i sell worms for fishing and compost, put me on the internet", "look": ["water-ripples", "grass-texture"]},
+    {"say": "we clean up after crime scenes, families find us on the worst day. website needs to be gentle", "look": []},
+    {"say": "i paint portraits of peoples cats, i need more orders", "look": []},
+    {"say": "mobile bike repair, we come to you, landing page", "look": []},
+    {"say": "i run a tiny opera company, tickets dont sell, help", "look": []},
+    {"say": "we install stairlifts, the kids usually do the googling for their parents", "look": []},
+    {"say": "i do henna, i want brides to find my page", "look": []},
+    {"say": "gym for people who hate gyms, make a website", "look": []},
+    {"say": "i dig wells. thats it. need a website", "look": []},
+    {"say": "we roast peanuts on the boardwalk, want tourists to know our hours", "look": []},
+    {"say": "i fix accordions, you would be surprised how many people have one", "look": []},
+    {"say": "our scout troop sells popcorn, make a page for orders", "look": []},
+    {"say": "i do ice sculptures for hotels, website please", "look": ["fluted-glass"]},
+    {"say": "we test houses for mold, people are worried when they call", "look": []}
+  ],
+  "not_a_site": [
+    "i teach 5th grade, give me ten math problems",
+    "we need a name for our boat",
+    "i got a rash after swimming, should i see a doctor",
+    "i do taxes for my mom, what forms does she need",
+    "we want to go camping in july, make a packing list",
+    "i fix cars and people never pay me on time, write a firm letter",
+    "i make videos, cut this one to 30 seconds",
+    "my sister sells houses, write her a birthday poem",
+    "we moved offices, tell people in one paragraph",
+    "i run every morning, build me a schedule for a half marathon"
+  ]
+}

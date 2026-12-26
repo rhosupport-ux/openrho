@@ -54,9 +54,6 @@ export default {
   "mcp.error.status": "کنکشن ناکام ہو گیا",
   "mcp.error.actionLabel": "⁨{{name}}⁩ کی تفصیلات",
   "mcp.signIn.open": "⁨{{name}}⁩ میں سائن ان کریں",
-  "mcp.signIn.description":
-    "آپ کا براؤزر کھلے گا تاکہ آپ ⁨{{name}}⁩ میں سائن ان کر سکیں۔ اگر یہ OpenRho چلانے والی مشین تک نہیں پہنچ سکتا تو وہ URL نیچے چسپاں کریں جس پر اسے ری ڈائریکٹ کیا گیا تھا۔",
-  "mcp.signIn.waiting": "اجازت کا انتظار ہے…",
   "mcp.signIn.failed": "اجازت ناکام ہو گئی: ⁨{{error}}⁩",
   "mcp.signIn.expired": "اجازت کی میعاد ختم ہو گئی",
   "mcp.signIn.openBrowser": "براؤزر کھولیں",

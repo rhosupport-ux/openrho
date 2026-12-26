@@ -1,4 +1,4 @@
-//! Gives the system back the memory the client freed (`opencode_util::memory::release`).
+//! Gives the system back the memory the client freed (`openrho_util::memory::release`).
 //!
 //! What frees a lot reports it here: rows leaving the transcript, a session's messages evicted from the store, the
 //! media viewer closing, a script plugin build. A release then runs once the client is quiet, [`QUIET`] after the
@@ -67,8 +67,8 @@ fn wait(app: &App, delay: Duration) {
         }
         (state.pending, state.last, state.runs) = (false, Some(now), state.runs + 1);
         STATE.set(state);
-        if opencode_util::memory::free().is_none_or(|free| free >= FREE) {
-            opencode_util::memory::release();
+        if openrho_util::memory::free().is_none_or(|free| free >= FREE) {
+            openrho_util::memory::release();
         }
     });
 }

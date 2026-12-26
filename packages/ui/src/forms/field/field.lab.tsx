@@ -1,8 +1,8 @@
 import { createSignal, Show, type ParentProps } from "solid-js"
 import { Field } from "./field"
-import { InlineInput } from "@opencode/ui/inline-input"
-import { TextInput } from "@opencode/ui/text-input"
-import { Textarea } from "@opencode/ui/textarea"
+import { InlineInput } from "@openrho/ui/inline-input"
+import { TextInput } from "@openrho/ui/text-input"
+import { Textarea } from "@openrho/ui/textarea"
 
 const docs = `### Overview
 Composable field layout for TextInput, Textarea, and InlineInput.

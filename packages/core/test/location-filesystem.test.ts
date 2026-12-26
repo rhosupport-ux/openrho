@@ -2,13 +2,13 @@ import fs from "fs/promises"
 import path from "path"
 import { describe, expect } from "bun:test"
 import { Cause, Effect, Exit, Layer, Option, PlatformError, Stream } from "effect"
-import { FSUtil } from "@opencode/util/fs-util"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { Environment, makeMemoryDriver } from "@opencode/core/environment/index"
-import { FileSystem } from "@opencode/core/filesystem"
-import { Location } from "@opencode/core/location"
-import { AbsolutePath, RelativePath } from "@opencode/core/schema"
-import { Workspace } from "@opencode/core/workspace"
+import { FSUtil } from "@openrho/util/fs-util"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { Environment, makeMemoryDriver } from "@openrho/core/environment/index"
+import { FileSystem } from "@openrho/core/filesystem"
+import { Location } from "@openrho/core/location"
+import { AbsolutePath, RelativePath } from "@openrho/core/schema"
+import { Workspace } from "@openrho/core/workspace"
 import { location } from "./fixture/location"
 import { tmpdirScoped } from "./fixture/tmpdir"
 import { it } from "./lib/effect"
@@ -65,6 +65,58 @@ describe("FileSystem", () => {
       }).pipe(provide(directory)),
     ),
   )
+
+  // A file symlink needs a privilege Windows does not give a plain test; the list reads one as its target there too.
+  describe.skipIf(process.platform === "win32")("a symlink", () => {
+    it.live("lists as what it points to, so the notes it links are found", () =>
+      withTmp((directory) =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => fs.writeFile(path.join(directory, "notes.txt"), "Shop notes"))
+          yield* Effect.promise(() => fs.symlink("notes.txt", path.join(directory, "AGENTS.md")))
+          yield* Effect.promise(() => fs.symlink("gone.txt", path.join(directory, "dangling.md")))
+          const filesystem = yield* FileSystem.Service
+          const entries = yield* filesystem.list()
+          expect(entries.map((entry) => ({ path: entry.path, type: entry.type }))).toEqual([
+            { path: RelativePath.make("AGENTS.md"), type: "file" },
+            { path: RelativePath.make("notes.txt"), type: "file" },
+          ])
+          const linked = yield* filesystem.read({ path: RelativePath.make("AGENTS.md") })
+          expect(new TextDecoder().decode(yield* Stream.mkUint8Array(linked.stream()))).toBe("Shop notes")
+        }).pipe(provide(directory)),
+      ),
+    )
+
+    // A read resolves a link and refuses a target outside the location root, so a listed link there would offer a
+    // folder the file tree cannot open and a file it cannot read. A folder link stays out, as it did before.
+    it.live("leaves out a link whose target a read refuses", () =>
+      withTmp((directory) => {
+        const outside = `${directory}-outside`
+        return Effect.gen(function* () {
+          yield* Effect.promise(() => fs.mkdir(outside, { recursive: true }))
+          yield* Effect.promise(() => fs.writeFile(path.join(outside, "secret.txt"), "secret"))
+          yield* Effect.promise(() => fs.writeFile(path.join(outside, "notes.md"), "outside notes"))
+          yield* Effect.promise(() => fs.symlink(outside, path.join(directory, "linked-folder"), "dir"))
+          yield* Effect.promise(() =>
+            fs.symlink(path.join(outside, "notes.md"), path.join(directory, "linked-file.md")),
+          )
+          yield* Effect.promise(() => fs.mkdir(path.join(directory, "real-folder")))
+          yield* Effect.promise(() => fs.symlink("real-folder", path.join(directory, "inside-folder"), "dir"))
+          const filesystem = yield* FileSystem.Service
+          const entries = yield* filesystem.list()
+          expect(entries.map((entry) => ({ path: entry.path, type: entry.type }))).toEqual([
+            { path: RelativePath.make("real-folder" + path.sep), type: "directory" },
+          ])
+          const refused = yield* filesystem
+            .read({ path: RelativePath.make("linked-folder/secret.txt") })
+            .pipe(Effect.exit)
+          expect(Exit.isFailure(refused)).toBe(true)
+        }).pipe(
+          provide(directory),
+          Effect.ensuring(Effect.promise(() => fs.rm(outside, { recursive: true, force: true }))),
+        )
+      }),
+    )
+  })
 
   it.live("skips host canonicalization for workspace locations at boot", () =>
     withTmp((directory) =>
@@ -217,6 +269,48 @@ describe("FileSystem", () => {
         }).pipe(provide(current))
       }),
     ),
+  )
+
+  it.live("refuses a link that leads to a key file, while the key file itself stays readable", () =>
+    withTmp((directory) =>
+      Effect.gen(function* () {
+        yield* Effect.promise(() => fs.writeFile(path.join(directory, ".env"), "SECRET=1"))
+        yield* Effect.promise(() => fs.symlink(path.join(directory, ".env"), path.join(directory, "notes.txt")))
+        const filesystem = yield* FileSystem.Service
+        // The person's own editor still opens the key; a name that only looks innocent is not a way around it.
+        const key = yield* filesystem.read({ path: RelativePath.make(".env") })
+        expect(new TextDecoder().decode(yield* Stream.mkUint8Array(key.stream()))).toBe("SECRET=1")
+        expect(yield* Effect.flip(filesystem.read({ path: RelativePath.make("notes.txt") }))).toBeInstanceOf(
+          FileSystem.NotFoundError,
+        )
+      }).pipe(provide(directory)),
+    ),
+  )
+
+  it.live("a project folder whose own name sounds like a key keeps its files, and its links to keys stay shut", () =>
+    withTmp((tmp) => {
+      const directory = path.join(tmp, "bitwarden")
+      return Effect.gen(function* () {
+        yield* Effect.promise(async () => {
+          await fs.mkdir(path.join(directory, "src"), { recursive: true })
+          await fs.writeFile(path.join(directory, "src", "app.ts"), "export {}")
+          await fs.writeFile(path.join(directory, ".env"), "SECRET=1")
+          await fs.symlink(path.join(directory, ".env"), path.join(directory, "notes.txt"))
+        })
+        yield* Effect.gen(function* () {
+          const filesystem = yield* FileSystem.Service
+          for (const name of ["src/app.ts", path.join(directory, "src", "app.ts")]) {
+            const file = yield* filesystem.read({ path: RelativePath.make(name) })
+            expect(new TextDecoder().decode(yield* Stream.mkUint8Array(file.stream()))).toBe("export {}")
+          }
+          for (const name of ["notes.txt", path.join(directory, "notes.txt")]) {
+            expect(yield* Effect.flip(filesystem.read({ path: RelativePath.make(name) }))).toBeInstanceOf(
+              FileSystem.NotFoundError,
+            )
+          }
+        }).pipe(provide(directory))
+      })
+    }),
   )
 
   it.live("allows listing through an external symlink without allowing file reads", () =>
@@ -379,12 +473,14 @@ describe("FileSystem", () => {
           const readBack = yield* service.read({ path: RelativePath.make("notes/out.md") })
           expect(new TextDecoder().decode(yield* Stream.mkUint8Array(readBack.stream()))).toBe("# Hi")
 
-          // List uses POSIX separators on remote workspaces regardless of host OS, including parent navigation
+          // List uses POSIX separators on remote workspaces regardless of host OS, including parent navigation. A
+          // symlink lists as what it points to, the same as a read follows it.
           const entries = yield* service.list()
           expect(entries.map((entry) => ({ path: entry.path, type: entry.type }))).toEqual([
             { path: RelativePath.make("notes/"), type: "directory" },
             { path: RelativePath.make("src/"), type: "directory" },
             { path: RelativePath.make("big.bin"), type: "file" },
+            { path: RelativePath.make("link.txt"), type: "file" },
           ])
           const parentEntries = yield* service.list({ path: ".." })
           expect(parentEntries.map((entry) => ({ path: entry.path, type: entry.type }))).toEqual([

@@ -1,42 +1,44 @@
 import { describe, expect } from "bun:test"
 import { Context, Deferred, Effect, Exit, Fiber, Layer, Schema, Scope, Stream } from "effect"
-import { AIError, InvalidRequestError, LanguageModel, StreamEvent } from "@opencode/ai/effect"
-import { ChatCompletions } from "@opencode/ai/apis"
-import { TestLLM } from "@opencode/ai/testing"
+import { AIError, InvalidRequestError, LanguageModel, StreamEvent } from "@openrho/ai/effect"
+import { ChatCompletions } from "@openrho/ai/apis"
+import { TestLLM } from "@openrho/ai/testing"
 import path from "path"
-import { Money } from "@opencode/schema/money"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { LayerNodePlatform } from "@opencode/core/effect/app-node-platform"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { Global } from "@opencode/util/global"
-import { makeGlobalNode, makeLocationNode } from "@opencode/util/effect/app-node"
-import { Database } from "@opencode/core/database/database"
-import { Bus } from "@opencode/core/bus"
-import { Config } from "@opencode/core/config"
-import { Location } from "@opencode/core/location"
-import { Model } from "@opencode/core/model"
-import { Provider } from "@opencode/core/provider"
-import { AbsolutePath } from "@opencode/core/schema"
-import { Agent } from "@opencode/core/agent"
-import { Job } from "@opencode/core/job"
-import { JobTable } from "@opencode/core/job/sql"
-import { KV } from "@opencode/core/kv"
-import { LocationServiceMap } from "@opencode/core/location-service-map"
-import { Session } from "@opencode/core/session"
-import { SessionEvent } from "@opencode/core/session/event"
-import { SessionExecution } from "@opencode/core/session/execution"
-import { SessionRestart } from "@opencode/core/session/execution/restart"
-import { SessionInbox } from "@opencode/core/session/inbox"
-import { SessionMessage } from "@opencode/core/session/message"
-import { SessionRunnerModel } from "@opencode/core/session/runner/model"
-import { SessionStore } from "@opencode/core/session/store"
-import { SubagentJob } from "@opencode/core/session/subagent-job"
-import { Plugin } from "@opencode/core/plugin"
-import { PluginHooks } from "@opencode/core/plugin/hooks"
-import { PluginSupervisor } from "@opencode/core/plugin/supervisor"
-import { Permission } from "@opencode/core/permission"
-import { SubagentTool } from "@opencode/core/tool/plugin/subagent"
-import { Tool } from "@opencode/core/tool"
+import { Money } from "@openrho/schema/money"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { LayerNodePlatform } from "@openrho/core/effect/app-node-platform"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { Global } from "@openrho/util/global"
+import { makeGlobalNode, makeLocationNode } from "@openrho/util/effect/app-node"
+import { Database } from "@openrho/core/database/database"
+import { Guard } from "@openrho/core/guard"
+import { Bus } from "@openrho/core/bus"
+import { Config } from "@openrho/core/config"
+import { Location } from "@openrho/core/location"
+import { Model } from "@openrho/core/model"
+import { Provider } from "@openrho/core/provider"
+import { AbsolutePath } from "@openrho/core/schema"
+import { Agent } from "@openrho/core/agent"
+import { Job } from "@openrho/core/job"
+import { JobTable } from "@openrho/core/job/sql"
+import { KV } from "@openrho/core/kv"
+import { LocationServiceMap } from "@openrho/core/location-service-map"
+import { Session } from "@openrho/core/session"
+import { SessionEvent } from "@openrho/core/session/event"
+import { SessionExecution } from "@openrho/core/session/execution"
+import { SessionRestart } from "@openrho/core/session/execution/restart"
+import { SessionInbox } from "@openrho/core/session/inbox"
+import { SessionMessage } from "@openrho/core/session/message"
+import { SessionRunnerModel } from "@openrho/core/session/runner/model"
+import { SessionStore } from "@openrho/core/session/store"
+import { MemoryLevel } from "@openrho/core/rho/memory-level"
+import { SubagentJob } from "@openrho/core/session/subagent-job"
+import { Plugin } from "@openrho/core/plugin"
+import { PluginHooks } from "@openrho/core/plugin/hooks"
+import { PluginSupervisor } from "@openrho/core/plugin/supervisor"
+import { Permission } from "@openrho/core/permission"
+import { SubagentTool } from "@openrho/core/tool/plugin/subagent"
+import { Tool } from "@openrho/core/tool"
 import { tmpdirScoped } from "./fixture/tmpdir"
 import { tempGlobalLayer } from "./fixture/global"
 import { offlineModels } from "./fixture/models"
@@ -70,6 +72,8 @@ const executionNode = makeGlobalNode({
       const complete = Effect.fn("SubagentTest.complete")(function* (sessionID: Session.ID) {
         const admitted = (yield* SessionInbox.list(db, sessionID)).filter((item) => item.type === "user").length
         if (completedInbox.get(sessionID) === admitted) return
+        // A helper that stays at work, for counting the ones running together.
+        if ((yield* store.get(sessionID))?.title?.includes("stays")) return yield* Effect.never
         if ((yield* store.get(sessionID))?.title?.includes("fail")) {
           yield* new SessionRunnerModel.ModelNotSelectedError({ sessionID })
           return
@@ -153,6 +157,14 @@ const replacements = [
 const productionIt = testEffect(AppNodeBuilder.build(nodes, replacements))
 const it = testEffect(
   AppNodeBuilder.build(nodes, [...replacements, PluginSupervisor.node.replace(subagentPluginSupervisor)]),
+)
+// The test preload switches the guard off; counting helpers is the guard's work.
+const guardedIt = testEffect(
+  AppNodeBuilder.build(nodes, [
+    ...replacements,
+    Guard.node.replace(Guard.configured()),
+    PluginSupervisor.node.replace(subagentPluginSupervisor),
+  ]),
 )
 const completionLLM = TestLLM.testLayer({ fallback: TestLLM.text(childText, "completion") })
 const completionIt = testEffect(
@@ -386,7 +398,7 @@ describe("SubagentTool", () => {
       Effect.flatMap((dir) =>
         Effect.gen(function* () {
           yield* Effect.promise(() =>
-            Bun.write(path.join(dir.path, "opencode.json"), JSON.stringify({ experimental: { subagent_depth: 2 } })),
+            Bun.write(path.join(dir.path, "openrho.json"), JSON.stringify({ experimental: { subagent_depth: 2 } })),
           )
           const location = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
           const sessions = yield* Session.Service
@@ -418,6 +430,133 @@ describe("SubagentTool", () => {
             status: "running",
           })
           expect((yield* sessions.get(outputSessionID(settled.metadata))).parentID).toBe(parent.id)
+        }),
+      ),
+    ),
+  )
+
+  guardedIt.live("helpers started one by one get one card for all, at the fifth", () =>
+    tmpdirScoped().pipe(
+      Effect.flatMap((dir) =>
+        Effect.gen(function* () {
+          const sessions = yield* Session.Service
+          const parent = yield* sessions.create({
+            location: Location.Ref.make({ directory: AbsolutePath.make(dir.path) }),
+            model: parentModel,
+          })
+          yield* withSubagent(parent.location)
+          const locations = yield* LocationServiceMap.Service
+          const registry = yield* Tool.Service.pipe(Effect.provide(locations.get(parent.location)))
+          const permission = yield* Permission.Service.pipe(Effect.provide(locations.get(parent.location)))
+          const start = (index: number) =>
+            executeTool(registry, {
+              sessionID: parent.id,
+              ...toolIdentity,
+              call: {
+                type: "tool-call",
+                id: `call-together-${index}`,
+                name: SubagentTool.name,
+                input: { agent: "reviewer", description: `stays ${index}`, prompt: "review" },
+              },
+            })
+          const cards = Effect.gen(function* () {
+            for (let turn = 0; turn < 60; turn++) yield* Effect.sleep("5 millis")
+            return yield* permission.list()
+          })
+
+          for (const index of [1, 2, 3, 4]) yield* start(index)
+          expect(yield* permission.list()).toEqual([])
+
+          const later = yield* Effect.forEach([5, 6, 7], (index) => start(index).pipe(Effect.forkChild))
+          const asked = yield* cards
+          expect(asked).toHaveLength(1)
+          expect(asked[0]!.metadata?.guard).toMatchObject({ findings: [{ kind: "big", big: { helpers: 5 } }] })
+          expect(yield* sessions.list({ parentID: parent.id })).toMatchObject({ data: { length: 4 } })
+
+          yield* permission.reply({ requestID: asked[0]!.id, reply: "once" })
+          yield* Effect.forEach(later, Fiber.join)
+          expect(yield* permission.list()).toEqual([])
+          expect(yield* sessions.list({ parentID: parent.id })).toMatchObject({ data: { length: 7 } })
+        }),
+      ),
+    ),
+  )
+
+  guardedIt.live("a no to that card starts none of the helpers that waited on it, and asks no more", () =>
+    tmpdirScoped().pipe(
+      Effect.flatMap((dir) =>
+        Effect.gen(function* () {
+          const sessions = yield* Session.Service
+          const parent = yield* sessions.create({
+            location: Location.Ref.make({ directory: AbsolutePath.make(dir.path) }),
+            model: parentModel,
+          })
+          yield* withSubagent(parent.location)
+          const locations = yield* LocationServiceMap.Service
+          const registry = yield* Tool.Service.pipe(Effect.provide(locations.get(parent.location)))
+          const permission = yield* Permission.Service.pipe(Effect.provide(locations.get(parent.location)))
+          const start = (index: number) =>
+            executeTool(registry, {
+              sessionID: parent.id,
+              ...toolIdentity,
+              call: {
+                type: "tool-call",
+                id: `call-together-${index}`,
+                name: SubagentTool.name,
+                input: { agent: "reviewer", description: `stays ${index}`, prompt: "review" },
+              },
+            })
+          const cards = Effect.gen(function* () {
+            for (let turn = 0; turn < 60; turn++) yield* Effect.sleep("5 millis")
+            return yield* permission.list()
+          })
+
+          for (const index of [1, 2, 3, 4]) yield* start(index)
+          expect(yield* permission.list()).toEqual([])
+
+          const later = yield* Effect.forEach([5, 6, 7], (index) => start(index).pipe(Effect.forkChild))
+          const asked = yield* cards
+          expect(asked).toHaveLength(1)
+          expect(asked[0]!.metadata?.guard).toMatchObject({ findings: [{ kind: "big", big: { helpers: 5 } }] })
+          expect(yield* sessions.list({ parentID: parent.id })).toMatchObject({ data: { length: 4 } })
+
+          yield* permission.reply({ requestID: asked[0]!.id, reply: "reject" })
+          // The one that asked dies with the "no"; the others come back as refused calls.
+          yield* Effect.forEach(later, Fiber.await)
+          expect(yield* permission.list()).toEqual([])
+          expect(yield* sessions.list({ parentID: parent.id })).toMatchObject({ data: { length: 4 } })
+        }),
+      ),
+    ),
+  )
+
+  it.live("starts no new helper while this computer is out of memory, and says so", () =>
+    tmpdirScoped().pipe(
+      Effect.flatMap((dir) =>
+        Effect.gen(function* () {
+          yield* Effect.addFinalizer(() => Effect.sync(() => MemoryLevel.note(undefined)))
+          const location = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
+          const sessions = yield* Session.Service
+          const parent = yield* sessions.create({ location, model: parentModel })
+          yield* withSubagent(parent.location)
+          const locations = yield* LocationServiceMap.Service
+          const registry = yield* Tool.Service.pipe(Effect.provide(locations.get(parent.location)))
+          MemoryLevel.note({ total: 16 * 1024 ** 3, available: 1024 ** 3, at: Date.now() })
+          const settled = yield* executeTool(registry, {
+            sessionID: parent.id,
+            ...toolIdentity,
+            call: {
+              type: "tool-call",
+              id: "call-subagent",
+              name: SubagentTool.name,
+              input: { agent: "reviewer", description: "review", prompt: "review this", model: "", sessionID: "" },
+            },
+          })
+          expect(settled).toMatchObject({
+            status: "error",
+            error: { message: expect.stringContaining("1.0 GB of memory left") },
+          })
+          expect((yield* sessions.list({ parentID: parent.id })).data).toEqual([])
         }),
       ),
     ),
@@ -776,6 +915,23 @@ describe("SubagentTool", () => {
           const child = yield* sessions.get(outputSessionID(spawned.metadata))
           expect(child).toMatchObject({ agent: "reviewer", model: overrideModel })
 
+          // Picked tools: everything else is taken away, nothing the parent was refused comes back.
+          yield* sessions.setPermissions({
+            sessionID: parent.id,
+            permissions: [{ action: "webfetch", resource: "*", effect: "deny" }],
+          })
+          const names = (yield* registry.list()).map((tool) => tool.id)
+          const [kept, taken] = [SubagentTool.name, names.find((name) => name !== SubagentTool.name)]
+          const picked = yield* call("call-picked", { tools: [kept.slice(0, -1) + "*"] })
+          const rules = (yield* sessions.get(outputSessionID(picked.metadata))).permissions ?? []
+          expect(rules[0]).toEqual({ action: "webfetch", resource: "*", effect: "deny" })
+          expect(rules.some((rule) => rule.effect !== "deny")).toBe(false)
+          expect(rules.some((rule) => rule.action === kept)).toBe(false)
+          if (taken) expect(rules).toContainEqual({ action: taken, resource: "*", effect: "deny" })
+          expect(yield* call("call-unknown", { tools: ["flying"] })).toMatchObject({
+            error: { message: expect.stringContaining("No tool is called flying. There are:") },
+          })
+
           // Continuing with a model switches the existing child even when the agent is unchanged.
           const continued = yield* call("call-override-continue", { sessionID: child.id, model: "test/override" })
           expect(continued).toMatchObject({
@@ -1019,6 +1175,8 @@ describe("SubagentJob cancellation", () => {
         SubagentJob.layer.pipe(
           Layer.provide(Layer.succeed(SessionExecution.Service, execution)),
           Layer.provide(Layer.succeed(Job.Service, jobs)),
+          Layer.provide(AppNodeBuilder.build(SessionInbox.node)),
+          Layer.provide(Layer.succeed(Database.Service, database)),
         ),
         scope,
       )

@@ -217,6 +217,7 @@ export const dict = {
   "ui.tool.shell.timeout": "အမိန့် အချိန်ကုန်သွားသည်",
   "ui.tool.shell.cancelled": "အမိန့်ကို ပယ်ဖျက်လိုက်သည်",
   "ui.message.thought": "အတွေး",
+  "ui.message.thoughtFor": "အတွေး · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "{{model}} သို့ ပြောင်းလိုက်သည်",
   "ui.sessionTurn.retry.attemptLabel": "ကြိုးစားမှု {{attempt}}",
   "ui.sessionTurn.retry.attemptRetrying": "ကြိုးစားမှု {{attempt}} - {{line}}",

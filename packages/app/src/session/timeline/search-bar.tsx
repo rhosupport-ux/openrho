@@ -1,5 +1,5 @@
-import { Icon } from "@opencode/ui/icon"
-import "@opencode/ui/text-input.css"
+import { Icon } from "@openrho/ui/icon"
+import "@openrho/ui/text-input.css"
 import { For, Show } from "solid-js"
 import type { TimelineSearchController } from "./search-controller"
 import "./search-bar.css"
@@ -27,6 +27,13 @@ export function TimelineSearchBar(props: { controller: TimelineSearchController 
                 if (event.key === "Escape") {
                   event.preventDefault()
                   c.query.close()
+
+                  return
+                }
+
+                if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "g") {
+                  event.preventDefault()
+                  c.result.move(event.shiftKey ? -1 : 1)
 
                   return
                 }

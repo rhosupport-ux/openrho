@@ -3,12 +3,12 @@
 use std::cell::Cell;
 use std::sync::Arc;
 
-use opencode_api::generated::{
+use openrho_api::generated::{
     AgentInfo, CommandInfo, ConfigEntry, ConfigEntryDocumentInfoModel, ModelInfo, ModelRef, ProviderID, ProviderInfo,
 };
-use opencode_store::location::{Catalog as Read, Location};
-use opencode_store::{Data, Parts, State, Task};
-use opencode_ui::theme::Theme;
+use openrho_store::location::{Catalog as Read, Location};
+use openrho_store::{Data, Parts, State, Task};
+use openrho_ui::theme::Theme;
 use opentui::prelude::*;
 use unicode_width::UnicodeWidthStr;
 
@@ -289,12 +289,12 @@ mod tests {
 
     #[test]
     fn layout_drops_the_provider_before_it_truncates_the_model() {
-        let full = display("Claude Sonnet", "OpenCode / Anthropic", Some("high"));
-        assert_eq!(layout(80, 100, &full).provider, "OpenCode / Anthropic");
+        let full = display("Claude Sonnet", "OpenRho / Anthropic", Some("high"));
+        assert_eq!(layout(80, 100, &full).provider, "OpenRho / Anthropic");
         // A provider name is shown whole or not at all, never cut at a " / " inside it.
         for width in 0..80 {
             let provider = layout(width, 100, &full).provider;
-            assert!(provider.is_empty() || provider == "OpenCode / Anthropic", "{width}: {provider}");
+            assert!(provider.is_empty() || provider == "OpenRho / Anthropic", "{width}: {provider}");
         }
         assert_eq!(layout(30, 100, &full).provider, "");
         let narrow = layout(18, 100, &full);
@@ -305,6 +305,6 @@ mod tests {
         assert!(layout(80, 100, &auto).auto);
         let tight = layout(flat(&auto).width() - 1, 100, &auto);
         assert!(!tight.auto);
-        assert_eq!(tight.provider, "OpenCode / Anthropic");
+        assert_eq!(tight.provider, "OpenRho / Anthropic");
     }
 }

@@ -2,8 +2,8 @@ export * as CodeModeRepl from "./repl.js"
 
 import { createHash } from "node:crypto"
 import { constants, zstdCompressSync, zstdDecompressSync } from "node:zlib"
-import { CodeMode, type Extension } from "@opencode/codemode"
-import { makeGlobalNode } from "@opencode/util/effect/app-node"
+import { CodeMode, type Extension } from "@openrho/codemode"
+import { makeGlobalNode } from "@openrho/util/effect/app-node"
 import { and, eq, inArray, notExists, sql } from "drizzle-orm"
 import { Clock, Context, Deferred, Duration, Effect, Exit, Fiber, Layer, Queue, Semaphore } from "effect"
 import { DatabaseBatch } from "../database/batch.js"
@@ -206,7 +206,7 @@ export interface Interface {
   readonly isWarm: (sessionID: SessionSchema.ID) => boolean
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/CodeModeRepl") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/CodeModeRepl") {}
 
 const idleTtlMs = (entry: WarmEntry) => (entry.subagent ? SUBAGENT_IDLE_TTL_MS : IDLE_TTL_MS)
 const isSuspended = (entry: WarmEntry) => entry.suspendState._tag === "Suspended"

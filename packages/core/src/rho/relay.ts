@@ -12,7 +12,8 @@
  *                {type:'body', id, chunk (base64), final}
  *                {type:'error', id, message}
  *                {type:'pong'}
- *                {type:'machine', os, harnesses, version}   (once, on open)
+ *                {type:'machine', os, harnesses, version, goodbye:true}   (once, on open)
+ *                {type:'goodbye', reason}   (last, before this computer closes the socket on purpose)
  */
 
 type Frame = { type?: unknown; id?: unknown; method?: unknown; path?: unknown; headers?: unknown; body?: unknown }
@@ -37,8 +38,16 @@ export interface RelayOptions {
   reconnect?: { baseMs: number; maxMs: number }
 }
 
+/**
+ * What the phone says while this computer cannot be reached: OpenRho was closed on it, or phone access was turned off.
+ * Without a goodbye (shutdown, sleep, no internet, a restart for an update) the relay reads the silence as "off or no
+ * internet", which `goodbye: true` in the hello frame lets it do.
+ */
+export type Goodbye = "closed" | "switched_off"
+
 export interface Relay {
-  stop(): void
+  /** Settles once the goodbye is out, or after half a second. */
+  stop(goodbye?: Goodbye): Promise<void>
   online(): boolean
 }
 
@@ -117,7 +126,7 @@ export function startRelay(options: RelayOptions): Relay {
         abort.signal.addEventListener("abort", () => { reader.cancel().catch(() => {}) }, { once: true })
         for (;;) {
           const { done, value } = await reader.read().catch(() => ({ done: true, value: undefined }))
-          if (done || abort.signal.aborted) break
+          if (done || !value || abort.signal.aborted) break
           for (let at = 0; at < value.byteLength; at += MAX_CHUNK) {
             const chunk = Buffer.from(value.buffer, value.byteOffset + at, Math.min(MAX_CHUNK, value.byteLength - at))
             if (!send(ws, { type: "body", id, chunk: chunk.toString("base64"), final: false })) { abort.abort(); break }
@@ -176,15 +185,19 @@ export function startRelay(options: RelayOptions): Relay {
 
   open()
   return {
-    stop() {
+    async stop(goodbye) {
       closed = true
       if (timer) { clearTimeout(timer); timer = undefined }
       for (const abort of active.values()) abort.abort()
       active.clear()
       const ws = socket
       socket = undefined
-      try { ws?.close(1000, "remote control off") } catch {}
       setOnline(false)
+      if (!ws) return
+      const gone = new Promise<void>((resolve) => ws.addEventListener("close", () => resolve()))
+      const said = goodbye !== undefined && ws.readyState === 1 && send(ws, { type: "goodbye", reason: goodbye })
+      try { ws.close(1000, "remote control off") } catch { return }
+      if (said) await Promise.race([gone, new Promise((resolve) => setTimeout(resolve, 500))])
     },
     online: () => online && socket?.readyState === 1,
   }

@@ -30,8 +30,8 @@ export const integrations = [
   },
   {
     id: "opencode-go",
-    name: "OpenCode Go",
-    methods: [{ type: "key", label: "OpenCode Go key" }],
+    name: "Upstream Go",
+    methods: [{ type: "key", label: "Upstream Go key" }],
     connections: [],
   },
   {
@@ -146,7 +146,7 @@ export const oauthRoutes = (integrationID: string, mode: "auto" | "code" = "auto
       location,
       data: {
         attemptID: "att_test0001",
-        url: "https://auth.example.test/authorize?client=opencode",
+        url: "https://auth.example.test/authorize?client=openrho",
         instructions: "Sign in with your browser",
         mode,
         time,

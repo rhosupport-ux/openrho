@@ -1,9 +1,9 @@
 import { and, asc, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm"
-import { Message } from "@opencode/ai/effect"
+import { Message } from "@openrho/ai/effect"
 import { Effect, Option, Schema, SchemaGetter } from "effect"
-import type { Model } from "@opencode/schema/model"
-import { SessionLegacy } from "@opencode/schema/session-legacy"
-import { isRecord } from "@opencode/util/record"
+import type { Model } from "@openrho/schema/model"
+import { SessionLegacy } from "@openrho/schema/session-legacy"
+import { isRecord } from "@openrho/util/record"
 import { Database } from "../database/database.js"
 import { DatabaseBatch } from "../database/batch.js"
 import { MessageDecodeError } from "./error.js"
@@ -12,6 +12,7 @@ import type { SessionSchema } from "./schema.js"
 import { Instructions } from "../instructions/index.js"
 import { InstructionState } from "./instruction-state.js"
 import { SessionBlob } from "./blob.js"
+import { ownWords } from "./opening.js"
 import { SessionRecentText } from "./recent-text.js"
 import { SessionMessageTable, SessionPartTable } from "./sql.js"
 import { SessionStored } from "./stored.js"
@@ -39,7 +40,7 @@ export const isNativeCompaction = (
   message.type === "compaction" && message.status === "completed" && message.native?.messages !== undefined
 
 /**
- * A native compaction's window: canonical AI messages, stored as JSON. Windows stored before `@opencode/ai` named
+ * A native compaction's window: canonical AI messages, stored as JSON. Windows stored before `@openrho/ai` named
  * provider metadata `native` keep it as `providerMetadata`, so it moves before decoding; stored rows stay as written.
  */
 export const NativeWindow = Schema.Unknown.pipe(
@@ -412,7 +413,11 @@ export const incompleteAssistants = Effect.fn("SessionHistory.incompleteAssistan
   return yield* decodeMessageRows(db, rows)
 })
 
-/** The id and text of the session's first user message. */
+const decodeMetadata = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown))
+const own = (text: string, metadata: unknown) =>
+  ownWords({ text, metadata: Option.getOrUndefined(decodeMetadata(metadata)) })
+
+/** The id and own words of the session's first user message. */
 export const firstUserMessage = Effect.fn("SessionHistory.firstUserMessage")(function* (
   db: DatabaseService,
   sessionID: SessionSchema.ID,
@@ -421,6 +426,7 @@ export const firstUserMessage = Effect.fn("SessionHistory.firstUserMessage")(fun
     .select({
       id: SessionMessageTable.id,
       text: sql<unknown>`json_extract(${SessionMessageTable.data}, '$.text')`,
+      metadata: sql<unknown>`json_extract(${SessionMessageTable.data}, '$.metadata')`,
     })
     .from(SessionMessageTable)
     .where(and(eq(SessionMessageTable.session_id, sessionID), eq(SessionMessageTable.type, "user")))
@@ -428,7 +434,26 @@ export const firstUserMessage = Effect.fn("SessionHistory.firstUserMessage")(fun
     .limit(1)
     .get()
     .pipe(Effect.orDie)
-  return row && Schema.is(Schema.String)(row.text) ? { id: row.id, text: row.text } : undefined
+  return row && Schema.is(Schema.String)(row.text) ? { id: row.id, text: own(row.text, row.metadata) } : undefined
+})
+
+/** What the person wrote first, a few messages deep, in order. */
+export const firstUserTexts = Effect.fn("SessionHistory.firstUserTexts")(function* (
+  db: DatabaseService,
+  sessionID: SessionSchema.ID,
+) {
+  const rows = yield* db
+    .select({
+      text: sql<unknown>`json_extract(${SessionMessageTable.data}, '$.text')`,
+      metadata: sql<unknown>`json_extract(${SessionMessageTable.data}, '$.metadata')`,
+    })
+    .from(SessionMessageTable)
+    .where(and(eq(SessionMessageTable.session_id, sessionID), eq(SessionMessageTable.type, "user")))
+    .orderBy(asc(SessionMessageTable.seq))
+    .limit(10)
+    .all()
+    .pipe(Effect.orDie)
+  return rows.flatMap((row) => (Schema.is(Schema.String)(row.text) ? [own(row.text, row.metadata)] : []))
 })
 
 export * as SessionHistory from "./history.js"

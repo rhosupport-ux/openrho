@@ -1,5 +1,6 @@
+import { ALL_CHATS } from "../../src/openrho/home-start"
 import { expect, test, type Locator, type Page } from "@playwright/test"
-import type { OpenCodeEvent, SessionMessageInfo } from "@opencode/client/promise"
+import type { OpenRhoEvent, SessionMessageInfo } from "@openrho/client/promise"
 import {
   NO_PROVIDER,
   REMOTE_SERVER,
@@ -20,7 +21,7 @@ import { fixture, mockStressTimeline } from "../utils/session-fixture"
 import { fileNode, mockWorkspace, openSession } from "../utils/workspace"
 import { expectSessionTitle } from "../utils/waits"
 import { openWithDirection } from "../utils/direction"
-import { skipWhatTheFrameReplaces } from "../utils/openrho-frame"
+import { chatRow, skipWhatTheFrameReplaces } from "../utils/openrho-frame"
 
 skipWhatTheFrameReplaces()
 
@@ -45,17 +46,17 @@ test("recently closed shows ten sessions and searches older closures in close or
       servers: [SERVER],
       tabs: [sessions[0]!.id],
       storage: {
-        "opencode.window.browser.dat:tabs.closed": sessions.slice(1).map((session, index) => ({
+        "openrho.window.browser.dat:tabs.closed": sessions.slice(1).map((session, index) => ({
           tab: { type: "session", server: SERVER, sessionId: session.id },
           index,
-          info: { title: session.title, directory: "C:/OpenCode/ClosedTabs", prompted: true },
+          info: { title: session.title, directory: "C:/OpenRho/ClosedTabs", prompted: true },
         })),
       },
     },
   })
   await page.goto(sessionHref(sessions[0]!.id))
   await expect(page.locator("[data-titlebar-tab-title]")).toHaveText("Closed session 0")
-  const trigger = page.getByRole("button", { name: "New session", exact: true })
+  const trigger = page.getByRole("button", { name: "New chat", exact: true })
   await trigger.click({ button: "right" })
   const menu = page.getByRole("menu")
   const items = menu.getByRole("menuitem")
@@ -101,17 +102,17 @@ test("recently closed keeps the keyboard-focused session in view when the menu o
       servers: [SERVER],
       tabs: [sessions[0]!.id],
       storage: {
-        "opencode.window.browser.dat:tabs.closed": sessions.slice(1).map((item, index) => ({
+        "openrho.window.browser.dat:tabs.closed": sessions.slice(1).map((item, index) => ({
           tab: { type: "session", server: SERVER, sessionId: item.id },
           index,
-          info: { title: item.title, directory: "C:/OpenCode/ClosedOverflow", prompted: true },
+          info: { title: item.title, directory: "C:/OpenRho/ClosedOverflow", prompted: true },
         })),
       },
     },
   })
   await page.goto(sessionHref(sessions[0]!.id))
   await expect(page.locator("[data-titlebar-tab-title]")).toHaveText("Overflow session 0")
-  await page.getByRole("button", { name: "New session", exact: true }).click({ button: "right" })
+  await page.getByRole("button", { name: "New chat", exact: true }).click({ button: "right" })
   const menu = page.getByRole("menu")
   const last = menu.getByRole("menuitem", { name: "C Overflow session 1", exact: true })
 
@@ -140,17 +141,17 @@ test("recently closed fills remaining slots in Home order without open or duplic
       servers: [SERVER],
       tabs: [sessions[0]!.id, sessions[2]!.id],
       storage: {
-        "opencode.window.browser.dat:tabs.closed": sessions.slice(10).map((session, index) => ({
+        "openrho.window.browser.dat:tabs.closed": sessions.slice(10).map((session, index) => ({
           tab: { type: "session", server: SERVER, sessionId: session.id },
           index,
-          info: { title: session.title, directory: "C:/OpenCode/OtherTabs", prompted: true },
+          info: { title: session.title, directory: "C:/OpenRho/OtherTabs", prompted: true },
         })),
       },
     },
   })
   await page.goto(sessionHref(sessions[0]!.id))
   await expect(page.locator("[data-titlebar-tab-title]")).toHaveText(["Other session 0", "Other session 2"])
-  const trigger = page.getByRole("button", { name: "New session", exact: true })
+  const trigger = page.getByRole("button", { name: "New chat", exact: true })
   await trigger.click({ button: "right" })
   const menu = page.getByRole("menu")
   const items = menu.getByRole("menuitem")
@@ -159,7 +160,7 @@ test("recently closed fills remaining slots in Home order without open or duplic
     "OOther session 11",
     "OOther session 10",
   ])
-  await expect(menu.getByRole("group", { name: "Recent sessions", exact: true }).getByRole("menuitem")).toHaveCount(8)
+  await expect(menu.getByRole("group", { name: "Recent chats", exact: true }).getByRole("menuitem")).toHaveCount(8)
   await menu.getByRole("menuitem", { name: "O Other session 1", exact: true }).click()
   await expectPath(page, sessionHref("ses_other_1"))
   await expect(menu).toBeHidden()
@@ -173,7 +174,7 @@ test("tab strip keeps draft tabs as wide as session tabs and navigates on mouse 
   const workspace = await mockWorkspace(page, {
     name: "Tabs",
     sessions: [a, b],
-    seed: { tabs: [a.id, { draft: "draft_tab_width", directory: "C:/OpenCode/Tabs" }, b.id] },
+    seed: { tabs: [a.id, { draft: "draft_tab_width", directory: "C:/OpenRho/Tabs" }, b.id] },
   })
 
   await page.goto(sessionHref(a.id))
@@ -292,7 +293,7 @@ for (const [tabLayout, direction, label] of [
       name: "Tabs",
       sessions: [a, b, c],
       seed: {
-        tabs: [a.id, { draft: "draft_bulk_close", directory: "C:/OpenCode/Tabs" }, b.id, c.id],
+        tabs: [a.id, { draft: "draft_bulk_close", directory: "C:/OpenRho/Tabs" }, b.id, c.id],
         settings: { appearance: { tabLayout } },
       },
     })
@@ -339,6 +340,7 @@ for (const [tabLayout, direction, label] of [
       "Rename",
       "Regenerate title",
       "Copy",
+      "Copy chat",
       "Export…",
       "Close tab",
       "Close other tabs",
@@ -454,7 +456,7 @@ for (const tabLayout of ["horizontal"] as const) {
 
     await title.click({ button: "right" })
     await page.getByRole("menuitem", { name: "Delete…", exact: true }).click()
-    await dialog.getByRole("button", { name: "Delete session", exact: true }).click()
+    await dialog.getByRole("button", { name: "Delete chat", exact: true }).click()
     await remove
     await expect(title).toHaveCount(0)
     await expectPath(page, sessionHref(b.id))
@@ -528,7 +530,7 @@ test("⌘⇧S toggles archive on the open session, and Unarchive session has its
         location: { directory: workspace.directory },
         durable: { aggregateID: a.id, seq: 1, version: 1 },
         data: { sessionID: a.id },
-      } satisfies Extract<OpenCodeEvent, { type: "session.unarchived" }>,
+      } satisfies Extract<OpenRhoEvent, { type: "session.unarchived" }>,
     ])
 
   const prompt = page.getByRole("textbox", { name: "Prompt", exact: true })
@@ -545,9 +547,9 @@ test("⌘⇧S toggles archive on the open session, and Unarchive session has its
   await prompt.click()
   await page.keyboard.press("ControlOrMeta+Shift+p")
   const dialog = page.getByRole("dialog")
-  await dialog.getByRole("combobox").fill("archive session")
-  await expect(dialog.getByRole("option", { name: /^Archive session/ })).toBeVisible()
-  await expect(dialog.getByRole("option", { name: /^Unarchive session/ })).toHaveCount(0)
+  await dialog.getByRole("combobox").fill("archive chat")
+  await expect(dialog.getByRole("option", { name: /^Archive chat/ })).toBeVisible()
+  await expect(dialog.getByRole("option", { name: /^Unarchive chat/ })).toHaveCount(0)
   await page.keyboard.press("Escape")
 
   const archive = update()
@@ -561,9 +563,9 @@ test("⌘⇧S toggles archive on the open session, and Unarchive session has its
   await expectSessionTitle(page, a.title)
   await prompt.click()
   await page.keyboard.press("ControlOrMeta+Shift+p")
-  await dialog.getByRole("combobox").fill("unarchive session")
+  await dialog.getByRole("combobox").fill("unarchive chat")
   const command = update()
-  await dialog.getByRole("option", { name: /^Unarchive session/ }).click()
+  await dialog.getByRole("option", { name: /^Unarchive chat/ }).click()
   expect((await command).postDataJSON()).toMatchObject({ archived: false })
   await expectPath(page, sessionHref(a.id))
 })
@@ -688,6 +690,8 @@ for (const row of [
       })
       await page.goto(sessionHref(a.id))
       await page.locator("html").evaluate((element, direction) => element.setAttribute("dir", direction), row.direction)
+      // The chat's composer takes focus as it mounts, which closes a drawer opened before then.
+      await expect(page.locator('[data-component="composer-editor"]')).toBeEditable()
       // The session location bar also names the "Tabs" project, so scope to the titlebar.
       await page.locator('[data-slot="titlebar-v2"]').getByRole("button", { name: "Tabs", exact: true }).click()
 
@@ -721,12 +725,7 @@ for (const row of [
 
       if (row.tabLayout !== "vertical") return
       await page.setViewportSize({ width: 1280, height: 720 })
-      await expect(
-        page
-          .locator('[data-slot="vertical-tabs-sidebar"]')
-          .locator(`[data-titlebar-tab-link][href="${sessionHref(b.id)}"]`),
-      ).toBeVisible()
-      await expect(page.locator('[data-slot="titlebar-tabs"]')).toHaveCount(0)
+      await expect(chatRow(page, b.id)).toBeVisible()
     })
   })
 }
@@ -769,7 +768,9 @@ test("icon-only inactive tabs retain their avatar and attention badge instead of
   await expect(tabB.locator('[data-slot="tab-avatar-unread-dot"]')).toHaveCount(0)
 })
 
-test("an unread tab whose run failed shows the failed dot, as the inbox does", async ({ page }) => {
+test("a chat whose run failed says so in the sidebar, and one that answered says there is a reply", async ({
+  page,
+}) => {
   const time = { created: T0, updated: T0, idle: T0 + 1 }
 
   await mockWorkspace(page, {
@@ -777,46 +778,12 @@ test("an unread tab whose run failed shows the failed dot, as the inbox does", a
     sessions: [a, { ...b, outcome: "failed", time }, { ...c, outcome: "succeeded", time }],
   })
   await page.goto(sessionHref(a.id))
-  const tab = (id: string) => page.locator(`[data-titlebar-tab-slot]:has(a[href="${sessionHref(id)}"])`)
+  await expect(chatRow(page, b.id)).toContainText("Error")
+  await expect(chatRow(page, c.id)).toContainText("Done")
 
-  await expect(tab(b.id).locator('[data-mark="failed"]')).toBeVisible()
-  await expect(tab(b.id).locator('[data-mark="unread"]')).toBeHidden()
-  await expect(tab(c.id).locator('[data-mark="unread"]')).toBeVisible()
-  await expect(tab(c.id).locator('[data-mark="failed"]')).toBeHidden()
-
-  await tab(c.id).locator("[data-titlebar-tab-link]").click({ button: "right" })
-  await page.getByRole("menuitem", { name: "Mark as read", exact: true }).click()
-  await expect(tab(c.id).locator('[data-mark="unread"]')).toBeHidden()
-  await tab(c.id).locator("[data-titlebar-tab-link]").click({ button: "right" })
-  await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText([
-    "Rename",
-    "Regenerate title",
-    "Mark as unread",
-    "Copy",
-    "Export…",
-    "Close tab",
-    "Close other tabs",
-    "Close tabs to the right",
-    "Delete…",
-  ])
-  await page.getByRole("menuitem", { name: "Mark as unread", exact: true }).click()
-  await expect(tab(c.id).locator('[data-mark="unread"]')).toBeVisible()
-  await tab(c.id).locator("[data-titlebar-tab-link]").click()
+  await chatRow(page, c.id).click()
   await expectPath(page, sessionHref(c.id))
-  await tab(c.id).locator("[data-titlebar-tab-link]").click({ button: "right" })
-  await page.getByRole("menuitem", { name: "Mark as unread", exact: true }).click()
-  await page.mouse.move(0, 0)
-  await expect(tab(c.id).locator('[data-mark="unread"]')).toBeVisible()
-  await expect(tab(c.id).locator('[data-slot="tab-status"]')).toHaveCSS("opacity", "1")
-  await tab(a.id).locator("[data-titlebar-tab-link]").click()
-  await expectPath(page, sessionHref(a.id))
-  await expect(tab(c.id).locator('[data-mark="unread"]')).toBeVisible()
-  await tab(c.id).locator("[data-titlebar-tab-link]").click()
-  await expectPath(page, sessionHref(c.id))
-  await expect(tab(c.id).locator('[data-mark="unread"]')).toBeHidden()
-  await tab(a.id).locator("[data-titlebar-tab-link]").click()
-  await expectPath(page, sessionHref(a.id))
-  await expect(tab(c.id).locator('[data-mark="unread"]')).toBeHidden()
+  await expect(chatRow(page, c.id)).toContainText("Done")
 })
 
 test("the tab menu copies the session ID, title and project ID", async ({ page, context }) => {
@@ -837,9 +804,9 @@ test("the tab menu copies the session ID, title and project ID", async ({ page, 
 
   const clipboard = () => page.evaluate(() => navigator.clipboard.readText())
 
-  await copy("Session ID")
+  await copy("Chat ID")
   await expect.poll(clipboard).toBe(b.id)
-  await copy("Session title")
+  await copy("Chat title")
   await expect.poll(clipboard).toBe(b.title)
   await copy("Project ID")
   await expect.poll(clipboard).toBe(workspace.projectID)
@@ -1006,7 +973,7 @@ test("Recent keeps the server's order through renames, run ends and window focus
       location: { directory: workspace.directory },
       durable: { aggregateID: a.id, seq: 1, version: 1 },
       data: { sessionID: a.id, title: "Renamed A session" },
-    } satisfies Extract<OpenCodeEvent, { type: "session.renamed" }>,
+    } satisfies Extract<OpenRhoEvent, { type: "session.renamed" }>,
   ])
   await expect(rows.first()).toContainText("Tab B session")
   await expect(rows.last()).toContainText("Renamed A session")
@@ -1021,7 +988,7 @@ test("Recent keeps the server's order through renames, run ends and window focus
       location: { directory: workspace.directory },
       durable: { aggregateID: a.id, seq: 2, version: 1 },
       data: { sessionID: a.id },
-    } satisfies Extract<OpenCodeEvent, { type: "session.execution.succeeded" }>,
+    } satisfies Extract<OpenRhoEvent, { type: "session.execution.succeeded" }>,
     {
       id: "evt_recent_order_rename_after_run",
       created: t + 3,
@@ -1029,7 +996,7 @@ test("Recent keeps the server's order through renames, run ends and window focus
       location: { directory: workspace.directory },
       durable: { aggregateID: a.id, seq: 3, version: 1 },
       data: { sessionID: a.id, title: "Finished A session" },
-    } satisfies Extract<OpenCodeEvent, { type: "session.renamed" }>,
+    } satisfies Extract<OpenRhoEvent, { type: "session.renamed" }>,
   ])
   await expect(rows).toHaveText([/Tab B session/, /Finished A session/])
   await page.evaluate(() => {
@@ -1058,7 +1025,7 @@ test("Recent keeps the server's order through renames, run ends and window focus
         slug: created.slug,
         version: created.version,
       },
-    } satisfies Extract<OpenCodeEvent, { type: "session.created" }>,
+    } satisfies Extract<OpenRhoEvent, { type: "session.created" }>,
   ])
   await expect(rows).toHaveText([/Fresh session/, /Finished A session/, /Tab B session/])
   expect(pageOneLoads).toBe(2)
@@ -1072,7 +1039,7 @@ test("an unfocused window preserves a restored manual unread reminder", async ({
   await mockWorkspace(page, {
     name: "BackgroundUnread",
     sessions: [a, { ...c, time: { created: T0, updated: T0, idle: T0, viewed: T0 } }],
-    seed: { storage: { "opencode.global.dat:notification.manual-unread": { sessions: [c.id] } } },
+    seed: { storage: { "openrho.global.dat:notification.manual-unread": { sessions: [c.id] } } },
   })
   await page.goto(sessionHref(c.id))
   await expectSessionTitle(page, c.title)
@@ -1088,7 +1055,7 @@ test("an unfocused window preserves a restored manual unread reminder", async ({
 
 test("vertical tabs resize, scroll, show shortcut hints, and navigate", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 480 })
-  const directory = "C:/OpenCode/Tabs"
+  const directory = "C:/OpenRho/Tabs"
   await mockWorkspace(page, {
     name: "Tabs",
     sessions: [a, b],
@@ -1157,7 +1124,7 @@ test("vertical tabs resize, scroll, show shortcut hints, and navigate", async ({
   await resize(-44, "196px")
   await resize(-40, "156px")
 
-  for (const name of ["Home", "New session"]) {
+  for (const name of ["Home", "New chat"]) {
     const label = sidebar.getByRole("button", { name, exact: true }).getByText(name, { exact: true })
     await expect(label).toBeVisible()
     await expect
@@ -1248,7 +1215,7 @@ for (const [screen, href] of [["session", sessionHref(a.id)]] as const) {
       sessions: [a],
       seed: {
         settings: { appearance: { tabLayout: "vertical", sidebarOpen: false } },
-        tabs: [a.id, { draft: "draft_collapsed_sidebar", directory: "C:/OpenCode/Tabs" }],
+        tabs: [a.id, { draft: "draft_collapsed_sidebar", directory: "C:/OpenRho/Tabs" }],
       },
     })
     await page.goto(href)
@@ -1547,7 +1514,7 @@ test("inactive tabs stay busy while work waits in their inbox, and pulse on a ne
         inboxID: "inb_tab_c_prompt",
         item: { type: "user", payload: { text: "Another client's prompt" }, delivery: "queue" },
       },
-    } satisfies Extract<OpenCodeEvent, { type: "session.inbox.enqueued" }>,
+    } satisfies Extract<OpenRhoEvent, { type: "session.inbox.enqueued" }>,
   ])
 
   await expect(tab(c.id)).toHaveAttribute("data-test-pulsed", "")
@@ -1788,10 +1755,10 @@ test("five loaded workspace tabs stay rendered and reactive through repeated swi
 
 test("each session tab shows its own file tab after a switch to a session in another folder", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  const directory = "C:/OpenCode/FolderSwitch"
+  const directory = "C:/OpenRho/FolderSwitch"
   const alpha = { id: "ses_folderswitch_alpha", title: "Folder switch alpha" }
   const beta = { id: "ses_folderswitch_beta", title: "Folder switch beta" }
-  const other = { id: "ses_folderswitch_other", title: "Folder switch other", directory: "C:/OpenCode/FolderOther" }
+  const other = { id: "ses_folderswitch_other", title: "Folder switch other", directory: "C:/OpenRho/FolderOther" }
   await openSession(page, {
     name: "FolderSwitch",
     sessions: [alpha, beta, other],
@@ -1838,7 +1805,7 @@ test("each session tab shows its own file tab after a switch to a session in ano
 
 test("tab shortcuts cycle side-panel tabs when the side panel is focused with multiple tabs", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  const directory = "C:/OpenCode/SidePanelTabs"
+  const directory = "C:/OpenRho/SidePanelTabs"
   const alpha = { id: "ses_side_tabs_alpha", title: "Side tabs alpha" }
   const beta = { id: "ses_side_tabs_beta", title: "Side tabs beta" }
   await openSession(page, {
@@ -1997,7 +1964,7 @@ test("⌘W in the side panel closes its last New tab with the panel, and only th
   await openSession(page, { name: "SideCloseNewTab", sessions: [alpha, beta] })
 
   const panel = page.locator("#review-panel")
-  const toggle = page.getByRole("button", { name: "Toggle review", exact: true })
+  const toggle = page.getByRole("button", { name: "Toggle side panel", exact: true })
   const composer = page.getByRole("textbox", { name: "Prompt", exact: true })
   const alphaTab = page.locator(`[data-titlebar-tab-slot]:has(a[href="${sessionHref(alpha.id)}"])`)
 
@@ -2140,8 +2107,9 @@ test("the Windows menu shares the vertical sidebar's icon lane", async ({ page }
   await expect.poll(async () => [(await menu.boundingBox())?.x, (await home.boundingBox())?.x]).toEqual([19, 19])
 })
 
-// #65864: Linux hides the top titlebar in vertical tabs and Inbox, so the app menu moves into the sidebar header.
-test("the Linux app menu renders in the vertical sidebar header without duplicating", async ({ page }) => {
+// Linux's window controls stand over our titlebar, as on Windows, so it stays with vertical tabs and Inbox and holds the
+// app menu.
+test("the Linux app menu stays in the titlebar above the sidebar, once", async ({ page }) => {
   await mockWorkspace(page, {
     name: "LinuxMenu",
     sessions: [],
@@ -2149,9 +2117,7 @@ test("the Linux app menu renders in the vertical sidebar header without duplicat
   })
   await page.goto(`/e2e/utils/windows-menu.html?${new URLSearchParams({ server: SERVER, os: "linux" })}`)
 
-  const button = page
-    .locator('[data-slot="sidebar-header"]')
-    .getByRole("button", { name: "OpenRho menu", exact: true })
+  const button = page.getByRole("button", { name: "OpenRho menu", exact: true })
 
   const home = page.locator('[data-action="vertical-tabs-home"] svg')
   await expect(home).toBeVisible()
@@ -2174,7 +2140,8 @@ for (const row of [
     name: "a bottom titlebar",
     width: 700,
     settings: { general: { mobileTitlebarPosition: "bottom" } },
-    position: { x: 14, y: 14 },
+    // OpenRho's page header stays on top in a narrow window, whatever this setting says, and takes the buttons.
+    position: { x: 14, y: 19 },
   },
 ]) {
   test(`macOS traffic lights center on the header line with ${row.name}`, async ({ page }) => {
@@ -2264,16 +2231,16 @@ test("loads a tab's transcript while the pointer rests on it, and not when it pa
 
 test("⌘W in a focused Context tab closes it, then the panel, and keeps the session tab", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  const alpha = { id: "ses_side_context_alpha", title: "Side context alpha" }
+  const alpha = { id: "ses_side_context_alpha", title: "Side context alpha", cost: 1.25 }
   const beta = { id: "ses_side_context_beta", title: "Side context beta" }
   await openSession(page, { name: "SideCloseContext", sessions: [alpha, beta] })
 
   const panel = page.locator("#review-panel")
-  const toggle = page.getByRole("button", { name: "Toggle review", exact: true })
+  const toggle = page.getByRole("button", { name: "Toggle side panel", exact: true })
   const context = panel.getByRole("tab", { name: "Context", exact: true })
   const alphaTab = page.locator(`[data-titlebar-tab-slot]:has(a[href="${sessionHref(alpha.id)}"])`)
 
-  await page.getByRole("button", { name: "Toggle session context" }).click()
+  await page.getByRole("button", { name: "Toggle chat context" }).click()
   await expect(context).toHaveAttribute("aria-selected", "true")
   await panel.click({ position: { x: 100, y: 300 } })
   await page.keyboard.press("ControlOrMeta+w")
@@ -2287,7 +2254,7 @@ test("with the side panel open, ⌘W closes its tabs from anywhere, ⌥⌘W the 
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  const directory = "C:/OpenCode/SideCloseAnywhere"
+  const directory = "C:/OpenRho/SideCloseAnywhere"
   const alpha = { id: "ses_side_anywhere_alpha", title: "Side anywhere alpha" }
   const beta = { id: "ses_side_anywhere_beta", title: "Side anywhere beta" }
   await openSession(page, {
@@ -2343,7 +2310,7 @@ const holdClock = (page: Page) => page.evaluate(() => Date.now()).then((now) => 
 // Closes Alpha's side tabs with ⌘W until the side panel empties and collapses, as an overshooting hand would.
 async function emptySidePanel(page: Page, beforeLastClose?: () => Promise<void>) {
   await page.setViewportSize({ width: 1440, height: 900 })
-  const directory = "C:/OpenCode/SideCloseOvershoot"
+  const directory = "C:/OpenRho/SideCloseOvershoot"
   const alpha = { id: "ses_side_close_alpha", title: "Side close alpha" }
   const beta = { id: "ses_side_close_beta", title: "Side close beta" }
   await openSession(page, {
@@ -2381,7 +2348,7 @@ test("opening a session from the inbox keeps the list's scroll position and rows
   const sessions = Array.from({ length: 24 }, (_, index) => ({
     id: `ses_inbox_${String(index).padStart(2, "0")}`,
     title: `Inbox session ${index}`,
-    directory: index === 14 ? "C:/OpenCode/Inbox/worktrees/unopened" : "C:/OpenCode/Inbox",
+    directory: index === 14 ? "C:/OpenRho/Inbox/worktrees/unopened" : "C:/OpenRho/Inbox",
     time: { created: T0, updated: T0 + 100 - index, idle: T0 + index, viewed: T0 + 100 },
   }))
 
@@ -2392,10 +2359,10 @@ test("opening a session from the inbox keeps the list's scroll position and rows
     seed: {
       settings: { appearance: { tabLayout: "inbox" } },
       tabs: [],
-      storage: { "opencode.global.dat:sidebar.inbox": { workingExpanded: true } },
+      storage: { "openrho.global.dat:sidebar.inbox": { workingExpanded: true } },
     },
   })
-  await page.goto("/")
+  await page.goto(ALL_CHATS)
 
   const list = page.locator('[data-slot="sidebar-inbox-scroll"]')
   const items = list.locator('[data-slot="sidebar-inbox-item"]')
@@ -2407,7 +2374,7 @@ test("opening a session from the inbox keeps the list's scroll position and rows
   await list.evaluate((element) => element.scrollTo(0, element.scrollHeight))
   await expect(target).toBeInViewport({ ratio: 1 })
   // Git metadata must load for an unopened worktree, not only after selecting its session.
-  await target.locator('[data-component="tooltip-v2-trigger"]:has(use[href="#opencode-v2-icon-branch"])').hover()
+  await target.locator('[data-component="tooltip-v2-trigger"]:has(use[href="#openrho-v2-icon-branch"])').hover()
   await expect(page.getByRole("tooltip")).toHaveText("dev")
   const offset = await list.evaluate((element) => element.scrollTop)
   expect(offset).toBeGreaterThan(0)
@@ -2431,14 +2398,14 @@ test("the inbox opens sessions without tabs and ignores the tab shortcuts", asyn
     seed: { settings: { appearance: { tabLayout: "inbox" } }, tabs: [] },
     onPrompt: (input) => void prompts.push(input.sessionID),
   })
-  await page.goto("/")
+  await page.goto(ALL_CHATS)
 
   const rows = page.locator('[data-slot="sidebar-inbox"] [data-slot="sidebar-inbox-item"]')
 
   const editor = page.locator('[data-component="composer-editor"]')
 
   const storedTabs = async () =>
-    JSON.parse((await page.evaluate(() => localStorage.getItem("opencode.window.browser.dat:tabs"))) ?? "[]")
+    JSON.parse((await page.evaluate(() => localStorage.getItem("openrho.window.browser.dat:tabs"))) ?? "[]")
 
   await rows.filter({ hasText: a.title }).click()
   await expectPath(page, sessionHref(a.id))
@@ -2471,7 +2438,7 @@ test("renaming an inbox card updates the same session on Home", async ({ page })
     ],
     seed: { settings: { appearance: { tabLayout: "inbox" } }, tabs: [] },
   })
-  await page.goto("/")
+  await page.goto(ALL_CHATS)
   const inbox = page.locator('[data-slot="sidebar-inbox"]')
 
   const home = page.locator('[data-component="home-session-row-container"][data-session-id="ses_rename_inbox"]')
@@ -2567,7 +2534,7 @@ test("the inbox index asks the server for unarchived sessions only", async ({ pa
     )
   })
 
-  await page.goto("/")
+  await page.goto(ALL_CHATS)
 
   expect(new URL((await index).url()).searchParams.get("archived")).toBe("false")
   await expect(page.locator('[data-slot="sidebar-inbox-item"]')).toHaveText([/Unarchived inbox session/])
@@ -2595,10 +2562,10 @@ test("the inbox lists archived sessions in a collapsed section and pins sessions
     seed: {
       settings: { appearance: { tabLayout: "inbox" } },
       tabs: [],
-      storage: { "opencode.global.dat:sidebar.inbox": { workingExpanded: true } },
+      storage: { "openrho.global.dat:sidebar.inbox": { workingExpanded: true } },
     },
   })
-  await page.goto("/")
+  await page.goto(ALL_CHATS)
 
   const inbox = page.locator('[data-slot="sidebar-inbox"]')
 
@@ -2624,6 +2591,7 @@ test("the inbox lists archived sessions in a collapsed section and pins sessions
     "Pin",
     "Mark as read",
     "Copy",
+    "Copy chat",
     "Export…",
     "Archive",
     "Delete…",
@@ -2634,7 +2602,7 @@ test("the inbox lists archived sessions in a collapsed section and pins sessions
 
   const recent = inbox.getByRole("group", { name: "Recent", exact: true }).locator('[data-slot="sidebar-inbox-item"]')
 
-  const pinIcon = 'use[href="#opencode-v2-icon-pin"]'
+  const pinIcon = 'use[href="#openrho-v2-icon-pin"]'
 
   const pin = inbox.locator(pinIcon)
 
@@ -2680,7 +2648,7 @@ test("opening an archived session peeks it under collapsed Archived instead of l
     seed: {
       settings: { appearance: { tabLayout: "inbox" } },
       tabs: [],
-      storage: { "opencode.global.dat:sidebar.inbox": { workingExpanded: true, archivedExpanded: false } },
+      storage: { "openrho.global.dat:sidebar.inbox": { workingExpanded: true, archivedExpanded: false } },
     },
   })
 
@@ -2729,11 +2697,11 @@ test("an archived session that asks a question joins Needs attention and goes ba
     seed: {
       settings: { appearance: { tabLayout: "inbox" } },
       tabs: [],
-      storage: { "opencode.global.dat:sidebar.inbox": { workingExpanded: true } },
+      storage: { "openrho.global.dat:sidebar.inbox": { workingExpanded: true } },
     },
   })
 
-  await page.goto("/")
+  await page.goto(ALL_CHATS)
 
   const inbox = page.locator('[data-slot="sidebar-inbox"]')
 
@@ -2763,7 +2731,7 @@ test("an archived session that asks a question joins Needs attention and goes ba
           fields: [{ key: "answer", type: "string", title: "Answer" }],
         },
       },
-    } satisfies Extract<OpenCodeEvent, { type: "form.created" }>,
+    } satisfies Extract<OpenRhoEvent, { type: "form.created" }>,
   ])
 
   await expect(needs).toHaveText([/Clean email inbox/])
@@ -2783,7 +2751,7 @@ test("an archived session that asks a question joins Needs attention and goes ba
       created: T0 + 10 * 60_000,
       location: { directory: workspace.directory },
       data: { sessionID: "ses_asking_archived", id: "form_archived_question", answer: { answer: "yes" } },
-    } satisfies Extract<OpenCodeEvent, { type: "form.replied" }>,
+    } satisfies Extract<OpenRhoEvent, { type: "form.replied" }>,
   ])
 
   await expect(needs).toHaveCount(0)
@@ -2817,7 +2785,7 @@ test("in the inbox, ⌘1-9 and option arrows move through sessions in the order 
     ],
     seed: { settings: { appearance: { tabLayout: "inbox" } }, tabs: [] },
   })
-  await page.goto("/")
+  await page.goto(ALL_CHATS)
 
   const rows = page.locator('[data-slot="sidebar-inbox"] [data-slot="sidebar-inbox-item"]')
 
@@ -2862,10 +2830,10 @@ test("the inbox list's own menu moves Working between the bottom shelf and above
     seed: {
       settings: { appearance: { tabLayout: "inbox" } },
       tabs: [],
-      storage: { "opencode.global.dat:sidebar.inbox": { workingExpanded: true, archivedExpanded: true } },
+      storage: { "openrho.global.dat:sidebar.inbox": { workingExpanded: true, archivedExpanded: true } },
     },
   })
-  await page.goto("/")
+  await page.goto(ALL_CHATS)
 
   const inbox = page.locator('[data-slot="sidebar-inbox"]')
 
@@ -2889,7 +2857,7 @@ test("the inbox list's own menu moves Working between the bottom shelf and above
 
   await inbox.getByRole("button", { name: "Archived", exact: true }).click({ button: "right" })
   await expect(page.getByRole("menuitemradio")).toHaveCount(0)
-  await page.getByRole("menuitem", { name: "Working sessions", exact: true }).click()
+  await page.getByRole("menuitem", { name: "Working chats", exact: true }).click()
   await expect(page.getByRole("menuitemradio", { name: "Pinned to the bottom" })).toBeChecked()
   await page.getByRole("menuitemradio", { name: "Above archived" }).click()
 
@@ -2908,7 +2876,7 @@ test("the inbox list's own menu moves Working between the bottom shelf and above
     /Archived inbox session/,
   ])
   await inbox.getByRole("button", { name: "Working", exact: true }).click({ button: "right" })
-  await page.getByRole("menuitem", { name: "Working sessions", exact: true }).click()
+  await page.getByRole("menuitem", { name: "Working chats", exact: true }).click()
   await page.getByRole("menuitemradio", { name: "Pinned to the bottom" }).click()
   await expect(shelf.locator('[data-slot="sidebar-inbox-item"]')).toHaveText([/Working inbox session/])
 })
@@ -2930,11 +2898,11 @@ test("a working session finishing in the inbox shelf leaves the list where it wa
     seed: {
       settings: { appearance: { tabLayout: "inbox" } },
       tabs: [],
-      storage: { "opencode.global.dat:sidebar.inbox": { workingExpanded: true, recentExpanded: true } },
+      storage: { "openrho.global.dat:sidebar.inbox": { workingExpanded: true, recentExpanded: true } },
     },
   })
 
-  await page.goto("/")
+  await page.goto(ALL_CHATS)
 
   const inbox = page.locator('[data-slot="sidebar-inbox"]')
   const list = inbox.locator('[data-slot="sidebar-inbox-scroll"]')
@@ -2972,7 +2940,7 @@ test("a working session finishing in the inbox shelf leaves the list where it wa
       location: { directory: workspace.directory },
       durable: { aggregateID: "ses_finish_working", seq: 1, version: 1 },
       data: { sessionID: "ses_finish_working" },
-    } satisfies Extract<OpenCodeEvent, { type: "session.execution.succeeded" }>,
+    } satisfies Extract<OpenRhoEvent, { type: "session.execution.succeeded" }>,
   ])
 
   // The finished run is the newest unread result, at the top of Recent, and the list stays at the top to show it.
@@ -3000,21 +2968,21 @@ test("deleting from the inbox closes its dialog at once and a slow delete leaves
     seed: { settings: { appearance: { tabLayout: "inbox" } }, tabs: [] },
   })
   const remove = await holdRoute(page, /\/api\/session\/ses_delete_target(\?|$)/, { method: "DELETE" })
-  await page.goto("/")
+  await page.goto(ALL_CHATS)
 
   const rows = page.locator('[data-slot="sidebar-inbox"] [data-slot="sidebar-inbox-item"]')
   await expect(rows).toHaveCount(2)
   await rows.filter({ hasText: "Deleted inbox session" }).click({ button: "right" })
   await page.getByRole("menuitem", { name: "Delete…", exact: true }).click()
 
-  const confirm = page.getByRole("dialog", { name: "Delete session" })
-  await confirm.getByRole("button", { name: "Delete session", exact: true }).click()
+  const confirm = page.getByRole("dialog", { name: "Delete chat" })
+  await confirm.getByRole("button", { name: "Delete chat", exact: true }).click()
   await remove.arrived
   await expect(confirm).toHaveCount(0)
   await expect(rows).toHaveCount(1)
   await expect(rows).toContainText("Kept inbox session")
 
-  await page.getByRole("button", { name: "Search sessions", exact: true }).click()
+  await page.getByRole("button", { name: "Search chats", exact: true }).click()
   const search = page.getByRole("dialog")
   await expect(search.getByRole("combobox")).toBeFocused()
 
@@ -3040,7 +3008,7 @@ test("opening a working session expands its shelf, and collapsing it keeps only 
     sessionStatus: { ses_working_selected: { type: "running" }, ses_working_other: { type: "running" } },
     seed: {
       settings: { appearance: { tabLayout: "inbox" } },
-      storage: { "opencode.global.dat:sidebar.inbox": { workingExpanded: false } },
+      storage: { "openrho.global.dat:sidebar.inbox": { workingExpanded: false } },
     },
   })
 
@@ -3098,10 +3066,10 @@ test("sessions opened from Home and Search get a temporary Current session row w
     seed: {
       settings: { appearance: { tabLayout: "inbox" } },
       tabs: [],
-      storage: { "opencode.global.dat:sidebar.inbox": { workingExpanded: true } },
+      storage: { "openrho.global.dat:sidebar.inbox": { workingExpanded: true } },
     },
   })
-  await page.goto("/")
+  await page.goto(ALL_CHATS)
 
   const inbox = page.locator('[data-slot="sidebar-inbox"]')
 
@@ -3117,7 +3085,7 @@ test("sessions opened from Home and Search get a temporary Current session row w
   await expectPath(page, sessionHref("ses_current_recent"))
   await expect(rows).toHaveCount(10)
   await expect(rows.filter({ hasText: "Recent inbox session" })).toHaveAttribute("data-state", "active")
-  await page.getByRole("button", { name: "Search sessions", exact: true }).click()
+  await page.getByRole("button", { name: "Search chats", exact: true }).click()
 
   const dialog = page.getByRole("dialog")
 
@@ -3161,7 +3129,7 @@ test("the inbox lists unread results in Recent by when they settled, and reading
     ],
     seed: { settings: { appearance: { tabLayout: "inbox" } }, tabs: [] },
   })
-  await page.goto("/")
+  await page.goto(ALL_CHATS)
 
   const inbox = page.locator('[data-slot="sidebar-inbox"]')
 
@@ -3267,13 +3235,13 @@ test("the inbox waits for initial requests and orders attention by waiting age r
   // had already started, so they are not announced.
   const running = await holdRoute(page, /\/api\/session\/active(?:\?|$)/)
 
-  await page.goto("/")
+  await page.goto(ALL_CHATS)
   await Promise.all([pending.arrived, running.arrived])
 
   const inbox = page.locator('[data-slot="sidebar-inbox"]')
 
   await expect(inbox).toHaveAttribute("aria-busy", "true")
-  await expect(inbox.getByText("Sessions you work on will appear here", { exact: true })).toHaveCount(0)
+  await expect(inbox.getByText("Chats you work on will appear here", { exact: true })).toHaveCount(0)
   const checked = page.waitForResponse(/\/api\/session\/ses_waiting_old\/permission(?:\?|$)/)
   pending.release()
   await checked
@@ -3301,7 +3269,7 @@ test("the inbox waits for initial requests and orders attention by waiting age r
           fields: [{ key: "library", type: "string", title: "Library" }],
         },
       },
-    } satisfies Extract<OpenCodeEvent, { type: "form.created" }>,
+    } satisfies Extract<OpenRhoEvent, { type: "form.created" }>,
   ])
   await expect(needs).toContainText(["Oldest waiting session", "Newer waiting session", "New live question"])
   await expect(needs.filter({ hasText: "New live question" })).toContainText("2m")
@@ -3367,7 +3335,7 @@ async function mockGaveUpPermission(page: Page, tabLayout: "horizontal" | "inbox
     },
     seed: {
       settings: { appearance: { tabLayout }, permissions: { autoApprove: true } },
-      storage: { "opencode.global.dat:sidebar.inbox": { workingExpanded: true } },
+      storage: { "openrho.global.dat:sidebar.inbox": { workingExpanded: true } },
     },
   })
   await page.route(new RegExp(`/api/session/${b.id}/permission/${permissionID}/reply(\\?|$)`), async (route) => {
@@ -3389,7 +3357,7 @@ async function mockGaveUpPermission(page: Page, tabLayout: "horizontal" | "inbox
 test("tab groups reorder without color drift, collapse and auto-expand on navigation, and combine by dwelling into manual groups", async ({
   page,
 }) => {
-  const dirA = "C:/OpenCode/TabGroupsA"
+  const dirA = "C:/OpenRho/TabGroupsA"
   const dirB = "/srv/tab-groups-b"
   const localOne = session({ id: "ses_tg_local_1", directory: dirA, title: "Local alpha" })
   const localTwo = session({ id: "ses_tg_local_2", directory: dirA, title: "Local beta" })
@@ -3440,7 +3408,7 @@ test("tab groups reorder without color drift, collapse and auto-expand on naviga
 
   // Inline search filters open tabs in place without showing closed/recent results underneath.
   // The global Search sessions button stays above the inline open-tab filter.
-  await expect(sidebar.getByRole("button", { name: "Search sessions", exact: true })).toBeVisible()
+  await expect(sidebar.getByRole("button", { name: "Search chats", exact: true })).toBeVisible()
   const filterInput = sidebar.getByRole("textbox", { name: "Filter tabs", exact: true })
   await filterInput.fill("Remote gamma")
   await expect(remoteTab).toBeVisible()
@@ -3538,7 +3506,7 @@ test("tab groups reorder without color drift, collapse and auto-expand on naviga
 test("closing the current tab in server groups selects the next visible row and keeps the group order", async ({
   page,
 }) => {
-  const dirA = "C:/OpenCode/TabGroupsClose"
+  const dirA = "C:/OpenRho/TabGroupsClose"
   const dirB = "/srv/tab-groups-close"
   const localOne = session({ id: "ses_tgc_local_1", directory: dirA, title: "Local first" })
   const localTwo = session({ id: "ses_tgc_local_2", directory: dirA, title: "Local second" })

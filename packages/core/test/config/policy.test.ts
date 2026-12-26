@@ -1,26 +1,23 @@
 import { describe, expect } from "bun:test"
 import path from "node:path"
-import { Document, Event, Info, type Entry } from "@opencode/schema/config"
-import { ConfigPolicy } from "@opencode/schema/config/policy"
-import { Permission } from "@opencode/core/permission"
-import { Config } from "@opencode/core/config"
-import { Environment, makeMemoryDriver } from "@opencode/core/environment/index"
-import { Integration } from "@opencode/core/integration"
-import { Machines } from "@opencode/core/machine/machines"
-import { Workspace } from "@opencode/core/workspace"
-import { ConfigPolicyPlugin } from "@opencode/core/config/plugin/policy"
-import { ManagedPolicy } from "@opencode/core/managed-policy"
-import { Bus } from "@opencode/core/bus"
-import { Plugin } from "@opencode/core/plugin"
-import { PluginHost } from "@opencode/core/plugin/host"
-import { Provider } from "@opencode/core/provider"
-import { Credential } from "@opencode/core/credential"
-import { ConfigIntegration } from "@opencode/core/config/integration"
-import { WebSearch } from "@opencode/core/websearch"
-import { WebSearchExa } from "@opencode/core/plugin/websearch/exa"
-import { WebSearchTinyFish } from "@opencode/core/plugin/websearch/tinyfish"
+import { Document, Event, Info, type Entry } from "@openrho/schema/config"
+import { ConfigPolicy } from "@openrho/schema/config/policy"
+import { Permission } from "@openrho/core/permission"
+import { Config } from "@openrho/core/config"
+import { Environment, makeMemoryDriver } from "@openrho/core/environment/index"
+import { Integration } from "@openrho/core/integration"
+import { Machines } from "@openrho/core/machine/machines"
+import { Workspace } from "@openrho/core/workspace"
+import { ConfigPolicyPlugin } from "@openrho/core/config/plugin/policy"
+import { ManagedPolicy } from "@openrho/core/managed-policy"
+import { Bus } from "@openrho/core/bus"
+import { Plugin } from "@openrho/core/plugin"
+import { PluginHost } from "@openrho/core/plugin/host"
+import { Provider } from "@openrho/core/provider"
+import { Credential } from "@openrho/core/credential"
+import { ConfigIntegration } from "@openrho/core/config/integration"
+import { WebSearch } from "@openrho/core/websearch"
 import { Effect, Schema } from "effect"
-import { FetchHttpClient } from "effect/http"
 import { waitUntil } from "../lib/eventually"
 import { testEffect } from "../lib/effect"
 import { makeWorker } from "../fixture/machine-worker"
@@ -96,6 +93,15 @@ describe("ConfigPolicyPlugin.Plugin", () => {
       expect(evaluate(entries, "shell", ["git push origin main"]).effect).toBe("deny")
       expect(evaluate(entries, "shell", ["ls"]).effect).toBe("deny")
       expect(evaluate(entries, "edit", ["notes.md"]).effect).toBe("allow")
+    }),
+  )
+
+  it.effect("keeps a tool.use policy under an earlier release's name for a tool", () =>
+    Effect.sync(() => {
+      const earlier = ["open", "code_"].join("")
+      const entries = [document(tool("deny", `${earlier}session_move:*`))]
+      expect(evaluate(entries, "openrho_session_move", ["*"]).effect).toBe("deny")
+      expect(evaluate(entries, "openrho_session_list", ["*"]).effect).toBe("allow")
     }),
   )
 
@@ -325,16 +331,16 @@ describe("ConfigPolicyPlugin.Plugin", () => {
       const bus = yield* Bus.Service
       const test = yield* Config.Test
       const host = yield* PluginHost.make(yield* Plugin.Service, "test")
-      const opencode = Integration.ID.make("opencode")
+      const openrho = Integration.ID.make("opencode")
       yield* catalog.transform((catalog) => catalog.update(Provider.ID.openai, () => {}))
       yield* ConfigPolicyPlugin.Plugin.effect(host)
       expect(yield* catalog.get(Provider.ID.openai)).toBeDefined()
 
-      yield* test.integration?.(opencode, organizationPolicy([provider("deny", "openai")])) ?? Effect.void
+      yield* test.integration?.(openrho, organizationPolicy([provider("deny", "openai")])) ?? Effect.void
       yield* bus.publish(Event.Updated, {})
       yield* waitUntil(catalog.get(Provider.ID.openai).pipe(Effect.map((provider) => provider === undefined)))
 
-      yield* test.integration?.(opencode, undefined) ?? Effect.void
+      yield* test.integration?.(openrho, undefined) ?? Effect.void
       yield* bus.publish(Event.Updated, {})
       yield* waitUntil(catalog.get(Provider.ID.openai).pipe(Effect.map((provider) => provider !== undefined)))
     }).pipe(Effect.provide(Config.testLayer())),
@@ -354,7 +360,7 @@ describe("integration policy", () => {
         execute: () => Effect.succeed([]),
       })
       yield* catalog.transform((catalog) => {
-        // The signed-out free tier enables OpenCode without any connection.
+        // The signed-out free tier enables OpenRho without any connection.
         catalog.update(Provider.ID.opencode, (provider) => {
           provider.activation = "enabled"
         })
@@ -362,7 +368,7 @@ describe("integration policy", () => {
         catalog.update(Provider.ID.anthropic, (provider) => {
           provider.activation = "enabled"
         })
-        // A provider authored in opencode.json.
+        // A provider authored in openrho.json.
         catalog.update(Provider.ID.make("my-llm"), (provider) => {
           provider.activation = "enabled"
         })
@@ -452,13 +458,13 @@ describe("integration policy", () => {
             type: "document",
             integrationID: origin,
             info: decode({
-              providers: { "acme-gateway": { package: "@opencode/ai/providers/openai-compatible", models: {} } },
+              providers: { "acme-gateway": { package: "@openrho/ai/providers/openai-compatible", models: {} } },
             }),
           }),
           new Document({
             type: "document",
             info: decode({
-              providers: { "my-llm": { package: "@opencode/ai/providers/openai-compatible", models: {} } },
+              providers: { "my-llm": { package: "@openrho/ai/providers/openai-compatible", models: {} } },
             }),
           }),
         ])
@@ -473,12 +479,10 @@ describe("integration policy", () => {
     Effect.gen(function* () {
       const websearch = yield* WebSearch.Service
       const host = yield* PluginHost.make(yield* Plugin.Service, "test")
-      // TinyFish needs no API key, so it is offered until a policy removes it.
-      yield* Effect.all([WebSearchExa.Plugin.effect(host), WebSearchTinyFish.Plugin.effect(host)]).pipe(
-        Effect.provide(FetchHttpClient.layer),
-      )
       yield* host.websearch.transform((editor) =>
-        editor.add({ id: WebSearch.ID.make("acme-search"), name: "Acme Search", execute: () => Effect.succeed([]) }),
+        ["exa", "acme-search"].forEach((id) =>
+          editor.add({ id: WebSearch.ID.make(id), name: id, execute: () => Effect.succeed([]) }),
+        ),
       )
       yield* addPlugin([
         document(

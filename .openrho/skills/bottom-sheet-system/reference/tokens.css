@@ -1,0 +1,132 @@
+/* Default design tokens and minimal surface primitives for bottom-sheet-system.
+   Alias these --ds-* variables to your design tokens, or load this file before sheet.css. */
+/* `hidden` must win over the display values below and in your components */
+[hidden] { display: none !important; }
+
+:root {
+  /* spacing, geometry, tap target, layer */
+  --ds-space-1: 4px;
+  --ds-space-2: 8px;
+  --ds-space-3: 12px;
+  --ds-space-4: 16px;
+  --ds-radius-m: 12px;
+  --ds-radius-l: 28px;
+  --ds-tap: 44px;
+  --ds-z-sheet: 30;
+
+  /* widths */
+  --ds-width-form: 420px;
+  --ds-width-drawer-min: 320px;   /* desktop drawer never narrower: the form breaks below 320px */
+  --ds-width-drawer: 440px;       /* desktop drawer default width */
+  --ds-width-drawer-max: 40vw;    /* desktop drawer never wider: keeps the underlying list visible */
+
+  /* bottom sheet heights (% of visible viewport height) and dismiss share */
+  --ds-sheet-peek: 15;
+  --ds-sheet-half: 50;
+  --ds-sheet-full: 92;
+  --ds-sheet-dismiss: 0.5;        /* slow drag below the lowest height closes past 50% of it */
+
+  /* colours and floating surface */
+  --ds-surface-float: rgba(255, 255, 255, 0.88);
+  --ds-ink: #141416;
+  --ds-soft: rgba(20, 20, 22, 0.45);
+  --ds-border: rgba(20, 20, 22, 0.1);
+  --ds-accent: #141416;
+  --ds-accent-ink: #ffffff;
+  --ds-danger: #c62828;
+  --ds-scrim: rgba(0, 0, 0, 0.28);
+  --ds-scrim-blur: 4px;
+  --ds-shadow: 0 16px 40px rgba(0, 0, 0, 0.16);
+
+  /* motion */
+  --ds-motion-instant: 100ms;
+  --ds-motion-quick: 140ms;
+  --ds-dur: 240ms;
+  --ds-dur-slow: 320ms;
+  --ds-motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ds-motion-ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ds-motion-flick: 0.5;         /* px per ms: release faster than this is a flick */
+  /* zero-overshoot settle spring (stiffness 273.4, damping 33.07, mass 1, 0% overshoot) */
+  --ds-motion-spring-settle: linear(0, 0.0351, 0.1082, 0.2057, 0.3029, 0.4036, 0.4915, 0.5753, 0.6444, 0.7076, 0.7582, 0.8034, 0.8389, 0.8701, 0.8942, 0.9152, 0.9313, 0.9452, 0.9558, 0.9649, 0.9718, 0.9776, 0.9821, 0.9858, 0.9887, 0.9911, 0.9929, 0.9944, 0.9955, 1);
+  --ds-motion-spring-settle-duration: 479ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ds-surface-float: rgba(28, 28, 32, 0.9);
+    --ds-ink: #f4f4f6;
+    --ds-soft: rgba(244, 244, 246, 0.45);
+    --ds-border: rgba(255, 255, 255, 0.12);
+    --ds-accent: #f4f4f6;
+    --ds-accent-ink: #141416;
+    --ds-scrim: rgba(0, 0, 0, 0.5);
+  }
+}
+
+/* Minimal surface primitives (replace with your design system's classes if you already have them) */
+.ds-float {
+  background: var(--ds-surface-float);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--ds-border);
+  box-shadow: var(--ds-shadow);
+  color: var(--ds-ink);
+}
+.ds-sheet {
+  left: var(--ds-space-2);
+  right: var(--ds-space-2);
+  bottom: var(--ds-space-2);
+  border-radius: var(--ds-radius-l);
+  padding: 0 var(--ds-space-4) var(--ds-space-4);
+  box-sizing: border-box;
+}
+.ds-grab {
+  display: block;
+  width: 36px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--ds-soft);
+}
+.ds-scrim {
+  inset: 0;
+  background: var(--ds-scrim);
+  backdrop-filter: blur(var(--ds-scrim-blur));
+  -webkit-backdrop-filter: blur(var(--ds-scrim-blur));
+}
+.ds-dialog {
+  border-radius: var(--ds-radius-l);
+  padding: var(--ds-space-4);
+  box-sizing: border-box;
+}
+.ds-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--ds-space-2);
+  margin-top: var(--ds-space-4);
+}
+.ds-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--ds-tap);
+  padding: 0 var(--ds-space-4);
+  border-radius: var(--ds-radius-m);
+  border: 1px solid var(--ds-border);
+  background: transparent;
+  color: var(--ds-ink);
+  font: inherit;
+  cursor: pointer;
+}
+.ds-btn.ds-primary {
+  background: var(--ds-accent);
+  color: var(--ds-accent-ink);
+  border-color: transparent;
+}
+.ds-btn.ds-danger {
+  background: var(--ds-danger);
+  color: #ffffff;
+  border-color: transparent;
+}
+.ds-btn.ds-wide {
+  width: 100%;
+}

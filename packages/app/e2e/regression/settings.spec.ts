@@ -1,9 +1,9 @@
+import { ALL_CHATS } from "../../src/openrho/home-start"
 import { expect, test, type Page } from "@playwright/test"
-import type { ConfigEntry, OpenCodeEvent, SessionMessageInfo, WorktreeDirectory } from "@opencode/client/promise"
+import type { ConfigEntry, OpenRhoEvent, SessionMessageInfo, WorktreeDirectory } from "@openrho/client/promise"
 import { NO_PROVIDER, REMOTE_SERVER, SERVER, holdRoute, project, seed, session } from "../utils/app"
-import { mockMissingLocation, mockOpenCodeServer } from "../utils/mock-server"
+import { mockMissingLocation, mockOpenRhoServer } from "../utils/mock-server"
 import { mockRemoteServer, mockWorkspace, openSession, openSettings, type WorkspaceInput } from "../utils/workspace"
-import { CONSOLE_URL, consoleGateway, consoleSignIn } from "../utils/console"
 import { recordNotifications } from "../utils/notifications"
 import { installSseTransport } from "../utils/sse-transport"
 import { APP_READY_TIMEOUT } from "../utils/waits"
@@ -22,7 +22,7 @@ const sandboxes = Array.from({ length: 12 }, (_, index) => `${directory}/workspa
 const override =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Crect width='16' height='16' fill='red'/%3E%3C/svg%3E"
 
-const contributors = "https://api.github.com/repos/anomalyco/opencode/contributors?anon=1&per_page=1"
+const contributors = "https://api.github.com/repos/rhobear75/rho/contributors?anon=1&per_page=1"
 
 test.use({ serviceWorkers: "block" })
 
@@ -34,8 +34,8 @@ function open(page: Page, input: Partial<WorkspaceInput> = {}) {
     project: { icon: { color: "orange", override }, commands: { start: "echo setup" }, sandboxes },
     provider: NO_PROVIDER,
     configEntries: [
-      { type: "document", path: "/home/test/.config/opencode/opencode.jsonc", info: { shell: "/bin/zsh" } },
-      { type: "directory", path: "/home/test/.config/opencode" },
+      { type: "document", path: "/home/test/.config/openrho/openrho.jsonc", info: { shell: "/bin/zsh" } },
+      { type: "directory", path: "/home/test/.config/openrho" },
     ],
     shells: [
       { path: "/bin/zsh", name: "zsh", acceptable: true },
@@ -102,7 +102,7 @@ test("Ctrl+, opens settings as soon as the app loads", async ({ page }) => {
     sessions: [],
     seed: { tabs: [] },
   })
-  await page.goto("/")
+  await page.goto(ALL_CHATS)
   await page.keyboard.press("Control+,")
   await expect(page.getByTestId("settings-screen")).toBeVisible()
   await expect(page).toHaveURL("/settings")
@@ -123,7 +123,7 @@ test("Ctrl+Shift+, pops settings into its own window, which has no button for it
 
 test("a settings page survives refresh", async ({ page }) => {
   const { settings } = await open(page)
-  const appearance = settings.getByRole("tab", { name: "Appearance", exact: true })
+  const appearance = settings.getByRole("tab", { name: "Look", exact: true })
   await appearance.click()
   await expect(page).toHaveURL("/settings?tab=appearance")
   await page.reload()
@@ -136,8 +136,7 @@ const arabic = /\/(?:_assets\/ar-[\w-]+\.js|i18n\/ar\.ts)(?:\?|$)/
 
 async function pickArabic(page: Page) {
   const { settings } = await open(page)
-  await settings.locator('[data-action="settings-language"]').click()
-  await page.getByRole("listbox").getByRole("option", { name: "العربية", exact: true }).click()
+  await settings.getByRole("combobox", { name: "Language", exact: true }).selectOption({ label: "العربية" })
 
   return settings
 }
@@ -165,7 +164,7 @@ test("a language whose chunk fails to load keeps English and says so", async ({ 
   await expect(page.getByText("Failed to load العربية", { exact: true })).toBeVisible()
   await expect(settings.getByText("Language", { exact: true })).toBeVisible()
   await expect(page.locator("html")).toHaveAttribute("dir", "ltr")
-  await expect(settings.locator('[data-action="settings-language"]')).toContainText("English")
+  await expect(settings.getByRole("combobox", { name: "Language", exact: true })).toHaveValue("en")
 })
 
 test("Questions settings default independently of old Permissions settings and survive reload", async ({ page }) => {
@@ -180,17 +179,21 @@ test("Questions settings default independently of old Permissions settings and s
 
   await settings.getByRole("tab", { name: "Notifications", exact: true }).click()
   await expect(settings.locator('[data-slot="settings-row-title"]')).toHaveText([
-    "Agent",
-    "Permissions",
-    "Questions",
-    "Errors",
-    "Agent",
-    "Permissions",
-    "Questions",
-    "Errors",
-    "Interface",
+    "A chat is done",
+    "A chat needs your yes",
+    "A chat asks you something",
+    "Something went wrong",
+    "Quiet hours",
+    "Calls",
+    "Notes",
+    "A chat is done",
+    "A chat needs your yes",
+    "A chat asks you something",
+    "Something went wrong",
+    "A pull request goes in",
+    "A pull request gets stuck",
   ])
-  const questions = settings.getByRole("switch", { name: "Questions", exact: true })
+  const questions = settings.getByRole("switch", { name: "A chat asks you something", exact: true })
 
   const permissions = settings.locator('[data-action="settings-notifications-permissions"]').getByRole("switch")
 
@@ -200,7 +203,7 @@ test("Questions settings default independently of old Permissions settings and s
 
   await expect(questions).toBeChecked()
   await expect(permissions).not.toBeChecked()
-  await expect(questionSound).toHaveText("Staplebops 05")
+  await expect(questionSound).toHaveText("Tap 05")
   await expect(permissionSound).toHaveText("None")
   await questions.locator("..").locator('[data-slot="switch-control"]').click()
   await expect(questions).not.toBeChecked()
@@ -218,7 +221,7 @@ test("Questions settings default independently of old Permissions settings and s
   await page.getByRole("option", { name: "None", exact: true }).click()
   await expect(questions).toBeChecked()
   await expect(questionSound).toHaveText("None")
-  await settings.getByRole("combobox", { name: "Search", exact: true }).fill("Questions")
+  await settings.getByRole("combobox", { name: "Search", exact: true }).fill("asks you something")
   await expect(settings.locator('[data-setting-target="settings-notifications-questions"]')).toBeVisible()
   await expect(settings.locator('[data-setting-target="settings-sounds-questions"]')).toBeVisible()
 })
@@ -234,19 +237,19 @@ test("request events use real Questions settings without disabling Permissions a
   })
 
   await transport.waitForConnection()
-  // OpenRho's frame opens settings from the chat's account button, where OpenCode went through Home.
-  await page.getByRole("button", { name: "Account and settings", exact: true }).click()
+  // OpenRho's frame opens settings from its side bar, where upstream went through Home.
+  await page.getByRole("button", { name: "Settings", exact: true }).click()
   const settings = page.getByTestId("settings-screen")
 
   await settings.getByRole("tab", { name: "Notifications", exact: true }).click()
-  const questions = settings.getByRole("switch", { name: "Questions", exact: true })
+  const questions = settings.getByRole("switch", { name: "A chat asks you something", exact: true })
 
   await expect(questions).toBeChecked()
 
   const event = (
     kind: "question" | "mcp-elicitation" | "websearch.provider" | "permission",
     index: number,
-  ): OpenCodeEvent => {
+  ): OpenRhoEvent => {
     const base = {
       id: `evt_request_${index}`,
       created: 1700000001000 + index,
@@ -284,7 +287,7 @@ test("request events use real Questions settings without disabling Permissions a
   await transport.send(event("question", 1))
   await expect
     .poll(() => recorded.notifications)
-    .toEqual([{ title: "Question requires an answer", body: "Request notifications" }])
+    .toEqual([{ title: "Asks you something", body: "Request notifications" }])
   await expect.poll(() => recorded.sounds).toEqual([expect.stringContaining("alert-02")])
 
   await settings.locator('[data-action="settings-sounds-questions"]').click()
@@ -295,14 +298,14 @@ test("request events use real Questions settings without disabling Permissions a
   await transport.send(event("mcp-elicitation", 2))
   await expect
     .poll(() => recorded.notifications.map((item) => item.title))
-    .toEqual(["Question requires an answer", "Input requested"])
+    .toEqual(["Asks you something", "Asks you something"])
 
   await questions.locator("..").locator('[data-slot="switch-control"]').click()
   await expect(questions).not.toBeChecked()
   await transport.burst([event("question", 3), event("permission", 4), event("websearch.provider", 5)])
   await expect
     .poll(() => recorded.notifications.map((item) => item.title))
-    .toEqual(["Question requires an answer", "Input requested", "Permission required", "Permission required"])
+    .toEqual(["Asks you something", "Asks you something", "Needs your yes", "Needs your yes"])
   await expect
     .poll(() => recorded.sounds)
     .toEqual([...previews, expect.stringContaining("alert-01"), expect.stringContaining("alert-01")])
@@ -382,7 +385,7 @@ for (const [locale, dict] of [
           id: "shell_activity_settings",
           status: "running",
           command: "sleep 120",
-          cwd: "C:/OpenCode/Activity settings",
+          cwd: "C:/OpenRho/Activity settings",
           shell: "bash",
           file: "/tmp/activity.out",
           metadata: { sessionID: id },
@@ -485,7 +488,7 @@ test("single-server settings expose scoped pages without a server picker", async
   await expect(settings.getByRole("tab", { name: "Server", exact: true })).toBeVisible()
   await expect(settings.getByRole("tab", { name: "Servers", exact: true })).toHaveCount(0)
 
-  for (const name of ["Projects", "Worktrees", "Providers", "Models", "Extensions"]) {
+  for (const name of ["Projects", "Worktrees", "Providers", "Models"]) {
     await settings.getByRole("tab", { name, exact: true }).click()
     await expect(settings.getByRole("tab", { name, exact: true })).toHaveAttribute("aria-selected", "true")
     await expect(settings.locator('[data-action="settings-server-select"]')).toHaveCount(0)
@@ -530,7 +533,7 @@ test("several servers share one selected server across per-server pages", async 
   await settings.getByRole("tab", { name: "Providers", exact: true }).click()
   // The server the app runs beside is named by its hostname; only the menu that chooses a server adds "This computer".
   await expect(switcher).toHaveText("Serverhailmary")
-  await expect(connected.getByText("No connected providers")).toBeVisible()
+  await expect(connected.getByText("OpenRouter", { exact: true })).toHaveCount(0)
   await switcher.click()
   await expect(page.getByRole("menuitemradio")).toHaveText(["hailmary· This computer", "Build server", /^Offline box/])
   await page.getByRole("menuitemradio", { name: "Build server", exact: true }).click()
@@ -727,7 +730,7 @@ test("project settings open as a nested view that keeps its route", async ({ pag
   const { settings } = await open(page)
   await openProject(page)
   await expect(settings.getByRole("tab", { name: "General", exact: true })).toBeVisible()
-  await expect(settings.getByRole("tab", { name: "Extensions", exact: true })).toBeVisible()
+  await expect(settings.getByRole("tab", { name: "Extensions", exact: true })).toHaveCount(0)
   await expect(settings.getByRole("tab", { name: "Scripts", exact: true })).toHaveCount(0)
   const menu = page.getByRole("menu")
   await settings.locator(".settings-tab-header").getByRole("button", { name: "More options", exact: true }).click()
@@ -766,25 +769,17 @@ test("a project whose folder is gone opens its settings with a notice", async ({
   })
   await mockMissingLocation(page, directory)
 
-  const plugins = page.waitForResponse((response) => {
-    const url = new URL(response.url())
+  const address = (tab: string) =>
+    `/settings?server=${encodeURIComponent(SERVER)}&project=${encodeURIComponent(directory)}&tab=${tab}`
 
-    return url.pathname === "/api/plugin" && url.searchParams.get("location[directory]") === directory
-  })
-
-  await page.goto(
-    `/settings?server=${encodeURIComponent(SERVER)}&project=${encodeURIComponent(directory)}&tab=extensions`,
-  )
-  expect((await plugins).status()).toBe(404)
+  // Extensions is a page OpenRho no longer has, and an older version may have left it as the last address.
+  await page.goto(address("extensions"))
   const settings = page.getByTestId("settings-screen")
+  await expect(settings.getByRole("tab", { name: "Preferences", exact: true })).toHaveAttribute("aria-selected", "true")
+
+  await page.goto(address("general"))
   const notice = settings.getByRole("status").filter({ hasText: "Project folder not found" })
   await expect(notice).toContainText(directory)
-  await settings.getByRole("tab", { name: "Plugins", exact: true }).click()
-
-  await expect(
-    settings.getByRole("tabpanel", { name: "Plugins", exact: true }).getByText("No plugins yet", { exact: true }),
-  ).toBeVisible()
-
   await settings.getByRole("tab", { name: "General", exact: true }).click()
   await expect(settings.getByRole("textbox", { name: "Project name", exact: true })).toBeVisible()
   await expect(notice).toContainText(directory)
@@ -824,97 +819,6 @@ test("a project plugin list that fails to load offers Retry instead of an empty 
   await panel.getByRole("button", { name: "Try again", exact: true }).click()
   await expect(panel.getByText("project-plugin", { exact: true })).toBeVisible()
   await expect(panel.getByRole("status")).toHaveCount(0)
-})
-
-test("project extensions link Console MCPs and skills and offer sign-in as the server-wide page does", async ({
-  page,
-  context,
-}) => {
-  const consoleUrl = CONSOLE_URL
-  await context.route("https://opencode.ai/console/**", (route) => route.fulfill({ body: "Console" }))
-
-  const { settings } = await open(page, {
-    configEntries: [
-      {
-        type: "document",
-        info: {
-          mcp: {
-            servers: {
-              slack: consoleGateway("slack"),
-              github: consoleGateway("github", { protocol: "2026-07-28" }),
-            },
-          },
-        },
-      },
-    ],
-    mcp: [
-      ...["figma", "github", "slack"].map((name) => ({ name, status: { status: "connected" } })),
-      { name: "stripe", integrationID: "stripe-oauth", status: { status: "needs_auth", error: "Sign in required" } },
-    ],
-    integrations: [
-      consoleSignIn,
-      {
-        id: "stripe-oauth",
-        name: "Stripe",
-        methods: [{ id: "oauth", type: "oauth" }],
-        connections: [],
-        metadata: { source: "mcp" },
-      },
-    ],
-    skills: [
-      { id: "review", name: "Code review", path: "/home/test/.config/opencode/skills/review/SKILL.md", content: "x" },
-      { id: "funnel", name: "Funnel analytics", path: "skill://funnel/SKILL.md", content: "x" },
-    ],
-  })
-
-  await openProject(page)
-  await settings.getByRole("tab", { name: "Extensions", exact: true }).click()
-
-  // Console's servers are shared with every project, so they list under Shared.
-  const mcps = settings.getByRole("tabpanel", { name: "MCPs", exact: true })
-  await mcps.getByRole("button", { name: /^Shared/ }).click()
-  await expect(mcps.getByRole("switch", { name: "figma", exact: true })).toBeVisible()
-  // As on the server-wide page, a dot shows each status and the words stay for assistive technology.
-  await expect(mcps.getByRole("switch", { name: "slack", exact: true })).toHaveAccessibleDescription("Connected")
-  await expect(mcps.getByRole("switch", { name: "github", exact: true })).toHaveCount(0)
-  await expect(mcps.getByRole("button", { name: "Manage figma in Console", exact: true })).toHaveCount(0)
-  // A server that needs a sign-in asks for it in the switch's place, as on the server-wide page.
-  await expect(mcps.getByRole("button", { name: "Sign in to stripe", exact: true })).toHaveText("Sign in")
-  await expect(mcps.getByRole("switch", { name: "stripe", exact: true })).toHaveCount(0)
-
-  const connection = page.waitForEvent("popup")
-  await mcps.getByRole("button", { name: "Connect github in Console", exact: true }).click()
-  await expect(await connection).toHaveURL(`${consoleUrl}/org_acme/extensions?connect=github`)
-
-  const manage = page.waitForEvent("popup")
-  await mcps.getByRole("button", { name: "Manage slack in Console", exact: true }).click()
-  await expect(await manage).toHaveURL(`${consoleUrl}/org_acme/extensions/mcp/slack`)
-
-  await settings.getByRole("tab", { name: "Skills", exact: true }).click()
-  const skills = settings.getByRole("tabpanel", { name: "Skills", exact: true })
-  await skills.getByRole("button", { name: /^Shared/ }).click()
-  await expect(skills.getByText("Code review", { exact: true })).toBeVisible()
-  await expect(skills.getByRole("button", { name: "Manage Code review in Console", exact: true })).toHaveCount(0)
-
-  const skill = page.waitForEvent("popup")
-  await skills.getByRole("button", { name: "Manage Funnel analytics in Console", exact: true }).click()
-  await expect(await skill).toHaveURL(`${consoleUrl}/org_acme/extensions?kind=skills&search=funnel`)
-})
-
-test("a Console skill links to Console's home when no Console MCP names the workspace", async ({ page, context }) => {
-  await context.route(`${CONSOLE_URL}**`, (route) => route.fulfill({ body: "Console" }))
-
-  const { settings } = await open(page, {
-    integrations: [consoleSignIn],
-    skills: [{ id: "funnel", name: "Funnel analytics", path: "skill://funnel/SKILL.md", content: "x" }],
-  })
-
-  await settings.getByRole("tab", { name: "Extensions", exact: true }).click()
-  await settings.getByRole("tab", { name: "Skills", exact: true }).click()
-
-  const skill = page.waitForEvent("popup")
-  await settings.getByRole("button", { name: "Manage Funnel analytics in Console", exact: true }).click()
-  await expect(await skill).toHaveURL(CONSOLE_URL)
 })
 
 for (const field of [
@@ -1054,7 +958,7 @@ test("shortcuts list Search sessions once and unbind a shortcut while recording 
   const { settings } = await open(page)
   await settings.getByRole("tab", { name: "Shortcuts", exact: true }).click()
   await expect(settings.locator('[data-keybind-id="sessions.search"]')).toBeVisible()
-  await expect(settings.getByText("Search sessions", { exact: true })).toHaveCount(1)
+  await expect(settings.getByText("Search chats", { exact: true })).toHaveCount(1)
 
   const binding = settings.locator('[data-keybind-id="settings.open"]')
   const unbind = settings.getByRole("button", { name: "Unbind", exact: true })
@@ -1133,15 +1037,23 @@ test("single extension rows stay aligned when switching tabs", async ({ page }) 
   expect(bounds).not.toBeNull()
 
   for (const item of [
-    { tab: "Plugins", name: "demo-plugin" },
-    { tab: "Skills", name: "demo-skill" },
-  ]) {
+    { tab: "Plugins", name: "demo-plugin", sides: ["x", "y", "width", "height"] },
+    // The switch that lets OpenRho pick skills stands above the list.
+    { tab: "Skills", name: "demo-skill", sides: ["x", "width", "height"] },
+  ] as const) {
     await settings.getByRole("tab", { name: item.tab, exact: true }).click()
     const panel = settings.getByRole("tabpanel", { name: item.tab, exact: true })
     await expect(panel.getByText(item.name, { exact: true })).toBeVisible()
     const row = panel.locator(".settings-extension-row")
     await expect(row).toHaveCount(1)
-    await expect.poll(() => row.boundingBox()).toEqual(bounds)
+    // Each tab's own heading may round to another part of a pixel.
+    await expect
+      .poll(async () => {
+        const box = (await row.boundingBox())!
+
+        return Math.max(...item.sides.map((side) => Math.abs(box[side] - bounds![side])))
+      })
+      .toBeLessThan(1)
   }
 })
 
@@ -1208,7 +1120,7 @@ test.describe("pages open before slow data", () => {
     const { settings } = await open(page, {
       mcp: [{ name: "demo-mcp", status: { status: "connected" } }],
       skills: [
-        { id: "opencode", name: "OpenCode", path: "skill://opencode/SKILL.md", content: "OpenCode help" },
+        { id: "opencode", name: "OpenRho", path: "skill://openrho/SKILL.md", content: "OpenRho help" },
         { id: "plugin-skill", name: "Plugin skill", path: "skill://plugin-skill/SKILL.md", content: "Plugin help" },
       ],
     })
@@ -1223,7 +1135,7 @@ test.describe("pages open before slow data", () => {
     await expect(settings.getByRole("switch", { name: "demo-mcp" })).toBeChecked()
     // Without a Console sign-in, a virtual skill is never linked to Console.
     await settings.getByRole("tab", { name: "Skills", exact: true }).click()
-    await expect(settings.getByText("OpenCode", { exact: true })).toBeVisible()
+    await expect(settings.getByText("OpenRho", { exact: true })).toBeVisible()
     await expect(settings.getByText("Plugin skill", { exact: true })).toBeVisible()
     await expect(settings.getByRole("button", { name: /in Console$/ })).toHaveCount(0)
   })
@@ -1281,100 +1193,6 @@ test.describe("pages open before slow data", () => {
     await expect(details).toHaveAccessibleDescription("Connection failed")
     await expect(details.getByText(error, { exact: true })).toBeVisible()
   })
-
-  test("extensions list Console MCPs and skills with local ones", async ({ page, context }) => {
-    await context.route("https://opencode.ai/console/**", (route) => route.fulfill({ body: "Console" }))
-    const consoleUrl = CONSOLE_URL
-
-    const actions: string[] = []
-
-    const { settings, push } = await open(page, {
-      configEntries: [
-        {
-          type: "document",
-          info: {
-            mcp: {
-              servers: {
-                linear: consoleGateway("linear"),
-                github: consoleGateway("github", { protocol: "2026-07-28" }),
-                clickhouse: consoleGateway("clickhouse"),
-              },
-            },
-          },
-        },
-        {
-          type: "document",
-          path: "/home/test/.config/opencode/opencode.json",
-          info: { mcp: { servers: { linear: { type: "remote", url: "https://mcp.linear.app/mcp" } } } },
-        },
-      ],
-      integrations: [consoleSignIn],
-      mcp: ["figma", "linear", "github", "clickhouse"].map((name) => ({ name, status: { status: "connected" } })),
-      skills: [
-        {
-          id: "review",
-          name: "Code review",
-          path: "/home/test/.config/opencode/skills/review/SKILL.md",
-          content: "Review code",
-        },
-        { id: "opencode", name: "OpenCode", path: "skill://opencode/SKILL.md", content: "OpenCode help" },
-        { id: "report", name: "Report", path: "skill://report/SKILL.md", content: "Report bugs" },
-        { id: "browser", name: "Browser", path: "skill://browser/SKILL.md", content: "Browser help" },
-        { id: "funnel", name: "Funnel analytics", path: "skill://funnel/SKILL.md", content: "Analyze the funnel" },
-      ],
-      onMcpAction: (input) => {
-        actions.push(`${input.server}:${input.action}`)
-      },
-    })
-
-    await settings.getByRole("tab", { name: "Extensions", exact: true }).click()
-
-    // One list: a name both configs define is one row, the user's server, with Console's link kept. A Console server
-    // whose account isn't connected asks for the connection in the switch's place.
-    await expect(settings.getByRole("switch")).toHaveCount(3)
-    await expect(settings.getByRole("switch", { name: "linear", exact: true })).toBeChecked()
-    await expect(settings.getByRole("switch", { name: "figma", exact: true })).toBeChecked()
-    await expect(settings.getByRole("switch", { name: "github", exact: true })).toHaveCount(0)
-    await expect(settings.getByRole("button", { name: "Manage linear in Console" })).toHaveText(
-      "Replaces OpenCode Console",
-    )
-    await expect(settings.getByRole("button", { name: "Manage github in Console" })).toHaveText("github")
-    await expect(settings.getByRole("button", { name: "Manage clickhouse in Console" })).toHaveText("clickhouse")
-    await expect(settings.getByText("OpenCode Console", { exact: true })).toHaveCount(0)
-    await expect(settings.getByRole("button", { name: "Manage figma in Console" })).toHaveCount(0)
-
-    const connection = page.waitForEvent("popup")
-    await settings.getByRole("button", { name: "Connect github in Console" }).click()
-    await expect(await connection).toHaveURL(`${consoleUrl}/org_acme/extensions?connect=github`)
-
-    const manage = page.waitForEvent("popup")
-    await settings.getByRole("button", { name: "Manage linear in Console" }).click()
-    await expect(await manage).toHaveURL(`${consoleUrl}/org_acme/extensions/mcp/linear`)
-
-    const toggle = settings.getByRole("switch", { name: "clickhouse", exact: true })
-    await toggle.press("Space")
-    await expect(toggle).not.toBeChecked()
-    expect(actions).toEqual(["clickhouse:disconnect"])
-    const refreshed = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/config")
-    await push([{ id: "evt_config_extensions", created: 1, type: "config.updated", data: {} }])
-    await refreshed
-    await expect(toggle).not.toBeChecked()
-
-    // One sorted list: only a skill Console delivers links to Console, filtered to that skill.
-    await settings.getByRole("tab", { name: "Skills", exact: true }).click()
-    await expect(settings.locator(".settings-extension-name")).toHaveText([
-      "Browser",
-      "Code review",
-      "Funnel analytics",
-      "OpenCode",
-      "Report",
-    ])
-    await expect(settings.getByRole("button", { name: /in Console$/ })).toHaveCount(1)
-
-    const skill = page.waitForEvent("popup")
-    await settings.getByRole("button", { name: "Manage Funnel analytics in Console", exact: true }).click()
-    await expect(await skill).toHaveURL(`${consoleUrl}/org_acme/extensions?kind=skills&search=funnel`)
-  })
 })
 
 test("the version's Copied tooltip closes when another settings page opens", async ({ page, context }) => {
@@ -1426,7 +1244,7 @@ test("worktrees follow inventory events, wait for session counts, and delete by 
   await expect(page.getByRole("menuitem", { name: "Delete worktrees without sessions", exact: true })).toHaveCount(0)
   await page.keyboard.press("Escape")
   sessions.release()
-  await expect(row).toContainText("0 sessions")
+  await expect(row).toContainText("0 chats")
 
   const listed = page.waitForResponse(
     (response) => new URL(response.url()).pathname === "/api/worktree" && response.request().method() === "GET",
@@ -1444,7 +1262,7 @@ test("worktrees follow inventory events, wait for session counts, and delete by 
   // SAFETY: a worktree.updated event carries only the project ID, which is all the app reads from it.
   await view.push([
     { id: "evt_settings_worktree_updated", created: Date.now(), type: "worktree.updated", data: { projectID } },
-  ] as OpenCodeEvent[])
+  ] as OpenRhoEvent[])
   expect((await listed).ok()).toBe(true)
   await expect(settings.getByText(discovered, { exact: true })).toBeVisible()
   expect((await read).ok()).toBe(true)
@@ -1718,12 +1536,12 @@ test.describe("worktrees prefetch", () => {
 const lsp: ConfigEntry[] = [
   {
     type: "document",
-    path: "/config/opencode.json",
+    path: "/config/openrho.json",
     info: { lsp: { typescript: { command: ["typescript-language-server", "--stdio"], extensions: [".ts", ".tsx"] } } },
   },
   {
     type: "document",
-    path: `${directory}/opencode.jsonc`,
+    path: `${directory}/openrho.jsonc`,
     info: { lsp: { typescript: { disabled: true }, rust: { command: ["rust-analyzer"], extensions: [".rs"] } } },
   },
 ]
@@ -1772,149 +1590,21 @@ for (const row of ["configured", "disabled", "failure"] as const) {
   })
 }
 
-// Zen and the Console account share the id `opencode`: the provider comes from models.dev, the
-// integration carries the account sign-in.
-for (const row of [
-  { name: "a fresh install offers the Console sign-in", paid: false, connections: [], console: true },
-  {
-    name: "a stored Zen API key keeps the Console sign-in",
-    paid: true,
-    connections: [{ type: "credential", id: "cred_v1", label: "API key", method: "key" }],
-    console: true,
-  },
-  {
-    name: "a Console account hides the sign-in row",
-    paid: true,
-    connections: [{ type: "credential", id: "cred_account", label: "Clara Team", method: "oauth" }],
-    console: false,
-  },
-]) {
-  test(`providers: ${row.name}`, async ({ page }) => {
-    const { settings } = await open(page, {
-      provider: {
-        all: [
-          {
-            id: "opencode",
-            name: "OpenCode Zen",
-            models: {
-              "claude-sonnet-4-6": {
-                id: "claude-sonnet-4-6",
-                name: "Claude Sonnet 4.6",
-                cost: { input: row.paid ? 3 : 0, output: 0 },
-              },
-            },
-          },
-        ],
-        connected: ["opencode"],
-        default: {},
-      },
-      integrations: [
-        {
-          id: "opencode",
-          name: "OpenCode Console",
-          methods: [
-            { id: "device", type: "oauth", label: "OpenCode Console account" },
-            { type: "key", label: "API key (service account)" },
-          ],
-          connections: row.connections,
-        },
-        { id: "opencode-go", name: "OpenCode Go", methods: [{ type: "key" }], connections: [] },
-        { id: "anthropic", name: "Anthropic", methods: [{ type: "key" }], connections: [] },
-      ],
-    })
-
-    await settings.getByRole("tab", { name: "Providers", exact: true }).click()
-    await expect(settings.getByRole("heading", { name: "Popular providers" })).toBeVisible()
-    const connected = settings.locator('[data-component="connected-providers-section"]')
-
-    if (row.paid) await expect(connected.getByText("OpenCode Zen", { exact: true })).toBeVisible()
-
-    if (!row.paid) await expect(settings.getByText("No connected providers")).toBeVisible()
-    // Anthropic only exists in the integration fixture, so its row proves the integration list has loaded.
-    await expect(settings.getByText("Anthropic", { exact: true })).toBeVisible()
-    await expect(settings.getByText("OpenCode Console", { exact: true })).toHaveCount(row.console ? 1 : 0)
-    // OpenCode Go connects through OpenCode, so it isn't offered without a saved Go key.
-    await expect(settings.getByText("OpenCode Go", { exact: true })).toHaveCount(0)
-  })
-}
-
 const connectDialog = (page: Page) =>
   page.getByRole("dialog").filter({ has: page.getByRole("navigation", { name: "Connect steps", exact: true }) })
 
-const consoleIntegrations = [
+const twoMethods = [
   {
     id: "opencode",
-    name: "OpenCode",
+    name: "OpenRho",
     methods: [
-      { id: "device", type: "oauth", label: "OpenCode account" },
+      { id: "device", type: "oauth", label: "OpenRho account" },
       { type: "key", label: "API key (service account)" },
     ],
     connections: [],
   },
-  { id: "opencode-go", name: "OpenCode Go", methods: [{ type: "key" }], connections: [] },
+  { id: "opencode-go", name: "Upstream Go", methods: [{ type: "key" }], connections: [] },
 ]
-
-test("providers: OpenCode Console signs in from its method list", async ({ page, context }) => {
-  const url = "https://auth.example.test/device?user_code=ABCD-EFGH"
-  await context.route("https://auth.example.test/**", (route) => route.fulfill({ body: "Sign in" }))
-  const { settings } = await open(page, { integrations: consoleIntegrations, onIntegrationOAuth: () => ({ url }) })
-
-  await settings.getByRole("tab", { name: "Providers", exact: true }).click()
-  await settings
-    .locator(".settings-provider-row")
-    .filter({ has: page.locator(".settings-provider-name", { hasText: /^OpenCode$/ }) })
-    .getByRole("button", { name: "Connect", exact: true })
-    .click()
-  const methods = page.getByRole("dialog", { name: "Connect OpenCode", exact: true })
-  // The account sign-in leads, with the API key as the way out.
-  await expect(methods.locator('[data-action="console-sign-in"]')).toHaveText("Sign in with OpenCode")
-  await expect(methods.locator('[data-action="console-api-key"]')).toHaveText("Use an API key instead")
-
-  const popup = page.waitForEvent("popup")
-  await methods.getByRole("button", { name: "Sign in with OpenCode", exact: true }).click()
-  await expect(await popup).toHaveURL(url)
-
-  const signIn = page.getByRole("dialog", { name: "Connect OpenCode", exact: true })
-  await expect(signIn.getByRole("group", { name: "Device code: ABCD-EFGH", exact: true })).toBeVisible()
-  await expect(signIn.getByRole("button", { name: "Copy sign-in link", exact: true })).toBeVisible()
-})
-
-test("providers: OpenCode Go connects with its own methods, not the Console sign-in", async ({ page }) => {
-  const attempts: string[] = []
-
-  const { settings } = await open(page, {
-    // Settings lists OpenCode Go only for people who already saved a Go key.
-    integrations: [
-      ...consoleIntegrations.filter((integration) => integration.id !== "opencode-go"),
-      {
-        id: "opencode-go",
-        name: "OpenCode Go",
-        methods: [{ type: "key" }],
-        connections: [{ type: "credential", id: "cred_go", label: "Go key", method: "key" }],
-      },
-    ],
-    onIntegrationOAuth: (input) => {
-      attempts.push(input.integrationID)
-
-      return { url: "https://auth.example.test/device?user_code=ABCD-EFGH" }
-    },
-  })
-
-  await settings.getByRole("tab", { name: "Providers", exact: true }).click()
-  await settings
-    .locator(".settings-provider-row", { hasText: "OpenCode Go" })
-    .getByRole("button", { name: "Connect", exact: true })
-    .click()
-  const dialog = page.getByRole("dialog", { name: "Connect OpenCode Go", exact: true })
-  await expect(dialog.getByPlaceholder("API key")).toBeVisible()
-
-  const connect = dialog.getByRole("navigation").getByRole("button", { name: "Connect", exact: true })
-
-  await dialog.getByRole("button", { name: "Close", exact: true }).press("Shift+Tab")
-  await expect(connect).toBeFocused()
-  await expect(connect).toHaveCSS("outline-style", "solid")
-  expect(attempts).toEqual([])
-})
 
 test("providers: a rejected API key shows the server error and can be sent again", async ({ page }) => {
   const keys: unknown[] = []
@@ -1990,37 +1680,6 @@ test("providers: Back during a pending API key request does not report the provi
   await expect(dialog.getByPlaceholder("API key")).toHaveValue("")
 })
 
-test("providers: the free tier upsell opens OpenCode on its own, sized to its content", async ({ page }) => {
-  const view = await openSession(page, { name: "FreeTier", integrations: consoleIntegrations })
-  await view.push([
-    {
-      id: "evt_free_tier_limit",
-      created: 1700000000000,
-      type: "session.step.failed",
-      location: { directory: view.directory },
-      durable: { aggregateID: view.session.id, seq: 1, version: 1 },
-      data: {
-        sessionID: view.session.id,
-        assistantMessageID: "msg_free_tier_assistant",
-        error: { type: "provider.free-limit", message: "Free usage limit reached.", status: 429 },
-      },
-    },
-  ])
-  await page
-    .getByRole("dialog", { name: "Free limit reached" })
-    .getByRole("button", { name: "Subscribe", exact: true })
-    .click()
-
-  // Go connects through the OpenCode connection, so the upsell opens its sign-in.
-  const dialog = page.getByRole("dialog", { name: "Connect OpenCode", exact: true })
-  const container = page.locator('[data-slot="dialog-container"]')
-  await expect(dialog.locator('[data-action="console-sign-in"]')).toHaveText("Sign in with OpenCode")
-  await expect(dialog.locator('[data-action="console-api-key"]')).toHaveText("Use an API key instead")
-  // Nothing to go back to: the upsell opened the dialog straight on OpenCode.
-  await expect(dialog.getByRole("navigation").getByRole("button")).toHaveCount(0)
-  await expect.poll(async () => (await container.boundingBox())?.height).toBeLessThan(368)
-})
-
 test("providers: the connect dialog lists connected providers and manages their accounts", async ({ page }) => {
   const accounts = [
     { type: "credential", id: "cred_work", label: "Work", method: "key" },
@@ -2086,7 +1745,8 @@ test("providers: the connect dialog lists connected providers and manages their 
   await list.getByRole("radio", { name: "Personal", exact: true }).click()
   await expect(list.getByRole("radio", { name: "Personal", exact: true })).toHaveAttribute("aria-checked", "true")
   await expect(list.getByRole("radio")).toHaveText(["Personal", "Work"])
-  expect(activated).toEqual(["cred_personal"])
+  // The list shows the choice before the server has heard of it.
+  await expect.poll(() => activated).toEqual(["cred_personal"])
 
   await list.getByRole("button", { name: "Personal options", exact: true }).click()
   await page.getByRole("menuitem", { name: "Rename", exact: true }).click()
@@ -2128,10 +1788,10 @@ test("providers: adding an account starts a lone method once", async ({ page, co
 
   const { settings } = await open(page, {
     integrations: [
-      ...consoleIntegrations.filter((integration) => integration.id !== "opencode-go"),
+      ...twoMethods.filter((integration) => integration.id !== "opencode-go"),
       {
         id: "opencode-go",
-        name: "OpenCode Go",
+        name: "Upstream Go",
         methods: [{ type: "key" }],
         connections: [{ type: "credential", id: "cred_go", label: "Go key", method: "key" }],
       },
@@ -2157,7 +1817,7 @@ test("providers: adding an account starts a lone method once", async ({ page, co
   await expect(dialog.getByPlaceholder("API key")).toBeVisible()
   expect(attempts).toEqual([])
 
-  await dialog.getByRole("navigation").getByRole("button", { name: "OpenCode Go", exact: true }).click()
+  await dialog.getByRole("navigation").getByRole("button", { name: "Upstream Go", exact: true }).click()
   await expect(dialog.getByRole("radio", { name: "Go key", exact: true })).toBeVisible()
   await dialog.getByRole("navigation").getByRole("button", { name: "Connect", exact: true }).click()
   await dialog.locator('[data-provider-id="github-copilot"]').click()
@@ -2230,51 +1890,6 @@ test("providers: Back from a Claude Agent check started by Add account returns t
   await dialog.getByRole("navigation").getByRole("button", { name: "Claude Agent", exact: true }).click()
   await expect(dialog.getByRole("radio", { name: "Claude Code", exact: true })).toBeVisible()
   held.release()
-})
-
-test("providers: Back from a Console connection without models returns to its sign-in methods", async ({
-  page,
-  context,
-}) => {
-  await context.route("https://auth.example.test/**", (route) => route.fulfill({ body: "Sign in" }))
-  const state = { authorized: false }
-
-  const { settings } = await open(page, {
-    // The workspace has loaded, but it offers no models.
-    provider: () =>
-      state.authorized
-        ? {
-            all: [
-              { id: "opencode", integrationID: "opencode", name: "xyz", models: {} },
-              { id: "console-google", integrationID: "opencode", name: "Foo", models: {} },
-            ],
-            connected: ["opencode", "console-google"],
-            default: {},
-          }
-        : NO_PROVIDER,
-    integrations: consoleIntegrations,
-    onIntegrationOAuth: () => ({ url: "https://auth.example.test/device?user_code=ABCD-EFGH" }),
-    onIntegrationOAuthStatus: () => {
-      state.authorized = true
-
-      return "complete"
-    },
-  })
-
-  await settings.getByRole("tab", { name: "Providers", exact: true }).click()
-  await settings
-    .locator(".settings-provider-row")
-    .filter({ has: page.locator(".settings-provider-name", { hasText: /^OpenCode$/ }) })
-    .getByRole("button", { name: "Connect", exact: true })
-    .click()
-  const dialog = connectDialog(page)
-  const popup = page.waitForEvent("popup")
-  await dialog.getByRole("button", { name: "Sign in with OpenCode", exact: true }).click()
-  await popup
-  await expect(page.getByRole("dialog").getByText("OpenCode connected", { exact: true })).toBeVisible()
-
-  await dialog.getByRole("navigation").getByRole("button", { name: "OpenCode", exact: true }).click()
-  await expect(dialog.locator('[data-action="console-sign-in"]')).toHaveText("Sign in with OpenCode")
 })
 
 test("providers: the account options rename and remove the active account", async ({ page }) => {
@@ -2352,220 +1967,7 @@ test("providers: the account options rename and remove the active account", asyn
   await expect.poll(() => removed).toEqual(["cred_work"])
 })
 
-test("providers: a disconnect that finds no stored credentials keeps the provider connected", async ({ page }) => {
-  // No integration lists OpenRouter, so the server's integration lookup reports no credentials to remove.
-  const { settings } = await open(page, {
-    provider: { all: [{ id: "openrouter", name: "OpenRouter", models: {} }], connected: ["openrouter"], default: {} },
-    integrations: [],
-  })
-
-  await settings.getByRole("tab", { name: "Providers", exact: true }).click()
-  const connected = settings.locator('[data-component="connected-providers-section"]')
-  const disconnect = connected.getByRole("button", { name: "Disconnect", exact: true })
-  await expect(connected.getByText("OpenRouter", { exact: true })).toBeVisible()
-
-  await disconnect.click()
-  await page
-    .getByRole("dialog", { name: "Disconnect OpenRouter?", exact: true })
-    .getByRole("button", { name: "Disconnect", exact: true })
-    .click()
-  await expect(page.getByText("No removable credentials found for OpenRouter", { exact: true })).toBeVisible()
-  await expect(connected.getByText("OpenRouter", { exact: true })).toBeVisible()
-  await expect(disconnect).toBeVisible()
-})
-
-// Console sends a workspace without balance or invoicing its priced `opencode` models disabled, so only free ones list.
-for (const models of [
-  { paid: { id: "paid", name: "Paid Model", cost: { input: 3 }, limit: { context: 200_000 } } },
-]) {
-  const name = Object.values(models)[0].name
-
-  test(`providers: a Console sign-in without Go or workspace connections lists ${name} at once`, async ({
-    page,
-    context,
-  }) => {
-    await context.route("https://auth.example.test/**", (route) => route.fulfill({ body: "Sign in" }))
-    const state = { authorized: false }
-
-    const { settings } = await open(page, {
-      // Only the workspace's own `opencode` provider, under a name that says nothing about the workspace.
-      provider: () =>
-        state.authorized
-          ? {
-              all: [
-                {
-                  id: "opencode",
-                  integrationID: "opencode",
-                  name: "xyz",
-                  models,
-                },
-              ],
-              connected: ["opencode"],
-              default: {},
-            }
-          : NO_PROVIDER,
-      integrations: consoleIntegrations,
-      onIntegrationOAuth: () => ({ url: "https://auth.example.test/device?user_code=ABCD-EFGH" }),
-      onIntegrationOAuthStatus: () => {
-        state.authorized = true
-
-        return "complete"
-      },
-    })
-
-    await settings.getByRole("tab", { name: "Providers", exact: true }).click()
-    await settings
-      .locator(".settings-provider-row")
-      .filter({ has: page.locator(".settings-provider-name", { hasText: /^OpenCode$/ }) })
-      .getByRole("button", { name: "Connect", exact: true })
-      .click()
-    const dialog = connectDialog(page)
-    const popup = page.waitForEvent("popup")
-    await dialog.getByRole("button", { name: "Sign in with OpenCode", exact: true }).click()
-    await popup
-
-    // It used to wait 10 seconds for a workspace it recognized by name, then say the models were still loading.
-    await expect(page.getByRole("option", { name, exact: true })).toBeVisible({ timeout: 3_000 })
-    await expect(page.getByText("Your models are still loading", { exact: false })).toHaveCount(0)
-  })
-}
-
-test("providers: switching OpenCode accounts reads the catalog once", async ({ page }) => {
-  const accounts = [
-    { type: "credential", id: "cred_console", label: "Anomaly", method: "oauth" },
-    { type: "credential", id: "cred_zen", label: "Zen key", method: "key" },
-  ]
-
-  const state = { active: "cred_console" }
-
-  const { settings } = await open(page, {
-    provider: () =>
-      state.active === "cred_console"
-        ? {
-            all: [
-              { id: "opencode", integrationID: "opencode", name: "xyz", models: {} },
-              { id: "console-google", integrationID: "opencode", name: "Foo", models: {} },
-            ],
-            connected: ["opencode", "console-google"],
-            default: {},
-          }
-        : {
-            all: [
-              {
-                id: "opencode",
-                name: "OpenCode Zen",
-                models: { paid: { id: "paid", name: "Paid", cost: { input: 3 } } },
-              },
-            ],
-            connected: ["opencode"],
-            default: {},
-          },
-    integrations: () => [
-      {
-        id: "opencode",
-        name: "OpenCode",
-        methods: [{ id: "device", type: "oauth", label: "OpenCode account" }],
-        connections: accounts.toSorted((a, b) => Number(b.id === state.active) - Number(a.id === state.active)),
-      },
-    ],
-    onCredentialActivate: (credentialID) => {
-      state.active = credentialID
-    },
-  })
-
-  await settings.getByRole("tab", { name: "Providers", exact: true }).click()
-  const trigger = settings.getByRole("button", { name: "Manage OpenCode accounts", exact: true })
-  await expect(trigger).toHaveText("Anomaly")
-  await trigger.click()
-
-  const catalogReads: string[] = []
-
-  page.on("request", (request) => {
-    if (request.method() === "GET" && new URL(request.url()).pathname === "/api/provider")
-      catalogReads.push(request.url())
-  })
-  await page.getByRole("menuitemradio", { name: "Zen key", exact: true }).click()
-  await expect(page.getByText("OpenCode account switched")).toBeVisible()
-  // One refresh after the switch: the server's update events bring the new account's providers.
-  expect(catalogReads).toHaveLength(1)
-})
-
-test("providers: adding a Console account keeps the Console row in place", async ({ page, context }) => {
-  await context.route("https://auth.example.test/**", (route) => route.fulfill({ body: "Sign in" }))
-
-  // After the sign-in the server reloads the workspace, briefly serving only the free catalog.
-  const state = { authorized: false, pendingReads: 0 }
-
-  const workspace = {
-    all: [
-      { id: "opencode", integrationID: "opencode", name: "xyz", models: {} },
-      { id: "console-google", integrationID: "opencode", name: "Foo", models: {} },
-    ],
-    connected: ["opencode", "console-google"],
-    default: {},
-  }
-
-  const catalog = () => {
-    if (state.pendingReads > 0) {
-      state.pendingReads--
-
-      return { all: [{ id: "opencode", name: "OpenCode", models: {} }], connected: ["opencode"], default: {} }
-    }
-
-    return workspace
-  }
-
-  const { settings } = await open(page, {
-    provider: catalog,
-    integrations: () => [
-      {
-        id: "opencode",
-        name: "OpenCode",
-        methods: [{ id: "device", type: "oauth", label: "OpenCode account" }],
-        connections: [
-          { type: "credential", id: "cred_console", label: "Anomaly", method: "oauth" },
-          ...(state.authorized ? [{ type: "credential", id: "cred_clara", label: "Clara", method: "oauth" }] : []),
-        ],
-      },
-      { id: "opencode-go", name: "OpenCode Go", methods: [{ type: "key" }], connections: [] },
-    ],
-    onIntegrationOAuth: () => ({ url: "https://auth.example.test/device?user_code=GOGO-1234" }),
-    onIntegrationOAuthStatus: () => {
-      if (!state.authorized) {
-        state.authorized = true
-        state.pendingReads = 3
-      }
-
-      return "complete"
-    },
-  })
-
-  await settings.getByRole("tab", { name: "Providers", exact: true }).click()
-  const connected = settings.locator('[data-component="connected-providers-section"]')
-  // The connect dialog stays open over the list, so this reads the row's account actions without their role.
-  const accounts = connected.locator(".settings-provider-account-actions")
-  await expect(accounts).toHaveCount(1)
-  await connected.evaluate((element) => {
-    new MutationObserver(() => {
-      if (element.textContent?.includes("No connected providers")) element.dataset.flashed = ""
-    }).observe(element, { childList: true, subtree: true, characterData: true })
-  })
-
-  await settings.getByRole("button", { name: "Show more providers", exact: true }).click()
-  const dialog = page.getByRole("dialog")
-  await dialog.locator('[data-provider-id="opencode"]').click()
-  const popup = page.waitForEvent("popup")
-  await dialog.getByRole("button", { name: "Add account", exact: true }).click()
-  await popup
-  await expect(
-    page.getByRole("region", { name: /^Notifications/ }).getByText("OpenCode connected", { exact: true }),
-  ).toBeVisible()
-
-  await expect(accounts).toHaveCount(1)
-  await expect(connected).not.toHaveAttribute("data-flashed")
-})
-
-test("providers: switching Console accounts reads the catalog once and keeps the list", async ({ page }) => {
+test("providers: switching accounts reads the catalog once and keeps the list", async ({ page }) => {
   const accounts = [
     { type: "credential", id: "cred_clara", label: "Clara", method: "oauth" },
     { type: "credential", id: "cred_anomaly", label: "Anomaly", method: "oauth" },
@@ -2579,18 +1981,15 @@ test("providers: switching Console accounts reads the catalog once and keeps the
       state.pendingReads--
 
       return {
-        all: [{ id: "opencode", name: "OpenCode", models: { free: { id: "free", name: "Free", cost: { input: 0 } } } }],
-        connected: ["opencode"],
+        all: [],
+        connected: [],
         default: {},
       }
     }
 
     return {
-      all: [
-        { id: "opencode", integrationID: "opencode", name: "xyz", models: {} },
-        { id: "console-google", integrationID: "opencode", name: "Foo", models: {} },
-      ],
-      connected: ["opencode", "console-google"],
+      all: [{ id: "openai", name: "OpenAI", models: {} }],
+      connected: ["openai"],
       default: {},
     }
   }
@@ -2599,9 +1998,9 @@ test("providers: switching Console accounts reads the catalog once and keeps the
     provider: catalog,
     integrations: () => [
       {
-        id: "opencode",
-        name: "OpenCode",
-        methods: [{ id: "device", type: "oauth", label: "OpenCode account" }],
+        id: "openai",
+        name: "OpenAI",
+        methods: [{ id: "device", type: "oauth", label: "ChatGPT" }],
         connections: accounts.toSorted((a, b) => Number(b.id === state.active) - Number(a.id === state.active)),
       },
     ],
@@ -2613,7 +2012,7 @@ test("providers: switching Console accounts reads the catalog once and keeps the
 
   await settings.getByRole("tab", { name: "Providers", exact: true }).click()
   const connected = settings.locator('[data-component="connected-providers-section"]')
-  const trigger = connected.getByRole("button", { name: "Manage OpenCode accounts", exact: true })
+  const trigger = connected.getByRole("button", { name: "Manage OpenAI accounts", exact: true })
   await expect(trigger).toHaveText("Clara")
   await connected.evaluate((element) => {
     new MutationObserver(() => {
@@ -2629,67 +2028,14 @@ test("providers: switching Console accounts reads the catalog once and keeps the
   })
   await trigger.click()
   await page.getByRole("menuitemradio", { name: "Anomaly", exact: true }).click()
-  await expect(page.getByText("OpenCode account switched")).toBeVisible()
+  await expect(page.getByText("OpenAI account switched")).toBeVisible()
   await expect(trigger).toHaveText("Anomaly")
   await expect(connected).not.toHaveAttribute("data-flashed")
   // Like the TUI, the switch reads the catalog once; the server's update events bring the new workspace's providers.
   expect(catalogReads).toHaveLength(1)
 })
 
-test("models: a Console workspace's provider picked on Providers opens its collapsed section", async ({ page }) => {
-  const model = (id: string, name: string) => ({ [id]: { id, name, limit: { context: 200_000 } } })
-
-  const { settings } = await open(page, {
-    provider: {
-      all: [
-        { id: "opencode", integrationID: "opencode", name: "xyz", models: model("console-model", "Console Model") },
-        {
-          id: "console-google",
-          canonical: "google",
-          integrationID: "opencode",
-          name: "Foo",
-          models: model("managed-gemini", "Managed Gemini"),
-        },
-      ],
-      connected: ["opencode", "console-google"],
-      default: {},
-    },
-    integrations: [
-      {
-        id: "opencode",
-        name: "OpenCode",
-        methods: [{ id: "device", type: "oauth", label: "OpenCode account" }],
-        connections: [{ type: "credential", id: "cred_anomaly", label: "Anomaly", method: "oauth" }],
-      },
-    ],
-  })
-
-  const section = settings.locator('[data-component="settings-models-provider"]').filter({ hasText: "Foo" })
-  const trigger = section.locator(".settings-models-group-trigger")
-
-  await settings.getByRole("tab", { name: "Models", exact: true }).click()
-  await trigger.click()
-  await expect(trigger).toHaveAttribute("aria-expanded", "false")
-
-  await settings.getByRole("tab", { name: "Providers", exact: true }).click()
-  const connected = settings.locator('[data-component="connected-providers-section"]')
-  // The workspace's own provider is listed by its name, and the OpenCode row manages the sign-in.
-  const row = connected.locator(".settings-provider-row").filter({ hasText: "Foo" })
-  await expect(row.getByRole("button", { name: "Disconnect", exact: true })).toHaveCount(0)
-  await row.getByRole("button", { name: "Models", exact: true }).click()
-
-  await expect(trigger).toHaveAttribute("aria-expanded", "true")
-  await expect(trigger).toBeFocused()
-
-  const search = settings.getByRole("searchbox", { name: "Search models", exact: true })
-  await search.pressSequentially("gemini")
-  await expect(search).toHaveValue("gemini")
-  await expect(settings.getByRole("switch", { name: "Managed Gemini", exact: true })).toBeVisible()
-})
-
-test("roles: experiment enables Roles page to assign a subagent model with effort and reset it", async ({
-  page,
-}) => {
+test("roles: experiment enables Roles page to assign a subagent model with effort and reset it", async ({ page }) => {
   const patches: unknown[] = []
 
   const { settings } = await open(page, {
@@ -2714,10 +2060,10 @@ test("roles: experiment enables Roles page to assign a subagent model with effor
     configEntries: [
       {
         type: "document",
-        path: "/home/test/.config/opencode/opencode.jsonc",
+        path: "/home/test/.config/openrho/openrho.jsonc",
         info: { agents: { reviewer: { mode: "subagent", description: "Reviews pull requests" } } },
       },
-      { type: "directory", path: "/home/test/.config/opencode" },
+      { type: "directory", path: "/home/test/.config/openrho" },
     ],
   })
 
@@ -2733,9 +2079,9 @@ test("roles: experiment enables Roles page to assign a subagent model with effor
   await settings.getByRole("tab", { name: "Roles", exact: true }).click()
 
   const explore = settings.getByRole("button", { name: /^Model for Explore subagent:/ })
-  await expect(explore).toHaveAccessibleName("Model for Explore subagent: Same as session")
+  await expect(explore).toHaveAccessibleName("Model for Explore subagent: Same as chat")
   await expect(settings.getByRole("button", { name: /^Model for reviewer subagent:/ })).toHaveAccessibleName(
-    "Model for reviewer subagent: Same as session",
+    "Model for reviewer subagent: Same as chat",
   )
   await expect(settings.getByRole("button", { name: /^Title generation model:/ })).toHaveAccessibleName(
     "Title generation model: Automatic",
@@ -2757,7 +2103,7 @@ test("roles: experiment enables Roles page to assign a subagent model with effor
   await page.keyboard.press("Enter")
 
   await expect(resetExplore).toHaveCount(0)
-  await expect(explore).toHaveAccessibleName("Model for Explore subagent: Same as session")
+  await expect(explore).toHaveAccessibleName("Model for Explore subagent: Same as chat")
   await expect(explore).toBeFocused()
   await expect
     .poll(() => patches)
@@ -2772,7 +2118,7 @@ test("roles: Settings Search reveal on Explore stays highlighted after global co
     configEntries: [
       {
         type: "document",
-        path: "/home/test/.config/opencode/opencode.jsonc",
+        path: "/home/test/.config/openrho/openrho.jsonc",
         info: {
           agents: {
             reviewer: {
@@ -2782,7 +2128,7 @@ test("roles: Settings Search reveal on Explore stays highlighted after global co
           },
         },
       },
-      { type: "directory", path: "/home/test/.config/opencode" },
+      { type: "directory", path: "/home/test/.config/openrho" },
     ],
   })
 
@@ -2835,7 +2181,7 @@ test("the add server dialog keeps focus above fullscreen settings", async ({ pag
 test("the add server dialog pairs from a one-time link and explains a spent one", async ({ page }) => {
   const paired = "http://127.0.0.1:4098"
   await mockRemoteServer(page, { directory: "/remote/settings-demo" })
-  await mockOpenCodeServer(page, {
+  await mockOpenRhoServer(page, {
     server: paired,
     directory: "/remote/paired",
     project: project({ id: "proj_paired", directory: "/remote/paired" }),
@@ -2873,7 +2219,7 @@ test("a server check that answers after its dialog closed saves nothing and leav
 }) => {
   const late = "http://127.0.0.1:4098"
   await mockRemoteServer(page, { directory: "/remote/settings-demo" })
-  await mockOpenCodeServer(page, {
+  await mockOpenRhoServer(page, {
     server: late,
     directory: "/remote/late",
     project: project({ id: "proj_late", directory: "/remote/late" }),
@@ -2917,7 +2263,7 @@ test("a pairing code with several addresses keeps the first one that works with 
     [first, { code: "spent-by-the-other-address", token: "session-token" }],
     [second, { code: "one-time-code", token: "session-token" }],
   ] as const) {
-    await mockOpenCodeServer(page, {
+    await mockOpenRhoServer(page, {
       server,
       directory: "/remote/paired",
       project: project({ id: "proj_paired", directory: "/remote/paired" }),
@@ -2943,24 +2289,9 @@ test("a pairing code with several addresses keeps the first one that works with 
   await expect(settings.getByText(second, { exact: true })).toHaveCount(0)
 })
 
-test("the Side tabs interface mode switches to vertical tabs and survives reload", async ({ page }) => {
-  const { settings } = await open(page)
-  const layout = settings.getByRole("group", { name: "Interface layout", exact: true })
-  await expect(layout.getByRole("radio", { name: "Top tabs", exact: true })).toBeChecked()
-  await layout.getByText("Side tabs", { exact: true }).click()
-  await expect(layout.getByRole("radio", { name: "Side tabs", exact: true })).toBeChecked()
-  await expect(page.locator('[data-slot="vertical-tabs-sidebar"]')).toBeVisible()
-  await expect(page.locator('[data-slot="titlebar-tabs"]')).toHaveCount(0)
-
-  await page.reload()
-  await expect(layout.getByRole("radio", { name: "Side tabs", exact: true })).toBeChecked()
-  await expect(page.locator('[data-slot="vertical-tabs-sidebar"]')).toBeVisible()
-  await expect(page.locator('[data-slot="titlebar-tabs"]')).toHaveCount(0)
-})
-
 test("settings lines its sidebar and content up with Home's columns", async ({ page }) => {
   await mockWorkspace(page, { name: "SettingsAlign", sessions: [] })
-  await page.goto("/")
+  await page.goto(ALL_CHATS)
 
   const entry = page
     .getByRole("complementary", { name: "Projects" })
@@ -2989,11 +2320,11 @@ test("settings lines its sidebar and content up with Home's columns", async ({ p
 })
 
 for (const viewport of [
-  { name: "desktop", width: 1280, height: 720, bottom: false },
-  { name: "mobile", width: 390, height: 844, bottom: true },
+  { name: "desktop", width: 1280, height: 720 },
+  { name: "mobile", width: 390, height: 844 },
 ]) {
   test(`settings layout (${viewport.name}): every page scrolls inside settings with room below`, async ({ page }) => {
-    await page.route("https://api.github.com/repos/anomalyco/opencode/contributors?*", (route) =>
+    await page.route("https://api.github.com/repos/rhobear75/rho/contributors?*", (route) =>
       route.fulfill({ json: [] }),
     )
     const { settings } = await open(page)
@@ -3003,11 +2334,8 @@ for (const viewport of [
     const scroller = viewport.name === "desktop" ? settings.locator(":scope > .settings") : panel
     const main = page.getByRole("main")
 
-    if (viewport.bottom) {
-      const toggle = settings.locator('[data-action="settings-mobile-titlebar-bottom"]')
-      await toggle.locator('[data-slot="switch-control"]').click()
-      await expect(toggle.getByRole("switch")).toBeChecked()
-    }
+    // OpenRho's page header stays on top, so its settings do not offer to move it.
+    await expect(settings.locator('[data-action="settings-mobile-titlebar-bottom"]')).toHaveCount(0)
 
     // Wheel over the outer gutter must not move the entire settings screen.
     await main.hover({ position: { x: 1, y: 200 } })
@@ -3030,14 +2358,13 @@ for (const viewport of [
 
     const pages = [
       "Preferences",
-      "Appearance",
+      "Look",
       "Notifications",
       "Shortcuts",
       "Projects",
       "Worktrees",
       "Providers",
       "Models",
-      "Extensions",
       "Server",
       "About",
     ]
@@ -3088,3 +2415,30 @@ for (const viewport of [
     }
   })
 }
+
+test("the model list switch is on until it is turned off, and search finds it", async ({ page }) => {
+  const { settings } = await open(page)
+  const toggle = settings.getByRole("switch", { name: en["openrho.modelList.title"], exact: true })
+  await expect(toggle).toBeChecked()
+
+  const saved = page.waitForRequest(
+    (request) => request.method() === "PATCH" && new URL(request.url()).pathname === "/api/experimental/config",
+  )
+
+  await settings.locator('[data-action="settings-model-list"] [data-slot="switch-control"]').click()
+  expect((await saved).postDataJSON()).toEqual({ model_list_updates: false })
+  await expect(toggle).not.toBeChecked()
+
+  await settings.getByRole("combobox", { name: "Search", exact: true }).fill("model list")
+  await expect(settings.getByRole("option", { name: new RegExp(en["openrho.modelList.title"]) })).toBeVisible()
+})
+
+test("a model list switched off in the settings file shows off", async ({ page }) => {
+  const { settings } = await open(page, {
+    configEntries: [
+      { type: "document", path: "/home/test/.config/openrho/openrho.jsonc", info: { model_list_updates: false } },
+    ],
+  })
+
+  await expect(settings.getByRole("switch", { name: en["openrho.modelList.title"], exact: true })).not.toBeChecked()
+})

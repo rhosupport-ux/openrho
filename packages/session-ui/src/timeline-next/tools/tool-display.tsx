@@ -1,5 +1,5 @@
-import type { SessionMessageAssistantTool } from "@opencode/client/promise"
-import { useI18n } from "@opencode/ui/context/i18n"
+import type { SessionMessageAssistantTool } from "@openrho/client/promise"
+import { useI18n } from "@openrho/ui/context/i18n"
 import { createMemo, Match, Show, splitProps, Switch, type Component } from "solid-js"
 import { Dynamic } from "solid-js/web"
 import { GenericTool } from "../../components/basic-tool"
@@ -16,12 +16,13 @@ import {
 } from "../../tools/tool-renderer"
 import { ToolMcpApp } from "../../tools/mcp-app-view"
 import { ToolResultImages, type ToolImage } from "../../tools/tool-result-images"
-import { CODEMODE_LLM_TOOL, CODEMODE_SEARCH_TOOL, repeatCountOf, splitToolNamespace } from "../codemode"
+import { CODEMODE_LLM_TOOL, CODEMODE_SEARCH_TOOL, repeatCountOf, splitToolNamespace } from "../../timeline/codemode"
 import { CodeModeLlmTool, CodeModeSearchTool, McpTool, RepeatBadge, RepeatedReadTool } from "./codemode-tools"
 import { ErrorCard } from "./error-card"
 import { GlobTool, GrepTool, ListTool, WebFetchTool, WebSearchTool } from "./explore"
 import { PatchTool } from "./patch"
 import { canViewExecuteCode, ExecuteCodeAction, ScriptTool } from "./script"
+import { ConnectAppTool } from "../../tools/connect-app"
 import { isCancelledSecretError, SecretRequestTool } from "../../tools/secret"
 import { ShellTool } from "./shell"
 
@@ -38,6 +39,7 @@ const tools = new Map<string, Component<ToolProps>>([
   [CODEMODE_SEARCH_TOOL, CodeModeSearchTool],
   [CODEMODE_LLM_TOOL, CodeModeLlmTool],
   ["request_secret", SecretRequestTool],
+  ["connect_app", ConnectAppTool],
 ])
 
 /**

@@ -34,7 +34,7 @@ slot plugins. The model picker and slash list differ too: E16-model-picker and X
 - TypeScript: the footer shows `429.0K (43%) · $3,108.02` (`packages/tui/src/feature-plugins/prompt/footer.tsx:36-43`).
 - Rust: `◑ 429k` (`indicator`, `ring`, `compact`). The ring `○◔◑◕●` fills to the nearest quarter of the
   context. The percent follows it only from 80%, in the warning role, and from 95% in the error role: `◕ 86% 172k`.
-  While the session's sidebar shows its Context section (`opencode.sidebar.context` active and mounted), the
+  While the session's sidebar shows its Context section (`openrho.sidebar.context` active and mounted), the
   indicator shows the ring only. The footer learns this from a claim of its own in `sidebar.content` that draws
   nothing (`PROBE`); a plugin that lists the slot's claims sees it. In a short row the indicator drops the cost,
   then the tokens, then the percent, then the ring (`fitted_in`).

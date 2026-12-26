@@ -1,9 +1,9 @@
 import { For, Show, createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js"
 import { createStore } from "solid-js/store"
 import { makeEventListener } from "@solid-primitives/event-listener"
-import { Button } from "@opencode/ui/button"
-import { Icon } from "@opencode/ui/icon"
-import { IconButton } from "@opencode/ui/icon-button"
+import { Button } from "@openrho/ui/button"
+import { Icon } from "@openrho/ui/icon"
+import { IconButton } from "@openrho/ui/icon-button"
 import { showToast } from "@/shell/notifications/toast"
 import fuzzysort from "fuzzysort"
 import { Predicate } from "effect"
@@ -171,8 +171,17 @@ function listFor(
   map: KeybindMap,
   palette: string,
   plugins: ReadonlySet<string> | undefined,
+  homeAndBackground: string,
 ) {
   const out = new Map<string, KeybindMeta>()
+  // Commands kept off this list; a saved shortcut does not bring one back. One that is hidden only from the command
+  // palette and has a shortcut (the palette itself, search in a chat) stays: its shortcut works and can be changed.
+  // One without a name (the tabs' own ⌘1 to ⌘9) would be an empty row.
+  const hidden = new Set<string>()
+
+  const off = (opt: { id: string; title: string; hidden?: boolean; keybind?: string }) =>
+    !!opt.hidden && (!opt.keybind || !opt.title) && opt.id !== PALETTE_ID
+
   out.set(PALETTE_ID, { title: palette, group: "General" })
   // A command that shares another's shortcut is set through that command, unless it already has its own.
   const follower = (opt: { id: string; follows?: string }) => !!opt.follows && !Predicate.isString(map[opt.id])
@@ -183,7 +192,10 @@ function listFor(
     // The catalog remembers commands that are not registered right now; a removed or renamed plugin's never return.
     if (opt.plugin && plugins && !plugins.has(opt.plugin)) continue
 
-    if (opt.hidden) continue
+    if (off(opt)) {
+      hidden.add(opt.id)
+      continue
+    }
 
     if (follower(opt)) continue
     out.set(opt.id, { title: opt.title, group: groupFor(opt.id, opt.section) })
@@ -192,7 +204,12 @@ function listFor(
   for (const opt of command.options) {
     if (opt.id.startsWith("suggested.")) continue
 
-    if (opt.hidden) continue
+    if (off(opt)) {
+      hidden.add(opt.id)
+      // The catalog may have remembered it from before it was hidden.
+      out.delete(opt.id)
+      continue
+    }
 
     if (follower(opt)) continue
     out.set(opt.id, { title: opt.title, group: groupFor(opt.id, opt.section) })
@@ -201,9 +218,21 @@ function listFor(
   for (const [id, value] of Object.entries(map)) {
     if (!Predicate.isString(value)) continue
 
+    if (hidden.has(id)) continue
+
     if (out.has(id)) continue
     out.set(id, { title: id, group: groupFor(id) })
   }
+
+  // For the people who build OpenRho: a person finds no use for these.
+  out.delete("debug.toggle")
+  out.delete("debug.heap")
+
+  // While a command runs, Home's own keys move it to the background instead: the one row says both.
+  const home = out.get("home.toggle")
+  const homeKeys = map["home.toggle"] ?? command.catalog.find((opt) => opt.id === "home.toggle")?.keybind
+
+  if (home && (homeKeys ?? "mod+b") === "mod+b") out.set("home.toggle", { ...home, title: homeAndBackground })
 
   return out
 }
@@ -290,7 +319,7 @@ export function createKeybindSettingsController(
   const list = createMemo(() => {
     language.locale()
 
-    return listFor(input.command, overrides(), language.t("command.palette"), input.plugins?.())
+    return listFor(input.command, overrides(), language.t("command.palette"), input.plugins?.(), language.t("openrho.shortcuts.homeAndBackground"))
   })
 
   const grouped = createMemo(() => groupedFor(list()))

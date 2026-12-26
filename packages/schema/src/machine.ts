@@ -130,7 +130,7 @@ const isRelayAuthority = (authority: string) => {
   return isRelayHost(authority.slice(0, colon)) && isRelayPort(authority.slice(colon + 1))
 }
 
-// Kept identical to opencode-worker's `join::is_valid_relay_url` so invites emitted by the server are never dropped.
+// Kept identical to openrho-worker's `join::is_valid_relay_url` so invites emitted by the server are never dropped.
 const isRelayUrl = (value: string) => {
   if (value.length === 0 || /[\x00-\x20\x7f\\]/.test(value)) return false
   const rest = value.startsWith("https://")
@@ -159,7 +159,7 @@ export const InviteReach = Schema.Union([
   Reach,
   Schema.Struct({
     type: Schema.Literal("iroh"),
-    /** Custom Iroh relay URLs to use instead of n0's public relays. Omitted when using n0 defaults. */
+    /** The Iroh relay servers both sides meet on. Omitted by servers from before they had to be named, which used n0's. */
     relays: Schema.optionalKey(Schema.Array(RelayUrl)),
   }),
 ])

@@ -1,6 +1,6 @@
-import { OpenCode } from "@opencode/client/promise"
-import { createData } from "@opencode/client/solid"
-import { reviewDiffs } from "@opencode/session-ui/lab"
+import { OpenRho } from "@openrho/client/promise"
+import { createData } from "@openrho/client/solid"
+import { reviewDiffs } from "@openrho/session-ui/lab"
 import { createSignal } from "solid-js"
 import { createStore } from "solid-js/store"
 import { createFileTreeStore } from "@/workspaces/files/tree-store"
@@ -98,7 +98,7 @@ export function createWorkspace(
     throw new Error(`Unconfigured workspace fixture: ${url.pathname}`)
   }
 
-  const client = OpenCode.make({
+  const client = OpenRho.make({
     baseUrl: "https://workspace.invalid",
     fetch: Object.assign(request, { preconnect() {} }),
   })

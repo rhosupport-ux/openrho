@@ -61,7 +61,7 @@ export const Type: Schema.Codec<Type> = Schema.Union([
 
 export const Settings = Schema.StructWithRest(
   Schema.Struct(Struct.pick(Provider.Settings.schema.fields, ["compaction", "cache", "encoding"])),
-  // Provider packages may define arbitrary model-level options beyond OpenCode's shared compaction policy.
+  // Provider packages may define arbitrary model-level options beyond OpenRho's shared compaction policy.
   [Schema.Record(Schema.String, Schema.Any)],
 ).annotate({ identifier: "Model.Settings" })
 export type Settings = typeof Settings.Type
@@ -156,6 +156,10 @@ export const Info = Schema.Struct({
   ...Overlays,
   capabilities: Capabilities,
   variants: Schema.Array(Variant),
+  /** The variant a request without one behaves as, when that is known: what a picker shows until a person chooses. */
+  defaultVariant: VariantID.pipe(optional),
+  /** What its maker sends of its thinking. Absent when nobody told us. */
+  thoughts: Schema.Literals(["full", "summary", "none"]).pipe(optional),
   /** Experimental: may change without compatibility guarantees. */
   experimental: Schema.Struct({ speed: Speed.pipe(optional), promotion: Promotion.pipe(optional) }).pipe(optional),
   time: Schema.Struct({
@@ -185,7 +189,8 @@ export const Info = Schema.Struct({
           cost: [],
           status: "active",
           enabled: true,
-          limit: { context: 200_000, output: 32_000 },
+          // 0 is "not known". A number made up here is shown as the model's own, and the output is sent as a cap.
+          limit: { context: 0, output: 0 },
         }) satisfies Info,
     })),
   )

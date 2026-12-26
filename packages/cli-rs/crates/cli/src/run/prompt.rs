@@ -9,14 +9,14 @@ use std::rc::Rc;
 use futures_util::StreamExt;
 use futures_util::future::join_all;
 use futures_util::stream::LocalBoxStream;
-use opencode_api::client::{Call, Client};
-use opencode_api::error::Error as ApiError;
-use opencode_api::generated::*;
-use opencode_api::js::{is_whitespace, truthy};
-use opencode_api::transport::SseResponse;
-use opencode_ui::terminal_text;
-use opencode_ui::tool_info::{tool_inline_info, tool_output_text};
-use opencode_util::json_object;
+use openrho_api::client::{Call, Client};
+use openrho_api::error::Error as ApiError;
+use openrho_api::generated::*;
+use openrho_api::js::{is_whitespace, truthy};
+use openrho_api::transport::SseResponse;
+use openrho_ui::terminal_text;
+use openrho_ui::tool_info::{tool_inline_info, tool_output_text};
+use openrho_util::json_object;
 use serde_json::value::RawValue;
 use serde_json::{Value, json};
 use tokio::sync::watch;
@@ -121,7 +121,7 @@ pub async fn run(input: Input) -> Result<(), String> {
     };
     let run = Rc::new(Run {
         input,
-        message_id: opencode_api::id::message(),
+        message_id: openrho_api::id::message(),
         phase: Cell::new(Phase::Running),
         promoted: Cell::new(false),
         admission: watch::channel(Admission::NotSent).0,
@@ -583,7 +583,7 @@ impl Run {
             })?;
             // A global form is found through its location.
             if session == "global" {
-                call.header("x-opencode-directory", &opencode_api::js::encode_component(&self.input.directory))?;
+                call.header("x-opencode-directory", &openrho_api::js::encode_component(&self.input.directory))?;
             }
             self.input.client.empty(call).await
         };
@@ -680,7 +680,7 @@ fn final_error(run: &Settled, failure: Option<Value>, outcomes: &[Outcome]) -> O
 }
 
 async fn interrupt(client: &Client, session: &str) {
-    let _ = opencode_mini::replay::interrupt(client, session, None).await;
+    let _ = openrho_mini::replay::interrupt(client, session, None).await;
 }
 
 fn terminal_outcome(event: &Value) -> Option<Outcome> {
@@ -1047,7 +1047,7 @@ impl Renderer {
 
 /// `toolInlineInfo` over the JSON part, its text without control characters. The generated type needs `metadata`
 /// and `content`, which the TS summary reads as optional.
-fn inline(part: &Value, directory: &str) -> Option<opencode_ui::tool_info::ToolInline> {
+fn inline(part: &Value, directory: &str) -> Option<openrho_ui::tool_info::ToolInline> {
     let mut part = part.clone();
     if let Some(state) = part["state"].as_object_mut() {
         state.entry("metadata").or_insert_with(|| json!({}));
@@ -1194,11 +1194,11 @@ mod tests {
     fn auto_approves_ordinary_permissions_and_rejects_required_ones() {
         use std::sync::Arc;
 
-        use opencode_api::memory::{Memory, Route};
+        use openrho_api::memory::{Memory, Route};
 
         let memory =
             Memory::new(vec![Route::body("POST", "/api/session/:session/permission/:request/reply", 204, None, "")]);
-        let client = Client::with_transport("http://opencode.local", Arc::new(memory.clone())).unwrap();
+        let client = Client::with_transport("http://openrho.local", Arc::new(memory.clone())).unwrap();
         let session_id = "ses_1".to_owned();
         let (_tx, signal) = watch::channel(false);
         let run = Run {

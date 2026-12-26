@@ -1,5 +1,3 @@
-import { ScrollBoxRenderable, TextareaRenderable } from "@opentui/core"
-import { useTerminalDimensions } from "@opentui/solid"
 import type {
   ConnectionInfo,
   IntegrationCommandConnectOutput,
@@ -11,10 +9,9 @@ import type {
   FormFields,
   FormValue,
   LocationRef,
-} from "@opencode/client"
-import { openUrl } from "@opencode/util/open"
-import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js"
-import { createStore } from "solid-js/store"
+} from "@openrho/client"
+import { openUrl } from "@openrho/util/open"
+import { createEffect, createMemo, createSignal, onCleanup, onMount, Show } from "solid-js"
 import { useNewDesigns } from "../config"
 import { useClipboard } from "../context/clipboard"
 import { useData } from "../context/data"
@@ -32,15 +29,16 @@ import {
   useDialog,
 } from "../ui/dialog"
 import { DialogPrompt } from "../ui/dialog-prompt"
-import { DialogSelect } from "../ui/dialog-select"
+import { DialogSelect, type DialogSelectOption } from "../ui/dialog-select"
 import { Link } from "../ui/link"
 import { useToast } from "../ui/toast"
 import { errorMessage } from "../util/error"
 import {
+  formCustom,
   formInitialValues,
   formLabel,
   formRows,
-  formSelected,
+  formSuggested,
   formToggleMultiselect,
   formValidateValue,
   type FormAnswerField,
@@ -61,6 +59,7 @@ type CommandAttempt = IntegrationCommandConnectOutput["data"]
 type OnIntegrationConnected = (integrationID?: string) => void
 const CANCELLED = Symbol("cancelled")
 const CUSTOM = Symbol("custom")
+const NOTHING = Symbol("nothing")
 const OPEN = Symbol("open")
 const SUBMIT = Symbol("submit")
 // Device-flow codes such as "R283-GOUEO"; when present they are copied instead of the URL.
@@ -131,19 +130,20 @@ export function DialogIntegration(
       const credentials = credentialConnections(integration)
       let category = "Services"
       if (integration.id in INTEGRATION_PRIORITY) category = "Popular"
-      const status = integration.connections[0]?.status
+      const locked = integration.metadata?.locked ? `${integration.metadata.locked}` : undefined
+      const status = locked ? undefined : integration.connections[0]?.status
       return {
         title: integration.name,
         value: integration.id,
         // Matches the ID too, so "google" finds the Google integration that shows as "Gemini API key".
         searchText: integration.id,
-        description: methods.length === 0 ? "Environment only" : undefined,
-        footer: status ? "Sign in required →" : connectionSummary(integration) || undefined,
+        description: locked ?? (methods.length === 0 ? "Environment only" : undefined),
+        footer: status ? "Sign in required →" : locked ? undefined : connectionSummary(integration) || undefined,
         footerColor: status ? theme.text.feedback.warning.base : undefined,
         category,
         disabled: methods.length === 0 && credentials.length === 0,
         gutter:
-          integration.connections.length > 0 && !status
+          integration.connections.length > 0 && !status && !locked
             ? () => <text fg={theme.text.feedback.success.base}>✓</text>
             : undefined,
         onSelect: () => {
@@ -954,42 +954,33 @@ function fieldAnswer(
   return textAnswer(dialog, title, field)
 }
 
-async function selectAnswer(
+/**
+ * A question with answers to choose from, under the rule of the cards: nothing is chosen when it opens, only Tab or a
+ * click chooses, only Enter or a click gives it. What whoever asks had filled in is marked, never sent by itself.
+ */
+function choiceAnswer<T>(
   dialog: ReturnType<typeof useDialog>,
-  title: string,
-  field: Extract<FormAnswerField, { type: "boolean" | "string" }>,
-): Promise<FormValue | undefined | typeof CANCELLED> {
-  if (field.type === "string" && field.custom)
-    return new Promise((resolve) => {
-      dialog.replace(
-        () => <StringChoiceField field={field} onSubmit={resolve} />,
-        () => resolve(CANCELLED),
-      )
-    })
-  const options =
-    field.type === "boolean"
-      ? field.default === false
-        ? [
-            { title: "No", value: false as FormValue },
-            { title: "Yes", value: true as FormValue },
-          ]
-        : [
-            { title: "Yes", value: true as FormValue },
-            { title: "No", value: false as FormValue },
-          ]
-      : (field.options ?? []).map((option) => ({
-          title: option.label,
-          value: option.value as FormValue,
-          description: option.description,
-        }))
-  return new Promise<FormValue | undefined | typeof CANCELLED>((resolve) => {
+  input: { title: string; description?: string; nothing?: string; options: DialogSelectOption<T>[]; current?: T },
+) {
+  return new Promise<T | typeof CANCELLED>((resolve) => {
     dialog.replace(
       () => (
-        <DialogSelect<FormValue | undefined>
-          title={formLabel(field) || title}
-          options={[...options, ...(!field.required ? [{ title: "Skip", value: undefined }] : [])]}
-          current={field.type === "string" ? field.default : undefined}
-          onSelect={(option) => resolve(option.value)}
+        <DialogSelect<T | typeof NOTHING>
+          title={input.title}
+          description={input.description}
+          asks
+          renderFilter={false}
+          flat={true}
+          currentMarker={false}
+          current={input.current}
+          footerHints={[{ title: "next answer", label: "tab" }]}
+          options={[
+            { title: "Nothing chosen yet", value: NOTHING as typeof NOTHING, description: input.nothing },
+            ...input.options,
+          ]}
+          onSelect={(option) => {
+            if (option.value !== NOTHING) resolve(option.value as T)
+          }}
         />
       ),
       () => resolve(CANCELLED),
@@ -997,165 +988,30 @@ async function selectAnswer(
   })
 }
 
-function StringChoiceField(props: {
-  field: Extract<FormAnswerField, { type: "string" }>
-  onSubmit: (value: string | undefined) => void
-}) {
-  const dialog = useDialog()
-  const theme = useTheme().surface("dialog")
-  const dimensions = useTerminalDimensions()
-  const rows = formRows(props.field)
-  const count = rows.length + (props.field.required ? 1 : 2)
-  const [store, setStore] = createStore({
-    selected: formSelected(props.field, props.field.default),
-    editing: false,
-    text: formInitialValues([props.field]).custom[props.field.key] ?? "",
-    error: "",
-  })
-  const [textarea, setTextarea] = createSignal<TextareaRenderable>()
-  let scroll: ScrollBoxRenderable | undefined
-  createEffect(() => {
-    const row = scroll?.getChildren()[store.selected]
-    if (row) scroll?.scrollChildIntoView(row.id)
-  })
-  const fg = (index: number) => (store.selected === index ? theme.text.formfield.focused : theme.text.formfield.base)
-  const submit = (value: string | undefined) => {
-    const invalid = formValidateValue(props.field, value)
-    if (invalid) return setStore("error", invalid)
-    props.onSubmit(value)
+async function selectAnswer(
+  dialog: ReturnType<typeof useDialog>,
+  title: string,
+  field: Extract<FormAnswerField, { type: "boolean" | "string" }>,
+): Promise<FormValue | undefined | typeof CANCELLED> {
+  while (true) {
+    const choice = await choiceAnswer<FormValue | undefined | typeof CUSTOM>(dialog, {
+      title: formLabel(field) || title,
+      description: field.description,
+      options: [
+        ...formRows(field).map((row) => ({
+          title: `${row.label}${formSuggested(field, row)}`,
+          value: row.value as FormValue,
+          description: row.description,
+        })),
+        ...(formCustom(field) ? [{ title: "Type your own answer", value: CUSTOM as typeof CUSTOM }] : []),
+        ...(!field.required ? [{ title: "Skip", value: undefined }] : []),
+      ],
+    })
+    if (choice !== CUSTOM || field.type !== "string") return choice === CUSTOM ? undefined : choice
+    // Escape in the box goes back to the answers.
+    const text = await textAnswer(dialog, title, field, formInitialValues([field]).custom[field.key])
+    if (text !== CANCELLED) return text
   }
-  const select = (index: number) => {
-    setStore({ selected: index, error: "" })
-    if (index === rows.length) return setStore("editing", true)
-    submit(index < rows.length ? String(rows[index].value) : undefined)
-  }
-  const back = () => setStore({ editing: false, text: textarea()?.plainText ?? store.text, error: "" })
-  Keymap.createLayer(() => ({
-    mode: "modal",
-    enabled: !store.editing,
-    commands: [
-      {
-        id: "dialog.select.prev",
-        title: "Previous answer",
-        group: "Form",
-        run: () => setStore("selected", (store.selected + count - 1) % count),
-      },
-      {
-        id: "dialog.select.next",
-        title: "Next answer",
-        group: "Form",
-        run: () => setStore("selected", (store.selected + 1) % count),
-      },
-      { id: "dialog.select.submit", title: "Select answer", group: "Form", run: () => select(store.selected) },
-    ],
-  }))
-  Keymap.createLayer(() => ({
-    mode: "modal",
-    priority: 1,
-    target: textarea,
-    enabled: store.editing,
-    commands: [
-      {
-        id: "dialog.prompt.submit",
-        title: "Submit answer",
-        group: "Form",
-        run: () => submit(textarea()?.plainText.trim() || undefined),
-      },
-      { bind: "escape", title: "Back to answers", group: "Form", run: back },
-    ],
-  }))
-  return (
-    <DialogLayout
-      header={<DialogHeader title={formLabel(props.field)} onClose={() => (store.editing ? back() : dialog.clear())} />}
-      footer={{
-        actions: {
-          secondary: store.editing
-            ? [
-                { title: "submit", key: "enter", onTrigger: () => submit(textarea()?.plainText.trim() || undefined) },
-                { title: "back", key: "esc", onTrigger: back },
-              ]
-            : [
-                { title: "select", key: "↑/↓" },
-                { title: "confirm", key: "enter", onTrigger: () => select(store.selected) },
-                { title: "cancel", key: "esc", onTrigger: () => dialog.clear() },
-              ],
-        },
-      }}
-    >
-      <box gap={1}>
-        <Show when={props.field.description}>
-          {(description) => <text fg={theme.text.muted}>{description()}</text>}
-        </Show>
-        <scrollbox
-          gap={1}
-          height={Math.min(
-            count + rows.filter((row) => row.description).length,
-            Math.max(3, Math.floor(dimensions().height / 2) - 6),
-          )}
-          scrollbarOptions={{ visible: false }}
-          ref={(value: ScrollBoxRenderable) => {
-            scroll = value
-          }}
-        >
-          <For each={rows}>
-            {(row, index) => (
-              <box onMouseUp={() => select(index())}>
-                <text fg={fg(index())}>
-                  {index() + 1}. {row.label}
-                </text>
-                <Show when={row.description}>
-                  {(description) => (
-                    <box paddingLeft={3}>
-                      <text fg={theme.text.muted}>{description()}</text>
-                    </box>
-                  )}
-                </Show>
-              </box>
-            )}
-          </For>
-          <box flexDirection="row" gap={1} onMouseUp={() => select(rows.length)}>
-            <text fg={fg(rows.length)}>{rows.length + 1}.</text>
-            <Show
-              when={store.editing}
-              fallback={<text fg={fg(rows.length)}>{store.text || "Type your own answer"}</text>}
-            >
-              <textarea
-                height={1}
-                flexGrow={1}
-                wrapMode="none"
-                initialValue={store.text}
-                placeholder={props.field.placeholder ?? "Type your own answer"}
-                placeholderColor={theme.text.muted}
-                textColor={theme.text.formfield.focused}
-                focusedTextColor={theme.text.formfield.focused}
-                cursorColor={theme.text.formfield.focused}
-                ref={(value: TextareaRenderable) => {
-                  setTextarea(value)
-                  value.traits = { status: "ANSWER" }
-                  queueMicrotask(() => {
-                    if (value.isDestroyed) return
-                    value.focus()
-                    value.gotoLineEnd()
-                  })
-                }}
-                onContentChange={() => {
-                  const text = textarea()?.plainText ?? ""
-                  setStore("text", text)
-                  if (store.error && !formValidateValue(props.field, text.trim() || undefined)) setStore("error", "")
-                }}
-              />
-            </Show>
-          </box>
-          <Show when={!props.field.required}>
-            <text fg={fg(rows.length + 1)} onMouseUp={() => select(rows.length + 1)}>
-              {rows.length + 2}. Skip
-            </text>
-          </Show>
-        </scrollbox>
-        <Show when={store.error}>{(error) => <text fg={theme.text.feedback.error.base}>{error()}</text>}</Show>
-      </box>
-    </DialogLayout>
-  )
 }
 
 function textAnswer(
@@ -1208,35 +1064,29 @@ async function multiselectAnswer(
   title: string,
   field: Extract<FormAnswerField, { type: "multiselect" }>,
 ): Promise<FormValue | typeof CANCELLED> {
-  const selected = field.default ? [...field.default] : []
+  const selected: string[] = []
+  // The answer that was just ticked, or unticked, stays the chosen one.
+  let last: string | undefined
   while (true) {
     const invalid = formValidateValue(field, selected)
-    const choice = await new Promise<string | typeof CUSTOM | typeof SUBMIT | typeof CANCELLED>((resolve) => {
-      dialog.replace(
-        () => (
-          <DialogSelect<string | typeof CUSTOM | typeof SUBMIT>
-            title={formLabel(field) || title}
-            options={[
-              ...field.options.map((option) => ({
-                title: `[${selected.includes(option.value) ? "x" : " "}] ${option.label}`,
-                value: option.value,
-                description: option.description,
-                disabled:
-                  !selected.includes(option.value) && field.maxItems !== undefined && selected.length >= field.maxItems,
-              })),
-              ...(field.custom ? [{ title: "Type your own answer", value: CUSTOM as typeof CUSTOM }] : []),
-              {
-                title: "Continue",
-                value: SUBMIT as typeof SUBMIT,
-                description: invalid,
-                disabled: invalid !== undefined,
-              },
-            ]}
-            onSelect={(option) => resolve(option.value)}
-          />
-        ),
-        () => resolve(CANCELLED),
-      )
+    const choice: string | typeof CUSTOM | typeof SUBMIT | typeof CANCELLED = await choiceAnswer<
+      string | typeof CUSTOM | typeof SUBMIT
+    >(dialog, {
+      title: formLabel(field) || title,
+      description: field.description,
+      nothing: invalid,
+      current: last,
+      options: [
+        ...formRows(field).map((row) => ({
+          title: `[${selected.includes(String(row.value)) ? "x" : " "}] ${row.label}${formSuggested(field, row)}`,
+          value: String(row.value),
+          description: row.description,
+          disabled:
+            !selected.includes(String(row.value)) && field.maxItems !== undefined && selected.length >= field.maxItems,
+        })),
+        ...(field.custom ? [{ title: "Type your own answer", value: CUSTOM as typeof CUSTOM }] : []),
+        { title: "Continue", value: SUBMIT as typeof SUBMIT, disabled: invalid !== undefined },
+      ],
     })
     if (choice === CANCELLED) return CANCELLED
     if (choice === SUBMIT) return selected
@@ -1246,6 +1096,7 @@ async function multiselectAnswer(
       if (value && !selected.includes(value)) selected.push(value)
       continue
     }
+    last = choice
     selected.splice(0, selected.length, ...formToggleMultiselect(selected, choice))
   }
 }

@@ -21,7 +21,7 @@ import type {
   ServerRef,
   MountedSession,
   SessionScreen,
-} from "@opencode/plugin/gui"
+} from "@openrho/plugin/gui"
 import { useComments } from "@/composer/comments"
 import { createComposerEditorActions } from "@/composer/editor/actions"
 import { useComposerState } from "@/composer/persistence"
@@ -30,6 +30,7 @@ import { useLocal } from "@/providers/models/selection"
 import { useServer } from "@/runtime/server/current"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { isServerIncompatible } from "@/runtime/server/health-machine"
+import { reach } from "@/runtime/server/reach"
 import { sessionInWorkspace, sessionProject, type SessionModel } from "@/session/model"
 import { useFile } from "@/workspaces/files/model"
 import { useWorkspaceLocation } from "@/workspaces/location"
@@ -106,6 +107,9 @@ export function createMountedSession(session: SessionModel) {
     },
     get connected() {
       return server.ctx.sdk.connection.status() === "connected"
+    },
+    get reach() {
+      return reach(server.key)
     },
   }
 

@@ -1,4 +1,4 @@
-import type { FormField, FormValue } from "@opencode/client"
+import type { FormField, FormValue } from "@openrho/client"
 
 export type FormAnswerField = Exclude<FormField, { type: "external" }>
 
@@ -20,7 +20,10 @@ export function formInitialValues(fields: ReadonlyArray<FormField>) {
   return {
     answers: Object.fromEntries(
       fields.flatMap((field) =>
-        isFormAnswerField(field) && field.default !== undefined ? [[field.key, field.default]] : [],
+        // A yes, a choice or a tick is only ever the person's own. A text or a number stands in its box to be read.
+        isFormAnswerField(field) && field.default !== undefined && formTextual(field)
+          ? [[field.key, field.default]]
+          : [],
       ),
     ) as Record<string, FormValue | undefined>,
     custom: Object.fromEntries(
@@ -38,6 +41,12 @@ export function formTextual(field: FormField | undefined) {
   return field.type === "number" || field.type === "integer" || (field.type === "string" && !field.options)
 }
 
+/** Whether the first thing typed takes the place of a filled-in number, as in a field that opens selected: 2 for 7, not 72. */
+export function formReplacesPreset(field: FormField | undefined, shown: string, typed: string) {
+  if (field?.type !== "number" && field?.type !== "integer") return false
+  return field.default !== undefined && shown === String(field.default) && /^\s*[\d.+-]/.test(typed)
+}
+
 export function formCustom(field: FormField | undefined) {
   if (!field) return false
   if (field.type === "string" && field.options) return field.custom === true
@@ -48,8 +57,8 @@ export function formRows(field: FormField | undefined): FormRow[] {
   if (!field) return []
   if (field.type === "boolean")
     return [
-      { value: true, label: "Yes" },
       { value: false, label: "No" },
+      { value: true, label: "Yes" },
     ]
   const options = field.type === "multiselect" ? field.options : field.type === "string" ? field.options : undefined
   if (!options) return []
@@ -58,6 +67,29 @@ export function formRows(field: FormField | undefined): FormRow[] {
     label: option.label,
     description: option.description,
   }))
+}
+
+/** No answer is chosen. Every question starts so, also one that comes with an answer filled in by whoever asks. */
+export const FORM_NOTHING = -1
+
+export const FORM_CHOOSE_FIRST = "Choose with Tab first"
+
+/** The one line under a page that is answered with Tab and Enter. */
+export function formHint(page: "answer" | "tick" | "link" | "submit") {
+  return `Tab to choose, Enter to ${page === "link" ? "go on" : page}`
+}
+
+/** Marks the answer that whoever asks had filled in. It is shown and never sent: only the person chooses. */
+export function formSuggested(field: FormField | undefined, row: FormRow) {
+  if (!field || !isFormAnswerField(field)) return ""
+  const suggested = Array.isArray(field.default) ? field.default.includes(String(row.value)) : field.default === row.value
+  return suggested ? " (suggested)" : ""
+}
+
+/** Where Tab goes in a question with answers: from nothing to the first and on, then undefined for the next field. */
+export function formWalk(selected: number, step: number, total: number) {
+  const next = selected + step
+  return next < FORM_NOTHING || next >= total ? undefined : next
 }
 
 export function formSelected(field: FormField | undefined, value: FormValue | undefined) {

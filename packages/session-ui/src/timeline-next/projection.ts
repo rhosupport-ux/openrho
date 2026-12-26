@@ -6,7 +6,7 @@ import type {
   SessionMessageShell,
   SessionMessageUser,
   SessionStatus,
-} from "@opencode/client/promise"
+} from "@openrho/client/promise"
 import { Effect, Option, Predicate, Schema } from "effect"
 import { createComputed, createMemo, createSignal, mapArray, untrack, type Accessor } from "solid-js"
 import { turnCommentary } from "../timeline/commentary"
@@ -39,7 +39,7 @@ import {
   flattenExecuteParts,
   resolveExecutePart,
   type FlattenedExecuteResult,
-} from "./codemode"
+} from "../timeline/codemode"
 import { noticeEvent, workKey, type TimelineEvent } from "./events"
 import { echoesUserShell, liveThinkingShows, movedInPlace, textShows } from "./rules"
 
@@ -684,6 +684,9 @@ function turnRows(
           attempt: view.retry.attempt,
           message: view.retry.message,
           next: view.retry.next,
+          cause: view.retry.cause,
+          provider: view.retry.provider,
+          at: view.retry.at,
         }),
       )
 
@@ -741,8 +744,12 @@ function trailingThoughts<T extends { content: Content; script: boolean }>(refs:
 function turnPhase(entries: Entry[], active: boolean, status: SessionStatus, placement: TurnThinkingPlacement) {
   return entries.reduce(
     (phase, entry) => {
-      if (entry.type === "idle")
-        return transitionTurnPhase(phase, { type: "idle.failed", error: errorInfo(entry.message) })
+      if (entry.type === "idle") {
+        const assistant = entries.findLast((item) => item.type === "assistant")
+        const provider = assistant?.type === "assistant" ? assistant.message.model.providerID : undefined
+
+        return transitionTurnPhase(phase, { type: "idle.failed", error: errorInfo(entry.message, provider) })
+      }
 
       if (entry.type !== "assistant") return phase
 
@@ -771,13 +778,20 @@ function stepEvent(
         ? { ref: { messageID: message.id, partID: last.id }, placement }
         : undefined,
     retry: message.retry
-      ? { attempt: message.retry.attempt, message: message.retry.error.message, next: message.retry.at }
+      ? {
+          attempt: message.retry.attempt,
+          message: message.retry.error.message,
+          next: message.retry.at,
+          cause: message.retry.error,
+          provider: message.model.providerID,
+          at: message.time.completed ?? message.time.created,
+        }
       : undefined,
     error: !message.error
       ? undefined
       : isInterruptedError(message.error)
         ? { interrupted: true }
-        : { interrupted: false, info: errorInfo(message) },
+        : { interrupted: false, info: errorInfo(message, message.model.providerID) },
   }
 }
 

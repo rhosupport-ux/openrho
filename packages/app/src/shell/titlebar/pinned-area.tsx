@@ -1,15 +1,15 @@
 import { createEffect, createMemo, For, Match, Show, startTransition, Switch, type JSX } from "solid-js"
-import { createOverlayFocus } from "@opencode/ui/context/overlay-focus"
+import { createOverlayFocus } from "@openrho/ui/context/overlay-focus"
 import { createStore } from "solid-js/store"
 import { Key } from "@solid-primitives/keyed"
-import type { SessionInfo } from "@opencode/client/promise"
-import { createSimpleContext } from "@opencode/ui/context"
-import { Icon } from "@opencode/ui/icon"
-import { IconButton } from "@opencode/ui/icon-button"
-import { Menu } from "@opencode/ui/menu"
-import { TextInput } from "@opencode/ui/text-input"
-import { Tooltip } from "@opencode/ui/tooltip"
-import { uuid } from "@opencode/util/uuid"
+import type { SessionInfo } from "@openrho/client/promise"
+import { createSimpleContext } from "@openrho/ui/context"
+import { Icon } from "@openrho/ui/icon"
+import { IconButton } from "@openrho/ui/icon-button"
+import { Menu } from "@openrho/ui/menu"
+import { TextInput } from "@openrho/ui/text-input"
+import { Tooltip } from "@openrho/ui/tooltip"
+import { uuid } from "@openrho/util/uuid"
 import { useLanguage } from "@/runtime/i18n/language"
 import { Persist, persisted } from "@/runtime/persistence/storage"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
@@ -17,6 +17,7 @@ import { useGlobal, type ServerCtx } from "@/runtime/server/runtime"
 import { createSessionExporter } from "@/session/commands/export-session"
 import { useSessionTitleRegenerator } from "@/session/commands/regenerate-title"
 import { SessionCopyMenu } from "@/session/session-copy-menu"
+import { useCopySessionChat } from "@/session/commands/copy-chat-session"
 import { SessionReadMenuItem } from "@/session/session-read-menu-item"
 import { sessionStatus, useSessionTabAvatarState } from "@/shell/layout/project-avatar-state"
 import { projectSettingsKey, useSettings } from "@/settings/model"
@@ -559,6 +560,7 @@ export function PinnedSession(props: { pin: PinRef; orientation: Orientation; gr
   }
 
   const exporter = createSessionExporter()
+  const copySessionChat = useCopySessionChat()
 
   const titleRegenerator = useSessionTitleRegenerator()
 
@@ -579,6 +581,16 @@ export function PinnedSession(props: { pin: PinRef; orientation: Orientation; gr
       <SessionReadMenuItem server={server()} session={session()} />
       <Menu.Separator />
       <SessionCopyMenu server={server()} session={session()} />
+      <Menu.Item
+        disabled={!session()}
+        onSelect={() => {
+          const current = session()
+
+          if (current) void copySessionChat({ server: server(), sessionID: current.id })
+        }}
+      >
+        {language.t("common.copyChat")}
+      </Menu.Item>
       <Menu.Item
         disabled={!session() || exporter.exporting(exportTarget())}
         onSelect={() => exporter.export(exportTarget())}

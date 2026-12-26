@@ -1,20 +1,20 @@
 //! Session statistics poster.
 
-use opencode_api::client::Client;
-use opencode_api::generated::{ExperimentalSessionStatsInput, ExperimentalSessionStatsInputTools, SessionStatsInfo};
-use opencode_plugin::abi::interact::{Event, Handled};
-use opencode_plugin::abi::v2::{Node, Place, Surface};
-use opencode_plugin::abi::{self, Align, Command, Justify, Layout, Read, RequestId, Rgba, Scope, Span, Width, Wrap};
-use opencode_ui::activity_calendar::{activity_calendar, time_zone};
-use opencode_ui::theme::tint;
-use opencode_util::time::{self, Date, Zone};
+use openrho_api::client::Client;
+use openrho_api::generated::{ExperimentalSessionStatsInput, ExperimentalSessionStatsInputTools, SessionStatsInfo};
+use openrho_plugin::abi::interact::{Event, Handled};
+use openrho_plugin::abi::v2::{Node, Place, Surface};
+use openrho_plugin::abi::{self, Align, Command, Justify, Layout, Read, RequestId, Rgba, Scope, Span, Width, Wrap};
+use openrho_ui::activity_calendar::{activity_calendar, time_zone};
+use openrho_ui::theme::tint;
+use openrho_util::time::{self, Date, Zone};
 use opentui::style::Color;
 
 use super::fetch::{data, fetch_of};
 
 use crate::prelude::*;
 
-const ID: &str = "opencode.stats";
+const ID: &str = "openrho.stats";
 const ROUTE: &str = "stats";
 
 pub fn plugin() -> abi::Plugin {
@@ -156,7 +156,7 @@ fn poster(read: &dyn Read, stats: &SessionStatsInfo) -> Node {
     let total = number(tokens);
     let mut children = Vec::new();
     let title =
-        vec![bold("opencode / stats", "text.base"), text(dates(stats.range.from, stats.range.to), "text.muted")];
+        vec![bold("openrho / stats", "text.base"), text(dates(stats.range.from, stats.range.to), "text.muted")];
     let title = if width < 44 { Node::column(title) } else { Node::row(title) };
     children.push(title.justify(Justify::SpaceBetween).layout(full()));
     if !compact {

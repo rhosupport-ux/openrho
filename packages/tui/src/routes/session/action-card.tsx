@@ -1,9 +1,11 @@
 import { createMemo, createSignal, onCleanup, Show, type JSX } from "solid-js"
 import { TextAttributes } from "@opentui/core"
 import { useRenderer } from "@opentui/solid"
-import type { SessionMessageAssistantTool } from "@opencode/client"
+import type { SessionMessageAssistantTool } from "@openrho/client"
 import { useRhoLook, type RhoState } from "../../component/rho-look"
+import { useConfig } from "../../config"
 import { actionDuration, actionWords } from "./action-words"
+import { stepMark } from "./step-mark"
 
 // One action the agent took, as the Builds app shows it: a card row with a chevron, the title in bold, a muted
 // summary, the state word with its dot and the time. Clicking the row opens the detail underneath.
@@ -65,6 +67,13 @@ export function ActionCard(props: {
   })
   const word = createMemo(() => look.state(state()))
   const quiet = createMemo(() => state() === "denied" || state() === "stopped")
+  const config = useConfig().data
+  // The one step that runs breathes, a second lit and a second quiet; a finished one stands still.
+  const markColor = () => {
+    if (state() === "failed") return look.red
+    if (state() !== "running") return look.muted
+    return (config.animations ?? true) && Math.floor(now() / 1000) % 2 ? look.muted : look.work
+  }
 
   return (
     <box flexShrink={0} backgroundColor={look.card} paddingLeft={1} paddingRight={1}>
@@ -78,6 +87,9 @@ export function ActionCard(props: {
       >
         <text flexShrink={0} fg={look.muted}>
           {open() && props.children ? "▾" : "▸"}
+        </text>
+        <text flexShrink={0} fg={markColor()}>
+          {stepMark(props.part.name, props.input)}
         </text>
         <text
           flexShrink={0}

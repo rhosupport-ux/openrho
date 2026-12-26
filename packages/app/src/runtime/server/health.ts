@@ -12,7 +12,7 @@ import {
   type ServerProbeResult,
 } from "./health-machine"
 import { endpointCredentials } from "./machine"
-import { ClientError, isUnauthorizedError, OpenCode } from "@opencode/client"
+import { ClientError, isUnauthorizedError, OpenRho } from "@openrho/client"
 import { Accessor, batch, createComputed, createSignal, onCleanup, untrack } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
 
@@ -31,11 +31,26 @@ const defaultRetryDelayMs = 100
 
 const cacheMs = 750
 
+// A computer behind the account's door is asked through the cloud, so each probe is a request there. Its event stream
+// is what notices that it went away; the probe only has to agree some time later.
+const farDoor = "/api/experimental/rhobear/computers/"
+
+const farWellMs = 300_000
+
+const farAwayMs = 50_000
+
 // `at` is when the probe started, then when it answered: a probe that hangs is shared only briefly.
 const healthCache = new Map<
   string,
-  { at: number; fetch: typeof globalThis.fetch; promise: Promise<ServerProbeResult> }
+  { at: number; fetch: typeof globalThis.fetch; promise: Promise<ServerProbeResult>; answer?: ServerProbeResult }
 >()
+
+/** Whether the answer a far computer gave still stands. A hidden window asks it nothing again. */
+function farStands(answer: ServerProbeResult | undefined, age: number) {
+  if (!answer) return false
+
+  return document.hidden || age < (answer.type === "healthy" ? farWellMs : farAwayMs)
+}
 
 /** A signal that aborts after a timeout, and how to stop its timer early when one runs. */
 type Timeout = { readonly signal: AbortSignal; readonly clear?: () => void }
@@ -119,7 +134,7 @@ export async function checkServerHealth(
   }
 
   const attempt = async (count: number): Promise<ServerProbeResult> => {
-    const current = await OpenCode.make({
+    const current = await OpenRho.make({
       baseUrl: server.url,
       fetch,
       headers,
@@ -142,25 +157,37 @@ export async function checkServerHealth(
   return attempt(0).finally(() => timeout?.clear?.())
 }
 
-export function useCheckServerHealth() {
-  const platform = usePlatform()
-  const fetcher = platform.fetch ?? globalThis.fetch
-
+/** One probe's answer, shared by every asker of that endpoint for as long as it stands. */
+export function shareServerHealth(fetcher: typeof globalThis.fetch) {
   return (http: ServerConnection.HttpBase) => {
     const key = endpointCredentials(http)
     const hit = healthCache.get(key)
     const now = Date.now()
 
-    if (hit && hit.fetch === fetcher && now - hit.at < cacheMs) return hit.promise
+    if (
+      hit &&
+      hit.fetch === fetcher &&
+      (now - hit.at < cacheMs || (http.url.includes(farDoor) && farStands(hit.answer, now - hit.at)))
+    )
+      return hit.promise
 
-    const promise = checkServerHealth(http, fetcher).finally(() => {
-      if (healthCache.get(key)?.promise === promise) healthCache.set(key, { at: Date.now(), fetch: fetcher, promise })
+    const promise: Promise<ServerProbeResult> = checkServerHealth(http, fetcher).then((answer) => {
+      if (healthCache.get(key)?.promise === promise)
+        healthCache.set(key, { at: Date.now(), fetch: fetcher, promise, answer })
+
+      return answer
     })
 
     healthCache.set(key, { at: now, fetch: fetcher, promise })
 
     return promise
   }
+}
+
+export function useCheckServerHealth() {
+  const platform = usePlatform()
+
+  return shareServerHealth(platform.fetch ?? globalThis.fetch)
 }
 
 export const useServerHealth = (servers: Accessor<ServerConnection.Any[]>, onProbe?: (probe: ServerProbe) => void) => {
@@ -220,7 +247,12 @@ export function createServerHealth(
   return {
     status,
     /** Probes every server now instead of at the next poll; resolves when each has answered or left the list. */
-    retry: () => new Promise<void>((resolve) => dispatch({ type: "retry.requested", resolve })),
+    retry: () => {
+      // Someone pressed for it: nothing remembered stands in for an answer.
+      healthCache.clear()
+
+      return new Promise<void>((resolve) => dispatch({ type: "retry.requested", resolve }))
+    },
   }
 }
 

@@ -228,6 +228,7 @@ export const dict = {
   "ui.tool.shell.timeout": "Baigėsi komandai skirtas laikas",
   "ui.tool.shell.cancelled": "Komanda atšaukta",
   "ui.message.thought": "Mintis",
+  "ui.message.thoughtFor": "Mintis · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "Perjungta į {{model}}",
   "ui.common.file.few": "failai",
   "ui.common.file.many": "failų",

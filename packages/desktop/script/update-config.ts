@@ -1,17 +1,25 @@
 import path from "node:path"
 import { getConfig, PACKAGED_NAME } from "../electron-builder.config"
 
+// Windows starts a downloaded update only when it is signed by this company. The address in the certificate is left out:
+// it changes when the company moves, and every installed app would then refuse its update for good.
+const PUBLISHER = 'CN="Sun Sponge, LLC", O="Sun Sponge, LLC", C=US'
+
 // electron-builder writes resources/app-update.yml only for dmg, zip and nsis targets, not for --dir builds.
 // electron-updater reads its feed from that file, so write the one those targets would: every publish option, as JSON
 // scalars are valid YAML. A platform's own `publish` overrides the shared one, as in electron-builder. Without a feed
-// (`publish: null`: dev, beta, and macOS until it is signed) it writes nothing, which keeps the updater off.
+// (`publish: null`: dev and beta) it writes nothing, which keeps the updater off.
 export async function writeUpdateConfig(resources: string, os: "mac" | "win") {
   const publish = feedFor(os)
 
   if (!publish) return
 
   // The cache folder electron-builder writes into its own app-update.yml: derived from the packaged name.
-  const feed = { ...publish, updaterCacheDirName: `${PACKAGED_NAME}-updater` }
+  const feed = {
+    ...publish,
+    updaterCacheDirName: `${PACKAGED_NAME}-updater`,
+    ...(os === "win" && { publisherName: [PUBLISHER] }),
+  }
 
   await Bun.write(
     path.join(resources, "app-update.yml"),

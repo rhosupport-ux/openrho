@@ -1,14 +1,14 @@
 import { createMemo, createSignal, Match, on, onCleanup, Switch, untrack } from "solid-js"
 import { Dynamic } from "solid-js/web"
 import { makeEventListener } from "@solid-primitives/event-listener"
-import type { FileSearchHandle } from "@opencode/session-ui/file"
-import { useFileComponent } from "@opencode/ui/context/file"
-import { previewSelectedLines } from "@opencode/session-ui/pierre/selection-bridge"
-import { createLineCommentControllerV2 } from "@opencode/session-ui/v2/line-comment-annotations-v2"
-import { sampledChecksum } from "@opencode/util/encode"
-import { LineCommentOverflowIcon } from "@opencode/ui/line-comment"
-import { Menu } from "@opencode/ui/menu"
-import { createKeyed, usePlugin, type LineRange, type MountedSession, type SessionScreen } from "@opencode/plugin/gui"
+import type { FileSearchHandle } from "@openrho/session-ui/file"
+import { useFileComponent } from "@openrho/ui/context/file"
+import { previewSelectedLines } from "@openrho/session-ui/pierre/selection-bridge"
+import { createLineCommentControllerV2 } from "@openrho/session-ui/v2/line-comment-annotations-v2"
+import { sampledChecksum } from "@openrho/util/encode"
+import { LineCommentOverflowIcon } from "@openrho/ui/line-comment"
+import { Menu } from "@openrho/ui/menu"
+import { createKeyed, usePlugin, type LineRange, type MountedSession, type SessionScreen } from "@openrho/plugin/gui"
 import ArtifactView from "./artifact-view"
 import { useShared } from "./context"
 import { createPreviewFind, PreviewFindBar } from "./find"
@@ -445,6 +445,9 @@ export function SessionFileView(props: { session: MountedSession; screen: Sessio
       if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return
 
       if (event.key.toLowerCase() !== "f") return
+
+      // The view stays the selected tab behind a closed side panel: the key is the chat's then.
+      if (!state.root?.checkVisibility()) return
 
       event.preventDefault()
       event.stopPropagation()

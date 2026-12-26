@@ -1,5 +1,5 @@
 import { Locale } from "../util/locale"
-import type { ModelInfo } from "@opencode/client"
+import type { ModelInfo } from "@openrho/client"
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { useLocal } from "../context/local"
 import { DialogSelect } from "../ui/dialog-select"

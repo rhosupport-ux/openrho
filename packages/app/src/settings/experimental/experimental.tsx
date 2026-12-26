@@ -1,8 +1,7 @@
 import { Show, type Component } from "solid-js"
-import { Switch } from "@opencode/ui/switch"
-import { Select } from "@opencode/ui/select"
+import { Switch } from "@openrho/ui/switch"
+import { Select } from "@openrho/ui/select"
 import { useLanguage } from "@/runtime/i18n/language"
-import { usePlatform } from "@/runtime/platform/platform"
 import { SettingsList } from "@/settings/list"
 import { useSettings } from "@/settings/model"
 import { SettingsRow } from "@/settings/row"
@@ -13,8 +12,8 @@ import { EMPTY_NAVIGATION_GROUPS, type SeedInput } from "@/shell/navigation/mode
 import { NavigationGroupsSchema } from "@/shell/navigation/groups"
 import { migratePins, migrateTabGroups } from "@/shell/navigation/migrate"
 import { seedNavigation } from "@/shell/navigation/seed"
+import { useOpenRhoFrame } from "@/openrho/frame"
 import { firstEnable } from "./first-enable"
-import { createMcpAppsController } from "./mcp-apps"
 import { EMPTY_PINS, PinsStateSchema } from "@/shell/tabs/pins"
 import { useTabs } from "@/shell/tabs/tabs"
 import { DEFAULT_TAB_GROUPS_STATE, TabGroupsStateSchema } from "@/shell/titlebar/tab-groups"
@@ -72,8 +71,9 @@ function createNavigationMigration() {
 export const SettingsExperimental: Component = () => {
   const language = useLanguage()
   const settings = useSettings()
-  const platform = usePlatform()
-  const mcpApps = createMcpAppsController()
+  const openrho = useOpenRhoFrame()
+  // Read once, so that the switch does not vanish under the pointer that turns it off.
+  const newTimelineAtStart = settings.general.newTimeline()
 
   const customizedSubagents = createCustomizedSubagents()
 
@@ -118,7 +118,8 @@ export const SettingsExperimental: Component = () => {
       <div class="settings-tab-body">
         <div class="settings-section">
           <SettingsList>
-            <Show when={settings.general.newNavigationAvailable}>
+            {/* OpenRho's frame hides the tabs and the sidebar these three arrange. */}
+            <Show when={!openrho() && settings.general.newNavigationAvailable}>
               <SettingsRow
                 title={language.t("navigation.experiment.title")}
                 description={language.t("navigation.experiment.description")}
@@ -130,7 +131,7 @@ export const SettingsExperimental: Component = () => {
                 </div>
               </SettingsRow>
             </Show>
-            <Show when={!settings.general.newNavigation()}>
+            <Show when={!openrho() && !settings.general.newNavigation()}>
               <SettingsRow
                 title={language.t("settings.experimental.row.tabGroups.title")}
                 description={language.t("settings.experimental.row.tabGroups.description")}
@@ -174,38 +175,41 @@ export const SettingsExperimental: Component = () => {
                 </Switch>
               </div>
             </SettingsRow>
-            <SettingsRow
-              title={language.t("settings.experimental.row.newTimeline.title")}
-              description={language.t("settings.experimental.row.newTimeline.description")}
-              nested="parent"
-            >
-              <div data-action="settings-new-timeline">
-                <Switch
-                  checked={settings.general.newTimeline()}
-                  onChange={(checked) => settings.general.setNewTimeline(checked)}
-                  hideLabel
-                >
-                  {language.t("settings.experimental.row.newTimeline.title")}
-                </Switch>
-              </div>
-            </SettingsRow>
-            <SettingsRow
-              title={language.t("settings.experimental.row.newCodeModeTimeline.title")}
-              description={language.t("settings.experimental.row.newCodeModeTimeline.description")}
-              nested="child"
-              disabled={!settings.general.newTimeline()}
-            >
-              <div data-action="settings-new-code-mode-timeline">
-                <Switch
-                  checked={settings.general.newTimeline() && settings.general.newCodeModeTimeline()}
-                  disabled={!settings.general.newTimeline()}
-                  onChange={(checked) => settings.general.setNewCodeModeTimeline(checked)}
-                  hideLabel
-                >
-                  {language.t("settings.experimental.row.newCodeModeTimeline.title")}
-                </Switch>
-              </div>
-            </SettingsRow>
+            {/* It replaces OpenRho's working line and steps. Offered no more; who has it on can still turn it off. */}
+            <Show when={!openrho() || newTimelineAtStart}>
+              <SettingsRow
+                title={language.t("settings.experimental.row.newTimeline.title")}
+                description={language.t("settings.experimental.row.newTimeline.description")}
+                nested="parent"
+              >
+                <div data-action="settings-new-timeline">
+                  <Switch
+                    checked={settings.general.newTimeline()}
+                    onChange={(checked) => settings.general.setNewTimeline(checked)}
+                    hideLabel
+                  >
+                    {language.t("settings.experimental.row.newTimeline.title")}
+                  </Switch>
+                </div>
+              </SettingsRow>
+              <SettingsRow
+                title={language.t("settings.experimental.row.newCodeModeTimeline.title")}
+                description={language.t("settings.experimental.row.newCodeModeTimeline.description")}
+                nested="child"
+                disabled={!settings.general.newTimeline()}
+              >
+                <div data-action="settings-new-code-mode-timeline">
+                  <Switch
+                    checked={settings.general.newTimeline() && settings.general.newCodeModeTimeline()}
+                    disabled={!settings.general.newTimeline()}
+                    onChange={(checked) => settings.general.setNewCodeModeTimeline(checked)}
+                    hideLabel
+                  >
+                    {language.t("settings.experimental.row.newCodeModeTimeline.title")}
+                  </Switch>
+                </div>
+              </SettingsRow>
+            </Show>
             <SettingsRow
               title={language.t("settings.experimental.row.transcriptMedia.title")}
               description={language.t("settings.experimental.row.transcriptMedia.description")}
@@ -234,18 +238,6 @@ export const SettingsExperimental: Component = () => {
                 </Switch>
               </div>
             </SettingsRow>
-            <Show when={platform.platform === "desktop" && mcpApps.available()}>
-              <SettingsRow
-                title={language.t("settings.experimental.row.mcpApps.title")}
-                description={language.t("settings.experimental.row.mcpApps.description")}
-              >
-                <div data-action="settings-mcp-apps">
-                  <Switch checked={mcpApps.enabled()} onChange={mcpApps.set} hideLabel>
-                    {language.t("settings.experimental.row.mcpApps.title")}
-                  </Switch>
-                </div>
-              </SettingsRow>
-            </Show>
             <SettingsRow
               title={language.t("settings.experimental.row.modelRoles.title")}
               description={language.t("settings.experimental.row.modelRoles.description")}

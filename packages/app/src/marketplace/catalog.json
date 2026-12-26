@@ -9,7 +9,9 @@
     "source": "https://github.com/modelcontextprotocol/servers/tree/172e0d52ae4add9ce7bbade3bfa842fce34157ce/src/memory",
     "version": "2.2.3",
     "package": "@modelcontextprotocol/server-memory",
-    "setup": "Requires Node.js 24 or newer on the selected OpenRho server. Review where the knowledge graph is stored before enabling."
+    "setup": "Requires Node.js 24 or newer on the selected OpenRho server. Review where the knowledge graph is stored before enabling.",
+    "line": "Never explain yourself twice.",
+    "topic": "AI, Memory & Agents"
   },
   {
     "id": "sequential-thinking",
@@ -21,18 +23,22 @@
     "source": "https://github.com/modelcontextprotocol/servers/tree/172e0d52ae4add9ce7bbade3bfa842fce34157ce/src/sequentialthinking",
     "version": "2.2.1",
     "package": "@modelcontextprotocol/server-sequential-thinking",
-    "setup": "Requires Node.js 24 or newer on the selected OpenRho server."
+    "setup": "Requires Node.js 24 or newer on the selected OpenRho server.",
+    "line": "Hard problems, one step at a time.",
+    "topic": "AI, Memory & Agents"
   },
   {
     "id": "telegram",
-    "name": "Telegram MCP",
+    "name": "Telegram",
     "author": "chigwell and l1v0n1",
     "license": "Apache-2.0",
     "category": "MCP servers",
     "description": "Connect Telegram conversations to an assistant through MCP.",
     "source": "https://github.com/chigwell/telegram-mcp/tree/af3bb4ade921c5a89c3887ce72981054af79e8fd",
     "version": "3.5.18",
-    "setup": "Manual setup: follow the upstream instructions for Python and Telegram account authorization. Review the access granted to your messages."
+    "setup": "Manual setup: follow the upstream instructions for Python and Telegram account authorization. Review the access granted to your messages.",
+    "line": "Your Telegram chats, without switching.",
+    "topic": "Communication & Email"
   },
   {
     "id": "linear",
@@ -43,7 +49,9 @@
     "description": "Find, create and update Linear issues, projects and comments from a chat.",
     "source": "https://linear.app/docs/mcp",
     "url": "https://mcp.linear.app/mcp",
-    "setup": "Hosted by Linear. Turning it on asks you to sign in to Linear and approve access; choose read-only on the consent screen if the assistant should not change anything."
+    "setup": "Hosted by Linear. Turning it on asks you to sign in to Linear and approve access; choose read-only on the consent screen if the assistant should not change anything.",
+    "line": "Issues kept up to date, without typing.",
+    "topic": "Productivity & Docs"
   },
   {
     "id": "notion",
@@ -54,7 +62,9 @@
     "description": "Search, read and update the Notion pages and databases you can access.",
     "source": "https://developers.notion.com/guides/mcp/common-mcp-clients",
     "url": "https://mcp.notion.com/mcp",
-    "setup": "Hosted by Notion. Turning it on asks you to sign in to Notion; the assistant can then reach any content your Notion account can."
+    "setup": "Hosted by Notion. Turning it on asks you to sign in to Notion; the assistant can then reach any content your Notion account can.",
+    "line": "Find your pages fast. No Composio needed.",
+    "topic": "Productivity & Docs"
   },
   {
     "id": "figma",
@@ -65,7 +75,24 @@
     "description": "Bring design context from Figma files into the chat, and write frames back to the canvas.",
     "source": "https://developers.figma.com/docs/figma-mcp-server/remote-server-installation",
     "url": "https://mcp.figma.com/mcp",
-    "setup": "Hosted by Figma. Turning it on asks you to sign in to Figma. Writing outside your drafts needs a Full seat."
+    "closed": true,
+    "setup": "Hosted by Figma. Turning it on asks you to sign in to Figma. Writing outside your drafts needs a Full seat.",
+    "line": "Build from your designs, no copying.",
+    "topic": "Design & Media"
+  },
+  {
+    "id": "context7",
+    "name": "Context7",
+    "author": "Upstash",
+    "license": "Hosted service (Context7 terms)",
+    "category": "MCP servers",
+    "description": "Look up the current documentation of a library or framework while writing code.",
+    "source": "https://context7.com/docs/overview",
+    "url": "https://mcp.context7.com/mcp",
+    "setup": "Hosted by Upstash. Works without an account; what you look up is sent to Context7.",
+    "line": "Code that follows today’s docs.",
+    "topic": "Developer Tools",
+    "open": true
   },
   {
     "id": "sentry",
@@ -76,7 +103,9 @@
     "description": "Look up issues, errors and traces in Sentry while debugging.",
     "source": "https://mcp.sentry.dev",
     "url": "https://mcp.sentry.dev/mcp",
-    "setup": "Hosted by Sentry. Turning it on asks you to sign in to Sentry and pick the organization it may read."
+    "setup": "Hosted by Sentry. Turning it on asks you to sign in to Sentry and pick the organization it may read.",
+    "line": "See why your app broke while you fix it.",
+    "topic": "Developer Tools"
   },
   {
     "id": "stripe",
@@ -87,7 +116,22 @@
     "description": "Search Stripe's docs and read or change your Stripe account data through the Stripe API.",
     "source": "https://docs.stripe.com/mcp",
     "url": "https://mcp.stripe.com",
-    "setup": "Hosted by Stripe. Turning it on opens Stripe's consent page, where you pick the accounts or sandboxes and their permissions. Stripe asks a person to confirm sensitive writes such as refunds."
+    "setup": "Hosted by Stripe. Turning it on opens Stripe's consent page, where you pick the accounts or sandboxes and their permissions. Stripe asks a person to confirm sensitive writes such as refunds.",
+    "line": "Payments and refunds, no digging.",
+    "topic": "Finance & Markets"
+  },
+  {
+    "id": "vercel",
+    "name": "Vercel",
+    "author": "Vercel",
+    "license": "Hosted service (Vercel terms)",
+    "category": "MCP servers",
+    "description": "Look at your Vercel projects, deployments and logs, and search Vercel's docs.",
+    "source": "https://vercel.com/docs/agent-resources/vercel-mcp",
+    "url": "https://mcp.vercel.com",
+    "setup": "Hosted by Vercel. Turning it on asks you to sign in to Vercel and approve access; the assistant can then do what your Vercel account can.",
+    "line": "Your live sites, without the dashboard.",
+    "topic": "Developer Tools"
   },
   {
     "id": "superpowers",
@@ -98,7 +142,9 @@
     "description": "Add a development workflow with planning, testing and debugging skills.",
     "source": "https://github.com/obra/superpowers/tree/522986dabe61efd8bee711a6ffe30df679cf6195",
     "version": "7.1.0",
-    "setup": "Manual setup: follow the pinned repository’s installation instructions. Plugin loading is not wired to Marketplace."
+    "setup": "Manual setup: follow the pinned repository’s installation instructions. Plugin loading is not wired to Marketplace.",
+    "line": "It plans and tests before it says done.",
+    "topic": "Developer Tools"
   },
   {
     "id": "superpowers-skills",
@@ -109,7 +155,9 @@
     "description": "Reusable instructions for brainstorming, implementation and review.",
     "source": "https://github.com/obra/superpowers/tree/522986dabe61efd8bee711a6ffe30df679cf6195/skills",
     "version": "7.1.0",
-    "setup": "Manual setup: review the individual skill files at the pinned source before installing."
+    "setup": "Manual setup: review the individual skill files at the pinned source before installing.",
+    "line": "Skip the blank page: ready-made steps.",
+    "topic": "Developer Tools"
   },
   {
     "id": "agents",
@@ -120,6 +168,8 @@
     "description": "A collection of specialist agent profiles, including generated compatible artifacts.",
     "source": "https://github.com/wshobson/agents/tree/36715e2bc3094d584612ec4cf91d290bfb526ac8",
     "version": "36715e2bc3094d584612ec4cf91d290bfb526ac8",
-    "setup": "Manual setup: follow the pinned source’s adapter instructions. Review each agent’s permissions and model settings."
+    "setup": "Manual setup: follow the pinned source’s adapter instructions. Review each agent’s permissions and model settings.",
+    "line": "A specialist for each coding job.",
+    "topic": "Developer Tools"
   }
 ]

@@ -1,5 +1,5 @@
-import { SessionMessage } from "@opencode/schema/session-message"
-import type { SessionMessageUser } from "@opencode/client/promise"
+import { SessionMessage } from "@openrho/schema/session-message"
+import type { SessionMessageUser } from "@openrho/client/promise"
 import { createEffect, createSignal, onCleanup, untrack, type Accessor } from "solid-js"
 import type { PromptComment } from "./comment-note"
 import type { PromptHistoryComment } from "./history/entry"
@@ -21,7 +21,8 @@ import type {
   ComposerSubmissionHandle,
 } from "./adapter"
 import { buildPromptRequest, commentMentions, noteComment, quoteComment } from "./request"
-import { getDirectory, getFilename } from "@opencode/util/path"
+import { getDirectory, getFilename } from "@openrho/util/path"
+import { AT_THE_COMPUTER } from "@openrho/schema/rho-asked"
 import { setCursorPosition } from "./editor/dom"
 import { blobDataUrl, resolveBlobUrl } from "@/runtime/persistence/drafts"
 import type { ModelSelection } from "@/providers/models/selection"
@@ -40,6 +41,8 @@ import {
 } from "./machine"
 import { retryFingerprint } from "./retry"
 import type { AttachedSecret } from "@/secrets/composer-secret-state"
+import type { PrivateHold } from "@/secrets/private-hold"
+import type { CommentSendResult } from "./quote-comment-machine"
 import {
   SERVER_PROMPT_STATUS,
   transitionPromptStatus,
@@ -107,6 +110,8 @@ const waiting = new Map<string, Set<Gate>>()
 type ComposerSubmitInput = {
   adapter: ComposerAdapter
   mode: Accessor<"normal" | "shell">
+  /** Whether the server runs shell commands; absent means it does. */
+  shells?: () => boolean
   commands: Accessor<readonly { name: string }[] | undefined>
   editor: () => HTMLDivElement | undefined
   queueScroll: () => void
@@ -117,6 +122,8 @@ type ComposerSubmitInput = {
   delivery?: (alternate: boolean) => ComposerDelivery
   queueFirst?: (inboxID: string) => void
   clientCommand?: (text: string) => (() => void | Promise<void>) | undefined
+  /** The desktop app: a prompt says it was typed at the computer. A browser may be the phone's, so it says nothing. */
+  desktop?: boolean
   /**
    * What a prompt or a server command waits for before its request goes out: whatever the plugins prepare for the
    * session's next step. It never rejects and is bounded by the plugin host.
@@ -124,7 +131,11 @@ type ComposerSubmitInput = {
   ready?: (sessionID: string) => Promise<void>
   notify: {
     missingSelection: () => void
+    /** A held send went back to the box: the model it would use has not been shown to work. */
+    unproven?: () => void
     unqueueable: () => void
+    /** A shell command was typed on a server that does not run shells. */
+    shellUnavailable: () => void
     // oxlint-disable-next-line anti-slop/no-unknown-parameters -- a rejected send is opaque; the notifier formats it
     failed: (kind: "shell" | "command" | "prompt", error: unknown) => void
   }
@@ -134,6 +145,8 @@ type ComposerSubmitInput = {
     remove: (path: string, id: string) => void
     restore: (comments: PromptHistoryComment[]) => void
   }
+  /** The one card before a message with private things goes; asked after the keys are covered. */
+  privateHold?: () => PrivateHold | undefined
   secrets?: {
     capture: () => AttachedSecret[]
     clear: () => void
@@ -206,6 +219,8 @@ export function createComposerSubmit(input: ComposerSubmitInput) {
     if (effect.type === "notify.missing-selection") return input.notify.missingSelection()
 
     if (effect.type === "notify.unqueueable") return input.notify.unqueueable()
+
+    if (effect.type === "notify.shellUnavailable") return input.notify.shellUnavailable()
 
     if (effect.type === "interrupt") {
       if (input.adapter.kind !== "active-session") return
@@ -373,15 +388,25 @@ export function createComposerSubmit(input: ComposerSubmitInput) {
     if (!current.shown && JSON.stringify(input.adapter.state.current()) !== current.snapshot.serialized)
       return untrack(() => dispatch({ type: "hold.changed", attempt: current.attempt }))
 
-    if (!modelPending(input))
-      untrack(() =>
-        dispatch({
-          type: "hold.loaded",
-          attempt: current.attempt,
-          selection: currentSelection(input),
-          commands: input.commands(),
-        }),
-      )
+    if (modelPending(input)) return
+
+    // The wait is over without a yes: the box is the person's again, and the message is not sent for them.
+    if (input.adapter.controls().model.selection.unproven?.())
+      return untrack(() => {
+        dispatch({ type: "stop" })
+
+        // One shown in the timeline comes back beside whatever was typed since; only the message itself waits on.
+        if (JSON.stringify(input.adapter.state.current()) === current.snapshot.serialized) input.notify.unproven?.()
+      })
+
+    untrack(() =>
+      dispatch({
+        type: "hold.loaded",
+        attempt: current.attempt,
+        selection: currentSelection(input),
+        commands: input.commands(),
+      }),
+    )
   })
 
   onCleanup(() => dispatch({ type: "unmounted" }))
@@ -391,13 +416,23 @@ export function createComposerSubmit(input: ComposerSubmitInput) {
     submit(event: globalThis.Event, options?: { alternate?: boolean; first?: boolean }) {
       event.preventDefault()
 
-      return new Promise<void>((resolve) =>
-        dispatch({
-          type: "submit",
-          snapshot: snapshot(input, options?.alternate ?? false, options?.first),
-          done: () => resolve(),
-        }),
-      )
+      const send = () =>
+        new Promise<void>((resolve) =>
+          dispatch({
+            type: "submit",
+            snapshot: snapshot(input, options?.alternate ?? false, options?.first),
+            done: () => resolve(),
+          }),
+        )
+
+      const card = input.privateHold?.()
+
+      if (!card) return send()
+
+      // The keys were covered before this: one card, never two for one thing. The card calls send itself.
+      return new Promise<void>((resolve) => {
+        card.submit({ mode: input.mode(), send: () => void send().then(resolve), cancel: resolve })
+      })
     },
     /**
      * Sends one attached quote, note or file comment as its own prompt, with `comment` as its comment. It takes the
@@ -409,21 +444,38 @@ export function createComposerSubmit(input: ComposerSubmitInput) {
       if (adapter.kind !== "active-session") return Promise.resolve(false)
       const item = adapter.state.context.items().find((entry) => entry.key === key)
 
-      return new Promise<boolean>((resolve) =>
-        dispatch({
-          type: "comment",
-          snapshot: {
-            key,
-            item: item && cloneContextItem(item),
-            comment,
-            selection: currentSelection(input),
-            delivery: input.delivery?.(options?.alternate ?? true) ?? "steer",
-            id: SessionMessage.ID.create(),
-            session: adapter.session(),
-          },
-          done: resolve,
-        }),
-      )
+      const send = () =>
+        new Promise<boolean>((resolve) =>
+          dispatch({
+            type: "comment",
+            snapshot: {
+              key,
+              item: item && cloneContextItem(item),
+              comment,
+              selection: currentSelection(input),
+              delivery: input.delivery?.(options?.alternate ?? true) ?? "steer",
+              id: SessionMessage.ID.create(),
+              session: adapter.session(),
+            },
+            done: resolve,
+          }),
+        )
+
+      const card = input.privateHold?.()
+
+      if (!card) return send()
+
+      // A comment leaves with the message whatever item it is on, so every one is asked about. Take It Out puts the
+      // words back where they live: a quote's open editor, or the item a file's or a note's comment belongs to.
+      return new Promise<CommentSendResult>((resolve) => {
+        card.submit({
+          mode: input.mode(),
+          text: comment,
+          comment: item ? { id: item.commentID ?? item.key, quote: item.type === "quote" } : undefined,
+          send: () => void send().then(resolve),
+          cancel: () => resolve("cancelled"),
+        })
+      })
     },
     stop() {
       dispatch({ type: "stop" })
@@ -467,6 +519,7 @@ function snapshot(input: ComposerSubmitInput, alternate: boolean, first = false)
     serialized: JSON.stringify(target.current()),
     text,
     mode,
+    shells: input.shells?.() ?? true,
     alternate,
     delivery: queueFirst ? "queue" : (input.delivery?.(alternate) ?? "steer"),
     first: queueFirst,
@@ -733,7 +786,13 @@ function dispatchPrompt(
 
   updateStatus(session, { type: "dispatched", id: value.id, working })
 
-  const sending = sendPrompt(session, value, input.adapter.controls().model.selection.trackSessionCommit, gate).then(
+  const sending = sendPrompt(
+    session,
+    value,
+    input.adapter.controls().model.selection.trackSessionCommit,
+    gate,
+    input.desktop === true,
+  ).then(
     () => ({ ok: true as const }),
     (error) => ({ ok: false as const, error }),
   )
@@ -1001,8 +1060,9 @@ function sendPrompt(
   value: ComposerSubmission,
   track: ModelSelection["trackSessionCommit"] | undefined,
   gate: Gate | undefined,
+  desktop: boolean,
 ) {
-  return inTurn(session.id, (turn) => admitPrompt(session, value, track, gate, turn))
+  return inTurn(session.id, (turn) => admitPrompt(session, value, track, gate, desktop, turn))
 }
 
 async function admitPrompt(
@@ -1010,6 +1070,7 @@ async function admitPrompt(
   value: ComposerSubmission,
   track: ModelSelection["trackSessionCommit"] | undefined,
   gate: Gate | undefined,
+  desktop: boolean,
   turn: Turn,
 ) {
   const request = await buildSubmissionRequest(session, value)
@@ -1052,10 +1113,12 @@ async function admitPrompt(
     model: selectionModel(value.selection),
   }
 
+  const typed = desktop ? { ...AT_THE_COMPUTER, ...baseMetadata } : baseMetadata
+
   const metadata =
     attached && attached.length > 0
-      ? { ...baseMetadata, secrets: attached.map((item) => ({ name: item.name, scope: item.scope })) }
-      : baseMetadata
+      ? { ...typed, secrets: attached.map((item) => ({ name: item.name, scope: item.scope })) }
+      : typed
 
   const admission = {
     id: value.id,

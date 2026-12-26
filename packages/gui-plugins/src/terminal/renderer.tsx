@@ -1,6 +1,6 @@
 import { createMemo, lazy, onCleanup, Show, Suspense } from "solid-js"
-import { Icon } from "@opencode/ui/icon"
-import { Menu } from "@opencode/ui/menu"
+import { Icon } from "@openrho/ui/icon"
+import { Menu } from "@openrho/ui/menu"
 import {
   Command,
   createKeyed,
@@ -11,7 +11,7 @@ import {
   type PanelTab,
   type Plugin,
   type SessionRef,
-} from "@opencode/plugin/gui"
+} from "@openrho/plugin/gui"
 import type Terminal from "./index"
 import { terminalToggleCommand } from "./index"
 import { createTerminalModel, type TerminalSession } from "./model"
@@ -19,7 +19,7 @@ import { tabHidden, tabTargetable } from "./machine"
 import { terminalTabLabel } from "./title"
 import { TerminalTabLabel } from "./label"
 import quoteStyles from "./quote.css?inline"
-import { onIdle, BuiltinCommand, BuiltinSlot } from "@opencode/plugin/gui/builtin"
+import { onIdle, BuiltinCommand, BuiltinSlot } from "@openrho/plugin/gui/builtin"
 
 const setup: Plugin.Setup<typeof Terminal> = (ctx) => {
   const sessions = ctx.sessions
@@ -171,6 +171,27 @@ const setup: Plugin.Setup<typeof Terminal> = (ctx) => {
   })
 
   const TerminalPanel = lazy(() => import("./panel"))
+  const TerminalPane = lazy(() => import("./terminal").then((module) => ({ default: module.Terminal })))
+
+  ctx.add(BuiltinSlot, {
+    at: "terminals.pane",
+    render: (input) => (
+      <Show when={ctx.servers.get(input.server)}>
+        {(server) => (
+          <Suspense>
+            <TerminalPane
+              black
+              ptyID={input.ptyID}
+              server={server()}
+              ghostty={model.ghostty}
+              autoFocus={input.focus}
+              onFailure={() => input.failed()}
+            />
+          </Suspense>
+        )}
+      </Show>
+    ),
+  })
 
   // Warms the panel chunk so the first terminal tab has no blank frame. ghostty-web still loads on the first terminal.
   onCleanup(onIdle(() => void TerminalPanel.preload()))
@@ -222,23 +243,29 @@ const setup: Plugin.Setup<typeof Terminal> = (ctx) => {
     }
   }
 
+  const mobile = {
+    get title() {
+      return ctx.t("tab.title")
+    },
+    order: 30,
+    kind: "menu",
+    icon: "terminal",
+    cached: true,
+  } satisfies NonNullable<Panel["mobile"]>
+
   ctx.add(Panel, {
     id: "main",
     region: "side",
     // A tab whose terminal the server no longer lists (closed here or elsewhere, or exited) leaves the strip.
     transient: true,
-    mobile: {
-      get title() {
-        return ctx.t("tab.title")
-      },
-      order: 30,
-      kind: "menu",
-      icon: "terminal",
-      cached: true,
+    // A computer opened through the account's door has no terminals, so narrow screens do not offer one.
+    get mobile() {
+      return sessions.current()?.server.reach.terminal ? mobile : undefined
     },
     // One tab per terminal of the session. Until the server lists them, the stored tabs stay listed (hidden while
     // loading) so restore keeps them.
     list: (input) => {
+      if (!input.session.server.reach.terminal) return []
       const ids = model.load(input.session).tabs(input.open)
 
       if (ids.length === 0) {

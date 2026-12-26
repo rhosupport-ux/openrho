@@ -7,8 +7,6 @@ import { API_URL, DOCS_URL } from "./model"
 const SURFACES = [
   "shell/commands/desktop-menu.ts",
   "settings/appearance/appearance.tsx",
-  "settings/providers/extensions.tsx",
-  "settings/workspaces/project-extensions.tsx",
   "providers/connect/dialog.tsx",
 ]
 

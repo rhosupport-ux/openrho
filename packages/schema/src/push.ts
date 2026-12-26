@@ -8,7 +8,7 @@ export const DeviceID = Schema.String.check(
   Schema.isPattern(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/),
 ).pipe(
   Schema.brand("Push.DeviceID"),
-  Schema.annotate({ identifier: "Push.DeviceID", description: "A lowercase canonical UUID chosen by the phone" }),
+  Schema.annotate({ identifier: "Push.DeviceID", description: "A lowercase canonical UUID: chosen by the phone, or for a phone let in by the key door the one its keys give" }),
 )
 export type DeviceID = typeof DeviceID.Type
 
@@ -31,9 +31,17 @@ export const Settings = Schema.Struct({
   until: Time.pipe(optional),
 }).annotate({ identifier: "Push.Settings" })
 
+/** A kind of notification a phone can leave out. */
+export const OffKind = Schema.Literals(["needs-you", "finished", "failed", "other-agents", "terminals"]).annotate({
+  identifier: "Push.OffKind",
+})
+export type OffKind = typeof OffKind.Type
+
 export interface DeviceSettings extends Schema.Schema.Type<typeof DeviceSettings> {}
 export const DeviceSettings = Schema.Struct({
   default: Level,
+  /** The kinds this phone leaves out. Missing means none: an older phone keeps getting everything. */
+  off: Schema.Array(OffKind).pipe(optional),
 }).annotate({ identifier: "Push.DeviceSettings" })
 
 export const Platform = Schema.Literals(["android", "ios"]).annotate({ identifier: "Push.Platform" })
@@ -131,6 +139,14 @@ export interface Data {
   }
   /** How many background jobs are still running under the session, by kind. */
   readonly background?: Readonly<Record<string, number>>
+  /** The tool an `agent` message is about, as it names itself: `claude`, `codex`, `kimi` or `grok`. */
+  readonly harness?: string
+  /** Why that agent needs the person: `permission`, `question` or `sign-in`. */
+  readonly reason?: string
+  /** The agent's own id, without the harness prefix. */
+  readonly externalID?: string
+  /** The terminal a `terminal` message is about: the `key` of its tile, which stays when the terminal is opened anew. */
+  readonly terminal?: string
   /** Something in `data` was cut or left out; the full version can be read by id. */
   readonly truncated?: true
 }

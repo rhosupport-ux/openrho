@@ -14,7 +14,7 @@
 .rb-big { font-size: var(--rb-size-xxl); font-weight: var(--rb-weight-title); letter-spacing: -1px; line-height: 1; }
 .rb-note { font-size: var(--rb-size-s); color: var(--rb-muted); line-height: 1.45; }
 .rb-mono { font-family: var(--rb-mono); font-size: .92em; /* rb-allow: mono runs a little wide, so it scales with the text around it */ }
-.rb-muted { color: var(--rb-muted); } .rb-soft { color: var(--rb-soft); } .rb-link { color: var(--rb-accent); font-weight: var(--rb-weight-strong); }
+.rb-muted { color: var(--rb-muted); } .rb-soft { color: var(--rb-soft); } .rb-link { color: var(--rb-accent); font-weight: var(--rb-weight-strong); text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---- layout helpers ---- */
 .rb-row { display: flex; align-items: center; gap: 10px; } .rb-col { display: flex; flex-direction: column; } .rb-flexwrap { flex-wrap: wrap; }   /* rb-allow: keep the signed-off 10px row gap pending approved redesign; a wrapping row uses rb-flexwrap, while rb-wrap is the page-width wrapper */
@@ -41,7 +41,7 @@
 /* ---- card: solid, no blur, no shadow ---- */
 .rb-card { background: var(--rb-card); border-radius: var(--rb-radius-m); }
 .rb-card.rb-line { background: var(--rb-ground); border: 1px solid var(--rb-line); }          /* an outlined card on the second ground */
-.rb-card.rb-picked { box-shadow: inset 0 0 0 2px var(--rb-fill); }
+.rb-card.rb-picked { background: var(--rb-picked); --rb-muted: var(--rb-picked-muted); }          /* picked or recommended: a soft fill, no ring */
 .rb-pad { padding: 14px 16px; } /* rb-allow: preserve signed-off component padding pending approved redesign */
 .rb-tile { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; } /* rb-allow: preserve signed-off tile spacing pending approved redesign */
 .rb-tile .rb-n { font-size: 22px; font-weight: var(--rb-weight-title); letter-spacing: -.4px; line-height: 1.15; } /* rb-allow: preserve signed-off tile number size pending approved redesign */
@@ -49,35 +49,49 @@
 
 /* ---- list row: put rows straight inside a card ---- */
 .rb-li { display: flex; align-items: center; gap: var(--rb-space-3); padding: var(--rb-space-3) var(--rb-space-4); }
+button.rb-li, button.rb-nv, button.rb-chip, button.rb-iconbtn, button.rb-acct { border: 0; font-family: inherit; }   /* a real button wears the shape, not the browser's frame */
+button.rb-li, button.rb-nv { width: 100%; background: none; font-size: inherit; text-align: start; color: var(--rb-ink); }
+button.rb-nv { font-size: 14px; } /* rb-allow: preserve signed-off navigation item geometry pending approved redesign */
 .rb-li + .rb-li { box-shadow: inset 0 1px 0 var(--rb-line); }
 .rb-li b { display: block; } .rb-li small { display: block; margin-top: 1px; }
 .rb-kv { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 10px 0; } /* rb-allow: preserve signed-off key-value spacing pending approved redesign */
 .rb-kv + .rb-kv { border-top: 1px solid var(--rb-line); } .rb-kv > span { color: var(--rb-muted); } .rb-kv b { text-align: right; }
 
 /* ---- button: a pill. One primary per screen. ---- */
-.rb-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; padding: 0 18px; border-radius: var(--rb-radius-pill); border: 0; background: var(--rb-press); color: var(--rb-ink); font: inherit; font-size: 15px; font-weight: var(--rb-weight-strong); white-space: nowrap; cursor: pointer; } /* rb-allow: preserve signed-off button geometry pending approved redesign */
-.rb-btn.rb-primary { background: var(--rb-fill); color: var(--rb-on-accent); }
+.rb-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; padding: 0 18px; border-radius: var(--rb-radius-pill); border: 0; background: var(--rb-press); color: var(--rb-ink); font: inherit; font-size: 15px; font-weight: var(--rb-weight-strong); white-space: nowrap; text-decoration: none; cursor: pointer; } /* rb-allow: preserve signed-off button geometry pending approved redesign */
+/* the metal: the light that follows the pointer (motion/gleam.js), a brushed grain, the sheen, then the fill. A button of
+   an app's own shape gets all of it, and the five states, from .rb-metal alone. */
+:is(.rb-btn.rb-primary, .rb-metal) { background: var(--rb-light), var(--rb-brush), var(--rb-metal), var(--rb-fill); color: var(--rb-on-accent); box-shadow: var(--rb-metal-edge); }
 .rb-btn.rb-small { min-height: 32px; padding: 0 14px; font-size: var(--rb-size-s); } /* rb-allow: preserve signed-off small button padding pending approved redesign */
 .rb-btn.rb-wide { width: 100%; min-height: 46px; }
 .rb-btn.rb-plain { background: transparent; color: var(--rb-accent); padding: 0 6px; } /* rb-allow: preserve signed-off plain button padding pending approved redesign */
 .rb-btn.rb-danger { color: var(--rb-red); }
 .rb-btn:disabled, .rb-btn.rb-off { opacity: .4; cursor: not-allowed; }
+/* its states (DESIGN.md): hover catches light, pressed sinks and loses the metal, off is a plain pale surface */
+@media (hover: hover) { :is(.rb-btn.rb-primary, .rb-metal):hover { background-color: var(--rb-fill-hover); } }
+:is(.rb-btn.rb-primary, .rb-metal):active { background: var(--rb-fill-press); }
+:is(.rb-btn.rb-primary, .rb-metal):is(:disabled, [aria-disabled="true"], .rb-off) { background: var(--rb-fill-off); color: var(--rb-fill-off-ink); box-shadow: none; opacity: 1; }
+:is(.rb-btn, .rb-metal):focus-visible { outline: 0; box-shadow: var(--rb-focus); }   /* app buttons get the same ring as web pages */
+/* forced colours (Windows high contrast) drop box-shadow: draw the ring as a system-colour outline instead */
+@media (forced-colors: active) { :is(.rb-btn, .rb-metal):focus-visible { outline: 2px solid Highlight; outline-offset: 2px; } :is(.rb-btn.rb-primary, .rb-metal) { background-image: none; } }
 
 /* ---- toggle ---- */
 .rb-toggle { width: 46px; height: 28px; border-radius: var(--rb-radius-l); background: var(--rb-press); display: block; position: relative; flex: none; } /* rb-allow: preserve signed-off toggle track geometry pending approved redesign */
 .rb-toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); transition: left .15s; } /* rb-allow: preserve signed-off toggle knob geometry and shadow pending approved redesign */
-.rb-toggle.rb-on { background: var(--rb-fill); } .rb-toggle.rb-on::after { left: 21px; } /* rb-allow: preserve signed-off toggle travel distance pending approved redesign */
+.rb-toggle.rb-on { background: var(--rb-fill); } .rb-toggle.rb-on::after { left: 21px; background: var(--rb-knob); } /* rb-allow: preserve signed-off toggle travel distance pending approved redesign */
 
 /* ---- small parts ---- */
 .rb-seg { display: flex; border-radius: var(--rb-radius-pill); padding: 3px; background: var(--rb-press); } /* rb-allow: preserve signed-off segment padding pending approved redesign */
-.rb-seg > span { flex: 1; text-align: center; padding: 6px 14px; border-radius: var(--rb-radius-pill); font-size: var(--rb-size-s); font-weight: var(--rb-weight-strong); color: var(--rb-muted); white-space: nowrap; } /* rb-allow: preserve signed-off segment option padding pending approved redesign */
-.rb-seg > span.rb-on { background: var(--rb-ground); color: var(--rb-ink); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); } /* rb-allow: preserve signed-off selected segment shadow pending approved redesign */
+.rb-seg > * { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: var(--rb-space-1); padding: 6px 14px; border: 0; border-radius: var(--rb-radius-pill); background: none; font: inherit; font-size: var(--rb-size-s); font-weight: var(--rb-weight-strong); color: var(--rb-muted); white-space: nowrap; } /* rb-allow: preserve signed-off segment option padding pending approved redesign */
+/* the pages of one place, as a row of words: settings, a console. No track; it scrolls sideways on a phone. */
+.rb-tabs { display: flex; gap: var(--rb-space-1); overflow-x: auto; scrollbar-width: none; }
+.rb-tabs::-webkit-scrollbar { display: none; }
+.rb-tabs > * { flex: none; display: inline-flex; align-items: center; gap: var(--rb-space-1); min-height: var(--rb-tap); padding: 0 var(--rb-space-4); border: 0; border-radius: var(--rb-radius-pill); background: none; font: inherit; font-size: var(--rb-size-s); font-weight: var(--rb-weight-strong); color: var(--rb-muted); text-decoration: none; white-space: nowrap; }
 .rb-chip { display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; border-radius: var(--rb-radius-pill); font-size: var(--rb-size-s); font-weight: var(--rb-weight-strong); background: var(--rb-press); color: var(--rb-ink); white-space: nowrap; } /* rb-allow: preserve signed-off chip spacing pending approved redesign */
-.rb-chip.rb-on { background: var(--rb-ink); color: var(--rb-ground); }
 .rb-chip.rb-no { color: var(--rb-soft); text-decoration: line-through; }
 .rb-tag { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: var(--rb-radius-pill); font-size: var(--rb-size-xs); font-weight: var(--rb-weight-strong); white-space: nowrap; color: var(--rb-muted); background: var(--rb-press); } /* rb-allow: preserve signed-off tag spacing pending approved redesign */
 .rb-tag.rb-green { color: var(--rb-green); background: var(--rb-green-soft); } .rb-tag.rb-amber { color: var(--rb-amber); background: var(--rb-amber-soft); }
-.rb-tag.rb-blue { color: var(--rb-blue); background: var(--rb-blue-soft); } .rb-tag.rb-violet { color: var(--rb-accent); background: var(--rb-accent-soft); }
+.rb-tag.rb-blue { color: var(--rb-blue); background: var(--rb-blue-soft); } .rb-tag.rb-violet { color: var(--rb-work); background: var(--rb-work-soft); }
 .rb-tag.rb-red { color: var(--rb-red); background: var(--rb-red-soft); }
 .rb-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--rb-dot); flex: none; }
 .rb-dot.rb-on { background: var(--rb-dot-on); } .rb-dot.rb-wait { background: var(--rb-dot-wait); } .rb-dot.rb-off { background: var(--rb-dot-off); } .rb-dot.rb-ask { background: var(--rb-dot-ask); }
@@ -104,7 +118,7 @@
 .rb-titlebar .rb-ctl { margin-left: auto; display: flex; } .rb-titlebar .rb-ctl > span { width: 46px; height: 36px; display: grid; place-items: center; }
 .rb-side { width: 264px; flex: none; background: var(--rb-ground-2); padding: 6px 12px 12px; display: flex; flex-direction: column; gap: 2px; } /* rb-allow: preserve signed-off sidebar spacing pending approved redesign */
 .rb-nv { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 10px; font-size: 14px; color: var(--rb-ink); } /* rb-allow: preserve signed-off navigation item geometry pending approved redesign */
-.rb-nv.rb-on { background: var(--rb-press); font-weight: var(--rb-weight-strong); }
+.rb-nv:is(.rb-on, [aria-current]:not([aria-current="false"])) { font-weight: var(--rb-weight-strong); }
 .rb-nv .rb-cnt { margin-left: auto; font-size: var(--rb-size-xs); color: var(--rb-muted); }
 .rb-table { border-collapse: collapse; width: 100%; }
 .rb-table th { font-size: var(--rb-size-xs); font-weight: var(--rb-weight-strong); color: var(--rb-muted); text-align: left; padding: var(--rb-space-2) var(--rb-space-3); }
@@ -112,9 +126,48 @@
 .rb-table .rb-num { text-align: right; font-variant-numeric: tabular-nums; }
 .rb-table tr.rb-on td { background: var(--rb-accent-soft); }
 
+/* ---- selected, hover, press: one rule each, for every piece above ----
+   Selected is ONE soft filled shape behind the label, which takes the colour. Never a stripe, ring, edge or underline.
+   Say which one with .rb-on, or better with aria-selected, aria-pressed or aria-current. The fill is the item's own
+   ::before, under its label and under its neighbours', so slideSelected() in motion/motion.js can carry it over from
+   the item that had it. A new set of things to pick from: give it data-rb-slide. */
+:is(.rb-seg, .rb-tabs, .rb-chips, [data-rb-slide]), :has(> .rb-nv) { isolation: isolate; }
+:is(.rb-seg, .rb-tabs, .rb-chips, [data-rb-slide]) > *, .rb-nv { position: relative; z-index: 1; }
+:is(:is(.rb-seg, .rb-tabs, .rb-chips, [data-rb-slide]) > *, .rb-nv, .rb-chip):is(.rb-on, [aria-selected="true"], [aria-pressed="true"], [aria-current]:not([aria-current="false"])) { position: relative; z-index: 0; background: none; color: var(--rb-accent); }
+:is(:is(.rb-seg, .rb-tabs, .rb-chips, [data-rb-slide]) > *, .rb-nv, .rb-chip):is(.rb-on, [aria-selected="true"], [aria-pressed="true"], [aria-current]:not([aria-current="false"]))::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--rb-accent-soft); }
+:is(.rb-chip, [data-rb-slide] > .rb-btn):is(.rb-on, [aria-selected="true"], [aria-pressed="true"], [aria-current]:not([aria-current="false"]))::before { background: var(--rb-chip-on); }
+/* on a grey track the soft shape is the ground itself */
+.rb-seg > :is(.rb-on, [aria-selected="true"], [aria-pressed="true"], [aria-current]:not([aria-current="false"])) { color: var(--rb-ink); }
+.rb-seg > :is(.rb-on, [aria-selected="true"], [aria-pressed="true"], [aria-current]:not([aria-current="false"]))::before { background: var(--rb-ground); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); } /* rb-allow: preserve signed-off selected segment shadow pending approved redesign */
+/* high contrast drops the colours we choose, so the system's own selected colours stand in for the fill */
+@media (forced-colors: active) {
+  :is(:is(.rb-seg, .rb-tabs, .rb-chips, [data-rb-slide]) > *, .rb-nv, .rb-chip):is(.rb-on, [aria-selected="true"], [aria-pressed="true"], [aria-current]:not([aria-current="false"])) { forced-color-adjust: none; color: HighlightText; }
+  :is(:is(.rb-seg, .rb-tabs, .rb-chips, [data-rb-slide]) > *, .rb-nv, .rb-chip):is(.rb-on, [aria-selected="true"], [aria-pressed="true"], [aria-current]:not([aria-current="false"]))::before { background: Highlight; }
+  .rb-card.rb-picked { border: 1px solid Highlight; }
+}
+
+/* What answers: a link, a button or a summary wearing one of the house's shapes. A row that only says something is a
+   plain element, and stays still. */
+:is(a[href], button, summary, label, [role="button"], [role="tab"]):is(.rb-btn, .rb-link, .rb-iconbtn, .rb-acct, .rb-toggle, .rb-chip, .rb-nv, .rb-li, .rb-card, .rb-tile, .rb-seg > *, .rb-tabs > *, [data-rb-slide] > *) {
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+  transition: scale var(--rb-motion-spring-soft-duration, var(--rb-dur)) var(--rb-motion-spring-soft, var(--rb-ease)), background-color var(--rb-dur-fast) var(--rb-ease), color var(--rb-dur-fast) var(--rb-ease);
+}
+/* hover: one faint tint over whatever fill the shape has. The primary button changes its fill instead. */
+@media (hover: hover) {
+  :is(a[href], button, summary, label, [role="button"], [role="tab"]):is(.rb-btn:not(.rb-primary), .rb-iconbtn, .rb-acct, .rb-toggle, .rb-chip, .rb-nv, .rb-li, .rb-card, .rb-tile, .rb-seg > *, .rb-tabs > *, [data-rb-slide] > *):not(:disabled, [aria-disabled="true"], .rb-off, .rb-on, [aria-selected="true"], [aria-pressed="true"], [aria-current]:not([aria-current="false"])):hover { background-image: linear-gradient(var(--rb-hover), var(--rb-hover)); text-decoration: none; } /* rb-allow: one flat see-through tint, no gradient to see; a layer keeps the fill under it */
+  :is(a[href], button).rb-link:not(:disabled):hover { text-decoration-thickness: 2px; }
+  a.rb-wordmark:hover { color: var(--rb-accent); }
+}
+/* press: it sinks at once and springs back. A button inside a card that opens does not take the card along. */
+@media (prefers-reduced-motion: no-preference) {
+  :is(a[href], button, summary, label, [role="button"], [role="tab"]):is(.rb-btn, .rb-link, .rb-iconbtn, .rb-acct, .rb-toggle, .rb-chip, .rb-nv, .rb-li, .rb-card, .rb-tile, .rb-seg > *, .rb-tabs > *, [data-rb-slide] > *):not(:disabled, [aria-disabled="true"], .rb-off):active:not(:has(:is(a[href], button, summary, input, select, textarea):active)) {
+    scale: var(--rb-motion-press-scale, .95); transition-duration: var(--rb-motion-fill, var(--rb-dur-fast)), var(--rb-dur-fast), var(--rb-dur-fast); transition-timing-function: var(--rb-motion-ease-out, var(--rb-ease));
+  }
+}
+
 /* ---- glass: ONLY these float over content, so only these blur ---- */
 .rb-float { background: var(--rb-glass); border: 1px solid var(--rb-glass-edge); box-shadow: var(--rb-shadow); backdrop-filter: var(--rb-blur); -webkit-backdrop-filter: var(--rb-blur); }
-.rb-scrim { position: absolute; inset: 0; background: var(--rb-scrim); }
+.rb-scrim { position: absolute; inset: 0; background: var(--rb-scrim); -webkit-backdrop-filter: var(--rb-scrim-blur); backdrop-filter: var(--rb-scrim-blur); }
 .rb-sheet { position: absolute; left: var(--rb-space-2); right: var(--rb-space-2); bottom: var(--rb-space-2); border-radius: var(--rb-radius-l); padding: 10px 18px 22px; } /* rb-allow: keep signed-off sheet inset while retaining the studied 28px radius */ /* phone: add rb-float */
 .rb-grab { width: 36px; height: 5px; border-radius: 5px; background: var(--rb-soft); opacity: .45; margin: 0 auto 14px; } /* rb-allow: preserve signed-off sheet handle geometry pending approved redesign */
 .rb-dialog { border-radius: var(--rb-radius-l); padding: 26px 28px; } /* rb-allow: keep signed-off dialog padding while retaining the studied 28px radius */ /* desktop: add rb-float */

@@ -10,7 +10,7 @@ export type SavedArgs = typeof SavedArgs.Type
 
 const decode = Schema.decodeUnknownOption(Schema.fromJsonString(SavedArgs))
 
-const key = (file: string) => `opencode.lab.args.v1:${file}`
+const key = (file: string) => `openrho.lab.args.v1:${file}`
 
 /** What a page's controls were left at, kept in this browser so a reload brings them back. */
 export function loadSavedArgs(file: string): SavedArgs {

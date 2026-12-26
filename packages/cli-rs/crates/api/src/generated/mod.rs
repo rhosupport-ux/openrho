@@ -3,7 +3,7 @@
 
 mod methods;
 
-pub use opencode_api_types::types;
+pub use openrho_api_types::types;
 pub use types::*;
 
 /// Endpoints in the generated client.

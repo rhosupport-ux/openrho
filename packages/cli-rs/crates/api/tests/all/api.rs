@@ -4,10 +4,10 @@ use std::sync::{Arc, Mutex};
 
 use bytes::Bytes;
 use futures_util::StreamExt;
-use opencode_api::client::{Auth, Client};
-use opencode_api::error::Error;
-use opencode_api::generated::*;
-use opencode_api::transport::{BoxFuture, Request, Response, Transport};
+use openrho_api::client::{Auth, Client};
+use openrho_api::error::Error;
+use openrho_api::generated::*;
+use openrho_api::transport::{BoxFuture, Request, Response, Transport};
 use serde_json::{Value, json};
 
 /// Answers every request with one canned response and records the requests.
@@ -241,12 +241,12 @@ async fn a_reply_error_carries_the_status_and_the_body() {
     ];
     for (status, content_type, body, want) in cases {
         let script = Script::new(status, content_type, body);
-        let call = opencode_api::client::Call::new("GET", "/x".to_owned(), 200, &[]);
+        let call = openrho_api::client::Call::new("GET", "/x".to_owned(), 200, &[]);
         let error = client(&script).reply(call).await.unwrap_err();
         assert_eq!((error.tui_message(), error.reason() != "UnsupportedContentType"), (want.to_owned(), true));
     }
     let script = Script::new(500, "text/plain", long);
-    let call = opencode_api::client::Call::new("GET", "/x".to_owned(), 200, &[]);
+    let call = openrho_api::client::Call::new("GET", "/x".to_owned(), 200, &[]);
     let error = client(&script).reply(call).await.unwrap_err().to_string();
     assert_eq!(error, format!("UnexpectedStatus: 500: {}…", "x".repeat(200)));
 }

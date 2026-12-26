@@ -1,0 +1,49 @@
+.shape-it-skeleton {
+  position: absolute;
+  inset: 18% 24% 26%;
+  border-radius: 28px;
+  background: var(--v2-background-bg-layer-01);
+  animation: shape-it-wait 1.4s ease-in-out infinite alternate;
+}
+
+[data-slot="shape-it"] canvas {
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+[data-slot="shape-it"] canvas[data-shown] {
+  opacity: 1;
+}
+
+@keyframes shape-it-wait {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shape-it-skeleton {
+    animation: none;
+  }
+
+  [data-slot="shape-it"] canvas {
+    transition: none;
+  }
+}
+
+[data-slot="shaping"][popover] {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--v2-background-bg-base);
+  color: inherit;
+}

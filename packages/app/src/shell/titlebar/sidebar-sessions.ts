@@ -1,4 +1,4 @@
-import type { OpenCodeEvent } from "@opencode/client/promise"
+import type { OpenRhoEvent } from "@openrho/client/promise"
 import { mergeHomeSessionIndex } from "@/home/sessions/index"
 
 // Events that keep a preview tab. This is deliberately separate from recency: opening or passively updating a
@@ -15,11 +15,11 @@ const activityTypes = [
   "session.revert.staged",
   "session.revert.cleared",
   "session.revert.committed",
-] as const satisfies OpenCodeEvent["type"][]
+] as const satisfies OpenRhoEvent["type"][]
 
 export function isSidebarSessionActivity(
-  event: OpenCodeEvent,
-): event is Extract<OpenCodeEvent, { type: (typeof activityTypes)[number] }> {
+  event: OpenRhoEvent,
+): event is Extract<OpenRhoEvent, { type: (typeof activityTypes)[number] }> {
   return activityTypes.some((type) => type === event.type)
 }
 

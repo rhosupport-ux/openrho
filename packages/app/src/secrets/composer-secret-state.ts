@@ -1,4 +1,4 @@
-import type { EnvSecretScope } from "@opencode/client/promise"
+import type { EnvSecretScope } from "@openrho/client/promise"
 import { createStore } from "solid-js/store"
 
 export type AttachedSecret = {

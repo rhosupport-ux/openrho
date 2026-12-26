@@ -10,23 +10,23 @@ import {
   QuotaExceededError,
   RateLimitError,
   TransportError,
-} from "@opencode/ai/effect"
-import { AIHttpClient } from "@opencode/core/effect/app-node-platform"
-import { ChatCompletions } from "@opencode/ai/apis"
-import { TestLLM } from "@opencode/ai/testing"
-import { AISDK } from "@opencode/core/aisdk"
-import { Credential } from "@opencode/core/credential"
-import { Generate } from "@opencode/core/generate"
-import { Integration } from "@opencode/core/integration"
-import { IntegrationConnection } from "@opencode/core/integration/connection"
-import { ModelResolver } from "@opencode/core/model-resolver"
-import { ModelsDev } from "@opencode/core/models-dev"
-import { ID, Info, Model, Ref, VariantID } from "@opencode/core/model"
-import { Provider } from "@opencode/core/provider"
-import { ProviderStanding } from "@opencode/core/provider-standing"
-import { Variant } from "@opencode/core/variant"
-import { Money } from "@opencode/schema/money"
-import { Npm } from "@opencode/util/npm"
+} from "@openrho/ai/effect"
+import { AIHttpClient } from "@openrho/core/effect/app-node-platform"
+import { ChatCompletions } from "@openrho/ai/apis"
+import { TestLLM } from "@openrho/ai/testing"
+import { AISDK } from "@openrho/core/aisdk"
+import { Credential } from "@openrho/core/credential"
+import { Generate } from "@openrho/core/generate"
+import { Integration } from "@openrho/core/integration"
+import { IntegrationConnection } from "@openrho/core/integration/connection"
+import { ModelResolver } from "@openrho/core/model-resolver"
+import { ModelsDev } from "@openrho/core/models-dev"
+import { ID, Info, Model, Ref, VariantID } from "@openrho/core/model"
+import { Provider } from "@openrho/core/provider"
+import { ProviderStanding } from "@openrho/core/provider-standing"
+import { Variant } from "@openrho/core/variant"
+import { Money } from "@openrho/schema/money"
+import { Npm } from "@openrho/util/npm"
 import { Effect, Exit, Fiber, Layer } from "effect"
 import { TestClock } from "effect/testing"
 import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http"
@@ -117,6 +117,27 @@ it.effect("loads dynamic AI SDK models", () =>
     })
 
     expect(result).toBe("OK")
+  }),
+)
+
+retryIt.effect("passes an inline image to a vision model without storing a session", () =>
+  Effect.gen(function* () {
+    const generate = yield* Generate.Service
+    const llm = yield* TestLLM.Test
+    yield* llm.push(TestLLM.text("OK", "image"))
+    yield* generate.text({
+      prompt: "What is in this OpenRho window?",
+      model: reference,
+      images: [{ data: "aGVsbG8=", mime: "image/png" }],
+    })
+    const requests = yield* llm.requests()
+    const content = requests[0]?.messages[0]?.content
+
+    expect(content?.map((part) => part.type)).toEqual(["text", "media"])
+    const image = content?.[1]
+    if (image?.type !== "media") throw new Error("missing image")
+    expect(image.media.inline()?.base64).toBe("aGVsbG8=")
+    expect(image.media.mediaType).toBe("image/png")
   }),
 )
 
@@ -234,6 +255,7 @@ resolverIt.effect("resolves dynamic models with their catalog metadata", () =>
       model: runtime,
       ref: Ref.make({ providerID: selected.providerID, id: selected.id }),
       capabilities: selected.capabilities,
+      thinks: false,
       cost: selected.cost,
       limit: selected.limit,
     })
@@ -286,7 +308,11 @@ testEffect(Layer.empty).effect("attributes each stateless completion without cre
           }),
         ).toBe("OK")
       }
-    }).pipe(Effect.provide(Generate.layer.pipe(Layer.provide(Layer.mergeAll(resolver, native, models, standing, aiHttp(http))))))
+    }).pipe(
+      Effect.provide(
+        Generate.layer.pipe(Layer.provide(Layer.mergeAll(resolver, native, models, standing, aiHttp(http)))),
+      ),
+    )
     expect(sessions).toHaveLength(2)
     expect(sessions[0]).toStartWith("ses_")
     expect(sessions[1]).not.toBe(sessions[0])
@@ -298,31 +324,31 @@ describe("image and decision generation", () => {
     Info.make({
       ...Info.default(Provider.ID.openai, ID.make("gpt-image-1-mini")),
       type: "image",
-      package: "@opencode/ai/providers/openai/images",
+      package: "@openrho/ai/providers/openai/images",
     }),
     Info.make({
       ...Info.default(Provider.ID.opencode, ID.make("gpt-image-2.5-sunburst")),
       type: "image",
-      package: "@opencode/ai/providers/openai/images",
+      package: "@openrho/ai/providers/openai/images",
     }),
     Info.make({
       ...Info.default(Provider.ID.make("zai"), ID.make("glm-image")),
       type: "image",
-      package: "@opencode/ai/providers/zai/images",
+      package: "@openrho/ai/providers/zai/images",
     }),
     Info.make({
       ...Info.default(Provider.ID.openai, ID.make("gpt-5")),
-      package: "@opencode/ai/providers/openai/responses",
+      package: "@openrho/ai/providers/openai/responses",
     }),
     Info.make({
       ...Info.default(Provider.ID.make("openrouter"), ID.make("typesafe/jev-1.13")),
       type: "decision",
-      package: "@opencode/ai/providers/openrouter/decisions",
+      package: "@openrho/ai/providers/openrouter/decisions",
     }),
     Info.make({
       ...Info.default(Provider.ID.make("lmstudio"), ID.make("openjev")),
       type: "decision",
-      package: "@opencode/ai/providers/openai-compatible/decisions",
+      package: "@openrho/ai/providers/openai-compatible/decisions",
     }),
   ].concat(
     decisionCatalog(),
@@ -330,7 +356,7 @@ describe("image and decision generation", () => {
       const gemini = Info.make({
         ...Info.default(Provider.ID.make("google"), ID.make("gemini-3.1-flash-image")),
         type: "image",
-        package: "@opencode/ai/providers/google/images",
+        package: "@openrho/ai/providers/google/images",
       })
       return [{ ...gemini, variants: Variant.resolve(gemini, Variant.supports({ supported: true, effort: ["high"] })) }]
     })(),
@@ -358,7 +384,7 @@ describe("image and decision generation", () => {
       ),
     available: (types) => Effect.succeed(catalog.filter((model) => (types ?? ["chat"]).includes(model.type ?? "chat"))),
   })
-  // An OpenCode Console login keeps its server and organization as credential metadata.
+  // An Upstream Console login keeps its server and organization as credential metadata.
   const mediaIntegrations = Layer.mock(Integration.Service, {
     revision: () => 0,
     connection: {
@@ -459,7 +485,9 @@ describe("image and decision generation", () => {
   )
   const mediaIt = testEffect(
     Generate.layer.pipe(
-      Layer.provide(Layer.mergeAll(mediaResolver, AI.layer.pipe(Layer.provide(http)), mediaModels, standing, aiHttp(http))),
+      Layer.provide(
+        Layer.mergeAll(mediaResolver, AI.layer.pipe(Layer.provide(http)), mediaModels, standing, aiHttp(http)),
+      ),
     ),
   )
   const ref = (providerID: string, id: string, variant?: string) =>
@@ -720,7 +748,7 @@ function decisionCatalog() {
     api: {
       systemone: {
         base_url: "https://api.typesafe.ai/v1",
-        sdk: { opencodeai: "@opencode/ai/providers/typesafe-ai/decisions" },
+        sdk: { opencodeai: "@openrho/ai/providers/typesafe-ai/decisions" },
         ...(compatibility ? { compatibility } : {}),
       },
     },
@@ -743,7 +771,7 @@ function decisionCatalog() {
               api: {
                 "gemini-decisions": {
                   base_url: "https://gemini.test/v1beta",
-                  sdk: { opencodeai: "@opencode/ai/providers/google/decisions" },
+                  sdk: { opencodeai: "@openrho/ai/providers/google/decisions" },
                 },
               },
             },

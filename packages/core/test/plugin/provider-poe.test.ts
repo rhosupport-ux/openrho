@@ -1,14 +1,14 @@
-import { AI, ai } from "@opencode/ai/effect"
-import { Credential } from "@opencode/core/credential"
-import { Integration } from "@opencode/core/integration"
-import { Model } from "@opencode/core/model"
-import { ModelResolver } from "@opencode/core/model-resolver"
-import { Plugin } from "@opencode/core/plugin"
-import { PluginHost } from "@opencode/core/plugin/host"
-import { ProviderPlugins } from "@opencode/core/plugin/provider"
-import { oauthClients } from "@opencode/core/plugin/provider/oauth-clients"
-import { PoePlugin } from "@opencode/core/plugin/provider/poe"
-import { Provider } from "@opencode/core/provider"
+import { AI, ai } from "@openrho/ai/effect"
+import { Credential } from "@openrho/core/credential"
+import { Integration } from "@openrho/core/integration"
+import { Model } from "@openrho/core/model"
+import { ModelResolver } from "@openrho/core/model-resolver"
+import { Plugin } from "@openrho/core/plugin"
+import { PluginHost } from "@openrho/core/plugin/host"
+import { ProviderPlugins } from "@openrho/core/plugin/provider"
+import { oauthClients } from "@openrho/core/plugin/provider/oauth-clients"
+import { PoePlugin } from "@openrho/core/plugin/provider/poe"
+import { Provider } from "@openrho/core/provider"
 import { expect } from "bun:test"
 import { Clock, Deferred, Effect, Fiber, Layer, Schedule, Stream } from "effect"
 import { TestClock } from "effect/testing"
@@ -42,7 +42,7 @@ const fixture = Effect.gen(function* () {
   })
   yield* providers.transform((editor) => {
     editor.update(providerID, (provider) => {
-      provider.package = "@opencode/ai/providers/openai-compatible"
+      provider.package = "@openrho/ai/providers/openai-compatible"
       provider.settings = { baseURL: "https://api.poe.com/v1" }
     })
     editor.models.update(providerID, modelID, () => {})

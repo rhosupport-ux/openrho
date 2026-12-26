@@ -3,7 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::sync::LazyLock;
 
-use opencode_local::cli_config::{AttentionSoundName, Info};
+use openrho_local::cli_config::{AttentionSoundName, Info};
 use regex::Regex;
 
 use super::focus::{self, Focus, Skip, When};
@@ -145,7 +145,7 @@ mod tests {
 
     fn info(notifications: bool, sound: bool) -> Info {
         Info {
-            attention: Some(opencode_local::cli_config::Attention {
+            attention: Some(openrho_local::cli_config::Attention {
                 notifications: Some(notifications),
                 sound: Some(sound),
                 ..Default::default()
@@ -237,7 +237,7 @@ mod tests {
         let blurred = run_with_sound(&on, Focus::Focused, &sound(AttentionSoundName::Done, When::Blurred, None));
         assert_eq!(blurred.0, skipped(Skip::Focused), "the sound's rule held it back");
         let mut volume = info(false, true);
-        volume.attention.as_mut().unwrap().volume = Some(opencode_local::cli_config::Bounded(0.7));
+        volume.attention.as_mut().unwrap().volume = Some(openrho_local::cli_config::Bounded(0.7));
         let played = run_with_sound(&volume, Focus::Focused, &sound(AttentionSoundName::Done, When::Always, None)).2;
         assert_eq!(played, Some((AttentionSoundName::Done, 0.7)), "attention.volume");
         let failed = decide(

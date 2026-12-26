@@ -1,5 +1,5 @@
 import { Effect, Option, Schema } from "effect"
-import type { Content } from "@opencode/schema/tool"
+import type { Content } from "@openrho/schema/tool"
 import { Api } from "../api.js"
 import { HttpTransport } from "../route/transport/http.js"
 import { Protocol } from "../route/protocol.js"

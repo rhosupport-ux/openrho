@@ -1,9 +1,9 @@
 import type { WebContents } from "electron"
-import { Browser } from "@opencode/plugin-browser/rpc"
+import { Browser } from "@openrho/plugin-browser/rpc"
 import { CodedError } from "./errors"
 import type { DialogInfo } from "./dialog-machine"
 import { displayHost } from "./host-display"
-import { PROMPT_TEXT_MAX, type PromptAnswer, type PromptView } from "./ipc"
+import { PROMPT_TEXT_MAX, type PasswordAsk, type PasswordChoice, type PromptAnswer, type PromptView } from "./ipc"
 import {
   createVisit,
   initialPrompts,
@@ -108,6 +108,7 @@ export function createPagePrompts(input: {
   const permissionCallbacks = new Map<number, ((granted: boolean) => void)[]>()
   const authCallbacks = new Map<number, ((username?: string, password?: string) => void)[]>()
   const leaveActions = new Map<number, LeaveAction>()
+  const passwordCallbacks = new Map<number, ((choice?: PasswordChoice) => void)[]>()
   const deadlines = new Map<number, ReturnType<typeof setTimeout>>()
   // This visit's decisions, by origin and feature, until the tab leaves the origin or closes.
   const decisions = new Map<string, "allow" | "block">()
@@ -168,6 +169,8 @@ export function createPagePrompts(input: {
     authCallbacks.get(id)?.forEach((callback) => callback())
     authCallbacks.delete(id)
     leaveActions.delete(id)
+    passwordCallbacks.get(id)?.forEach((callback) => callback())
+    passwordCallbacks.delete(id)
   }
 
   // The keyboard goes back to the page only if the page had it; the window gives it back wherever else it was.
@@ -214,7 +217,8 @@ export function createPagePrompts(input: {
 
     // "Leave site?" goes first: a close the page held keeps its tab only while the pane shows it.
     if (head && (head.kind === "leave" || !dialog)) {
-      const focus = head.kind === "leave" || head.kind === "auth" ? modal : bar
+      // A question about a password shows while the person types in the page: it never takes the keyboard from there.
+      const focus = head.kind === "password" ? false : head.kind === "leave" || head.kind === "auth" ? modal : bar
 
       return { id: head.id, asked: head.asked, waiting, focus, page, ask: ask(head) }
     }
@@ -257,6 +261,8 @@ export function createPagePrompts(input: {
         device: item.device,
         platform: process.platform === "darwin" || process.platform === "win32" ? process.platform : "other",
       }
+
+    if (item.kind === "password") return { kind: "password", ...item.ask }
 
     return { kind: "leave" }
   }
@@ -476,6 +482,18 @@ export function createPagePrompts(input: {
     },
   }
 
+  let leaving = 0
+
+  const unasked = (run: () => Promise<void>) => {
+    leaving++
+    dispatchVisit({ type: "bypassed" })
+
+    return run().finally(() => {
+      leaving--
+      dispatchVisit({ type: "bypass-ended" })
+    })
+  }
+
   const respond = async (id: number, answer: PromptAnswer) => {
     if (answer.kind === "dialog") {
       if (input.dialog()?.revision !== id) return
@@ -492,8 +510,16 @@ export function createPagePrompts(input: {
     const leave = leaveActions.get(id)
     permissionCallbacks.delete(id)
     authCallbacks.delete(id)
+    const password = passwordCallbacks.get(id)
     leaveActions.delete(id)
+    passwordCallbacks.delete(id)
     settle(id)
+
+    if (item.kind === "password") {
+      password?.forEach((callback) => callback(answer.kind === "password" ? { choice: answer.choice, account: answer.account } : undefined))
+
+      return refocus()
+    }
 
     if (item.kind === "permission" || item.kind === "system") {
       const allow = answer.kind === "permission" && answer.allow
@@ -521,8 +547,7 @@ export function createPagePrompts(input: {
 
     if (answer.kind === "leave" && answer.leave && leave) {
       if (leave.type === "close") return input.close()
-      dispatchVisit({ type: "bypassed" })
-      await input.redo(leave).finally(() => dispatchVisit({ type: "bypass-ended" }))
+      await unasked(() => input.redo(leave))
 
       return
     }
@@ -543,10 +568,45 @@ export function createPagePrompts(input: {
 
       return answer.promise
     },
+    /**
+     * Asks about a saved password; one asked already is joined. The answer is undefined when the person puts it off,
+     * the tab closes, or `close` takes the question back.
+     */
+    askPassword(ask: PasswordAsk) {
+      const answer = Promise.withResolvers<PasswordChoice | undefined>()
+
+      if (disposed) {
+        answer.resolve(undefined)
+
+        return { answer: answer.promise, close: () => undefined }
+      }
+
+      const id = enqueue({ kind: "password", key: JSON.stringify(ask), ask })
+      passwordCallbacks.set(id, [...(passwordCallbacks.get(id) ?? []), answer.resolve])
+
+      return {
+        answer: answer.promise,
+        close: () => {
+          // Who joined the same question still gets its answer.
+          const waiting = (passwordCallbacks.get(id) ?? []).filter((callback) => callback !== answer.resolve)
+          answer.resolve(undefined)
+
+          if (waiting.length) return void passwordCallbacks.set(id, waiting)
+
+          if (!selectPrompted(state, id)) return
+          end(id)
+          settle(id)
+        },
+      }
+    },
     /** Something shows: the page's view stays hidden behind it, and gets the keyboard back only once it ends. */
     showing: () => reported !== "null",
     /** Reports the prompt again, after the dialog gate opened or closed a dialog. */
     publish,
+    /** Leaves the page whatever it says: its "Leave site?" is asked of nobody. */
+    unasked,
+    /** The page is being left that way now. */
+    leaving: () => leaving > 0,
     /** Marks a navigation as the user's while it starts, so a page that holds it asks "Leave site?". */
     intend,
     /** An agent command started: a page that unloads now does not ask the user. */

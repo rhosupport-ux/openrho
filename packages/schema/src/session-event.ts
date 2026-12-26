@@ -53,6 +53,8 @@ export const Created = Event.durable({
     metadata: SessionMetadata.pipe(optional),
     permissions: Permission.Ruleset.pipe(optional),
     version: Schema.String,
+    /** Messages stand in it from the start, as in one that came from elsewhere: read them. */
+    history: Schema.Boolean.pipe(optional),
   },
 })
 export type Created = typeof Created.Type
@@ -105,6 +107,8 @@ export const MetadataUpdated = Event.durable({
   schema: {
     ...Base,
     metadata: SessionMetadata,
+    /** Messages were added that no event told of: read them. */
+    history: Schema.Boolean.pipe(optional),
   },
 })
 export type MetadataUpdated = typeof MetadataUpdated.Type

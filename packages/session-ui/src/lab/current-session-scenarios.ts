@@ -1,4 +1,4 @@
-import type { JsonValue, SessionMessageAssistant, SessionMessageAssistantTool } from "@opencode/client/promise"
+import type { JsonValue, SessionMessageAssistant, SessionMessageAssistantTool } from "@openrho/client/promise"
 import type { SessionDocument } from "../document"
 import { CURRENT_SESSION_ID, LAB_MODEL, LAB_TIME, thinkingDocument } from "./current-session-fixtures"
 

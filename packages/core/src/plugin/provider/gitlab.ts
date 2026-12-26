@@ -2,8 +2,8 @@ import os from "os"
 import { App } from "../../app.js"
 import { Clock, Deferred, Effect, Equal, Exit, Option, Schema, Semaphore } from "effect"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
-import { define } from "@opencode/plugin/effect/plugin"
-import { Form } from "@opencode/schema/form"
+import { define } from "@openrho/plugin/effect/plugin"
+import { Form } from "@openrho/schema/form"
 import type { DiscoveredWorkflowModel } from "gitlab-ai-provider"
 import { Credential } from "../../credential.js"
 import { Integration } from "../../integration.js"
@@ -24,7 +24,7 @@ const methodID = Integration.MethodID.make("pkce")
 // need their own application; override with GITLAB_OAUTH_CLIENT_ID in that case.
 const bundledClientID = oauthClients.gitlab
 // Application used by every opencode-gitlab-auth release (and gitlab-ai-provider's
-// OPENCODE_GITLAB_AUTH_CLIENT_ID). Refresh tokens stay bound to the issuing
+// OPENRHO_GITLAB_AUTH_CLIENT_ID). Refresh tokens stay bound to the issuing
 // application, so credentials created by that plugin must refresh with it.
 const legacyClientID = "1d89f9fdb23ee96d4e603201f6861dab6e143c5c3c00469a018a2d94bdc03d4e"
 const gitlabComHost = "gitlab.com"
@@ -52,7 +52,7 @@ const refreshing = new Map<string, { attempt: Deferred.Deferred<Credential.OAuth
 const refreshRetention = 60_000
 
 export const GitLabPlugin = define({
-  id: "opencode.provider.gitlab",
+  id: "openrho.provider.gitlab",
   effect: Effect.fn(function* (ctx) {
     const providers = yield* Provider.Service
     const http = yield* HttpClient.HttpClient

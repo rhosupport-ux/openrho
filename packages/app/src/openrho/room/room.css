@@ -1,0 +1,173 @@
+/* The room: one stream like a group chat, the box under it. */
+.or-room {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 0 var(--rb-gutter) var(--rb-space-4);
+}
+.or-room-top {
+  display: flex;
+  align-items: center;
+  gap: var(--rb-space-3);
+  padding: var(--rb-space-3) 0;
+  border-bottom: 1px solid var(--rb-line);
+}
+.or-room-top .or-back {
+  margin: 0;
+  align-self: center;
+}
+.or-room-people {
+  display: flex;
+  align-items: center;
+  gap: var(--rb-space-2);
+  margin-left: auto;
+  color: var(--rb-muted);
+  font-size: var(--rb-size-s);
+}
+.or-room-faces {
+  display: inline-flex;
+  gap: 2px;
+}
+.or-room-faces .rb-ic,
+.or-room-people .rb-ic {
+  width: 22px;
+  height: 22px;
+}
+.or-room-used {
+  color: var(--rb-muted);
+  font-size: var(--rb-size-s);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.or-room-stream {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--rb-space-4);
+  padding: var(--rb-space-4) 0;
+}
+.or-room-stream article small {
+  color: var(--rb-muted);
+  font-size: var(--rb-size-xs);
+}
+.or-room-stream article small.or-bad {
+  color: var(--rb-red);
+}
+.or-room-me {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--rb-space-1);
+  margin-left: var(--rb-space-7);
+}
+.or-room-bubble {
+  background: var(--rb-ground-2);
+  border-radius: var(--rb-radius-s);
+  padding: var(--rb-space-2) var(--rb-space-3);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.or-room-them {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--rb-space-3);
+}
+.or-room-words {
+  min-width: 0;
+  flex: 1;
+}
+.or-room-words > b {
+  margin-right: var(--rb-space-2);
+}
+.or-room-note {
+  text-align: center;
+  color: var(--rb-muted);
+  font-size: var(--rb-size-s);
+}
+.or-room-ask {
+  border: 1px solid var(--rb-line);
+  border-radius: var(--rb-radius-s);
+  padding: var(--rb-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--rb-space-3);
+}
+.or-room-busy {
+  display: flex;
+  align-items: center;
+  gap: var(--rb-space-3);
+  color: var(--rb-muted);
+  font-size: var(--rb-size-s);
+}
+.or-room-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rb-space-2);
+}
+.or-room-box textarea {
+  resize: none;
+  min-width: 0;
+}
+.or-room-hint {
+  color: var(--rb-muted);
+  font-size: var(--rb-size-xs);
+}
+.or-room-names {
+  list-style: none;
+  border: 1px solid var(--rb-line);
+  border-radius: var(--rb-radius-s);
+  background: var(--rb-ground);
+  padding: var(--rb-space-1);
+  max-height: 180px;
+  overflow-y: auto;
+}
+.or-room-names button {
+  width: 100%;
+  text-align: left;
+  padding: var(--rb-space-1) var(--rb-space-3);
+  border-radius: var(--rb-radius-s);
+}
+.or-room-names li[aria-selected="true"] button,
+.or-room-names button:hover {
+  background: var(--rb-ground-2);
+}
+.or-room-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rb-space-4);
+}
+.or-room-form .or-row {
+  align-items: center;
+}
+.or-room-member-fields {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: var(--rb-space-2);
+  min-width: 0;
+}
+.or-room-member-fields > * {
+  flex: 1 1 130px;
+  min-width: 0;
+}
+.or-room-folder {
+  color: var(--rb-muted);
+  font-size: var(--rb-size-s);
+}
+/* The kit's picture has no size of its own outside a list line. */
+.or-room .rb-ic,
+.or-room-form .rb-ic {
+  width: 28px;
+  height: 28px;
+  flex: none;
+}
+.or-room-faces .rb-ic {
+  width: 22px;
+  height: 22px;
+}

@@ -1,5 +1,5 @@
 import { AboutYouProvider } from "@/openrho/about-you-context"
-import type { UsageLimitsInfo } from "@opencode/client/promise"
+import type { UsageLimitsInfo } from "@openrho/client/promise"
 import { createMemoryHistory, MemoryRouter, Route } from "@solidjs/router"
 import { DialogLabRuntime, LAB_LOCKED_SERVER, LAB_SERVER } from "@/lab/dialog-runtime"
 import { ServerConnection } from "@/runtime/server/registry"
@@ -9,11 +9,11 @@ import { SettingsScreen } from "@/settings/shell"
 import { SettingsSurfaceProvider, type SettingsRootTab } from "@/settings/surface"
 import { LayoutProvider } from "@/shell/state/layout"
 
-// A Go subscription signed in to OpenCode Go, its windows resetting in 2 hours, 4 days and 18 days.
+// A Go subscription signed in to Upstream Go, its windows resetting in 2 hours, 4 days and 18 days.
 const goIntegration = {
   id: "opencode-go",
-  name: "OpenCode Go",
-  methods: [{ type: "oauth" as const, id: "go", label: "Sign in with OpenCode" }],
+  name: "Upstream Go",
+  methods: [{ type: "oauth" as const, id: "go", label: "Sign in with OpenRho" }],
   connections: [{ type: "credential" as const, id: "cred_go", method: "oauth" as const, label: "Personal" }],
 }
 
@@ -27,18 +27,16 @@ const goUsage = (percents: [number, number, number], limited = false): UsageLimi
   })
 
   return {
-    workspace: { id: "wrk_lab", name: "Personal", usageURL: "https://opencode.ai/workspace/wrk_lab/usage" },
+    workspace: { id: "wrk_lab", name: "Personal", usageURL: "https://example.com/workspace/wrk_lab/usage" },
     go: { rolling: window(percents[0], 2), weekly: window(percents[1], 96), monthly: window(percents[2], 432) },
     budgets: [],
   }
 }
 
-function SettingsLab(props: { tab: SettingsRootTab; subtab?: string; locked?: boolean; usage?: UsageLimitsInfo }) {
+function SettingsLab(props: { tab: SettingsRootTab; locked?: boolean; usage?: UsageLimitsInfo }) {
   const history = createMemoryHistory()
 
   const query = new URLSearchParams({ tab: props.tab })
-
-  if (props.subtab) query.set("subtab", props.subtab)
 
   if (props.locked) query.set("server", ServerConnection.key(LAB_LOCKED_SERVER))
   history.set({ value: `/settings?${query}`, replace: true, scroll: false })
@@ -101,16 +99,12 @@ export const Roles = {
   render: () => <SettingsLab tab="roles" />,
 }
 
-export const Plugins = {
-  render: () => <SettingsLab tab="extensions" subtab="plugins" />,
-}
-
-/** OpenRho's About page: the claw, the name, RHOBEAR's site and copyright, and the credit to OpenCode. */
+/** OpenRho's About page: the claw, the name, RHOBEAR's site and copyright, and the credit to upstream. */
 export const About = { render: () => <SettingsLab tab="about" /> }
 
 export const UnavailableServer = { render: () => <SettingsLab tab="providers" locked /> }
 
-/** The Go allowance on the connected OpenCode Go row. */
+/** The Go allowance on the connected Upstream Go row. */
 export const ProvidersGoUsage = {
   render: () => <SettingsLab tab="providers" usage={goUsage([35, 62, 41])} />,
 }

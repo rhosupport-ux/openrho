@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
-import type { PermissionRequest, SessionInfo } from "@opencode/client"
+import type { PermissionRequest, SessionInfo } from "@openrho/client"
 import { createAppFixture } from "./fixture/app"
+import { cardQuiet, pressTimes } from "./fixture/fixture"
 import { directory, json } from "./fixture/tui-client"
 
 test("a newer root permission does not replace the shown subagent permission", async () => {
@@ -65,6 +66,8 @@ test("a newer root permission does not replace the shown subagent permission", a
   expect(setup.captureCharFrame()).toContain("echo CHILD_FIRST")
   expect(setup.captureCharFrame()).not.toContain("echo ROOT_SECOND")
 
+  await cardQuiet()
+  await pressTimes(() => setup.mockInput.pressTab(), 2)
   setup.mockInput.pressEnter()
   await setup.waitFor(() => replies.length === 1)
   expect(replies).toEqual([childRequest.id])

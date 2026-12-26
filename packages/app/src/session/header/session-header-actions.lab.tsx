@@ -9,7 +9,7 @@ export default {
   title: "App/Session/Header actions",
   id: "app-session-header-actions",
   component: SessionHeaderActions,
-  args: { opened: false, visible: true, label: "Toggle review", keybind: "", panelGlyph: false },
+  args: { opened: false, visible: true, label: "Toggle side panel", keybind: "", panelGlyph: false },
   render: (args: Args) => {
     const language = useLanguage()
 

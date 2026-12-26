@@ -1,6 +1,6 @@
 import type { Config, Path } from "@/runtime/server/types"
-import type { LocationGetInput, LocationGetOutput, ProjectListOutput } from "@opencode/client/promise"
-import { retry } from "@opencode/util/retry"
+import type { LocationGetInput, LocationGetOutput, ProjectListOutput } from "@openrho/client/promise"
+import { retry } from "@openrho/util/retry"
 import type { SetStoreFunction } from "solid-js/store"
 import type { GlobalStore } from "./types"
 import { normalizeProjectInfo } from "./utils"
@@ -19,7 +19,10 @@ type ProjectApi = {
   readonly list: () => Promise<ProjectListOutput>
 }
 
-type LocationApi = { readonly get: (input?: LocationGetInput) => Promise<LocationGetOutput> }
+type LocationApi = {
+  readonly get: (input?: LocationGetInput) => Promise<LocationGetOutput>
+  readonly home?: () => Promise<{ readonly home: string }>
+}
 
 // Metadata only, in the server's order (most recently active first). Worktree inventories load per project when a
 // view shows it (see workspaces/inventory).
@@ -53,6 +56,9 @@ export function loadProjects(input: {
 export async function bootstrapGlobal(input: {
   serverAPI: {
     readonly location: LocationApi
+    readonly experimental: {
+      readonly location: { readonly home: () => Promise<{ readonly home: string }> }
+    }
     readonly project: ProjectApi
   }
   scope: ServerScope
@@ -62,7 +68,12 @@ export async function bootstrapGlobal(input: {
   await Promise.allSettled([
     input.queryClient.fetchQuery(loadGlobalConfigQuery(input.scope)),
     input.queryClient
-      .fetchQuery(loadPathQuery(input.scope, null, input.serverAPI.location))
+      .fetchQuery(
+        loadPathQuery(input.scope, null, {
+          get: input.serverAPI.location.get,
+          home: input.serverAPI.experimental.location.home,
+        }),
+      )
       .then((data) => input.setGlobalStore("path", data)),
     loadProjects({
       scope: input.scope,
@@ -85,12 +96,18 @@ export function inferHomeDirectory(path: string) {
 export const loadPathQuery = (scope: ServerScope, directory: string | null, api: LocationApi) =>
   queryOptions<Path>({
     queryKey: [scope, directory, "path"],
-    queryFn: () =>
-      api.get(directory ? { location: { directory } } : undefined).then((location) => ({
+    queryFn: async () => {
+      const [location, home] = await Promise.all([
+        api.get(directory ? { location: { directory } } : undefined),
+        api.home?.().catch(() => undefined),
+      ])
+
+      return {
         state: "",
         config: "",
         worktree: location.project.directory,
         directory: location.directory,
-        home: inferHomeDirectory(location.directory) || inferHomeDirectory(location.project.directory),
-      })),
+        home: home?.home || inferHomeDirectory(location.directory) || inferHomeDirectory(location.project.directory),
+      }
+    },
   })

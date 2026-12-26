@@ -1,4 +1,4 @@
-import { Credential } from "@opencode/schema/credential"
+import { Credential } from "@openrho/schema/credential"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 import { ConflictError, InvalidRequestError } from "../errors.js"
@@ -44,6 +44,18 @@ export const CredentialGroup = HttpApiGroup.make("server.credential")
       ),
   )
   .annotateMerge(OpenApi.annotations({ title: "credential" }))
+  .add(
+    HttpApiEndpoint.get("credential.store", "/api/experimental/credential/store", {
+      success: Credential.Store,
+    }).annotateMerge(
+      OpenApi.annotations({
+        identifier: "experimental.credential.store",
+        summary: "Get credential store",
+        description:
+          "Where this server keeps provider keys and sign-ins: sealed with a key in the operating system's key store, or readable in its database, with the reason. Experimental: may change without compatibility guarantees.",
+      }),
+    ),
+  )
   .add(
     HttpApiEndpoint.post("credential.activate", "/api/credential/:credentialID/activate", {
       params: { credentialID: Credential.ID },

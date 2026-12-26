@@ -1,7 +1,7 @@
 //! Printed performance and memory measures for the script carrier gates (G1–G6, `docs/script-gates.md`).
 //!
 //! Run on tux with:
-//! `cargo test --release -p opencode-plugin --lib script::measure:: -- --ignored --nocapture --test-threads=1`
+//! `cargo test --release -p openrho-plugin --lib script::measure:: -- --ignored --nocapture --test-threads=1`
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -101,7 +101,7 @@ fn measure_calls_g1_to_g3() {
     println!("G1 hello under monitor: {monitored:?}");
 
     let (keep_reg, _keep_plugin) = script_registered(
-        r#"import { KEEP, define } from "opencode:plugin"
+        r#"import { KEEP, define } from "openrho:plugin"
 export default define((setup) => { setup.slot({ path: "home.footer" }, () => KEEP) })"#,
     );
     let (_, _, keep) = keep_reg.renders().next().unwrap();
@@ -124,7 +124,7 @@ export default define((setup) => { setup.slot({ path: "home.footer" }, () => KEE
         ..abi::SlotInput::default()
     };
     let (heavy_reg, _heavy_plugin) = script_registered(
-        r#"import { HIDE, KEEP, column, define, show, span, text } from "opencode:plugin"
+        r#"import { HIDE, KEEP, column, define, show, span, text } from "openrho:plugin"
 export default define((setup) => {
   setup.slot({ path: "home.footer" }, (_read, input, changed) => {
     const sessions = changed.sessions || []
@@ -166,7 +166,7 @@ export default define((setup) => {
 fn measure_startup_memory_and_runaways_g4_to_g6() {
     let hello_srcs = read(&script_example("hello")).unwrap();
     let medium_init = format!(
-        "import {{ define }} from \"opencode:plugin\"\n{}\nexport default define((setup) => {{ setup.command({{ name: \"x\" }}, () => {{}}) }})\n",
+        "import {{ define }} from \"openrho:plugin\"\n{}\nexport default define((setup) => {{ setup.command({{ name: \"x\" }}, () => {{}}) }})\n",
         filler(1200)
     );
     let medium_srcs = Sources::from_files([("plugin.toml", "id = \"test.medium\""), ("init.js", &medium_init)]);
@@ -188,7 +188,7 @@ fn measure_startup_memory_and_runaways_g4_to_g6() {
     });
     println!("G4 activation: hello {act_hello:?}, 1200-line {act_medium:?}");
 
-    let mut big_init = String::from("import { define } from \"opencode:plugin\"\nconst big = [");
+    let mut big_init = String::from("import { define } from \"openrho:plugin\"\nconst big = [");
     while big_init.len() < 1000 * 1024 {
         big_init.push_str("1,");
     }
@@ -205,7 +205,7 @@ fn measure_startup_memory_and_runaways_g4_to_g6() {
 
     // G6: runaway stops (spin, catastrophic regex, shared DAG).
     const MINI_PRELUDE: &str = r#"
-import { done, fail } from "opencode:host"
+import { done, fail } from "openrho:host"
 const handlers = []
 export function define(setup) { return { setup } }
 export function tasked() { return { handler(fn) { handlers.push(fn) } } }
@@ -215,7 +215,7 @@ export function dispatch(call) {
 }
 "#;
     let runaway_src = r#"
-import { define } from "opencode:plugin"
+import { define } from "openrho:plugin"
 export default define((setup) => {
   setup.handler(() => { while (true) {} })
   setup.handler(() => /(a|a)*b/.test("a".repeat(28)))

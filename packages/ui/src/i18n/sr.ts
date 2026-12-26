@@ -229,6 +229,7 @@ export const dict = {
   "ui.tool.shell.timeout": "Истекло је време за извршавање наредбе",
   "ui.tool.shell.cancelled": "Наредба је отказана",
   "ui.message.thought": "Мисао",
+  "ui.message.thoughtFor": "Мисао · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "Пребачено на {{model}}",
   "ui.sessionTurn.retry.attemptLabel": "Покушај {{attempt}}",
   "ui.sessionTurn.retry.attemptRetrying": "Покушај {{attempt}} - {{line}}",

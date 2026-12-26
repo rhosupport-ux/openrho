@@ -2,8 +2,8 @@
 
 mod form;
 
-use opencode_api::error::Error;
-use opencode_api::generated::{
+use openrho_api::error::Error;
+use openrho_api::generated::{
     ConnectionCredentialInfo, ConnectionInfo, CredentialActivateInput, CredentialID, CredentialRemoveInput,
     CredentialUpdateInput, FormAnswer, IntegrationAttempt, IntegrationAttemptMode, IntegrationAttemptStatus,
     IntegrationCommandAttemptStatus, IntegrationCommandCancelInput, IntegrationCommandConnectInput,
@@ -12,19 +12,19 @@ use opencode_api::generated::{
     IntegrationMethod, IntegrationOAuthMethod, IntegrationOauthCancelInput, IntegrationOauthCompleteInput,
     IntegrationOauthConnectInput, IntegrationOauthStatusInput, LocationQueryInput,
 };
-use opencode_api::js::locale_compare;
-use opencode_store::Catalog;
-use opencode_ui::dialog::{DIALOG_INSET, DIALOG_LIST_INSET, DialogCx, FooterAction, FooterProps, footer, layout_view};
-use opencode_ui::keymap::Slash;
-use opencode_ui::prompt::{PromptAction, PromptProps, prompt};
-use opencode_ui::select::{Gutter, SelectAction};
+use openrho_api::js::locale_compare;
+use openrho_store::Catalog;
+use openrho_ui::dialog::{DIALOG_INSET, DIALOG_LIST_INSET, DialogCx, FooterAction, FooterProps, footer, layout_view};
+use openrho_ui::keymap::Slash;
+use openrho_ui::prompt::{PromptAction, PromptProps, prompt};
+use openrho_ui::select::{Gutter, SelectAction};
 
 use crate::local::Local;
 use crate::prelude::*;
 
 /// `INTEGRATION_PRIORITY`: these come first, as "Popular".
 const PRIORITY: [&str; 8] =
-    ["opencode", "opencode-go", "google-ai-plan", "openai", "anthropic", "claude-agent", "github-copilot", "google"];
+    ["openrho", "opencode-go", "google-ai-plan", "openai", "anthropic", "claude-agent", "github-copilot", "google"];
 const SIGN_IN: &str = "Sign in required →";
 const POLL: Duration = Duration::from_millis(500);
 
@@ -139,7 +139,7 @@ impl Method {
     }
 }
 
-/// `integrationOptions`: popular first, then by name and ID. OpenCode Go connects through OpenCode, so it's only
+/// `integrationOptions`: popular first, then by name and ID. Upstream Go connects through OpenRho, so it's only
 /// listed for people who already saved a Go key.
 fn sorted(mut list: Vec<IntegrationInfo>) -> Vec<IntegrationInfo> {
     list.retain(|integration| integration.id.0 != "opencode-go" || !credentials(integration).is_empty());
@@ -292,7 +292,7 @@ fn build_list(cx: &Rc<DialogCx>, flow: Flow, only: Option<IntegrationID>) -> Vie
 fn list_options(
     local: &Local,
     only: Option<&IntegrationID>,
-    theme: &opencode_ui::theme::Theme,
+    theme: &openrho_ui::theme::Theme,
 ) -> Vec<SelectOption<IntegrationID>> {
     let success = theme.text.feedback.success.base;
     let warning = theme.text.feedback.warning.base;
@@ -347,7 +347,7 @@ struct Manage {
     select: RefCell<Option<select::Select<Account>>>,
     built: (bool, Option<CredentialID>),
     reopened: Cell<bool>,
-    theme: opencode_ui::theme::Theme,
+    theme: openrho_ui::theme::Theme,
 }
 
 fn manage(flow: &Flow, integration: IntegrationInfo, methods: Vec<Method>) {
@@ -474,7 +474,7 @@ impl Manage {
         select.and_then(|select| select.selected()).map(|option| option.value)
     }
 
-    fn options(&self, theme: &opencode_ui::theme::Theme) -> Vec<SelectOption<Account>> {
+    fn options(&self, theme: &openrho_ui::theme::Theme) -> Vec<SelectOption<Account>> {
         let delete_key = self.flow.local.dialogs.keymap().shortcut("dialog.integration.delete").unwrap_or_default();
         let deleting = self.deleting.borrow().clone();
         let add = (!self.methods.is_empty()).then(|| SelectOption::new("Add account", Account::Add));
@@ -691,7 +691,7 @@ fn open_method(flow: &Flow, integration: IntegrationInfo, method: Method) {
 fn with_form(
     flow: &Flow,
     title: String,
-    fields: Option<Vec<opencode_api::generated::FormField>>,
+    fields: Option<Vec<openrho_api::generated::FormField>>,
     then: impl FnOnce(Option<FormAnswer>) + 'static,
 ) {
     match fields {
@@ -854,7 +854,7 @@ struct Oauth {
 
 /// A pending device flow keeps polling; an unrecognized status expires it.
 pub(super) async fn oauth_complete(
-    client: opencode_api::client::Client,
+    client: openrho_api::client::Client,
     input: IntegrationOauthStatusInput,
 ) -> Result<bool, String> {
     match client.integration_oauth_status(&input).await.map_err(|error| error.to_string())?.data {
@@ -1201,7 +1201,7 @@ fn command_starting(flow: &Flow, integration: IntegrationInfo, method: Integrati
 struct Command {
     flow: Flow,
     integration: IntegrationInfo,
-    attempt: opencode_api::generated::IntegrationAttemptID,
+    attempt: openrho_api::generated::IntegrationAttemptID,
     output: RefCell<Option<Text>>,
     settled: Cell<bool>,
     timer: Cell<Option<TimerId>>,
@@ -1338,7 +1338,7 @@ fn connected(flow: &Flow, integration: &IntegrationInfo) {
         local.toasts.show(ToastOptions::new(Variant::Success, format!("Connected {}", integration.name)));
         match &flow.on_connected {
             Some(on_connected) => {
-                // One integration can serve several providers, such as OpenCode's workspace models and OpenCode Go, so
+                // One integration can serve several providers, such as OpenRho's workspace models and Upstream Go, so
                 // the model picker that follows lists all of them rather than the first.
                 let has_provider = local.providers(|providers| {
                     providers.iter().any(|provider| {
@@ -1378,11 +1378,11 @@ mod tests {
                 integration("anthropic", "Anthropic", ""),
                 integration("google", "Google", ""),
                 integration("google-ai-plan", "Google AI Ultra plan", ""),
-                integration("opencode", "OpenCode Zen", ""),
-                integration("opencode-go", "OpenCode Go", go),
+                integration("openrho", "Upstream Zen", ""),
+                integration("opencode-go", "Upstream Go", go),
             ]),
             [
-                "opencode",
+                "openrho",
                 "opencode-go",
                 "google-ai-plan",
                 "openai",
@@ -1397,13 +1397,13 @@ mod tests {
     }
 
     #[test]
-    fn integration_options_hide_opencode_go_until_a_go_key_is_saved() {
+    fn integration_options_hide_openrho_go_until_a_go_key_is_saved() {
         assert_eq!(
             ids(vec![
-                integration("opencode", "OpenCode Zen", ""),
-                integration("opencode-go", "OpenCode Go", r#"{"type":"env","name":"OPENCODE_API_KEY"}"#),
+                integration("openrho", "Upstream Zen", ""),
+                integration("opencode-go", "Upstream Go", r#"{"type":"env","name":"OPENRHO_API_KEY"}"#),
             ]),
-            ["opencode"]
+            ["openrho"]
         );
     }
 }

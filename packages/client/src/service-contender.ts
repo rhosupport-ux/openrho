@@ -98,6 +98,8 @@ export function contenderPool(timing: EnsureTiming) {
     recruitNow() {
       lastSpawn = Date.now() - spawnDelay
     },
+    /** Whether an attempt still runs: a slow computer can take minutes to start a service, and it is not late while it lives. */
+    alive: () => [...contenders].some((item) => !contenderFinished(item)),
     /** Collect finished attempts. Returns the startup failure once no attempt is left alive. */
     reap() {
       const finished = [...contenders].filter(contenderFinished)
@@ -108,7 +110,7 @@ export function contenderPool(timing: EnsureTiming) {
       return contenders.size === 0 ? failure : undefined
     },
     /**
-     * Whether to start another attempt now. A registration that has not answered yet gets one
+     * Whether to start another attempt now. A registered process that has not answered yet gets one
      * spawn delay before an attempt competes with it.
      */
     shouldRecruit(registered: boolean) {

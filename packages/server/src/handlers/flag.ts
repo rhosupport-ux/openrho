@@ -1,5 +1,5 @@
-import { Flag } from "@opencode/core/flag"
-import { ConfigFlag } from "@opencode/schema/config/flag"
+import { Flag } from "@openrho/core/flag"
+import { ConfigFlag } from "@openrho/schema/config/flag"
 import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import { Api } from "../api"

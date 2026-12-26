@@ -7,19 +7,28 @@
 //   always     → confirmation step before granting permanent access
 //   reject     → text field for the rejection message
 //
-// Keyboard: left/right to select, enter to confirm, esc to reject.
+// Keyboard: arrows go to No, tab walks to the other answers, enter to confirm, esc to reject.
 // The diff view (when available) uses the same diff component as scrollback
 // tool snapshots.
 /** @jsxImportSource @opentui/solid */
-import { TextAttributes, measureEditText, type ScrollBoxRenderable, type TextareaRenderable } from "@opentui/core"
-import { useKeyboard, useRenderer, useTerminalDimensions } from "@opentui/solid"
+import {
+  TextAttributes,
+  decodePasteBytes,
+  measureEditText,
+  stripAnsiSequences,
+  type ScrollBoxRenderable,
+  type TextareaRenderable,
+} from "@opentui/core"
+import { useKeyboard, usePaste, useRenderer, useTerminalDimensions } from "@opentui/solid"
 import { For, Match, Show, Switch, createEffect, createMemo, createSignal } from "solid-js"
+import { ANSWER_KEYS, createAnswerGuard, typedText } from "../util/answer-guard"
 import {
   createPermissionBodyState,
+  permissionAlways,
   permissionAlwaysLines,
   permissionCancel,
   permissionEscape,
-  permissionHover,
+  permissionGuarded,
   permissionInfo,
   permissionLabel,
   permissionOptions,
@@ -36,27 +45,24 @@ import { PatchDiff } from "../component/patch-diff"
 
 function buttons(
   list: PermissionOption[],
-  selected: PermissionOption,
+  selected: PermissionOption | undefined,
   theme: RunFooterTheme,
   disabled: boolean,
-  onHover: (option: PermissionOption) => void,
   onSelect: (option: PermissionOption) => void,
   mono: boolean,
+  guarded = false,
 ) {
   return (
     <box width="100%" flexDirection="row" flexWrap="wrap" columnGap={1} flexShrink={0}>
       <For each={list}>
         {(option) => (
           <box
-            width={stringWidth(permissionLabel(option)) + 2}
+            width={stringWidth(permissionLabel(option, guarded)) + 2}
             height={1}
             flexShrink={0}
             paddingLeft={1}
             paddingRight={1}
             backgroundColor={option === selected ? theme.actionFocusedBg : transparent}
-            onMouseMove={() => {
-              if (!disabled) onHover(option)
-            }}
             onMouseUp={() => {
               if (!disabled) onSelect(option)
             }}
@@ -66,7 +72,7 @@ function buttons(
               fg={option === selected ? theme.actionFocusedText : theme.actionSecondaryText}
               attributes={option === selected && mono ? TextAttributes.INVERSE : undefined}
             >
-              {permissionLabel(option)}
+              {permissionLabel(option, guarded)}
             </text>
           </box>
         )}
@@ -146,8 +152,11 @@ export function RunPermissionBody(props: {
   theme: RunFooterTheme
   block: RunBlockTheme
   onReply: (input: PermissionReply) => void | Promise<void>
+  /** Takes what is typed or pasted while the card is open: no letter ever answers it. */
+  onType?: (text: string) => void
   mono?: boolean
 }) {
+  const guard = createAnswerGuard()
   const dims = useTerminalDimensions()
   const [size, setSize] = createSignal(dims())
   const width = () => size().width
@@ -165,14 +174,18 @@ export function RunPermissionBody(props: {
     },
   }))
   const opts = createMemo(() =>
-    permissionOptions(stage()).filter((option) => option !== "always" || (props.request.save?.length ?? 0) > 0),
+    permissionOptions(stage()).filter((option) => option !== "always" || permissionAlways(props.request)),
   )
   const busy = createMemo(() => state().submitting)
-  const controlsWidth = () => opts().reduce((total, option) => total + stringWidth(permissionLabel(option)) + 3, -1)
+  const controlsWidth = () =>
+    opts().reduce(
+      (total, option) => total + stringWidth(permissionLabel(option, permissionGuarded(props.request))) + 3,
+      -1,
+    )
   const hint = () =>
     compact() && width() < 56
       ? "pgup/pgdn scroll"
-      : `${props.mono ? "left/right" : "⇆"} select  enter confirm  esc ${stage() === "always" ? "cancel" : "reject"}`
+      : `tab next answer  enter confirm  esc ${stage() === "always" ? "cancel" : "reject"}`
   const inlineControls = () => controlsWidth() + stringWidth(hint()) + 1 <= width() - (compact() ? 0 : 5)
   const title = createMemo(() => {
     if (stage() === "always") {
@@ -192,6 +205,7 @@ export function RunPermissionBody(props: {
       return
     }
 
+    guard.restart()
     setState(createPermissionBodyState(props.request))
   })
 
@@ -248,9 +262,30 @@ export function RunPermissionBody(props: {
     setState((prev) => permissionCancel(prev))
   }
 
+  const letGo = () =>
+    setState((prev) =>
+      prev.submitting ? prev : { ...prev, selected: prev.stage === "always" ? ("cancel" as const) : ("reject" as const) },
+    )
+
+  usePaste((event) => {
+    if (state().stage === "reject") return
+    guard.restart()
+    letGo()
+    props.onType?.(stripAnsiSequences(decodePasteBytes(event.bytes)).replace(/\r\n?/g, "\n"))
+  })
+
   useKeyboard((event) => {
     const cur = state()
     if (cur.stage === "reject") {
+      return
+    }
+
+    guard.key(event)
+    if (guard.letsGo(event)) letGo()
+    const text = typedText(event)
+    if (text !== undefined) {
+      props.onType?.(text)
+      event.preventDefault()
       return
     }
 
@@ -261,9 +296,14 @@ export function RunPermissionBody(props: {
     }
 
     if (cur.submitting) {
-      if (["left", "right", "h", "l", "tab", "return", "escape"].includes(event.name)) {
+      if (["left", "right", "tab", "return", "escape"].includes(event.name)) {
         event.preventDefault()
       }
+      return
+    }
+
+    if ([...ANSWER_KEYS, "escape"].includes(event.name) && !guard.ready()) {
+      event.preventDefault()
       return
     }
 
@@ -273,20 +313,15 @@ export function RunPermissionBody(props: {
       return
     }
 
-    if (event.name === "left" || event.name === "h") {
-      shift(-1)
-      event.preventDefault()
-      return
-    }
-
-    if (event.name === "right" || event.name === "l") {
-      shift(1)
+    if (["left", "right", "up", "down"].includes(event.name)) {
+      letGo()
       event.preventDefault()
       return
     }
 
     if (event.name === "return") {
-      run(state().selected)
+      const selected = state().selected
+      if (selected) run(selected)
       event.preventDefault()
       return
     }
@@ -525,10 +560,10 @@ export function RunPermissionBody(props: {
               props.theme,
               busy(),
               (option) => {
-                setState((prev) => permissionHover(prev, option))
+                if (guard.open()) run(option)
               },
-              run,
               props.mono ?? false,
+              permissionGuarded(props.request),
             )}
           </box>
           <Show
@@ -544,8 +579,7 @@ export function RunPermissionBody(props: {
                 when={compact() && width() < 56}
                 fallback={
                   <>
-                    {props.mono ? "left/right" : "⇆"}
-                    <span style={{ fg: props.theme.muted }}>{" select  "}</span>
+                    tab<span style={{ fg: props.theme.muted }}>{" next answer  "}</span>
                     enter<span style={{ fg: props.theme.muted }}>{" confirm  "}</span>
                     esc<span style={{ fg: props.theme.muted }}> {stage() === "always" ? "cancel" : "reject"}</span>
                   </>

@@ -1,12 +1,14 @@
 import path from "path"
 import { describe, expect } from "bun:test"
 import { Effect, Layer } from "effect"
-import { Agent } from "@opencode/core/agent"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { PermissionPolicy } from "@opencode/core/permission/policy"
-import { AbsolutePath } from "@opencode/core/schema"
-import { Skill } from "@opencode/core/skill"
-import { SkillInstructions } from "@opencode/core/skill/instructions"
+import { Agent } from "@openrho/core/agent"
+import { Config } from "@openrho/core/config"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { PermissionPolicy } from "@openrho/core/permission/policy"
+import { AbsolutePath } from "@openrho/core/schema"
+import { Skill } from "@openrho/core/skill"
+import { Document, Info } from "@openrho/schema/config"
+import { SkillInstructions } from "@openrho/core/skill/instructions"
 import { it } from "../lib/effect"
 import { readInitial, readUpdate } from "../lib/instructions"
 
@@ -40,9 +42,14 @@ const manual = Skill.Info.make({
   content: "Manual guidance",
 })
 
-const layer = (list: () => Skill.Info[]) =>
+const layer = (list: () => Skill.Info[], pick?: () => boolean | undefined) =>
   AppNodeBuilder.build(SkillInstructions.node, [
     Skill.node.replace(Layer.mock(Skill.Service, { list: () => Effect.succeed(list()) })),
+    Config.node.replace(
+      Layer.mock(Config.Service, {
+        entries: () => Effect.succeed([new Document({ type: "document", info: Info.make({ pick_skills: pick?.() }) })]),
+      }),
+    ),
   ])
 
 describe("SkillInstructions", () => {
@@ -81,6 +88,55 @@ describe("SkillInstructions", () => {
           .pipe(Effect.flatMap((context) => readUpdate(context, initialized))),
       ).toMatchObject({ text: "Skill guidance is no longer available. Do not use any previously listed skill." })
     }).pipe(Effect.provide(layer(() => skills)))
+  })
+
+  it.effect("names a skill the engine chooses without describing it", () => {
+    const agent = Agent.Info.make(Agent.Info.default(build))
+    const felt = Skill.Info.make({
+      ...effect,
+      id: Skill.ID.make("felt"),
+      signals: { category: "look", triggers: ["fuzzy"], subjects: [], requires: [] },
+    })
+    return Effect.gen(function* () {
+      const instructions = yield* SkillInstructions.Service
+      const { text } = yield* instructions
+        .load(PermissionPolicy.fromRules(agent.permissions))
+        .pipe(Effect.flatMap(readInitial))
+      expect(text).toContain("<description>Build applications with Effect</description>")
+      expect(text).toContain("  felt\n</available_skills>")
+      expect(text).not.toContain("<id>felt</id>")
+    }).pipe(Effect.provide(layer(() => [effect, felt])))
+  })
+
+  it.effect("describes every skill again when the person turns choosing off, also in a session under way", () => {
+    const agent = Agent.Info.make(Agent.Info.default(build))
+    const felt = Skill.Info.make({
+      ...effect,
+      id: Skill.ID.make("felt"),
+      description: "A pool table behind the page",
+      signals: { category: "look", triggers: ["fuzzy"], subjects: [], requires: [] },
+    })
+    let pick: boolean | undefined
+    return Effect.gen(function* () {
+      const instructions = yield* SkillInstructions.Service
+      const load = instructions.load(PermissionPolicy.fromRules(agent.permissions))
+      const initialized = yield* load.pipe(Effect.flatMap(readInitial))
+      expect(initialized.text).not.toContain("A pool table behind the page")
+      pick = false
+      expect((yield* load.pipe(Effect.flatMap((context) => readUpdate(context, initialized)))).text).toContain(
+        "<description>A pool table behind the page</description>",
+      )
+      const { text } = yield* load.pipe(Effect.flatMap(readInitial))
+      expect(text).toContain("<id>felt</id>")
+      expect(text).not.toContain("already in the conversation; load another")
+    }).pipe(
+      Effect.provide(
+        layer(
+          () => [effect, felt],
+          () => pick,
+        ),
+      ),
+    )
   })
 
   it.effect("announces added and removed skills as deltas without restating the list", () => {

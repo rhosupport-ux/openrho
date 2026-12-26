@@ -1,12 +1,32 @@
 import { TextAttributes, type MarkdownInlineHook, type MarkdownRenderable } from "@opentui/core"
 import { useRenderer } from "@opentui/solid"
 import { createEffect, createSignal, untrack } from "solid-js"
-import { parseSessionMention, sessionMentions } from "@opencode/util/session-mention"
-import { displayLabel } from "@opencode/util/session-title-fallback"
+import { parseSessionMention, sessionMentions } from "@openrho/util/session-mention"
+import { displayLabel } from "@openrho/util/session-title-fallback"
 import { useData } from "../context/data"
 import { useRoute } from "../context/route"
 import { useDialog } from "./dialog"
 import { plainClick } from "./link"
+
+/** Plain words with every chat ID in them written as "@" and the chat's title, where `labelOf` knows one. */
+export function withChatNames(text: string, labelOf: (sessionID: string) => string | undefined) {
+  return sessionMentions(text).reduceRight((words, mention) => {
+    const label = labelOf(mention.id)
+    return label === undefined ? words : `${words.slice(0, mention.start)}@${label}${words.slice(mention.end)}`
+  }, text)
+}
+
+/** {@link withChatNames} with the titles this terminal knows; a chat it has not seen yet is asked for once. */
+export function useChatNames() {
+  const data = useData()
+  return (text: string) =>
+    withChatNames(text, (sessionID) => {
+      const session = data.session.get(sessionID)
+      if (!session && !data.session.missing(sessionID))
+        untrack(() => void data.session.sync(sessionID).catch(() => undefined))
+      return session && displayLabel(session)
+    })
+}
 
 /**
  * Returns a `<markdown>` ref that shows session IDs as links titled after their sessions and
@@ -37,7 +57,7 @@ export function useSessionLinks() {
     const style = context.syntaxStyle.mergeStyles("markup.link.url")
     return spans.flatMap((span) => {
       // Like the web app, a code span links only when it is exactly a session ID, so a command such
-      // as `opencode --session ses_…` stays copyable.
+      // as `openrho --session ses_…` stays copyable.
       if (span.link || (span.code && !parseSessionMention(span.text.replace(/^`+\s?|\s?`+$/g, "")))) return [span]
       const mentions = sessionMentions(span.text)
       if (mentions.length === 0) return [span]

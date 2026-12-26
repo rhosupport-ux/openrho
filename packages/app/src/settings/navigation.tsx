@@ -1,7 +1,7 @@
-import { Button } from "@opencode/ui/button"
-import { Icon } from "@opencode/ui/icon"
-import { Menu } from "@opencode/ui/menu"
-import { Tabs } from "@opencode/ui/tabs"
+import { Button } from "@openrho/ui/button"
+import { Icon } from "@openrho/ui/icon"
+import { Menu } from "@openrho/ui/menu"
+import { Tabs } from "@openrho/ui/tabs"
 import {
   createEffect,
   ErrorBoundary,
@@ -25,7 +25,8 @@ import "./search.css"
 type SettingsNavItem = {
   value: string
   label: string
-  icon: ComponentProps<typeof Icon>["name"]
+  /** OpenRho's frame shows words only. */
+  icon?: ComponentProps<typeof Icon>["name"]
   disabled?: boolean
   onPrefetch?: () => void
 }
@@ -157,7 +158,7 @@ export function SettingsNavigation(props: {
                               }}
                               onFocus={() => !item.disabled && item.onPrefetch?.()}
                             >
-                              <Icon name={item.icon} />
+                              <Show when={item.icon}>{(icon) => <Icon name={icon()} />}</Show>
                               {item.label}
                             </Menu.RadioItem>
                           )}
@@ -183,7 +184,11 @@ export function SettingsNavigation(props: {
             <SettingsSearch />
           </Show>
           <Show when={!searchable() || !surface.search.active()}>
-            <Tabs.List class="settings-nav-groups" data-scrollable>
+            <Tabs.List
+              class="settings-nav-groups"
+              data-scrollable
+              data-plain={props.groups.some((group) => group.items.some((item) => item.icon)) ? undefined : ""}
+            >
               <For each={props.groups}>
                 {(group) => (
                   <div class="settings-nav-group">
@@ -204,7 +209,7 @@ export function SettingsNavigation(props: {
                           }}
                           onFocus={() => !item.disabled && item.onPrefetch?.()}
                         >
-                          <Icon name={item.icon} />
+                          <Show when={item.icon}>{(icon) => <Icon name={icon()} />}</Show>
                           {item.label}
                         </Tabs.Trigger>
                       )}

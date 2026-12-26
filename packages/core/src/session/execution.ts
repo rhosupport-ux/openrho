@@ -6,7 +6,7 @@ import { CodeModeJob } from "../codemode/job.js"
 import { Database } from "../database/database.js"
 import { Job } from "../job.js"
 import { Instance } from "../instance/service.js"
-import { makeGlobalNode } from "@opencode/util/effect/app-node"
+import { makeGlobalNode } from "@openrho/util/effect/app-node"
 import { SessionMemory } from "../rho/memory.js"
 import { SessionEvent } from "./event.js"
 import { SessionInbox } from "./inbox.js"
@@ -50,7 +50,7 @@ export interface Interface {
 }
 
 /** Routes execution from a Session ID to its selected instance's runner. */
-export class Service extends Context.Service<Service, Interface>()("@opencode/SessionExecution") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/SessionExecution") {}
 
 type InterruptReason = "user" | "shutdown"
 
@@ -97,7 +97,9 @@ export const layer = Layer.effect(
       coordinator?: SessionRunCoordinator.Coordinator<SessionSchema.ID, SessionRunner.RunError, InterruptReason>
     } = {}
     const wake = (sessionID: SessionSchema.ID) =>
-      Effect.suspend(() => (holder.coordinator ? holder.coordinator.wake(sessionID) : Effect.void))
+      Effect.flatMap(store.away(sessionID), (away) =>
+        away || !holder.coordinator ? Effect.void : holder.coordinator.wake(sessionID),
+      )
     const background = CodeModeJob.make(jobs, SessionSynthetic.make(store, inbox, wake), scope)
     const subagentReport = SubagentReport.make({
       store,
@@ -128,6 +130,8 @@ export const layer = Layer.effect(
     ): Effect.fn.Return<void, SessionRunner.RunError> {
       const session = yield* store.get(sessionID)
       if (!session) return yield* Effect.die(new Error(`Session not found: ${sessionID}`))
+      // Held between the start and here: whoever holds it sees this execution and waits for it to end.
+      if (yield* store.away(sessionID)) return
       const result = yield* SessionRunner.Service.use((runner) =>
         runner.drain({
           sessionID,
@@ -198,6 +202,9 @@ export const layer = Layer.effect(
     holder.coordinator = coordinator
 
     interruption = coordinator.interruption
+    // A chat that works on another computer starts nothing here: no message, timer, report or restart.
+    const unlessAway = <E>(sessionID: SessionSchema.ID, start: Effect.Effect<void, E>) =>
+      Effect.flatMap(store.away(sessionID), (away) => (away ? Effect.void : start))
     return Service.of({
       active: coordinator.active,
       isActive: coordinator.isActive,
@@ -219,8 +226,8 @@ export const layer = Layer.effect(
           if (next._tag === "Control" || next._tag === "Promote") yield* coordinator.wake(sessionID, "steer")
           return interrupted
         }),
-      resume: coordinator.run,
-      wake: coordinator.wake,
+      resume: (sessionID, options) => unlessAway(sessionID, coordinator.run(sessionID, options)),
+      wake: (sessionID) => unlessAway(sessionID, coordinator.wake(sessionID)),
       awaitIdle: coordinator.awaitIdle,
     })
   }),

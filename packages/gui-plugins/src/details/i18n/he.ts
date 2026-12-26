@@ -54,9 +54,6 @@ export default {
   "mcp.error.status": "החיבור נכשל",
   "mcp.error.actionLabel": "פרטים עבור {{name}}",
   "mcp.signIn.open": "התחבר ל-{{name}}",
-  "mcp.signIn.description":
-    "הדפדפן ייפתח כדי שתוכל להתחבר ל-{{name}}. אם הוא לא יכול לגשת למחשב שמריץ את OpenRho, הדבק למטה את הכתובת שאליה הוא הופנה.",
-  "mcp.signIn.waiting": "ממתין לאישור…",
   "mcp.signIn.failed": "ההרשאה נכשלה: {{error}}",
   "mcp.signIn.expired": "תוקף ההרשאה פג",
   "mcp.signIn.openBrowser": "פתח דפדפן",

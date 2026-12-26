@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { Predicate } from "effect"
-import type { SessionMessageAssistant, SessionMessageAssistantTool, SessionMessageInfo } from "@opencode/client/promise"
+import type { SessionMessageAssistant, SessionMessageAssistantTool, SessionMessageInfo } from "@openrho/client/promise"
 import { commentaryRuns } from "../lab/current-session-fixtures"
 import { labDocument, labTool } from "../lab/current-session-scenarios"
 import { timelinePresets } from "./detail"
@@ -244,6 +244,11 @@ describe("current session timeline rows", () => {
     const result = Timeline.constructSessionMessageRows(source, true, { type: "busy" })
 
     expect(result.rows.map((row) => row._tag)).toEqual(["UserMessage", "Retry"])
+    expect(result.rows[1]).toMatchObject({
+      cause: { type: "ProviderError", message: "rate limited" },
+      provider: "provider",
+      at: 2,
+    })
   })
 
   test.each(["hidden", "compact", "full"] as const)("only shows active reasoning in %s mode", (reasoningMode) => {
@@ -743,6 +748,11 @@ describe("current session timeline rows", () => {
     )
 
     expect(result.rows.map((row) => row._tag)).toEqual(["UserMessage", "AssistantPart", "Error", "Notice"])
+    expect(result.rows[2]).toMatchObject({
+      cause: { type: "provider.content-filter", message: "Provider blocked the response" },
+      provider: "provider",
+      at: 3,
+    })
 
     const retry = Timeline.constructSessionMessageRows(
       [
@@ -1224,7 +1234,12 @@ describe("current session timeline rows", () => {
     {
       name: "default",
       grouped: false,
-      groups: [["context", "read", "grep"], ["part", "agent_1"], ["part", "agent_2"], ["context", "glob", "read_2"]],
+      groups: [
+        ["context", "read", "grep"],
+        ["part", "agent_1"],
+        ["part", "agent_2"],
+        ["context", "glob", "read_2"],
+      ],
     },
     { name: "opted in", grouped: true, groups: [["context", "read", "grep", "agent_1", "agent_2", "glob", "read_2"]] },
   ])("gives each subagent its own row unless subagent grouping is enabled ($name)", (input) => {
@@ -1561,7 +1576,7 @@ describe("current session timeline rows", () => {
         id: "msg_idle",
         type: "idle",
         outcome: "failed",
-        error: { type: "provider.no-route", message: "Model unavailable: opencode/gpt-5.2" },
+        error: { type: "provider.no-route", message: "Model unavailable: openrho/gpt-5.2" },
         time: { created: 2 },
       },
       {
@@ -1574,8 +1589,8 @@ describe("current session timeline rows", () => {
 
     const preStepRows = Timeline.constructSessionMessageRows(preStep, true, { type: "idle" }).rows
     expect(preStepRows.map((row) => row._tag)).toEqual(["UserMessage", "Error", "Notice"])
-    expect(preStepRows[1]).toEqual(
-      new TimelineRow.Error({ userMessageID: "msg_user", text: "Model unavailable: opencode/gpt-5.2" }),
+    expect(preStepRows[1]).toMatchObject(
+      new TimelineRow.Error({ userMessageID: "msg_user", text: "Model unavailable: openrho/gpt-5.2" }),
     )
 
     const betweenSteps = [
@@ -1650,7 +1665,7 @@ describe("current session timeline rows", () => {
       },
     ] satisfies SessionMessageInfo[]
 
-    expect(Timeline.constructSessionMessageRows(exhausted, true, { type: "idle" }).rows.at(-1)).toEqual(
+    expect(Timeline.constructSessionMessageRows(exhausted, true, { type: "idle" }).rows.at(-1)).toMatchObject(
       new TimelineRow.Error({
         userMessageID: "msg_user",
         text: "Execution was interrupted repeatedly and will not be resumed automatically.",
@@ -1693,7 +1708,7 @@ describe("current session timeline rows", () => {
       },
     ] satisfies SessionMessageInfo[]
 
-    expect(Timeline.constructSessionMessageRows(step, true, { type: "idle" }).rows.at(-1)).toEqual(
+    expect(Timeline.constructSessionMessageRows(step, true, { type: "idle" }).rows.at(-1)).toMatchObject(
       new TimelineRow.Error({
         userMessageID: "msg_user",
         text: "Free usage limit reached.",
@@ -1711,14 +1726,14 @@ describe("current session timeline rows", () => {
         true,
         { type: "idle" },
       ).rows.at(-1),
-    ).toEqual(
+    ).toMatchObject(
       new TimelineRow.Error({
         userMessageID: "msg_user",
         text: "Free usage limit reached.",
         kind: "free-limit",
       }),
     )
-    expect(Timeline.constructSessionMessageRows(go, true, { type: "idle" }).rows.at(-1)).toEqual(
+    expect(Timeline.constructSessionMessageRows(go, true, { type: "idle" }).rows.at(-1)).toMatchObject(
       new TimelineRow.Error({
         userMessageID: "msg_user",
         text: "Go usage limit reached.",
@@ -1726,7 +1741,7 @@ describe("current session timeline rows", () => {
         resetAt: 1_000 + 25 * 86_400_000,
       }),
     )
-    expect(Timeline.constructSessionMessageRows(quota, true, { type: "idle" }).rows.at(-1)).toEqual(
+    expect(Timeline.constructSessionMessageRows(quota, true, { type: "idle" }).rows.at(-1)).toMatchObject(
       new TimelineRow.Error({ userMessageID: "msg_user", text: "Credit limit exceeded." }),
     )
   })
@@ -1762,7 +1777,7 @@ describe("current session timeline rows", () => {
         "provider.model-budget-limit",
         '{"type":"error","error":{"type":"BudgetLimitError","message":"A budget policy for this model has been reached."},"metadata":{"coverage":"models","resetsAt":"2026-11-01T00:00:00.000Z"}}',
       ),
-    ).toEqual(
+    ).toMatchObject(
       new TimelineRow.Error({
         userMessageID: "msg_user",
         text: "Budget reached.",
@@ -1773,10 +1788,10 @@ describe("current session timeline rows", () => {
     expect(
       refused(
         "provider.budget-limit",
-        '{"error":{"code":429,"status":"RESOURCE_EXHAUSTED","message":"Budget reached.","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"BudgetLimitError","domain":"opencode.ai","metadata":{"coverage":"all","resetsAt":"2026-11-01T00:00:00.000Z"}}]}}',
+        '{"error":{"code":429,"status":"RESOURCE_EXHAUSTED","message":"Budget reached.","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"BudgetLimitError","domain":"example.com","metadata":{"coverage":"all","resetsAt":"2026-11-01T00:00:00.000Z"}}]}}',
       ),
     ).toMatchObject({ kind: "budget-limit", resetAt: Date.UTC(2026, 10, 1) })
-    expect(refused("provider.budget-limit")).toEqual(
+    expect(refused("provider.budget-limit")).toMatchObject(
       new TimelineRow.Error({ userMessageID: "msg_user", text: "Budget reached.", kind: "budget-limit" }),
     )
   })

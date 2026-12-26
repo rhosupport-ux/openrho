@@ -74,6 +74,11 @@ import m71 from "./migration/20261203211648_session_parent_time_updated.js"
 import m72 from "./migration/20261206024613_codemode_repl.js"
 import m73 from "./migration/20261206082423_codemode_repl_metadata.js"
 import m74 from "./migration/20261209143635_add_env_secret.js"
+import m75 from "./migration/20261224102543_automation_last_due_at.js"
+import m76 from "./migration/20261224113901_automation_run.js"
+import m77 from "./migration/20261225024900_first_words_as_name.js"
+import m78 from "./migration/20261225171925_questions_that_save.js"
+import m79 from "./migration/20261225212511_keep_running.js"
 
 export const migrations = [
   m00,
@@ -151,4 +156,9 @@ export const migrations = [
   m72,
   m73,
   m74,
+  m75,
+  m76,
+  m77,
+  m78,
+  m79,
 ] satisfies DatabaseMigration.Migration[]

@@ -143,7 +143,7 @@ export class Asset {
 
   /**
    * Decoded payload; downloads `url` sources through the `HttpClient` in context and caches the result. Effect API: from
-   * `@opencode/ai`, use `ai.bytes(asset)`.
+   * `@openrho/ai`, use `ai.bytes(asset)`.
    */
   bytes(): Effect.Effect<Uint8Array, AIError, RequestExecutor.Http> {
     return Effect.suspend(() => {
@@ -164,7 +164,7 @@ export class Asset {
 
   /**
    * The payload as a byte stream; `url` sources stream from the network without being buffered or cached. Effect API:
-   * from `@opencode/ai`, use `ai.chunks(asset)`.
+   * from `@openrho/ai`, use `ai.chunks(asset)`.
    */
   stream(): Stream.Stream<Uint8Array, AIError, RequestExecutor.Http> {
     const source = this.source
@@ -172,7 +172,7 @@ export class Asset {
     return Stream.unwrap(downloadStream(source, this.headers, this.middleware))
   }
 
-  /** Effect API: from `@opencode/ai`, use `ai.base64(asset)`. */
+  /** Effect API: from `@openrho/ai`, use `ai.base64(asset)`. */
   base64(): Effect.Effect<string, AIError, RequestExecutor.Http> {
     return Effect.suspend(() => {
       const source = this.source
@@ -182,7 +182,7 @@ export class Asset {
     })
   }
 
-  /** Effect API: from `@opencode/ai`, use `ai.dataUrl(asset)`. */
+  /** Effect API: from `@openrho/ai`, use `ai.dataUrl(asset)`. */
   dataUrl(): Effect.Effect<string, AIError, RequestExecutor.Http> {
     return this.base64().pipe(Effect.map((data) => `data:${this.mediaType};base64,${data}`))
   }
@@ -202,7 +202,7 @@ export class Asset {
 
   /**
    * Pull `url` sources into owned bytes before the URL expires. Inline sources return themselves. Effect API: from
-   * `@opencode/ai`, use `ai.materialize(asset)`.
+   * `@openrho/ai`, use `ai.materialize(asset)`.
    */
   materialize(): Effect.Effect<Asset, AIError, RequestExecutor.Http> {
     if (this.source.type === "bytes" || this.source.type === "base64") return Effect.succeed(this)

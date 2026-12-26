@@ -8,6 +8,7 @@ import {
   isDirectoryLoading,
   selectDirectoryChildren,
   selectDirectoryError,
+  selectShownDirectories,
   transitionFileTree,
   type FileTreeEffect,
   type FileTreeEvent,
@@ -296,5 +297,21 @@ describe("file tree machine", () => {
       expect(result.state).toBe(disposed)
       expect(result.effects).toEqual([])
     })
+  })
+
+  test("a refresh goes to the open, listed directories only", () => {
+    const listed = replay([
+      { type: "list.requested", dir: "", force: false },
+      { type: "list.loaded", dir: "", attempt: 1, nodes: [] },
+      { type: "dir.expanded", dir: "src", list: true },
+      { type: "list.loaded", dir: "src", attempt: 2, nodes: [file("src/a.ts")] },
+      { type: "dir.expanded", dir: "docs", list: true },
+      { type: "list.loaded", dir: "docs", attempt: 3, nodes: [file("docs/a.md")] },
+      { type: "dir.collapsed", dir: "docs" },
+      { type: "dir.expanded", dir: "slow", list: true },
+    ]).state
+
+    expect(selectShownDirectories(listed)).toEqual(["", "src"])
+    expect(selectShownDirectories(transitionFileTree(listed, { type: "disposed" }).state)).toEqual([])
   })
 })

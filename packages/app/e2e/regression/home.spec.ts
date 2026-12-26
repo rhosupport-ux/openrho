@@ -1,4 +1,5 @@
-import type { OpenCodeEvent } from "@opencode/client/promise"
+import { ALL_CHATS } from "../../src/openrho/home-start"
+import type { OpenRhoEvent } from "@openrho/client/promise"
 import { expect, test, type Page } from "@playwright/test"
 import {
   expectPath,
@@ -12,7 +13,7 @@ import {
   sessionHref,
   T0,
 } from "../utils/app"
-import { mockOpenCodeServer, mockServers } from "../utils/mock-server"
+import { mockOpenRhoServer, mockServers } from "../utils/mock-server"
 import { fixture, mockStressTimeline } from "../utils/session-fixture"
 import { mockRemoteServer, mockWorkspace, newSessionLocation } from "../utils/workspace"
 import { APP_READY_TIMEOUT, expectAppVisible } from "../utils/waits"
@@ -28,14 +29,14 @@ const row = (page: Page, title: string) =>
 async function openHome(page: Page, input: Parameters<typeof mockStressTimeline>[1] = {}) {
   await mockStressTimeline(page, input)
   await seed(page, { usedProjects: { local: [fixture.project.id] } })
-  await page.goto("/")
+  await page.goto(ALL_CHATS)
 }
 
 test("Home projects, utility rows, search and recent sessions show keyboard focus", async ({ page }) => {
   const workspace = await mockWorkspace(page, { name: "HomeFocus" })
 
   await seed(page, { usedProjects: { local: [workspace.projectID] } })
-  await page.goto("/")
+  await page.goto(ALL_CHATS)
 
   const projects = page.getByRole("complementary", { name: "Projects" })
 
@@ -77,7 +78,7 @@ test("Home projects, utility rows, search and recent sessions show keyboard focu
   await expect(help).toBeFocused()
   await expect(help).toHaveCSS("outline-style", "solid")
 
-  const search = page.getByRole("textbox", { name: "Search sessions", exact: true })
+  const search = page.getByRole("textbox", { name: "Search chats", exact: true })
 
   const field = page.locator('[data-slot="home-session-search-field"]')
 
@@ -86,13 +87,13 @@ test("Home projects, utility rows, search and recent sessions show keyboard focu
   await expect(search).toBeFocused()
   await expect(field).toHaveCSS("outline-style", "none")
 
-  const recent = page.getByRole("region", { name: "Recent sessions" })
+  const recent = page.getByRole("region", { name: "Recent chats" })
 
   const sessionRow = row(page, "HomeFocus")
 
   await sessionRow.hover()
   await expect(sessionRow).toHaveCSS("outline-style", "none")
-  await recent.getByRole("button", { name: "New session", exact: true }).press("Tab")
+  await recent.getByRole("button", { name: "New chat", exact: true }).press("Tab")
   await expect(sessionRow).toBeFocused()
   await expect(sessionRow).toHaveCSS("outline-style", "solid")
   await expect(sessionRow).toHaveCSS("outline-offset", "-2px")
@@ -109,31 +110,6 @@ test("Home projects, utility rows, search and recent sessions show keyboard focu
   await expect(viewport).toHaveCSS("outline-style", "none")
   await page.keyboard.press("PageDown")
   await expect.poll(() => viewport.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
-})
-
-test("Home keeps the session list in every interface mode", async ({ page }) => {
-  const earlier = { id: "ses_home_earlier", title: "Finished earlier" }
-  await mockWorkspace(page, { name: "Home", sessions: [earlier] })
-  await page.goto("/")
-  const search = page.getByRole("textbox", { name: /Search sessions/ })
-  await expect(search).toBeVisible()
-  await expect(row(page, earlier.title)).toBeVisible()
-
-  // The Inbox mode moves session tabs into the sidebar inbox; Home stays the session list.
-  for (const mode of ["Side tabs", "Inbox", "Top tabs"]) {
-    await page.keyboard.press("Control+,")
-    const settings = page.getByTestId("settings-screen")
-    const option = settings.getByRole("radio", { name: mode, exact: true })
-    await settings
-      .getByRole("group", { name: "Interface layout", exact: true })
-      .getByText(mode, { exact: true })
-      .click()
-    await expect(option).toBeChecked()
-    await settings.getByRole("button", { name: "Back to app", exact: true }).click()
-    await expect(page).toHaveURL("/")
-    await expect(search).toBeVisible()
-    await expect(row(page, earlier.title)).toBeVisible()
-  }
 })
 
 test("choosing Customize replaces Home with Settings in desktop side tabs", async ({ page }) => {
@@ -154,7 +130,7 @@ test("choosing Customize replaces Home with Settings in desktop side tabs", asyn
   await page.getByRole("option", { name: "Customize", exact: true }).click()
   await expect(sidebar.getByRole("button", { name: "Home", exact: true })).toHaveCount(0)
   await main.getByRole("button", { name: "Back to app", exact: true }).click()
-  await expect(main.getByRole("button", { name: "New session", exact: true })).toBeVisible()
+  await expect(main.getByRole("button", { name: "New chat", exact: true })).toBeVisible()
   await expect(sidebar.getByRole("button", { name: "View options", exact: true })).toBeVisible()
   await sidebar.getByRole("button", { name: "Settings", exact: true }).click()
   await expect(page.getByTestId("settings-screen")).toBeVisible()
@@ -170,7 +146,7 @@ test("a working Home session keeps its project avatar and shows its activity rin
     sessions: [working, idle],
     sessionStatus: { [working.id]: { type: "running" } },
   })
-  await page.goto("/")
+  await page.goto(ALL_CHATS)
   const ring = row(page, working.title).locator('[data-component="activity-ring"]')
   await expect(ring).toBeVisible()
   await expect(row(page, working.title).locator('[data-component="project-avatar-v2"]')).toBeVisible()
@@ -186,8 +162,8 @@ test("Home lists projects and sessions when stored state hides every server", as
   await mockStressTimeline(page)
   await seed(page, { usedProjects: { local: [fixture.project.id] } })
   // A second seed merges into the server entry the first one wrote.
-  await seed(page, { storage: { "opencode.global.dat:server": { hidden: { [fixture.serverKey]: true } } } })
-  await page.goto("/")
+  await seed(page, { storage: { "openrho.global.dat:server": { hidden: { [fixture.serverKey]: true } } } })
+  await page.goto(ALL_CHATS)
 
   await expect(
     page.locator('[data-component="home-project-row"]').filter({ hasText: fixture.project.name }),
@@ -216,6 +192,7 @@ test("the session context menu renames, exports, and deletes a Home session", as
     "Rename",
     "Regenerate title",
     "Copy",
+    "Copy chat",
     "Export…",
     "Delete…",
   ])
@@ -250,7 +227,7 @@ test("the session context menu renames, exports, and deletes a Home session", as
   await renamedRow.click({ button: "right" })
   await page.getByRole("menuitem", { name: "Delete…" }).click()
   const dialog = page.getByRole("dialog")
-  await expect(dialog).toContainText('Delete session "Renamed from Home"?')
+  await expect(dialog).toContainText('Delete chat "Renamed from Home"?')
   await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused()
 
   const removed = await holdRoute(page, (url) => url.pathname.endsWith(`/session/${fixture.targetID}`), {
@@ -258,9 +235,9 @@ test("the session context menu renames, exports, and deletes a Home session", as
   })
 
   // A double click claims one delete: the dialog stays open, with both buttons disabled, until the server answers.
-  await dialog.getByRole("button", { name: "Delete session" }).dblclick()
+  await dialog.getByRole("button", { name: "Delete chat" }).dblclick()
   await removed.arrived
-  await expect(dialog.getByRole("button", { name: "Delete session" })).toBeDisabled()
+  await expect(dialog.getByRole("button", { name: "Delete chat" })).toBeDisabled()
   await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeDisabled()
   removed.release()
   await expect(dialog).toBeHidden()
@@ -275,7 +252,7 @@ test("Open in background and a middle click add a Home session's tab without lea
   const middle = { id: "ses_home_open_middle", title: "Opened with a middle click" }
   const open = { id: "ses_home_open", title: "Opened from the menu" }
   await mockWorkspace(page, { name: "HomeOpen", sessions: [background, middle, open], seed: { tabs: [] } })
-  await page.goto("/")
+  await page.goto(ALL_CHATS)
   const tabs = page.locator('[data-slot="titlebar-tabs"] a')
 
   await row(page, background.title).click({ button: "right" })
@@ -306,9 +283,9 @@ test("a failed session list says so and loads again on Try again, instead of sho
         })
       : route.fallback(),
   )
-  await page.goto("/")
+  await page.goto(ALL_CHATS)
 
-  const alert = page.getByRole("alert").filter({ hasText: "Couldn't load sessions" })
+  const alert = page.getByRole("alert").filter({ hasText: "Couldn't load chats" })
   await expect(alert).toBeVisible({ timeout: APP_READY_TIMEOUT })
   await expect(page.getByText("Nothing here yet")).toHaveCount(0)
   await expect(page.locator('[data-component="home-session-skeleton"]')).toHaveCount(0)
@@ -322,8 +299,8 @@ test("a failed session list says so and loads again on Try again, instead of sho
 test("tabbing out of session search closes its results, and tabbing back reopens them", async ({ page }) => {
   const earlier = { id: "ses_home_search_tab", title: "Finished earlier" }
   await mockWorkspace(page, { name: "HomeSearch", sessions: [earlier] })
-  await page.goto("/")
-  const search = page.getByRole("textbox", { name: /Search sessions/ })
+  await page.goto(ALL_CHATS)
+  const search = page.getByRole("textbox", { name: /Search chats/ })
   const panel = page.locator('[data-component="home-session-search-panel"]')
   await expect(row(page, earlier.title)).toBeVisible()
 
@@ -362,8 +339,8 @@ test("picking a project from the picker in session search clears the search", as
   await seed(page, { usedProjects: { local: [workspace.projectID] } })
   // Between md and lg the project picker sits inside the search field instead of a projects column.
   await page.setViewportSize({ width: 900, height: 720 })
-  await page.goto("/")
-  const search = page.getByRole("textbox", { name: /Search sessions/ })
+  await page.goto(ALL_CHATS)
+  const search = page.getByRole("textbox", { name: /Search chats/ })
   const panel = page.locator('[data-component="home-session-search-panel"]')
   await expect(row(page, earlier.title)).toBeVisible()
 
@@ -377,7 +354,7 @@ test("picking a project from the picker in session search clears the search", as
 
   // The results panel closes with the picker, so a query left in the field would no longer filter anything.
   await expect(search).toHaveValue("")
-  await expect(search).toHaveAttribute("placeholder", "Search sessions in HomeScope")
+  await expect(search).toHaveAttribute("placeholder", "Search chats in HomeScope")
   await expect(row(page, earlier.title)).toBeVisible()
 })
 
@@ -385,7 +362,7 @@ test("Escape cancels an inline rename whose save does not answer", async ({ page
   const target = { id: "ses_home_rename_hang", title: "Rename me" }
   await mockWorkspace(page, { name: "HomeRename", sessions: [target] })
   const save = await holdRoute(page, /\/api\/session\/ses_home_rename_hang$/, { method: "PATCH" })
-  await page.goto("/")
+  await page.goto(ALL_CHATS)
   const session = row(page, target.title)
   await expect(session).toBeVisible()
 
@@ -418,7 +395,7 @@ test("the Home shortcut focuses session search, and the Home button leaves focus
   await editor.click()
 
   await page.keyboard.press("ControlOrMeta+b")
-  const search = page.getByRole("textbox", { name: /Search sessions/ })
+  const search = page.getByRole("textbox", { name: /Search chats/ })
   await expect(search).toBeFocused()
   await page.keyboard.type("jump")
   await expect(page.getByRole("option")).toHaveCount(1)
@@ -435,15 +412,15 @@ test("the Home shortcut focuses session search, and the Home button leaves focus
 const entry = (name: string, active: number, id = `proj_${name}`) =>
   project({
     id,
-    directory: `C:/OpenCode/${name}`,
+    directory: `C:/OpenRho/${name}`,
     name,
     time: { created: T0, updated: T0, active: T0 + active },
   })
 
 async function homeProjects(page: Page, projects: unknown[]) {
-  const directory = "C:/OpenCode/home"
+  const directory = "C:/OpenRho/home"
 
-  const server = await mockOpenCodeServer(page, {
+  const server = await mockOpenRhoServer(page, {
     directory,
     project: project({ id: "proj_home", directory }),
     projects: () => projects,
@@ -463,7 +440,7 @@ test("Home lists the used server projects by recent activity, hides them, and li
   listed.push(entry("recent", 0, "proj_recent_before_git"))
   const view = await homeProjects(page, listed)
   await seed(page, { usedProjects: { local: ["proj_recent_before_git", "proj_older", "proj_oldest"] } })
-  await page.goto("/")
+  await page.goto(ALL_CHATS)
   await expect(view.rows).toHaveText(["recent", "older", "oldest"])
 
   // Activity moves a project up and an archived project leaves; a project this client never used stays out.
@@ -473,7 +450,7 @@ test("Home lists the used server projects by recent activity, hides them, and li
   listed.splice(0, listed.length, fresh, active, listed[0]!, listed[1]!, listed[4]!)
   await view.server.push(
     [active, archived, fresh].map(
-      (data, index): OpenCodeEvent => ({
+      (data, index): OpenRhoEvent => ({
         id: `evt_home_project_${index}`,
         created: T0 + index,
         type: "project.updated",
@@ -493,14 +470,14 @@ test("Home lists the used server projects by recent activity, hides them, and li
     .locator('[data-component="home-project-row"]')
     .filter({ hasText: "oldest" })
     .locator("..")
-    .getByRole("button", { name: "New session", exact: true })
+    .getByRole("button", { name: "New chat", exact: true })
     .click()
   await newSessionLocation(page).click()
   const options = page.getByRole("dialog").getByRole("option")
   await expect(options.locator(".command-palette-title")).toHaveText(["oldest", "Other projects", "Add project"])
   await options.filter({ hasText: "Other projects" }).click()
   await expect(options.locator(".command-palette-title")).toHaveText(["fresh", "unused", "recent"])
-  await options.filter({ hasText: "C:/OpenCode/recent" }).click()
+  await options.filter({ hasText: "C:/OpenRho/recent" }).click()
   await expect(newSessionLocation(page)).toContainText("recent")
   await page.getByRole("button", { name: "Home", exact: true }).click()
   await expect(view.rows).toHaveText(["oldest", "recent"])
@@ -517,16 +494,16 @@ test("Home migrates the directories an older build listed to the server's curren
   await seed(page, {
     legacyProjects: {
       local: [
-        { worktree: "C:/OpenCode/api", expanded: true },
-        { worktree: "C:/OpenCode/web/packages/app" },
-        { worktree: "C:/OpenCode/gone" },
+        { worktree: "C:/OpenRho/api", expanded: true },
+        { worktree: "C:/OpenRho/web/packages/app" },
+        { worktree: "C:/OpenRho/gone" },
       ],
     },
   })
-  await page.goto("/")
+  await page.goto(ALL_CHATS)
   await expect(view.rows).toHaveText(["api", "web"])
   await expect
-    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("opencode.global.dat:server") ?? "{}")))
+    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("openrho.global.dat:server") ?? "{}")))
     .toMatchObject({ usedProjectIDs: { local: ["proj_api", "proj_web"] }, projects: {} })
 })
 
@@ -540,7 +517,7 @@ test("selecting a Home project lists its worktrees once, however often the proje
 
     if (request.method() === "GET" && url.pathname === "/api/worktree") lists.push(url.searchParams.get("projectID")!)
   })
-  await page.goto("/")
+  await page.goto(ALL_CHATS)
   await expect(view.rows).toHaveText(["alpha", "beta"])
   const alpha = page.locator('[data-component="home-project-row"]').filter({ hasText: "alpha" })
 
@@ -553,7 +530,7 @@ test("selecting a Home project lists its worktrees once, however often the proje
   await refreshed
 
   // Each update replaces the selected project's object in the store.
-  const renamed: OpenCodeEvent = {
+  const renamed: OpenRhoEvent = {
     id: "evt_home_worktrees",
     created: T0,
     type: "project.updated",
@@ -593,11 +570,11 @@ test("Home keeps a restored remote selection while the desktop server list loads
   await seed(page, {
     servers: [{ url: REMOTE_SERVER, name: "Remote" }],
     usedProjects: { [REMOTE_SERVER]: ["proj_remote"] },
-    storage: { "opencode.global.dat:layout": { home: { selection } } },
+    storage: { "openrho.global.dat:layout": { home: { selection } } },
   })
   // Desktop storage is asynchronous; the stored servers load after the layout here.
   await page.goto(
-    `/e2e/utils/settings-wsl.html?${new URLSearchParams({ server: SERVER, mode: "stopped", storage: "async", hold: "^server$", path: "/" })}`,
+    `/e2e/utils/settings-wsl.html?${new URLSearchParams({ server: SERVER, mode: "stopped", storage: "async", hold: "^server$", path: ALL_CHATS })}`,
   )
 
   // Until then Home shows this computer's sessions, not filtered by the remote server's directory.
@@ -610,7 +587,7 @@ test("Home keeps a restored remote selection while the desktop server list loads
   ).toHaveAttribute("data-selected", "")
   await expect(row(page, local.title)).toHaveCount(0)
   expect(
-    await page.evaluate(() => JSON.parse(localStorage.getItem("opencode.global.dat:layout") ?? "{}").home.selection),
+    await page.evaluate(() => JSON.parse(localStorage.getItem("openrho.global.dat:layout") ?? "{}").home.selection),
   ).toEqual(selection)
 })
 
@@ -647,7 +624,7 @@ test("adding a project to a signed-out server re-pairs it, then continues at the
   // The saved address rejects the new token, so saving moves the server to the link's address.
   const paired = "http://127.0.0.1:4098"
   await mockRemoteServer(page, { name: "Remote", password: "old-password" })
-  await mockOpenCodeServer(page, {
+  await mockOpenRhoServer(page, {
     server: paired,
     directory: "/remote/paired",
     project: project({ id: "proj_paired", directory: "/remote/paired" }),
@@ -675,7 +652,7 @@ test("adding a project to a signed-out server re-pairs it, then continues at the
 
 test("a server whose saved password changes works with the new password", async ({ page }) => {
   const accepted = { password: "old-password" }
-  await mockOpenCodeServer(page, {
+  await mockOpenRhoServer(page, {
     server: REMOTE_SERVER,
     directory: "/remote/project",
     project: project({ id: "proj_remote", directory: "/remote/project" }),
@@ -688,7 +665,7 @@ test("a server whose saved password changes works with the new password", async 
   // Saved with the password the server accepts until the test changes it.
   await seed(page, {
     storage: {
-      "opencode.global.dat:server": {
+      "openrho.global.dat:server": {
         list: [{ type: "http", displayName: "Remote", http: { url: REMOTE_SERVER, password: "old-password" } }],
       },
     },
@@ -707,7 +684,7 @@ test("a server whose saved password changes works with the new password", async 
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click()
   const editor = page.getByRole("dialog", { name: "Edit server" })
   await editor.getByPlaceholder("password").fill("new-password")
-  // The server now rejects the old password, as after `opencode service set password`.
+  // The server now rejects the old password, as after `openrho service set password`.
   accepted.password = "new-password"
   await editor.getByRole("button", { name: "Save", exact: true }).click()
   await expect(editor).toHaveCount(0)
@@ -718,10 +695,10 @@ test("a server whose saved password changes works with the new password", async 
   await expect(picker.getByText("Unable to read this folder")).toHaveCount(0)
 })
 
-const recovery = "C:/OpenCode/Worktrees/project-menu-recovery"
+const recovery = "C:/OpenRho/Worktrees/project-menu-recovery"
 
 const worktree =
-  "C:/OpenCode/Worktrees/project-42/long-folder-name-for-checking-wrapped-worktree-paths/another-long-folder-name"
+  "C:/OpenRho/Worktrees/project-42/long-folder-name-for-checking-wrapped-worktree-paths/another-long-folder-name"
 
 for (const state of [
   { name: "local", directory: fixture.directory },
@@ -762,7 +739,7 @@ for (const state of [
     for (const loaded of state.recovery ? [false, true] : [true]) {
       if (state.recovery && loaded) {
         messages.resolve()
-        await expect(header.getByRole("button", { name: "Session details", exact: true })).toBeVisible()
+        await expect(header.getByRole("button", { name: "Chat details", exact: true })).toBeVisible()
       }
 
       await expect(trigger.locator('[data-slot="session-location-project"]')).toHaveText(name)

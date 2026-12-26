@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test"
 import {
   agentStatus,
+  firstCall,
   keyDetail,
+  keyName,
   machineStatus,
   mcpBucket,
   mcpProducts,
@@ -61,7 +63,7 @@ describe("account rows", () => {
       key: "openrho.keys.used",
       params: {
         made: "Dec 8",
-        used: new Intl.RelativeTimeFormat("en-US", { numeric: "auto", style: "short" }).format(-2, "minute"),
+        used: new Intl.RelativeTimeFormat("en-US", { numeric: "auto" }).format(-2, "minute"),
       },
     })
     expect(keyDetail({ createdAt: "2026-12-10T10:00:00.000Z" }, now, "en-US")).toEqual({
@@ -71,7 +73,7 @@ describe("account rows", () => {
     expect(
       keyDetail({ createdAt: "2026-12-10T10:00:00.000Z", lastUsedAt: "2026-12-09T10:00:00.000Z" }, now, "en-US").params
         .used,
-    ).toBe(new Intl.RelativeTimeFormat("en-US", { numeric: "auto", style: "short" }).format(-2, "day"))
+    ).toBe(new Intl.RelativeTimeFormat("en-US", { numeric: "auto" }).format(-2, "day"))
   })
   test("each MCP tool says whether it uses credit or the pack", () => {
     expect(mcpBucket("credits")).toBe("openrho.mcp.credit")
@@ -135,12 +137,44 @@ describe("cloud dates that don't parse", () => {
 describe("remote control", () => {
   test("says whether the phone can reach this computer right now", () => {
     const machine = { id: "m-1", name: "Studio PC" }
-    expect(remoteStatus({ enabled: true, removed: false, machine, online: true })).toEqual({ key: "openrho.status.reachable", tone: "green" })
-    expect(remoteStatus({ enabled: true, removed: false, machine, online: false })).toEqual({ key: "openrho.status.offline", tone: "neutral" })
-    expect(remoteStatus({ enabled: true, removed: false, machine: null, online: null })).toEqual({ key: "openrho.status.checking", tone: "amber" })
-    expect(remoteStatus({ enabled: true, removed: false, machine, online: null })).toEqual({ key: "openrho.status.checking", tone: "amber" })
-    expect(remoteStatus({ enabled: false, removed: false, machine, online: false })).toEqual({ key: "openrho.status.off", tone: "neutral" })
-    expect(remoteStatus({ enabled: false, removed: true, machine: null, online: null })).toEqual({ key: "openrho.status.removed", tone: "amber" })
+    expect(remoteStatus({ enabled: true, removed: false, machine, online: true })).toEqual({
+      key: "openrho.status.reachable",
+      tone: "green",
+    })
+    expect(remoteStatus({ enabled: true, removed: false, machine, online: false })).toEqual({
+      key: "openrho.status.offline",
+      tone: "neutral",
+    })
+    expect(remoteStatus({ enabled: true, removed: false, machine: null, online: null })).toEqual({
+      key: "openrho.status.checking",
+      tone: "amber",
+    })
+    expect(remoteStatus({ enabled: true, removed: false, machine, online: null })).toEqual({
+      key: "openrho.status.checking",
+      tone: "amber",
+    })
+    expect(remoteStatus({ enabled: false, removed: false, machine, online: false })).toEqual({
+      key: "openrho.status.off",
+      tone: "neutral",
+    })
+    expect(remoteStatus({ enabled: false, removed: true, machine: null, online: null })).toEqual({
+      key: "openrho.status.removed",
+      tone: "amber",
+    })
   })
 })
 
+test("a key a sign-in made has a name a person can read; their own names stay", () => {
+  expect(keyName("rho-7cd41b53-58fe-4c1a-9b2e-0123456789ab")).toEqual({ key: "openrho.keys.signIn" })
+  expect(keyName("rho-usage-test")).toEqual({ text: "rho-usage-test" })
+  expect(keyName("My shop")).toEqual({ text: "My shop" })
+  expect(keyName("")).toEqual({ key: "openrho.keys.untitled" })
+})
+
+test("the first call names the key instead of showing it", () => {
+  const text = firstCall("https://api.example.com/v1", "maker/model")
+  expect(text).toStartWith("curl https://api.example.com/v1/chat/completions \\\n")
+  expect(text).toContain('"model": "maker/model"')
+  expect(text).toContain("Bearer $RHOBEAR_API_KEY")
+  expect(firstCall("https://api.example.com/v1")).toContain("MODEL_ID")
+})

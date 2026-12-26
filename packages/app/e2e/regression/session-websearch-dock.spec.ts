@@ -3,7 +3,7 @@ import { sessionHref } from "../utils/app"
 import { expectSessionTitle } from "../utils/waits"
 import { mockWorkspace, type WorkspaceInput } from "../utils/workspace"
 
-const directory = "C:/OpenCode/WebSearchDock"
+const directory = "C:/OpenRho/WebSearchDock"
 
 const sessionID = "ses_websearch_dock"
 
@@ -74,6 +74,8 @@ test("sends one consent reply for a double-click and keeps the answered form clo
       new URL(response.url()).pathname === `/api/session/${sessionID}/form`,
   )
 
+  // A card takes no click in its first moment.
+  await page.waitForTimeout(900)
   await enable.dblclick()
   await resynced
 
@@ -98,6 +100,7 @@ test("answers the provider form a form sync delivers when its form.created event
 
   const dock = page.locator('[data-component="session-websearch-dock"]')
   await expect(dock.getByRole("button", { name: "Enable", exact: true })).toBeEnabled()
+  await page.waitForTimeout(900)
   await dock.locator('[data-component="select-v2"]').click()
   await page.getByRole("listbox").getByRole("option", { name: "Parallel", exact: true }).click()
   await expect(dock.locator('[data-component="select-v2"]')).toHaveText("Parallel")

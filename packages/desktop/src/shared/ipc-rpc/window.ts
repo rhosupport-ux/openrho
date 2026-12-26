@@ -1,6 +1,7 @@
-import { desktopZoomLevels } from "@opencode/app/desktop-menu"
+import { desktopZoomLevels } from "@openrho/app/desktop-menu"
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
+import { Transferable } from "effect/workers"
 
 export const WindowThemeReady = Rpc.make("WindowThemeReady")
 
@@ -9,6 +10,28 @@ export const WindowRequestMicrophone = Rpc.make("WindowRequestMicrophone", { suc
 export const WindowSetVoiceCallActive = Rpc.make("WindowSetVoiceCallActive", { payload: { active: Schema.Boolean } })
 
 export const WindowGetFocused = Rpc.make("WindowGetFocused", { success: Schema.Boolean })
+
+export const WindowCapture = Rpc.make("WindowCapture", {
+  success: Schema.Struct({ data: Transferable.Uint8Array, mime: Schema.Literal("image/png") }),
+})
+
+export const WindowShareable = Rpc.make("WindowShareable", {
+  success: Schema.Struct({
+    allowed: Schema.Boolean,
+    windows: Schema.Array(
+      Schema.Struct({ id: Schema.String, name: Schema.String, thumbnail: Transferable.Uint8Array }),
+    ),
+  }),
+})
+
+export const WindowShareCapture = Rpc.make("WindowShareCapture", {
+  payload: { id: Schema.String },
+  success: Schema.NullOr(
+    Schema.Struct({ data: Transferable.Uint8Array, mime: Schema.Literal("image/jpeg"), name: Schema.String }),
+  ),
+})
+
+export const WindowShareSettings = Rpc.make("WindowShareSettings")
 
 export const WindowGetFullscreen = Rpc.make("WindowGetFullscreen", { success: Schema.Boolean })
 
@@ -64,6 +87,10 @@ export const WindowSetTaskbarProgress = Rpc.make("WindowSetTaskbarProgress", {
   payload: { mode: Schema.Literals(["none", "indeterminate", "paused", "error"]) },
 })
 
+export const WindowSetWorking = Rpc.make("WindowSetWorking", {
+  payload: { working: Schema.Boolean },
+})
+
 export const WindowShowToast = Rpc.make("WindowShowToast", {
   payload: { tag: Schema.String, title: Schema.String, body: Schema.String },
 })
@@ -76,6 +103,10 @@ export const WindowRpcs = RpcGroup.make(
   WindowSetVoiceCallActive,
   WindowThemeReady,
   WindowGetFocused,
+  WindowCapture,
+  WindowShareable,
+  WindowShareCapture,
+  WindowShareSettings,
   WindowGetFullscreen,
   WindowSetFocus,
   WindowShow,
@@ -90,6 +121,7 @@ export const WindowRpcs = RpcGroup.make(
   WindowSetTrafficLightsPosition,
   WindowSetTaskbarBadge,
   WindowSetTaskbarProgress,
+  WindowSetWorking,
   WindowShowToast,
   WindowDismissToast,
 )

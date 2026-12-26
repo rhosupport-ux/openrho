@@ -1,4 +1,4 @@
-import type { SessionMessageAssistant } from "@opencode/client/promise"
+import type { SessionMessageAssistant } from "@openrho/client/promise"
 import { Match, Switch } from "solid-js"
 import { AssistantTextContent } from "../../message/message-content"
 import {
@@ -9,7 +9,7 @@ import {
   currentToolOutput,
 } from "../../message/current-tool-state"
 import type { TurnSources } from "../../sources/sources"
-import { findSourceExecute } from "../codemode"
+import { findSourceExecute } from "../../timeline/codemode"
 import { toolRule } from "../rules"
 import { toolStopped } from "../../timeline/facts"
 import { ThoughtRow } from "./thought"

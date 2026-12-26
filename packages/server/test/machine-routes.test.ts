@@ -5,16 +5,16 @@ import {
   isInvalidRequestError,
   isMachineNotFoundError,
   isServiceUnavailableError,
-  OpenCode,
-} from "@opencode/client"
-import { Identity } from "@opencode/core/machine/identity"
-import { Machine } from "@opencode/core/machine/index"
-import { Iroh } from "@opencode/core/machine/iroh"
-import loadBinding from "@opencode/core/machine/iroh-binding"
-import { Join } from "@opencode/core/machine/join"
-import { Link } from "@opencode/core/machine/link"
-import { MACHINE_LINK_PATH } from "@opencode/protocol/groups/machine"
-import { Global } from "@opencode/util/global"
+  OpenRho,
+} from "@openrho/client"
+import { Identity } from "@openrho/core/machine/identity"
+import { Machine } from "@openrho/core/machine/index"
+import { Iroh } from "@openrho/core/machine/iroh"
+import loadBinding from "@openrho/core/machine/iroh-binding"
+import { Join } from "@openrho/core/machine/join"
+import { Link } from "@openrho/core/machine/link"
+import { MACHINE_LINK_PATH } from "@openrho/protocol/groups/machine"
+import { Global } from "@openrho/util/global"
 import { Cause, Effect, Option, Queue, Stream } from "effect"
 import { HttpServer } from "effect/http"
 import { randomBytes } from "node:crypto"
@@ -32,7 +32,7 @@ const turn = Effect.promise(() => new Promise((resolve) => setImmediate(resolve)
 const authorization = `Basic ${btoa("opencode:secret")}`
 
 const start = Effect.fnUntraced(function* (machines: boolean) {
-  const directory = (yield* tmpdirScoped("opencode-machine-routes-")).path
+  const directory = (yield* tmpdirScoped("openrho-machine-routes-")).path
   const started = yield* ServerProcess.start<never, never>({
     password: "secret",
     app: { version: "test-version" },
@@ -49,7 +49,7 @@ const start = Effect.fnUntraced(function* (machines: boolean) {
   return {
     base,
     link,
-    api: OpenCode.make({ baseUrl: base, headers: { authorization } }),
+    api: OpenRho.make({ baseUrl: base, headers: { authorization } }),
   }
 })
 
@@ -706,7 +706,7 @@ it.live("a file ticket reads its one path without credentials and authenticates 
 
 it.live("without a password a file ticket is the plain read URL", () =>
   Effect.gen(function* () {
-    const directory = (yield* tmpdirScoped("opencode-machine-routes-")).path
+    const directory = (yield* tmpdirScoped("openrho-machine-routes-")).path
     const server = yield* serveRoutes(
       {
         app: { version: "test-version" },
@@ -720,7 +720,7 @@ it.live("without a password a file ticket is the plain read URL", () =>
     const response = yield* Effect.promise(() =>
       server
         .fetch(
-          `http://opencode.local/api/experimental/machine/file/ticket?${new URLSearchParams({ path: "gpu:~/a b.png" })}`,
+          `http://openrho.local/api/experimental/machine/file/ticket?${new URLSearchParams({ path: "gpu:~/a b.png" })}`,
           {
             method: "POST",
           },

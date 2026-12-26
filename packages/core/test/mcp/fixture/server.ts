@@ -22,12 +22,17 @@ export interface Spec {
   readonly instructions?: false
   /** Offers an MCP App: `chart` shows the `ui://fixture/chart` view, and `refresh` is for that view alone. */
   readonly apps?: boolean
+  /** Lists more tools, by name only. */
+  readonly named?: ReadonlyArray<string>
 }
 
 export type Era = "modern" | "legacy"
 
-/** The fixture over stdio. `silent` is a legacy server that never answers requests it doesn't know. */
-export type StdioSpec = Spec & { readonly era: Era; readonly silent?: boolean }
+/**
+ * The fixture over stdio. `silent` is a legacy server that never answers requests it doesn't know, `rooted` one that
+ * refuses a client without roots.
+ */
+export type StdioSpec = Spec & { readonly era: Era; readonly silent?: boolean; readonly rooted?: boolean }
 
 /** What the server keeps across the instances it creates: modern HTTP builds one per request. */
 export interface State {
@@ -97,6 +102,7 @@ export function make(spec: Spec, state: State, changed: () => void) {
           annotations: { readOnlyHint: false, idempotentHint: true },
           outputSchema: { type: "object", properties: { ok: { type: "boolean" } }, required: ["ok"] },
         },
+        ...(spec.named ?? []).map((name) => ({ name, inputSchema: object })),
         ...(spec.apps
           ? [
               { name: "chart", inputSchema: object, _meta: { ui: { resourceUri: CHART.uri } } },
@@ -116,7 +122,8 @@ export function make(spec: Spec, state: State, changed: () => void) {
           content: typeof args.text === "string" ? [{ type: "text" as const, text: args.text }] : [],
           structuredContent: {
             args,
-            sessionID: request.params._meta?.["ai.opencode/sessionID"] ?? null,
+            sessionID: request.params._meta?.["ai.openrho/sessionID"] ?? null,
+            ...(request.params._meta?.["ai.rhobear/asked"] ? { asked: request.params._meta["ai.rhobear/asked"] } : {}),
             progress: request.params._meta?.progressToken !== undefined,
           },
         })

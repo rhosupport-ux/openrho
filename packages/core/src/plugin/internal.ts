@@ -1,10 +1,10 @@
 export * as PluginInternal from "./internal.js"
 
-import type { Plugin } from "@opencode/plugin/effect/plugin"
-import { LayerNode } from "@opencode/util/effect/layer-node"
+import type { Plugin } from "@openrho/plugin/effect/plugin"
+import { LayerNode } from "@openrho/util/effect/layer-node"
 import type { Generation } from "./service.js"
-import { httpClient, httpFetch } from "@opencode/util/effect/app-node-platform"
-import { AppProcess } from "@opencode/util/process"
+import { httpClient, httpFetch } from "@openrho/util/effect/app-node-platform"
+import { AppProcess } from "@openrho/util/process"
 import { Context, Effect, Scope } from "effect"
 import { Agent } from "../agent.js"
 import { App } from "../app.js"
@@ -43,19 +43,21 @@ import { Generate } from "../generate.js"
 import { Form } from "../form.js"
 import { FileSystem } from "../filesystem.js"
 import { LocationWatcherPolicy } from "../filesystem/location-watcher-policy.js"
-import { FSUtil } from "@opencode/util/fs-util"
-import { Global } from "@opencode/util/global"
+import { FSUtil } from "@openrho/util/fs-util"
+import { Global } from "@openrho/util/global"
 import { Identity } from "../identity.js"
 import { Image } from "../image.js"
 import { InstructionDiscovery } from "../instruction-discovery.js"
 import { Integration } from "../integration.js"
 import { Job } from "../job.js"
+import { Guard } from "../guard.js"
+import { NoticeRules } from "../notice-rules.js"
 import { KV } from "../kv.js"
 import { Location } from "../location.js"
 import { Machines } from "../machine/machines.js"
 import { ModelsDev } from "../models-dev.js"
 import { Mcp } from "../mcp/index.js"
-import { Npm } from "@opencode/util/npm"
+import { Npm } from "@openrho/util/npm"
 import { Permission } from "../permission.js"
 import { Reference } from "../reference.js"
 import { WebSearch } from "../websearch.js"
@@ -77,7 +79,10 @@ import { SkillDiscovery } from "../skill/discovery.js"
 import { Watcher } from "../filesystem/watcher.js"
 import { PatchTool } from "../tool/plugin/patch.js"
 import { EditTool } from "../tool/plugin/edit.js"
+import { ConnectAppTool } from "../tool/plugin/connect-app.js"
 import { EnvSecretTool } from "../tool/plugin/env-secret.js"
+import { ForYouTool } from "../tool/plugin/for-you.js"
+import { RingTool } from "../tool/plugin/ring.js"
 import { GlobTool } from "../tool/plugin/glob.js"
 import { GrepTool } from "../tool/plugin/grep.js"
 import { ClassifyTool } from "../tool/plugin/classify.js"
@@ -85,19 +90,27 @@ import { ImageGenerateTool } from "../tool/plugin/image-generate.js"
 import { VideoGenerateTool } from "../tool/plugin/video-generate.js"
 import { CdTool } from "../tool/plugin/cd.js"
 import { MachineTools } from "../tool/plugin/machine.js"
+import { ThisComputerTool } from "../tool/plugin/this-computer.js"
 import { McpEventTools } from "../tool/plugin/mcp-events.js"
+import { ChatConnectors } from "../rho/chat-connectors.js"
+import { ConnectorTools } from "../tool/plugin/connectors.js"
 import { McpResourceTools } from "../tool/plugin/mcp-resource.js"
-import { OpenCodeTools } from "../tool/plugin/opencode.js"
+import { OpenRhoTools } from "../tool/plugin/openrho.js"
 import { QuestionTool } from "../tool/plugin/question.js"
+import { QuestionListTool } from "../tool/plugin/question-list.js"
+import { QuestionList } from "../question-list.js"
 import { ReadTool } from "../tool/plugin/read.js"
 import { ArtifactTools } from "../tool/plugin/artifact.js"
 import { AutomationTools } from "../tool/plugin/automation.js"
 import { SessionInterruptTool } from "../tool/plugin/session-interrupt.js"
+import { SessionMessageTool } from "../tool/plugin/session-message.js"
+import { SideChatTool } from "../tool/plugin/side-chat.js"
 import { CancelTool } from "../tool/plugin/cancel.js"
 import { SessionMemory } from "../rho/memory.js"
 import { VaultMemoryTools } from "../tool/plugin/vault-memory.js"
 import { SessionSearchTools } from "../tool/plugin/session-search.js"
 import { ShellTool } from "../tool/plugin/shell.js"
+import { SkillRepeatTool } from "../tool/plugin/skill-repeat.js"
 import { SkillTool } from "../tool/plugin/skill.js"
 import { SubagentTool } from "../tool/plugin/subagent.js"
 import { CodeModeAgentsPlugin } from "../tool/plugin/codemode-agents.js"
@@ -111,13 +124,16 @@ import { WebSearchTool } from "../tool/plugin/websearch.js"
 import { WellKnown } from "../wellknown.js"
 import { WriteTool } from "../tool/plugin/write.js"
 import { AgentPlugin } from "./agent.js"
-import BrowserPlugin from "@opencode/plugin-browser"
-import { BrowserTunnelHost } from "@opencode/plugin-browser/experimental/tunnel-host"
+import BrowserPlugin from "@openrho/plugin-browser"
+import { BrowserTunnelHost } from "@openrho/plugin-browser/experimental/tunnel-host"
 import { BrowserTunnelGateway } from "../experimental/browser-tunnel.js"
 import { CommandPlugin } from "./command.js"
 import { IdentityPlugin } from "./identity.js"
 import { ForkNoticePlugin } from "./fork-notice.js"
 import { HomeMemoryPlugin } from "./home-memory.js"
+import { PullRequestNotes } from "./pull-request-notes.js"
+import { GuardKeysPlugin } from "./guard-keys.js"
+import { PushedNotes } from "./pushed-notes.js"
 import { PlanPlugin } from "./plan.js"
 import { GoalPlugin } from "./goal.js"
 import { ModelsDevPlugin } from "./models-dev.js"
@@ -130,6 +146,7 @@ import { VcsHgPlugin } from "./vcs/hg.js"
 import { ToolInputRepairPlugin } from "./tool-input-repair.js"
 import { OptimizePlugin } from "./optimize.js"
 import { VcsGitPlugin } from "./vcs/git.js"
+import { SkillPickPlugin } from "./skill-pick.js"
 import { VerbosityPlugin } from "./verbosity.js"
 import { WarmingPlugin } from "./warming.js"
 import { WellKnownPlugin } from "../wellknown/plugin.js"
@@ -169,6 +186,8 @@ const nodes = [
   InstructionDiscovery.node,
   Integration.node,
   Job.node,
+  Guard.node,
+  NoticeRules.node,
   KV.node,
   aiClient,
   Location.node,
@@ -178,6 +197,7 @@ const nodes = [
   Npm.node,
   Permission.node,
   Form.node,
+  QuestionList.node,
   Reference.node,
   WebSearch.node,
   Ripgrep.node,
@@ -188,6 +208,7 @@ const nodes = [
   SessionInstructions.node,
   SessionSearch.node,
   SessionMemory.node,
+  ChatConnectors.node,
   SessionSearchBuild.node,
   SubagentJob.node,
   SharedCache.node,
@@ -222,6 +243,9 @@ const pre = [
   AgentPlugin.Plugin,
   ForkNoticePlugin.Plugin,
   HomeMemoryPlugin.Plugin,
+  PullRequestNotes.Plugin,
+  PushedNotes.Plugin,
+  GuardKeysPlugin.Plugin,
   PlanPlugin.Plugin,
   CommandPlugin.Plugin,
   GoalPlugin.Plugin,
@@ -235,24 +259,33 @@ const pre = [
   IdentityPlugin.Plugin,
   EditTool.Plugin,
   EnvSecretTool.Plugin,
+  ConnectAppTool.Plugin,
+  ForYouTool.Plugin,
+  RingTool.Plugin,
   GlobTool.Plugin,
   GrepTool.Plugin,
   ImageGenerateTool.Plugin,
   VideoGenerateTool.Plugin,
   ClassifyTool.Plugin,
-  OpenCodeTools.Plugin,
+  OpenRhoTools.Plugin,
   McpEventTools.Plugin,
   McpResourceTools.Plugin,
+  ConnectorTools.Plugin,
   QuestionTool.Plugin,
+  QuestionListTool.Plugin,
   ReadTool.Plugin,
   ArtifactTools.Plugin,
   AutomationTools.Plugin,
   CancelTool.Plugin,
   CdTool.Plugin,
   MachineTools.Plugin,
+  ThisComputerTool.Plugin,
   SessionInterruptTool.Plugin,
+  SessionMessageTool.Plugin,
+  SideChatTool.Plugin,
   SessionSearchTools.Plugin,
   VaultMemoryTools.Plugin,
+  SkillRepeatTool.Plugin,
   ShellTool.Plugin,
   SkillTool.Plugin,
   SubagentTool.Plugin,
@@ -281,6 +314,7 @@ const post = [
   ConfigSkillPlugin.CompatibilityPlugin,
   ConfigSkillPlugin.Plugin,
   McpSkillPlugin.Plugin,
+  SkillPickPlugin.Plugin,
   ConfigIdentityPlugin.Plugin,
   ConfigProviderPlugin.Plugin,
   // Run the dynamic npm SDK loader after SDK, instance, and external plugins register their `sdk` hooks.

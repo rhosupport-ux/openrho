@@ -1,4 +1,4 @@
-import type { SessionMessage } from "@opencode/schema/session-message"
+import type { SessionMessage } from "@openrho/schema/session-message"
 import type { ComposerDelivery, ComposerSelection, ComposerSession } from "./adapter"
 import { parseSlashCommand } from "./client-slash-command"
 import type { PromptHistoryComment } from "./history/entry"
@@ -103,6 +103,8 @@ export type SubmitSnapshot = {
   serialized: string
   text: string
   mode: "normal" | "shell"
+  /** Whether the server runs shell commands; a computer opened through the account's door does not. */
+  shells: boolean
   alternate: boolean
   first?: boolean
   delivery: ComposerDelivery
@@ -160,6 +162,8 @@ export type ComposerSubmitEffect =
   | { type: "done"; done: SubmitDone; sent: boolean }
   | { type: "notify.missing-selection" }
   | { type: "notify.unqueueable" }
+  /** A shell command was typed on a server that does not run shells. */
+  | { type: "notify.shellUnavailable" }
   | { type: "interrupt" }
   /**
    * Cancels the send of `attempt` before its request leaves: it is removed from its Session, and a draft the composer
@@ -401,6 +405,10 @@ function submit(state: ComposerSubmitState, snapshot: SubmitSnapshot, done: Subm
       state: { type: "running", attempt, gate: "none", done },
       effects: [{ type: "command.run", attempt, prompt: snapshot.draft.prompt, run: snapshot.clientCommand }],
     }
+
+  // A computer opened through the account's door refuses the shell route, so the send stops here with a word.
+  if (snapshot.mode === "shell" && !snapshot.shells)
+    return { state, effects: [{ type: "notify.shellUnavailable" }, { type: "done", done, sent: false }] }
 
   // Like the TUI, a blank Enter never interrupts; only Stop, Escape and Ctrl+G do.
   if (blank(snapshot)) return { state, effects: [{ type: "done", done, sent: false }] }

@@ -1,20 +1,20 @@
 import { expect } from "bun:test"
 import { NodeHttpServer } from "@effect/platform-node"
-import { isInvalidRequestError, OpenCode } from "@opencode/client"
-import { Database } from "@opencode/core/database/database"
-import { Environment } from "@opencode/core/environment/index"
-import { KV } from "@opencode/core/kv"
-import { Frames } from "@opencode/core/machine/frames"
-import { MachineTable } from "@opencode/core/machine/sql"
-import { Identity } from "@opencode/core/machine/identity"
-import { Iroh } from "@opencode/core/machine/iroh"
-import loadBinding, { type Binding } from "@opencode/core/machine/iroh-binding"
-import { Join } from "@opencode/core/machine/join"
-import { Link } from "@opencode/core/machine/link"
-import { Machines } from "@opencode/core/machine/machines"
-import { ConfigExperimental } from "@opencode/schema/config/experimental"
-import { Machine } from "@opencode/schema/machine"
-import { Global } from "@opencode/util/global"
+import { isInvalidRequestError, OpenRho } from "@openrho/client"
+import { Database } from "@openrho/core/database/database"
+import { Environment } from "@openrho/core/environment/index"
+import { KV } from "@openrho/core/kv"
+import { Frames } from "@openrho/core/machine/frames"
+import { MachineTable } from "@openrho/core/machine/sql"
+import { Identity } from "@openrho/core/machine/identity"
+import { Iroh } from "@openrho/core/machine/iroh"
+import loadBinding, { type Binding } from "@openrho/core/machine/iroh-binding"
+import { Join } from "@openrho/core/machine/join"
+import { Link } from "@openrho/core/machine/link"
+import { Machines } from "@openrho/core/machine/machines"
+import { ConfigExperimental } from "@openrho/schema/config/experimental"
+import { Machine } from "@openrho/schema/machine"
+import { Global } from "@openrho/util/global"
 import { Cause, Context, Deferred, Effect, Exit, Layer, Option, Schema, Scope, Stream } from "effect"
 import { HttpRouter, HttpServer, type HttpServerRequest, type HttpServerResponse } from "effect/http"
 import { randomBytes } from "node:crypto"
@@ -103,7 +103,7 @@ const home = Effect.fnUntraced(function* (
     }
   },
 ) {
-  const directory = (yield* tmpdirScoped("opencode-machine-iroh-")).path
+  const directory = (yield* tmpdirScoped("openrho-machine-iroh-")).path
   const server = createServer()
   const http = yield* NodeHttpServer.make(() => server, { port: 0, host: "127.0.0.1" })
   yield* Effect.addFinalizer(() => Effect.sync(() => server.closeAllConnections()))
@@ -159,7 +159,7 @@ const home = Effect.fnUntraced(function* (
     state,
     context,
     machines: Context.get(context, Machines.Service),
-    api: OpenCode.make({
+    api: OpenRho.make({
       baseUrl: HttpServer.formatAddress(http.address),
       headers: { authorization: `Basic ${btoa("opencode:secret")}` },
     }),
@@ -305,7 +305,7 @@ it.live("reports the path of a worker that dials again while its old Iroh connec
 it.live("refuses an Iroh connection while machines are off", () =>
   Effect.gen(function* () {
     const server = yield* home(true)
-    const endpoint = yield* Iroh.listen(Effect.succeed(false)).pipe(
+    const endpoint = yield* Iroh.listen(Effect.succeed(false), { relays: [] }).pipe(
       Effect.provide(server.context),
       Effect.provideService(Iroh.Testing, { offline: true, load: loadBinding, watch: () => {} }),
     )
@@ -322,7 +322,7 @@ it.live("holds a native Iroh link as use while it is open, and refuses one once 
   Effect.gen(function* () {
     const server = yield* home(true)
     const release = yield* IdleExit.Release.pipe(Effect.provide(IdleExit.releaseLayer))
-    const endpoint = yield* Iroh.listen(Effect.succeed(true), { hold: release.hold }).pipe(
+    const endpoint = yield* Iroh.listen(Effect.succeed(true), { relays: [], hold: release.hold }).pipe(
       Effect.provide(server.context),
       Effect.provideService(Iroh.Testing, { offline: true, load: loadBinding, watch: () => {} }),
     )
@@ -448,14 +448,14 @@ const recordingBinding = (calls: string[]): Binding => {
   }
 }
 
-it.live("configures Iroh.listen relay modes in the required preset order", () =>
+it.live("listens on the named relays only, with none of n0's relays and not its address book", () =>
   Effect.gen(function* () {
     const server = yield* home(true)
-    const run = (relays?: ReadonlyArray<string> | false) =>
+    const run = (relays: ReadonlyArray<string>) =>
       Effect.gen(function* () {
         const calls: string[] = []
         yield* Effect.scoped(
-          Iroh.listen(Effect.succeed(true), relays === undefined ? undefined : { relays }).pipe(
+          Iroh.listen(Effect.succeed(true), { relays }).pipe(
             Effect.provide(server.context),
             Effect.provideService(Iroh.Testing, {
               offline: false,
@@ -467,11 +467,8 @@ it.live("configures Iroh.listen relay modes in the required preset order", () =>
         return calls
       })
 
-    expect(yield* run(undefined)).toEqual(["applyN0", "secretKey", "alpns", "bind"])
-    expect(yield* run(false)).toEqual(["applyN0DisableRelay", "secretKey", "alpns", "bind"])
-    expect(yield* run([])).toEqual(["applyN0DisableRelay", "secretKey", "alpns", "bind"])
     expect(yield* run(["https://relay-a.example", "http://127.0.0.1:3340"])).toEqual([
-      "applyN0",
+      "applyMinimal",
       "customFromUrls:https://relay-a.example,http://127.0.0.1:3340",
       "relayMode:custom(https://relay-a.example,http://127.0.0.1:3340)",
       "secretKey",
@@ -512,30 +509,33 @@ it.live("wires experimental.machine_relays into Iroh.listen and appends iroh aft
       Machines.relayPolicy(true, "custom").chunkBytes,
     )
     expect(calls).toEqual([
-      "applyN0",
+      "applyMinimal",
       "customFromUrls:https://relay.example.com",
       "relayMode:custom(https://relay.example.com)",
       "secretKey",
       "alpns",
       "bind",
     ])
-
-    // Disabling relays calls applyN0DisableRelay and omits `relays` from the invite reach entry.
-    const disabledCalls: string[] = []
-    const disabled = yield* home(true, {
-      relays: false,
-      testing: { offline: false, load: async () => recordingBinding(disabledCalls) },
-    })
-    const addedDisabled = yield* Effect.promise(() =>
-      disabled.api.experimental.machine.add({ name: "gpu", reach: urlReach }),
-    )
-    expect(addedDisabled.reach).toEqual([...urlReach, { type: "iroh" }])
-    expect(yield* relayedChunkBytes(disabled.machines, Environment.ID.make("gpu"))).toBe(
-      Machines.relayPolicy(true, "public").chunkBytes,
-    )
-    expect(disabledCalls).toEqual(["applyN0DisableRelay", "secretKey", "alpns", "bind"])
   }),
 )
+
+// n0's relays and its address book are somebody else's servers: nobody is sent there unasked.
+for (const relays of [undefined, false, []] as const)
+  it.live(`dials nobody when machine_relays is ${JSON.stringify(relays)}: the invite carries only addresses`, () =>
+    Effect.gen(function* () {
+      const calls: string[] = []
+      const server = yield* home(true, {
+        relays,
+        testing: { offline: false, load: async () => recordingBinding(calls) },
+      })
+      const urlReach = [{ type: "url" as const, url: "wss://home.example/api/experimental/machine/link" }]
+      const added = yield* Effect.promise(() => server.api.experimental.machine.add({ name: "gpu", reach: urlReach }))
+      expect(added.reach).toEqual(urlReach)
+      expect(Option.getOrThrow(Join.decode(added.join)).reach).toEqual(urlReach)
+      expect(server.state.loads).toBe(0)
+      expect(calls).toEqual([])
+    }),
+  )
 
 it.live("catches synchronous RelayMode.customFromUrls throws in Iroh.listen and falls back to WebSockets", () =>
   Effect.gen(function* () {

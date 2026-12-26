@@ -2,18 +2,19 @@ import { Show, createEffect, createMemo, on, onMount, type JSX } from "solid-js"
 import { createStore } from "solid-js/store"
 import type { ModelSelection } from "@/providers/models/selection"
 import type { ModelBadge } from "./adapter"
-import { LAB_MODEL, emptySessionDocument, pendingAndQueuedDocument } from "@opencode/session-ui/lab"
+import { LAB_MODEL, emptySessionDocument, pendingAndQueuedDocument } from "@openrho/session-ui/lab"
 import { Composer } from "./composer"
 import type { ComposerModel } from "./model"
+import { ComposerEditor } from "./editor/editor"
 import { createComposerEditor } from "./editor/interaction"
 import type { ComposerHistory, ComposerPersistedState, ComposerSuggestion } from "./types"
 import { buildPromptRequest } from "./request"
 import { promptLength } from "./prompt-parts"
 import { SessionPreview } from "@/session/lab-model"
-import { Skill } from "@opencode/schema/skill"
+import { Skill } from "@openrho/schema/skill"
 import { resolveSessionComposerSelection } from "@/session/composer/selection"
 import { DialogLabRuntime } from "@/lab/dialog-runtime"
-import { OpenRhoFrame, OpenRhoPlaceholder } from "@/openrho/frame"
+import { OpenRhoLabFrame } from "@/lab/openrho-frame"
 
 const pixel = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="
 
@@ -70,6 +71,8 @@ function ComposerLab(props: {
   /** File search waits for the page's "Return files" button, like a slow server. */
   fileSearch?: boolean
   suggestionBoundary?: () => HTMLElement | undefined
+  /** The box alone, on a computer where a live talk is possible. */
+  talk?: boolean
 }) {
   const [fileSearch, setFileSearch] = createStore<{ pending?: string }>({})
   let returnFiles: (() => void) | undefined
@@ -85,6 +88,8 @@ function ComposerLab(props: {
     activity: props.label ?? "Ready",
     variant: LAB_MODEL.variant,
   })
+
+  const blank = () => !draft.prompt.some((part) => "content" in part && part.content.trim())
 
   const modelOption = createMemo(() => ({
     ...selectedModel,
@@ -236,7 +241,8 @@ function ComposerLab(props: {
         onSelect: (variant) => setLab("variant", variant),
       },
       submit: {
-        stopping: () => !!props.stopping,
+        stopping: () => (props.talk ? !!props.working && blank() : !!props.stopping),
+        stoppable: () => !!props.talk && !!props.working,
         working: () => !!props.working,
         busy: () => !!props.sending,
         get queue() {
@@ -348,7 +354,17 @@ function ComposerLab(props: {
       <output class="text-12-regular text-text-weak" aria-live="polite">
         {lab.activity}
       </output>
-      <Composer model={model} borderUnderlay suggestionBoundary={props.suggestionBoundary} />
+      <Show
+        when={props.talk}
+        fallback={<Composer model={model} borderUnderlay suggestionBoundary={props.suggestionBoundary} />}
+      >
+        <ComposerEditor
+          controller={model}
+          borderUnderlay
+          onTalk={() => setLab("activity", "Talk opened")}
+          placeholder={() => (props.working ? "Add something while Rho works" : undefined)}
+        />
+      </Show>
       <Show when={props.fileSearch}>
         <button
           type="button"
@@ -398,7 +414,7 @@ type FlowArgs = {
 }
 
 export default {
-  title: "OpenCode/Composer/Flow",
+  title: "OpenRho/Composer/Flow",
   component: Composer,
   parameters: { layout: "centered" },
   // States that only change the composer's props share this render, so moving between them keeps one composer.
@@ -425,11 +441,21 @@ export const EmptyDraft = {}
 export const InTheOpenRhoFrame = {
   render: (args: FlowArgs) => (
     <DialogLabRuntime>
-      <OpenRhoFrame.Provider value={() => true}>
-        <OpenRhoPlaceholder.Provider value={() => "Message rho"}>
-          <ComposerLab {...args} />
-        </OpenRhoPlaceholder.Provider>
-      </OpenRhoFrame.Provider>
+      <OpenRhoLabFrame>
+        <ComposerLab {...args} />
+      </OpenRhoLabFrame>
+    </DialogLabRuntime>
+  ),
+}
+
+/** Where a live talk is possible: while the chat works, Stop and the wave stand side by side. */
+export const WorkingWithTheWave = {
+  args: { working: true, label: "Working" },
+  render: (args: FlowArgs) => (
+    <DialogLabRuntime>
+      <OpenRhoLabFrame>
+        <ComposerLab {...args} talk />
+      </OpenRhoLabFrame>
     </DialogLabRuntime>
   ),
 }

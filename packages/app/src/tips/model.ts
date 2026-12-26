@@ -1,4 +1,4 @@
-import { showToast, toaster } from "@opencode/ui/toast"
+import { NEWS_MS, showToast, toaster } from "@openrho/ui/toast"
 import { Schema } from "effect"
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -46,7 +46,7 @@ export function createTipToasts() {
       .catch(() => undefined)
   })
 
-  // Upstream OpenCode's tips (its Browse extension and Hex app) are not OpenRho's. Add our own here when we have them.
+  // The first makers' tips (its Browse extension and Hex app) are not OpenRho's. Add our own here when we have them.
   const tips: Tip[] = []
 
   const [history, setHistory, , loaded] = persisted({ ...Persist.global("tips.queue"), sync: true }, History, {
@@ -97,10 +97,11 @@ export function createTipToasts() {
       const action = tip.action
 
       const id = showToast({
-        persistent: true,
+        duration: NEWS_MS,
         title: language.t(tip.title),
         description: language.t(tip.description),
         onDismiss: handled,
+        onExpire: handled,
         actions: action && [
           {
             label: language.t(action.label),

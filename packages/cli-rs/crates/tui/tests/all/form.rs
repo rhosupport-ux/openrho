@@ -5,13 +5,13 @@ use crate::support::{self, Fake, Harness, WAIT, deref_harness};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use opencode_api::generated::{FormField, FormValue};
-use opencode_parity::{Fixture as Cells, compare, fixtures_dir};
-use opencode_tui::routes::session::form::{
+use openrho_api::generated::{FormField, FormValue};
+use openrho_parity::{Fixture as Cells, compare, fixtures_dir};
+use openrho_tui::routes::session::form::{
     display_value, initial_values, selected_row, set_multiselect_custom, set_url_opener, toggle_multiselect, validate,
     visible_fields,
 };
-use opencode_tui::{Deps, Route};
+use openrho_tui::{Deps, Route};
 use serde_json::{Value, json};
 
 #[derive(Debug, PartialEq)]
@@ -346,7 +346,7 @@ fn home_shows_and_answers_the_global_form_of_its_own_location() {
     };
     let harness = Forms { harness: support::mount(100, 30, support::deps(Arc::new(fake))), sent };
     harness.wait_for("/project needs a token");
-    opencode_tui::features::location::navigate_home(&harness.tui, Some(opencode_store::Location::new("/other")));
+    openrho_tui::features::location::navigate_home(&harness.tui, Some(openrho_store::Location::new("/other")));
     harness.wait_for("/other needs a token");
     assert!(!harness.app.text().contains("/project needs a token"), "{}", harness.app.text());
     harness.app.type_text("abc");
@@ -459,7 +459,7 @@ fn the_helpers_follow_util_form() {
     let keys = |answers: &indexmap::IndexMap<String, FormValue>| {
         visible_fields(&conditional, answers)
             .iter()
-            .map(|field| opencode_tui::routes::session::form::key(field).to_owned())
+            .map(|field| openrho_tui::routes::session::form::key(field).to_owned())
             .collect::<Vec<_>>()
     };
     assert_eq!(keys(&indexmap::IndexMap::new()), ["kind", "link"]);
@@ -494,7 +494,7 @@ fn assert_panel(harness: &Forms, name: &str) {
     let actual = panel(&Cells::from_capture(&harness.app.render()), 2, expected.width);
     let comparison = compare(&expected, &actual);
     if !comparison.is_equal() {
-        let path = std::env::temp_dir().join("opencode-parity").join(format!("{name}.json"));
+        let path = std::env::temp_dir().join("openrho-parity").join(format!("{name}.json"));
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, actual.to_json()).unwrap();
     }

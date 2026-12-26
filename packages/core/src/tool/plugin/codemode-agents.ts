@@ -2,9 +2,9 @@
 
 export * as CodeModeAgentsPlugin from "./codemode-agents.js"
 
-import { ToolFailure } from "@opencode/ai/effect"
-import type { Context } from "@opencode/plugin/effect/plugin"
-import type { SessionHooks } from "@opencode/plugin/effect/session"
+import { ToolFailure } from "@openrho/ai/effect"
+import type { Context } from "@openrho/plugin/effect/plugin"
+import type { SessionHooks } from "@openrho/plugin/effect/session"
 import { Cause, Effect, Exit, Result, type Schema, Scope } from "effect"
 import { Agent } from "../../agent.js"
 import { CodeModeAgents } from "../../codemode/agents.js"
@@ -15,6 +15,7 @@ import { Flag } from "../../flag.js"
 import { Job } from "../../job.js"
 import { Model } from "../../model.js"
 import { Permission } from "../../permission.js"
+import { MemoryLevel } from "../../rho/memory-level.js"
 import { AbsolutePath } from "../../schema.js"
 import { Session } from "../../session.js"
 import type { SessionMessage } from "../../session/message.js"
@@ -51,7 +52,7 @@ const SkillDescription =
   "Read before writing a Code Mode script that calls agent(), agent.start() or llm(): the full API, schemas, and patterns for fanning work out, verifying it and combining the results."
 
 export const Plugin = {
-  id: "opencode.tool.codemode-agents",
+  id: "openrho.tool.codemode-agents",
   effect: Effect.fn("CodeModeAgentsPlugin")(function* (ctx: Context) {
     if (!(yield* Flag.enabled("codemode_agents"))) return
     // Only full Code Mode resumes a script as a background job that outlives its session's turn.
@@ -189,6 +190,7 @@ export const Plugin = {
         })
         const model =
           input.model === undefined ? (info.model ?? parent.model) : yield* resolveModelRef(models, input.model)
+        yield* MemoryLevel.room
         return { parent, info, model }
       })
 

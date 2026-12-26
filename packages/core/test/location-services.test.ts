@@ -1,25 +1,25 @@
 import { describe, expect } from "bun:test"
 import { Cause, Context, Deferred, Effect, Exit, Fiber, Layer, Option, Scope, Tracer } from "effect"
 import { TestClock } from "effect/testing"
-import { makeGlobalNode } from "@opencode/util/effect/app-node"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { Global } from "@opencode/util/global"
-import { Bus } from "@opencode/core/bus"
+import { makeGlobalNode } from "@openrho/util/effect/app-node"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { Global } from "@openrho/util/global"
+import { Bus } from "@openrho/core/bus"
 
-import { Document, Info } from "@opencode/schema/config"
-import { ConfigExperimental } from "@opencode/schema/config/experimental"
-import { Config } from "@opencode/core/config"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { Watcher } from "@opencode/core/filesystem/watcher"
-import { Instance } from "@opencode/core/instance"
-import { Job } from "@opencode/core/job"
-import { Location } from "@opencode/core/location"
-import { LocationActivity } from "@opencode/core/location-activity"
-import { LocationLifecycle } from "@opencode/core/location-lifecycle"
-import { LocationServiceMap } from "@opencode/core/location-service-map"
-import { SessionExecution } from "@opencode/core/session/execution"
-import { SessionStore } from "@opencode/core/session/store"
-import { AbsolutePath } from "@opencode/core/schema"
+import { Document, Info } from "@openrho/schema/config"
+import { ConfigExperimental } from "@openrho/schema/config/experimental"
+import { Config } from "@openrho/core/config"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { Watcher } from "@openrho/core/filesystem/watcher"
+import { Instance } from "@openrho/core/instance"
+import { Job } from "@openrho/core/job"
+import { Location } from "@openrho/core/location"
+import { LocationActivity } from "@openrho/core/location-activity"
+import { LocationLifecycle } from "@openrho/core/location-lifecycle"
+import { LocationServiceMap } from "@openrho/core/location-service-map"
+import { SessionExecution } from "@openrho/core/session/execution"
+import { SessionStore } from "@openrho/core/session/store"
+import { AbsolutePath } from "@openrho/core/schema"
 import { tempGlobalLayer } from "./fixture/global"
 import { offlineModels } from "./fixture/models"
 import { tmpdirScoped } from "./fixture/tmpdir"
@@ -59,6 +59,19 @@ const register = (locations: LocationServiceMap.Interface, build: LocationServic
 const plain: LocationServiceMap.PrivateBuild = (ref, _key, resolved) => Instance.layer(ref, { host: resolved })
 
 const boot = (layer: Layer.Layer<Instance.Services, Instance.Error>) => Effect.scoped(Layer.build(layer))
+
+// A sweep reads configuration and sessions for real while the test's clock stands still. Ten minutes in one jump can
+// pass during that read, and the next sweep then waits for a minute that never comes. So go minute by minute, with real
+// time in between, until the Location is gone. A sweep that died never evicts it, and the test still fails.
+const evicted = (cached: Effect.Effect<boolean>) =>
+  Effect.gen(function* () {
+    const giveUp = performance.now() + 20_000
+    while (yield* cached) {
+      if (performance.now() > giveUp) return yield* Effect.die(new Error("the idle sweep did not evict the Location"))
+      yield* TestClock.adjust("1 minute")
+      yield* Effect.promise(() => Bun.sleep(5))
+    }
+  })
 
 describe("location services", () => {
   it.live("closes a Location invalidated while borrowed when the host closes", () =>
@@ -205,7 +218,7 @@ describe("location services", () => {
 
   it.effect("honors retention and idle-timeout opt-out on private-only Locations during idle sweeps", () =>
     Effect.gen(function* () {
-      const [retainedRef, optOutRef] = [yield* locationAt(), yield* locationAt()]
+      const [retainedRef, optOutRef, idleRef] = [yield* locationAt(), yield* locationAt(), yield* locationAt()]
       const replacements = [
         Global.node.replace(tempGlobalLayer),
         Watcher.node.replace(Watcher.configured({ enabled: false })),
@@ -247,16 +260,16 @@ describe("location services", () => {
       const retainedCtx = yield* boot(privates.get(retainedRef, "retained"))
       yield* Context.get(retainedCtx, LocationLifecycle.Service).retain.pipe(Scope.provide(hold))
       yield* boot(privates.get(optOutRef, "no-timeout"))
+      yield* boot(privates.get(idleRef, "idle"))
 
-      // Advance well past the 5m TTL: neither private-only Location should be evicted.
-      yield* TestClock.adjust("10 minutes")
+      // Once the plain idle Location is swept, the 5m TTL has passed for all three: neither of these should be evicted.
+      yield* evicted(privates.has(idleRef, "idle"))
       expect(yield* privates.has(retainedRef, "retained")).toBe(true)
       expect(yield* privates.has(optOutRef, "no-timeout")).toBe(true)
 
       // Once retention drops, the retained Location sweeps cleanly while the opt-out Location stays cached.
       yield* Scope.close(hold, Exit.void)
-      yield* TestClock.adjust("10 minutes")
-      expect(yield* privates.has(retainedRef, "retained")).toBe(false)
+      yield* evicted(privates.has(retainedRef, "retained"))
       expect(yield* privates.has(optOutRef, "no-timeout")).toBe(true)
     }),
   )
@@ -309,8 +322,7 @@ describe("location services", () => {
       yield* Fiber.join(sweep)
 
       // Sweep fiber must still be alive: advance past TTL and verify idleRef evicts while healthy retained sibling stays.
-      yield* TestClock.adjust("10 minutes")
-      expect(yield* locations.has(idleRef)).toBe(false)
+      yield* evicted(locations.has(idleRef))
       expect(yield* privates.has(sharedRef, "healthy")).toBe(true)
       yield* Scope.close(hold, Exit.void)
     }),

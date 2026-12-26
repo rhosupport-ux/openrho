@@ -2,7 +2,7 @@ name: openrho-desktop-build
 run-name: "OpenRho desktop installers @ ${{ github.sha }}"
 
 # Builds the OpenRho desktop installers on GitHub-hosted runners: macOS arm64 (.dmg), Windows x64 (NSIS .exe)
-# and Linux x64 (AppImage, deb, rpm). release.yml is upstream's and only runs on anomalyco/opencode with its AWS
+# and Linux x64 (AppImage, deb, rpm). release.yml is upstream's and is off here; it needs their AWS
 # signing role, so this is the OpenRho build. Windows signs through Azure OpenID Connect, macOS through the Developer
 # ID and App Store Connect secrets (ad hoc without them), and every file gets a SHA-256 in SHA256SUMS.txt. The one secret is
 # RHOBEAR_DESIGN_DEPLOY_KEY, a read-only deploy key for the private house-look submodule, removed when its step
@@ -47,7 +47,7 @@ jobs:
       contents: read
       id-token: write   # OpenID Connect to Azure for Windows signing; Azure accepts it only from main and v* tags
     env:
-      OPENCODE_TARGET: ${{ matrix.target }}
+      OPENRHO_TARGET: ${{ matrix.target }}
       NODE_OPTIONS: --max-old-space-size=6144
     steps:
       # Windows is signed on main and v* tags only: Azure Artifact Signing (profile rhobear-computer, Sun Sponge, LLC)
@@ -102,7 +102,7 @@ jobs:
         working-directory: packages/cli
         run: bun run build
         env:
-          OPENCODE_TARGET: ${{ matrix.cli }}
+          OPENRHO_TARGET: ${{ matrix.cli }}
           GH_TOKEN: ${{ github.token }} # read-only; raises the rate limit for Bun release downloads
       # Without our CLI in packages/cli/dist, a dev desktop build would download a published CLI instead; refuse that.
       - name: Check the bundled CLI is ours
@@ -113,7 +113,7 @@ jobs:
       - name: Pack
         working-directory: packages/desktop
         run: bun run pack
-      # Windows: the unpacked app is signed (every .exe and .node, as upstream's release does) before NSIS wraps it,
+      # Windows: the unpacked app is signed (every .exe and .node, and every .dll its maker left unsigned) before NSIS wraps it,
       # then the installer, then the update feed is rewritten from the signed installer's bytes.
       - name: Windows app out of the pack
         if: runner.os == 'Windows'
@@ -126,6 +126,17 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           # The app may sign with one certificate profile and do nothing else, so it may see no subscription at all.
           allow-no-subscriptions: true
+      # Microsoft's store wants every program file signed. Files that carry their maker's own signature keep it; the
+      # others come from Electron, Chromium and the voice engine, whose licences (MIT, BSD, Apache 2.0, LGPL) allow it.
+      - name: Libraries their makers left unsigned (Windows)
+        id: libraries
+        if: runner.os == 'Windows' && env.SIGN == 'true'
+        shell: pwsh
+        run: |
+          $bare = @(Get-ChildItem -Path "$env:RUNNER_TEMP\app" -Recurse -Filter *.dll |
+            Where-Object { (Get-AuthenticodeSignature $_.FullName).Status -ne 'Valid' })
+          $bare | ForEach-Object { $_.FullName }
+          "files<<LIST`n$($bare.FullName -join "`n")`nLIST" >> $env:GITHUB_OUTPUT
       - name: Sign the Windows app (before NSIS wraps it)
         if: runner.os == 'Windows' && env.SIGN == 'true'
         uses: azure/trusted-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
@@ -138,6 +149,7 @@ jobs:
           timestamp-digest: SHA256
           description: OpenRho
           description-url: https://rhobear.ai
+          files: ${{ steps.libraries.outputs.files }}
           files-folder: ${{ runner.temp }}\app
           files-folder-filter: exe,node
           files-folder-recurse: true
@@ -154,7 +166,7 @@ jobs:
       - name: Windows installer
         if: runner.os == 'Windows'
         working-directory: packages/desktop
-        run: OPENCODE_DESKTOP_APP="$RUNNER_TEMP/app" bun run pack
+        run: OPENRHO_DESKTOP_APP="$RUNNER_TEMP/app" bun run pack
       - name: Sign the Windows installer
         if: runner.os == 'Windows' && env.SIGN == 'true'
         uses: azure/trusted-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
@@ -189,6 +201,10 @@ jobs:
           if ($app.Count -eq 0) { throw 'no .exe or .node in the Windows app' }
           $files = @($app.FullName) + 'dist/desktop/openrho-desktop-win-x64.exe'
           ./packages/desktop/script/verify-signature.ps1 -Path $files ${{ env.SIGN != 'true' && '-ReportOnly' || '' }}
+          $bare = @(Get-ChildItem -Path "$env:RUNNER_TEMP\app" -Recurse -Filter *.dll |
+            Where-Object { (Get-AuthenticodeSignature $_.FullName).Status -ne 'Valid' } | ForEach-Object Name)
+          "libraries without a valid signature: $($bare.Count) $($bare -join ', ')"
+          if ($bare.Count -and '${{ env.SIGN }}' -eq 'true') { throw 'a library is not signed' }
       # macOS: with the Developer ID secrets (repo secrets on rhobear75/rho; push and dispatch runs, never fork pull
       # requests) the app is signed, the DMG notarised and stapled, and spctl and stapler prove it in this log. Without
       # them the build stays ad hoc signed, as before.
@@ -222,6 +238,18 @@ jobs:
           ln -s /Applications "$stage/Applications"
           hdiutil create -volname OpenRho -srcfolder "$stage" -ov -format UDZO dist/desktop/openrho-desktop-mac-arm64.dmg
           rm dist/desktop/openrho-desktop-mac-arm64.app.tar
+      # The engine on its own, taken out of the finished app and so signed like it. Another program of ours fetches it
+      # when no engine is on the computer yet. Its sha256 stands in SHA256SUMS.txt; the signature is what decides.
+      - name: The engine as its own file
+        run: |
+          case "$RUNNER_OS" in
+            Windows) engine="$RUNNER_TEMP/app/resources/openrho-cli.exe"; name=openrho-engine-${{ matrix.target }}.exe ;;
+            macOS) set -- "$RUNNER_TEMP"/*/*.app/Contents/Resources/openrho-cli; engine=$1; name=openrho-engine-${{ matrix.target }} ;;
+            *) engine=packages/desktop/resources/openrho-cli; name=openrho-engine-${{ matrix.target }} ;;
+          esac
+          cp "$engine" "dist/desktop/$name"
+          chmod +x "dist/desktop/$name"
+          "dist/desktop/$name" --version
       - name: Checksums
         working-directory: dist/desktop
         run: |
@@ -237,11 +265,21 @@ jobs:
             dist/desktop/*.AppImage
             dist/desktop/*.deb
             dist/desktop/*.rpm
+            dist/desktop/openrho-engine-*
             dist/desktop/*.yml
             dist/desktop/*.blockmap
             dist/desktop/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
+
+  # Every release proves its first start on clean Windows computers before anyone publishes it.
+  first-start:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/openrho-first-start.yml
 
   # The OpenRho CLI for every platform, cross-compiled on one Linux runner (Bun compiles each target), packed as
   # openrho-cli-<target>.zip (Windows) or .tar.gz, with SHA256SUMS.txt.

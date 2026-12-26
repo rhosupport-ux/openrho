@@ -1,8 +1,23 @@
-import { readFileSync } from "node:fs"
+import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { createRequire } from "node:module"
+import { dirname, join, relative, resolve, sep } from "node:path"
 import solidPlugin from "vite-plugin-solid"
 import tailwindcss from "@tailwindcss/vite"
 import { fileURLToPath } from "url"
+
+const require = createRequire(import.meta.url)
+
+// Excalidraw loads a font when it first paints with it, from window.EXCALIDRAW_ASSET_PATH and then a public server. The
+// whiteboard points that path at the app and this serves the package's fonts there, so a board works with no internet
+// and tells nobody what is written on it.
+const excalidrawFonts = join(
+  dirname(
+    require.resolve("@excalidraw/excalidraw", {
+      paths: [fileURLToPath(new URL("../gui-plugins", import.meta.url))],
+    }),
+  ),
+  "fonts",
+)
 
 const theme = fileURLToPath(new URL("./public/oc-theme-preload.js", import.meta.url))
 
@@ -37,7 +52,7 @@ const officeEmitted = /^(?:docx_\w+_bg|ooxml_opc_bg|pptx_wasm_bg|xlsx_wasm_bg|re
 
 /** @type {import("vite").Plugin} */
 const dropUnloadedOfficeFiles = {
-  name: "opencode-desktop:drop-unloaded-office-files",
+  name: "openrho-desktop:drop-unloaded-office-files",
   apply: "build",
   generateBundle: {
     order: "post",
@@ -59,9 +74,10 @@ const dropUnloadedOfficeFiles = {
 
 /** @type {import("rolldown").Plugin} */
 const bundleNestedWorkerDeps = {
-  name: "opencode-desktop:bundle-nested-worker-deps",
+  name: "openrho-desktop:bundle-nested-worker-deps",
   resolveId(id, importer) {
     if (!importer || !importer.includes("node_modules")) return
+
     if (!workerDeps.some((dep) => id === dep || id.startsWith(`${dep}/`))) return
 
     try {
@@ -76,18 +92,51 @@ const bundleNestedWorkerDeps = {
 // itself. The lab is a development tool, so its dependencies are found when it first opens rather than at startup.
 /** @type {import("rolldown").Plugin} */
 const skipLab = {
-  name: "opencode-desktop:skip-lab",
+  name: "openrho-desktop:skip-lab",
   resolveId(id) {
     if (id === "@/lab/lab") return { id, external: true }
   },
 }
 
+/** @type {import("vite").Plugin} */
+const excalidrawFontAssets = {
+  name: "openrho-desktop:excalidraw-fonts",
+  configureServer(server) {
+    server.middlewares.use("/excalidraw/fonts", (request, response, next) => {
+      const name = decodeURIComponent((request.url ?? "").split("?")[0] ?? "")
+      const file = resolve(excalidrawFonts, `.${name}`)
+
+      if (!file.startsWith(excalidrawFonts + sep) || !existsSync(file) || !statSync(file).isFile()) return next()
+
+      response.setHeader("Content-Type", file.endsWith(".woff2") ? "font/woff2" : "application/octet-stream")
+      createReadStream(file).pipe(response)
+    })
+  },
+  generateBundle() {
+    const walk = (directory) => {
+      for (const entry of readdirSync(directory, { withFileTypes: true })) {
+        const file = join(directory, entry.name)
+
+        if (entry.isDirectory()) walk(file)
+        else
+          this.emitFile({
+            type: "asset",
+            fileName: `excalidraw/fonts/${relative(excalidrawFonts, file).split(sep).join("/")}`,
+            source: readFileSync(file),
+          })
+      }
+    }
+
+    walk(excalidrawFonts)
+  },
+}
+
 export const channel = (() => {
-  const raw = process.env.OPENCODE_CHANNEL
+  const raw = process.env.OPENRHO_CHANNEL
 
   if (raw === "local" || raw === "dev" || raw === "beta" || raw === "prod") return raw
 
-  if (process.env.OPENCODE_CHANNEL === "latest") return "prod"
+  if (process.env.OPENRHO_CHANNEL === "latest") return "prod"
 
   return "dev"
 })()
@@ -97,7 +146,7 @@ export const channel = (() => {
  */
 export default [
   {
-    name: "opencode-desktop:config",
+    name: "openrho-desktop:config",
     config() {
       return {
         resolve: {
@@ -110,7 +159,7 @@ export default [
           },
         },
         define: {
-          "import.meta.env.VITE_OPENCODE_CHANNEL": JSON.stringify(channel),
+          "import.meta.env.VITE_OPENRHO_CHANNEL": JSON.stringify(channel),
         },
         worker: {
           format: "es",
@@ -123,8 +172,9 @@ export default [
     },
   },
   dropUnloadedOfficeFiles,
+  excalidrawFontAssets,
   {
-    name: "opencode-desktop:theme-preload",
+    name: "openrho-desktop:theme-preload",
     transformIndexHtml: {
       order: "pre",
       handler: inlineThemePreload,

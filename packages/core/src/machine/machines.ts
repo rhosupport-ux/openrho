@@ -1,7 +1,7 @@
 export * as Machines from "./machines.js"
 
-import { Info, type InviteReach, Name, Status } from "@opencode/schema/machine"
-import { makeGlobalNode } from "@opencode/util/effect/app-node"
+import { Info, type InviteReach, Name, Status } from "@openrho/schema/machine"
+import { makeGlobalNode } from "@openrho/util/effect/app-node"
 import { createHash, randomBytes } from "node:crypto"
 import { eq } from "drizzle-orm"
 import { Cause, Clock, Context, Effect, Layer, Option, Schema, Semaphore } from "effect"
@@ -131,7 +131,7 @@ export interface Interface {
   readonly get: (id: Environment.ID) => Effect.Effect<Environment.Interface, NotFound>
   /** Whether file paths on `id` ignore case by default, from its newest hello; `undefined` when unknown or before any hello. */
   readonly caseInsensitive: (id: Environment.ID) => boolean | undefined
-  /** Records whether this home's Iroh endpoint uses n0's public relays or custom relay servers. */
+  /** Records which relays this home's Iroh endpoint is on. Never called on a home where nobody named one. */
   readonly configureRelays: (mode: RelayMode) => void
   /**
    * Chunk sizing and home-global bulk write gating for a transfer involving `source` and/or `target`.
@@ -167,6 +167,11 @@ export interface Interface {
    * none. The receiving worker writes only the path the home named, and only a file the sender presents its token for.
    */
   readonly copy: (from: File, to: File) => Effect.Effect<void, PeerError>
+  /**
+   * Whether two machines may be linked: only on a home whose person named a relay. A worker is given nothing but the
+   * other one's key, so without a relay it could only ask somebody else's address book where that one is.
+   */
+  readonly linkable: () => boolean
   /** Maps `from`'s loopback port to `to`'s over their peer link, returning the forward's id. */
   readonly forward: (from: Port, to: Port) => Effect.Effect<string, PeerError>
   /** Ends a forward. False when there was no such forward. */
@@ -181,7 +186,7 @@ export interface Interface {
   ) => Effect.Effect<Machine.UpdateResult, UpdateError>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/Machines") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/Machines") {}
 
 const SECRET_BYTES = 32
 const KEY_BYTES = 32
@@ -278,7 +283,7 @@ const layer = Layer.effect(
       public: makeBulkGate("public"),
       custom: makeBulkGate("custom"),
     }
-    let relayMode: RelayMode = "public"
+    let relayMode: RelayMode | undefined
     const forwards = new Map<
       string,
       { readonly from: Machine.Interface; readonly to: Machine.Interface; readonly token: string }
@@ -442,6 +447,11 @@ const layer = Layer.effect(
       Effect.gen(function* () {
         if (fromID === toID)
           return yield* new Machine.PeerFailed({ machine: fromID, reason: "both ends are on the same machine" })
+        if (!relayMode)
+          return yield* new Machine.PeerFailed({
+            machine: fromID,
+            reason: "no relay is named to meet the other machine on",
+          })
         const from = yield* paired(fromID)
         const to = yield* paired(toID)
         const pair = [fromID, toID].toSorted().join(" ")
@@ -543,13 +553,13 @@ const layer = Layer.effect(
             id === undefined
               ? effect
               : Effect.suspend(() => {
-                  const semaphore = isRelayed(id) ? gates[relayMode] : undefined
+                  const semaphore = isRelayed(id) ? gates[relayMode ?? "public"] : undefined
                   return semaphore ? semaphore.withPermits(1)(effect).pipe(Effect.tap(() => Effect.yieldNow)) : effect
                 })
         const relayed = () => [input.source, input.target].some((id) => id !== undefined && isRelayed(id))
         return {
           relayed,
-          chunkBytes: () => relayPolicy(relayed(), relayMode).chunkBytes,
+          chunkBytes: () => relayPolicy(relayed(), relayMode ?? "public").chunkBytes,
           gateRead: gate(input.source, relayReadGates),
           gateWrite: gate(input.target, relayWriteGates),
         }
@@ -652,6 +662,7 @@ const layer = Layer.effect(
         if (!paired) return yield* new UnknownKey()
         return paired[0]
       }),
+      linkable: () => relayMode !== undefined,
       copy: Effect.fn("Machines.copy")(function* (from, to) {
         const shared = yield* link(from.machine, to.machine)
         const grant = token()

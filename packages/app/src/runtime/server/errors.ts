@@ -1,4 +1,5 @@
 import { Predicate } from "effect"
+import { describeError, UNNAMED_PROVIDER } from "@/openrho/errors/errors"
 
 export type ConfigInvalidError = {
   name: "ConfigInvalidError"
@@ -36,21 +37,24 @@ export function formatServerError(cause: unknown, translate?: Translator, fallba
 
   if (isProviderModelNotFoundErrorLike(unwrapped)) return parseReadableProviderModelNotFoundError(unwrapped, translate)
 
-  if (
-    Predicate.isObjectOrArray(unwrapped) &&
-    Predicate.hasProperty(unwrapped, "message") &&
-    Predicate.isString(unwrapped.message) &&
-    unwrapped.message
-  )
-    return unwrapped.message
+  const known =
+    (Predicate.isObjectOrArray(unwrapped) &&
+      Predicate.hasProperty(unwrapped, "message") &&
+      Predicate.isString(unwrapped.message) &&
+      unwrapped.message) ||
+    (cause instanceof Error && cause.message) ||
+    (Predicate.isString(cause) && cause)
 
-  if (cause instanceof Error && cause.message) return cause.message
+  if (!known) return fallback ?? tr(translate, "error.chain.unknown", "Unknown error")
 
-  if (Predicate.isString(cause) && cause) return cause
+  const result = describeError(unwrapped, { translate })
+  const aboutMaker = result.who === result.provider && result.provider !== UNNAMED_PROVIDER
 
-  if (fallback) return fallback
+  // The catalog is for what a maker or this computer said in its own code. Our engine's words were written for a
+  // person already, and say more than a general line about them.
+  if (!aboutMaker && result.who !== "Your computer") return known
 
-  return tr(translate, "error.chain.unknown", "Unknown error")
+  return [result.message, result.quote ? `"${result.quote}"` : undefined, result.action].filter(Boolean).join(" ")
 }
 
 function unwrapNamedError(cause: unknown) {
@@ -121,7 +125,7 @@ function parseReadableProviderModelNotFoundError(errorInput: ProviderModelNotFou
   const m = errorInput.data.modelID.trim()
   const list = (errorInput.data.suggestions ?? []).map((v) => v.trim()).filter(Boolean)
   const body = tr(translator, "error.chain.modelNotFound", `Model not found: ${p}/${m}`, { provider: p, model: m })
-  const tail = tr(translator, "error.chain.checkConfig", "Check your config (opencode.json) provider/model names")
+  const tail = tr(translator, "error.chain.checkConfig", "Check the provider and model names in your settings file")
 
   if (list.length) {
     const suggestions = list.slice(0, 5).join(", ")

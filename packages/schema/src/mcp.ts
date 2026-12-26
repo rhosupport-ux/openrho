@@ -1,7 +1,7 @@
 export * as Mcp from "./mcp.js"
 
 import { Schema } from "effect"
-import { optional, PositiveInt } from "./schema.js"
+import { NonNegativeInt, optional, PositiveInt } from "./schema.js"
 import { IntegrationID } from "./integration-id.js"
 
 export class TimeoutConfig extends Schema.Class<TimeoutConfig>("Mcp.TimeoutConfig")({
@@ -13,6 +13,10 @@ export class TimeoutConfig extends Schema.Class<TimeoutConfig>("Mcp.TimeoutConfi
   }),
   execution: PositiveInt.pipe(optional).annotate({
     description: "Maximum time in milliseconds to wait for MCP tool and prompt execution.",
+  }),
+  idle: NonNegativeInt.pipe(optional).annotate({
+    description:
+      "How long in milliseconds a local server keeps running without being used. It then stops and starts again by itself at the next use, so what it only held in memory is gone. 10 minutes by default, an hour for one that drives a browser page, lets a chat choose the project or starts processes and connections. 0 keeps it running.",
   }),
 }) {}
 
@@ -38,7 +42,7 @@ export class LocalConfig extends Schema.Class<LocalConfig>("Mcp.LocalConfig")({
   protocol: Protocol.pipe(optional),
   pool: Schema.Boolean.pipe(optional).annotate({
     description:
-      'Share one connection to this server across every directory that configures it identically, instead of one per directory. Only connections that negotiate the 2026-07-28 revision are shared; an unset "protocol" becomes "auto", and "legacy" never shares. Defaults to false.',
+      'Run this server once instead of once per directory. By default a server from your own settings runs once on this computer, in your home folder, and one from a project\'s settings once per project, in the folder that holds those settings; files it writes beside itself land there. One that asks for the project\'s folder, drives a browser page, lets a chat choose the project, starts processes and connections or has a relative "cwd" keeps one per directory. Set false to run one in every directory that uses it.',
   }),
 }) {}
 
@@ -116,6 +120,14 @@ export const SubscriptionStatus = Schema.Union([
 ]).annotate({ identifier: "Mcp.SubscriptionStatus" })
 export type SubscriptionStatus = typeof SubscriptionStatus.Type
 
+/** What the person chose for a connector: "allow" works unasked, "ask" asks before each use, "never" is not used. */
+export const Choice = Schema.Literals(["allow", "ask", "never"]).annotate({ identifier: "Mcp.Choice" })
+export type Choice = typeof Choice.Type
+
+/** "reads" holds until the person chooses: it reads freely and asks before a change. */
+export const May = Schema.Literals(["allow", "ask", "never", "reads"]).annotate({ identifier: "Mcp.May" })
+export type May = typeof May.Type
+
 export interface Server extends Schema.Schema.Type<typeof Server> {}
 export const Server = Schema.Struct({
   name: Schema.String,
@@ -125,6 +137,12 @@ export const Server = Schema.Struct({
   // Set for remote servers registered as OAuth integrations; lets clients act on the right integration
   // without matching by name, which could collide with provider or plugin integrations.
   integrationID: optional(IntegrationID),
+  // Where a remote server is reached, without its path or query, which can hold a key. Absent for a local one.
+  origin: optional(Schema.String),
+  // How many tools it brings, once it said so.
+  tools: optional(Schema.Finite),
+  // What the person lets it do; set where a list is read over the API.
+  may: optional(May),
 }).annotate({ identifier: "Mcp.Server" })
 
 export interface Resource extends Schema.Schema.Type<typeof Resource> {}
@@ -178,6 +196,18 @@ export const ResourceContent = Schema.Struct({
   contents: Schema.Array(ResourceContentPart),
 }).annotate({ identifier: "Mcp.ResourceContent" })
 
+/** The person's own apps the app has a card for, by their name at the connector. */
+export const PersonalApp = Schema.Literals(["gmail", "googlecalendar", "googledrive", "slack", "github", "notion", "canva"])
+export type PersonalApp = typeof PersonalApp.Type
+
+/** One of the person's apps at a connector: connected, or the page where they say yes. */
+export type AppConnection = typeof AppConnection.Type
+export const AppConnection = Schema.Struct({
+  app: Schema.String,
+  status: Schema.Literals(["active", "none", "initiated", "failed"]),
+  url: optional(Schema.String),
+}).annotate({ identifier: "Mcp.AppConnection" })
+
 /** The MCP Apps extension, which servers check before attaching views to their tools. */
 export const APP_EXTENSION = "io.modelcontextprotocol/ui"
 /** The type of an MCP App's view, an HTML document. */
@@ -191,3 +221,16 @@ export const AppCallResult = Schema.Struct({
   structuredContent: optional(Schema.Json),
   _meta: optional(Meta),
 }).annotate({ identifier: "Mcp.AppCallResult" })
+
+/** One of the person's connectors as a chat of the Chat side has it: off until it is turned on there. */
+export interface ChatConnector extends Schema.Schema.Type<typeof ChatConnector> {}
+export const ChatConnector = Schema.Struct({
+  server: Schema.String,
+  name: Schema.String,
+  does: optional(Schema.String),
+  /** Only a connected one can be used. */
+  connected: Schema.Boolean,
+  on: Schema.Boolean,
+  /** What its tools add to every step while it is on. */
+  tokens: Schema.Finite,
+}).annotate({ identifier: "Mcp.ChatConnector" })

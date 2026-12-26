@@ -5,6 +5,7 @@ import pkg from "electron-updater"
 import { Effect } from "effect"
 import { configureClient } from "./client"
 import type { Platform } from "./machine"
+import { patient } from "./signature"
 
 const updateClient = pkg.autoUpdater
 
@@ -48,6 +49,10 @@ export const make = Effect.fn("Updater.platform")(function* (
     debug: (...args) => runFork(Effect.logDebug(...args)),
   }
   configureClient(updateClient, { channel, version: app.getVersion(), installOnQuit: options.installOnQuit })
+
+  // Windows only: app-update.yml names the publisher an update must be signed by (desktop/script/update-config.ts).
+  if (updateClient instanceof pkg.NsisUpdater)
+    updateClient.verifyUpdateCodeSignature = patient(updateClient.verifyUpdateCodeSignature)
   yield* Effect.logInfo("auto updater configured", {
     channel: updateClient.channel,
     allowPrerelease: updateClient.allowPrerelease,

@@ -1,7 +1,7 @@
-import type { CommandApi } from "@opencode/client/promise/api"
-import type { PromptInput } from "@opencode/schema/prompt-input"
-import type { Session } from "@opencode/schema/session"
-import type { SessionInbox } from "@opencode/schema/session-inbox"
+import type { CommandApi } from "@openrho/client/promise/api"
+import type { PromptInput } from "@openrho/schema/prompt-input"
+import type { Session } from "@openrho/schema/session"
+import type { SessionInbox } from "@openrho/schema/session-inbox"
 import type { Transform } from "./registration.js"
 
 export interface CommandInvocation {

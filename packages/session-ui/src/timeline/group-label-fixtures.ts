@@ -1,4 +1,4 @@
-import type { SessionMessageAssistantReasoning, SessionMessageAssistantTool } from "@opencode/client/promise"
+import type { SessionMessageAssistantReasoning, SessionMessageAssistantTool } from "@openrho/client/promise"
 import { labTool } from "../lab/current-session-scenarios"
 
 // Representative groups whose labels the timeline tests pin.

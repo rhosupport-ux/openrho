@@ -1,5 +1,5 @@
 import { render } from "solid-js/web"
-import { createSignal } from "solid-js"
+import { createMemo, createSignal } from "solid-js"
 import type { SelectedLineRange } from "@pierre/diffs"
 import { File } from "../src/components/file"
 import { normalize } from "../src/components/session-diff"
@@ -38,6 +38,8 @@ export const controls = {
   sameHost: () =>
     first !== null && first === document.querySelector("[data-testid='file-viewer-fixture'] diffs-container"),
   clearDiff: () => {},
+  /** Hands the diff viewer new contents, as when an agent edits the file: the view is built again. */
+  editDiff: () => {},
   /** The inline min-height the viewer pins on its container while a draw replaces rows. */
   pinnedHeight: () =>
     document.querySelector<HTMLElement>("[data-testid='file-viewer-fixture'] div:has(> diffs-container)")?.style
@@ -92,12 +94,16 @@ export function mountChangingDiff(lines: number) {
 }
 
 export function mountDiffViewer(lines: number) {
-  const view = normalize({ file: "a.ts", before: source(lines), after: source(lines, 1), additions: 0, deletions: 0 })
+  const [revision, setRevision] = createSignal(1)
+  controls.editDiff = () => setRevision((value) => value + 1)
+  const view = createMemo(() =>
+    normalize({ file: "a.ts", before: source(lines), after: source(lines, revision()), additions: 0, deletions: 0 }),
+  )
   render(
     () => (
       <File
         mode="diff"
-        fileDiff={view.fileDiff}
+        fileDiff={view().fileDiff}
         diffStyle="unified"
         expandUnchanged
         enableLineSelection

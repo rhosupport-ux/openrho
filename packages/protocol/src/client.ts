@@ -6,12 +6,12 @@ import { HttpApiMiddleware } from "effect/http-api"
 import type { EventGroup } from "./groups/event.js"
 
 class LocationMiddleware extends HttpApiMiddleware.Service<LocationMiddleware>()(
-  "@opencode/client/LocationMiddleware",
+  "@openrho/client/LocationMiddleware",
   { error: [LocationNotFoundError] },
 ) {}
 
 class SessionLocationMiddleware extends HttpApiMiddleware.Service<SessionLocationMiddleware>()(
-  "@opencode/client/SessionLocationMiddleware",
+  "@openrho/client/SessionLocationMiddleware",
   { error: [InvalidRequestError, SessionNotFoundError, LocationNotFoundError] },
 ) {}
 
@@ -36,12 +36,19 @@ export const ClientApi: ClientApiShape = makeDefaultApi({
 export const groupNames = {
   "server.server": "server",
   "server.debug": "debug",
+  "server.keyDoor": "keyDoor",
+  "server.github": "github",
+  "server.sharing": "sharing",
+  "server.localModel": "localModel",
+  "server.machineMemory": "machineMemory",
+  "server.noticeRules": "noticeRules",
   "server.migration": "migration",
   "server.rhobear": "rhobear",
   "server.location": "location",
   "server.agent": "agent",
   "server.plugin": "plugin",
   "server.session": "session",
+  "server.nextAsks": "nextAsks",
   "server.message": "message",
   "server.model": "model",
   "server.generate": "generate",
@@ -55,6 +62,9 @@ export const groupNames = {
   "server.credential": "credential",
   "server.form": "form",
   "server.permission": "permission",
+  "server.guard": "guard",
+  "server.question": "question",
+  "server.room": "room",
   "server.fs": "file",
   "server.command": "command",
   "server.skill": "skill",

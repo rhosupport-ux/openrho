@@ -2,15 +2,16 @@ import { Option, Schema } from "effect"
 import { createSignal, onCleanup, Show, untrack } from "solid-js"
 import { makeEventListener } from "@solid-primitives/event-listener"
 import { createResizeObserver } from "@solid-primitives/resize-observer"
-import { createKeyed, type FileContent } from "@opencode/plugin/gui"
-import { FileSearchBar } from "@opencode/session-ui/file-search"
+import { createKeyed, type FileContent } from "@openrho/plugin/gui"
+import { FileSearchBar } from "@openrho/session-ui/file-search"
+import { onceGone } from "@openrho/session-ui/pierre/file-find"
 
 const HIT = "file-preview-find"
 
 const ACTIVE = "file-preview-find-current"
 
 /** Marks messages between the bar and the script it adds to an HTML preview. */
-const CHANNEL = "opencode-file-find"
+const CHANNEL = "openrho-file-find"
 
 /** The open bar: what it searches, the query, and the active match out of `count`. */
 type PreviewFindState = {
@@ -174,6 +175,8 @@ export function createPreviewFind(input: { root: () => HTMLElement | undefined; 
       })
 
       if (root) observer.observe(root, { childList: true, subtree: true, characterData: true })
+
+      if (root) onceGone(root, close)
       const reposition = () => update({ pos: position(el) })
       makeEventListener(window, "resize", reposition, { passive: true })
       createResizeObserver(el, reposition)
@@ -206,7 +209,9 @@ export function createPreviewFind(input: { root: () => HTMLElement | undefined; 
         return
       }
 
-      if (event.key !== "Enter") return
+      const step = event.key === "Enter" || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "g")
+
+      if (!step) return
       event.preventDefault()
       next(event.shiftKey ? -1 : 1)
     },
@@ -316,8 +321,8 @@ function frameFind(channel: string) {
     const api = CSS.highlights
 
     if (data.op === "clear") {
-      api?.delete("opencode-file-find")
-      api?.delete("opencode-file-find-current")
+      api?.delete("openrho-file-find")
+      api?.delete("openrho-file-find-current")
 
       return
     }
@@ -345,17 +350,17 @@ function frameFind(channel: string) {
     const index = ranges.length === 0 ? 0 : Math.min(Math.max(data.index, 0), ranges.length - 1)
     const active = ranges[index]
     sheet.replaceSync(
-      `::highlight(opencode-file-find){background-color:${data.marks?.hit}}::highlight(opencode-file-find-current){background-color:${data.marks?.active}}`,
+      `::highlight(openrho-file-find){background-color:${data.marks?.hit}}::highlight(openrho-file-find-current){background-color:${data.marks?.active}}`,
     )
 
     if (!document.adoptedStyleSheets.includes(sheet))
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
 
     if (api) {
-      api.set("opencode-file-find", new Highlight(...ranges.filter((range) => range !== active)))
+      api.set("openrho-file-find", new Highlight(...ranges.filter((range) => range !== active)))
 
-      if (active) api.set("opencode-file-find-current", new Highlight(active))
-      else api.delete("opencode-file-find-current")
+      if (active) api.set("openrho-file-find-current", new Highlight(active))
+      else api.delete("openrho-file-find-current")
     }
 
     active?.startContainer.parentElement?.scrollIntoView({ block: "center", inline: "nearest" })

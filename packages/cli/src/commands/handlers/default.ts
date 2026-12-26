@@ -1,5 +1,5 @@
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { Global } from "@opencode/util/global"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { Global } from "@openrho/util/global"
 import { Commands } from "../commands"
 import { Runtime } from "../../framework/runtime"
 import { Config } from "../../config"
@@ -8,11 +8,11 @@ import { CliError } from "effect/cli"
 import { ServerConnection } from "../../services/server-connection"
 import { Updater } from "../../services/updater"
 import { UpdatePreflight } from "../../services/update-preflight"
-import { Npm } from "@opencode/util/npm"
-import { OPENCODE_ARTIFACT, OPENCODE_CHANNEL, OPENCODE_HIGHLIGHTS, OPENCODE_VERSION } from "../../version"
+import { Npm } from "@openrho/util/npm"
+import { OPENRHO_ARTIFACT, OPENRHO_CHANNEL, OPENRHO_HIGHLIGHTS, OPENRHO_VERSION } from "../../version"
 import { Env } from "../../env"
-import { Service } from "@opencode/client/effect/service"
-import { OpenCode } from "@opencode/client/promise"
+import { Service } from "@openrho/client/effect/service"
+import { OpenRho } from "@openrho/client/promise"
 import { findSession } from "../../session-target"
 import { errorMessage } from "../../util/error"
 
@@ -26,7 +26,31 @@ export default Runtime.handler(Commands, (input) =>
         Effect.map((info) => info.type === "Directory"),
         Effect.orElseSucceed(() => false),
       )
-      // `opencode login` reads as a mistyped command more often than a directory, so answer with help, not ENOENT.
+      // `openrho login` reads as a mistyped command more often than a directory, so answer with help, not ENOENT.
+      // A short name of one of the person's own terminals, such as `rho claude-a`. Not for scripts: it needs a window.
+      if (!isDirectory && process.stdin.isTTY && process.stdout.isTTY && !input.standalone) {
+        const name = requestedDirectory.toLowerCase()
+        const { enter, known, NAME } = yield* Effect.promise(() => import("./terminal"))
+        // No server is looked for, or started, for a word that is no name; one that does not answer knows none.
+        const client = NAME.test(name)
+          ? yield* ServerConnection.resolve({ server: requestedServer }).pipe(
+              Effect.map(({ endpoint }) =>
+                OpenRho.make({ baseUrl: endpoint.url, headers: Service.headers(endpoint) }),
+              ),
+              Effect.flatMap((client) =>
+                Effect.tryPromise(async () => ((await known(client, name)) ? client : undefined)),
+              ),
+              Effect.orElseSucceed(() => undefined),
+            )
+          : undefined
+        const entered =
+          client &&
+          (yield* Effect.tryPromise({
+            try: () => enter(client, name),
+            catch: (cause) => new Error(errorMessage(cause)),
+          }))
+        if (entered) return
+      }
       if (!isDirectory)
         return yield* new CliError.ShowHelp({
           commandPath: [Commands.name],
@@ -60,7 +84,7 @@ export default Runtime.handler(Commands, (input) =>
       },
     }).pipe(
       Effect.tapError(() =>
-        Effect.promise(() => preflight.fail("OpenCode update could not start the new background service")),
+        Effect.promise(() => preflight.fail("The OpenRho update could not start the new background service")),
       ),
     )
     const session = Option.getOrUndefined(input.session)
@@ -69,7 +93,10 @@ export default Runtime.handler(Commands, (input) =>
       session !== undefined &&
       (yield* Effect.tryPromise({
         try: () =>
-          findSession(OpenCode.make({ baseUrl: server.endpoint.url, headers: Service.headers(server.endpoint) }), session),
+          findSession(
+            OpenRho.make({ baseUrl: server.endpoint.url, headers: Service.headers(server.endpoint) }),
+            session,
+          ),
         catch: (cause) => new Error(errorMessage(cause)),
       })) !== undefined
     // Before the first conversation, offer the sessions Claude Code and Codex left on this machine.
@@ -113,13 +140,13 @@ export default Runtime.handler(Commands, (input) =>
     const runFork = Effect.runForkWith(context)
     const runPromise = Effect.runPromiseWith(context)
     const service = server.service
-    const { run } = yield* Effect.promise(() => import("@opencode/tui"))
+    const { run } = yield* Effect.promise(() => import("@openrho/tui"))
     yield* run({
       app: {
-        name: process.env.OPENCODE_CLIENT ?? OPENCODE_ARTIFACT,
-        version: OPENCODE_VERSION,
-        channel: process.env.OPENCODE_TUI_CHANNEL ?? OPENCODE_CHANNEL,
-        highlights: OPENCODE_HIGHLIGHTS,
+        name: process.env.OPENRHO_CLIENT ?? OPENRHO_ARTIFACT,
+        version: OPENRHO_VERSION,
+        channel: process.env.OPENRHO_TUI_CHANNEL ?? OPENRHO_CHANNEL,
+        highlights: OPENRHO_HIGHLIGHTS,
       },
       server: {
         endpoint: server.endpoint,

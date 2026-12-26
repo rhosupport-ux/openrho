@@ -1,14 +1,18 @@
 import entries from "./catalog.json"
 
-export const categories = ["All", "MCP servers", "Plugins", "Skills", "Agents"] as const
-export type Category = (typeof categories)[number]
+export type Category = "MCP servers" | "Plugins" | "Skills" | "Agents"
+
 export type Listing = {
   id: string
   name: string
   author: string
   license: string
-  category: Exclude<Category, "All">
+  category: Category
   description: string
+  /** What it does, in a person's words. */
+  line: string
+  /** The registry catalogue's category names, so the big public list can share the chips. */
+  topic: string
   source: string
   setup: string
   /** Exact package version, or absent for a vendor-hosted server. */
@@ -16,39 +20,36 @@ export type Listing = {
   package?: string
   /** The vendor's own hosted MCP endpoint; such a listing has no package to pin. */
   url?: string
+  /** Works without an account at the vendor's. */
+  open?: boolean
+  /** The vendor refuses our app today (Figma answers its registration with 403): shown as not yet, never offered. */
+  closed?: boolean
 }
 
+// SAFETY: catalog.json ships with the app; catalog.test.ts checks every entry has the fields Listing names.
 export const catalog = entries as Listing[]
 
-export function filterCatalog(query: string, category: Category) {
-  const term = query.trim().toLowerCase()
-  return catalog.filter((item) =>
-    (category === "All" || item.category === category) &&
-    [item.name, item.author, item.description, item.license, item.category].join(" ").toLowerCase().includes(term),
+export const topics = [...new Set(catalog.map((item) => item.topic))].sort()
+
+/** `topic` is one of `topics`, or absent for every listing. */
+export function filterCatalog(query: string, topic?: string) {
+  return catalog.filter(
+    (item) => (!topic || item.topic === topic) && matches(query, [item.name, item.author, item.line, item.description]),
   )
+}
+
+export function matches(query: string, words: string[]) {
+  return words.join(" ").toLowerCase().includes(query.trim().toLowerCase())
 }
 
 export const serverName = (item: Listing) => "market-" + item.id
 
 export function runtimeConfig(item: Listing) {
   if (item.category !== "MCP servers") return
+
   if (item.url) return { type: "remote" as const, url: item.url, disabled: true }
+
   if (!item.package) return
+
   return { type: "local" as const, command: ["npx", "-y", item.package + "@" + item.version], disabled: true }
-}
-
-export function configSnippet(item: Listing) {
-  const config = runtimeConfig(item)
-  if (!config) return
-  return JSON.stringify({ mcp: { servers: { [serverName(item)]: config } } }, null, 2)
-}
-
-/**
- * The credential ID the runtime gives a hosted entry: "mcp_" + the first 16 hex digits of sha1(name NUL url)
- * (core/src/mcp/index.ts). Marketplace uses it to recognise the remote entry it added, which always carries one.
- */
-export async function hostedIntegrationID(item: Listing) {
-  if (!item.url) return
-  const digest = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(serverName(item) + "\u0000" + item.url))
-  return "mcp_" + [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("").slice(0, 16)
 }

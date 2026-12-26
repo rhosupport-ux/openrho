@@ -159,7 +159,7 @@ for (const newTimeline of [false, true]) {
 
           return {
             name: (element.getAttribute("aria-label") ?? element.textContent ?? "").trim().replace(/\s+/g, " "),
-            // OpenCode's tool header is a disclosure button; OpenRho's step card is a native <details> summary.
+            // upstream's tool header is a disclosure button; OpenRho's step card is a native <details> summary.
             tool: element.matches("button[aria-expanded], summary"),
             hidden: element.closest('[aria-hidden="true"]') !== null,
             shown:
@@ -213,8 +213,8 @@ for (const visible of [false, true]) {
 
     for (const item of meta) {
       // A delivered message keeps its hidden Pending label in the DOM, so read only the rendered text.
-      if (visible) await expect(item).toContainText(/^Build\s*·/, { useInnerText: true })
-      else await expect(item).not.toContainText("Build")
+      if (visible) await expect(item).toContainText(/^Rho\s*·/, { useInnerText: true })
+      else await expect(item).not.toContainText("Rho")
     }
   })
 }

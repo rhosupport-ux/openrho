@@ -1,0 +1,18 @@
+/* The Listen bar. Load after tokens.css, components.css (.rb-iconbtn and .rb-chip give it hover and press) and
+   motion/motion.css. */
+.rb-listen-bar, .rb-listen-more { display: flex; align-items: center; gap: var(--rb-space-1); min-width: 0; }
+.rb-listen-bar { width: fit-content; max-width: 100%; border-radius: var(--rb-radius-pill); color: var(--rb-ink); font-size: var(--rb-size-s); transition: background-color var(--rb-motion-quick) var(--rb-motion-ease-out); }
+.rb-listen-bar:not([data-state="closed"]) { background: var(--rb-card); }
+/* shut, the play sign itself stands on the text's edge (12 px of button and 6 px of drawing before it); open, the bar does */
+.rb-listen-bar[data-state="closed"] { margin-inline-start: -18px; }
+.rb-listen-bar [hidden] { display: none; }
+.rb-listen-bar button { flex: none; min-width: var(--rb-tap); height: var(--rb-tap); }
+.rb-listen-bar button:focus-visible { outline: 0; box-shadow: var(--rb-focus); }
+.rb-listen-speed { justify-content: center; background: none; font-variant-numeric: tabular-nums; }
+.rb-listen-time, .rb-listen-said { color: var(--rb-muted); }
+.rb-listen-time { flex: none; font-variant-numeric: tabular-nums; }
+.rb-listen-said { min-width: 0; }
+@media (forced-colors: active) {
+  .rb-listen-bar:not([data-state="closed"]) { border: 1px solid ButtonBorder; }
+  .rb-listen-bar button:focus-visible { outline: 2px solid Highlight; }
+}

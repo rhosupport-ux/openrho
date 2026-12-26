@@ -1,19 +1,16 @@
-//! Commands delegated to `opencode` inherit the arguments, stdio and exit status. Remote access uses the TypeScript
-//! command because it owns the OpenTunnel SDK.
+//! Commands delegated to `openrho` inherit the arguments, stdio and exit status. Letting the phone in uses the
+//! TypeScript command because it owns the RHOBEAR account.
 
 use std::ffi::OsString;
 use std::io;
-use std::path::Path;
 use std::process::{Child, Command, ExitStatus};
-
-use opencode_local::paths::Paths;
 
 use crate::ts_command::TsCommand;
 
 /// The TypeScript binary could not be started.
 #[derive(Debug, thiserror::Error)]
 #[error(
-    "Failed to start {program}: {source}. Install opencode or set {var} to the TypeScript opencode binary.",
+    "Failed to start {program}: {source}. Install openrho or set {var} to the TypeScript openrho binary.",
     var = TsCommand::VAR
 )]
 pub struct StartError {
@@ -38,7 +35,7 @@ pub fn exec(command: &TsCommand, args: impl IntoIterator<Item = OsString>) -> St
     #[cfg(windows)]
     {
         // Children do not inherit the handler, so it can go first and leave no gap before the wait.
-        let _ = opencode_util::win::ignore_interrupts();
+        let _ = openrho_util::win::ignore_interrupts();
         match process.status() {
             Ok(status) => std::process::exit(exit_code(status)),
             Err(source) => start_error(command, source),
@@ -56,32 +53,6 @@ pub fn forward() -> StartError {
 /// a signal can wait for the child to finish its own teardown first.
 pub fn spawn(command: &TsCommand, args: impl IntoIterator<Item = OsString>) -> Result<Child, StartError> {
     build(command, args).spawn().map_err(|source| start_error(command, source))
-}
-
-/// Starts `opencode service set remote true` in the foreground. The child creates the tunnel, stops the service and
-/// saves the route.
-pub fn enable_remote(command: &TsCommand) -> Result<Child, StartError> {
-    spawn(command, ["service", "set", "remote", "true"].map(OsString::from))
-}
-
-/// Returns the route hostname once the OpenTunnel token, key, certificate and chain are present.
-pub fn tunnel_hostname(paths: &Paths, route: &str) -> io::Result<Option<String>> {
-    let data_home = paths.data.parent().unwrap_or(&paths.data);
-    let root = data_home.join("opentunnel").join("default");
-    let Some(metadata) = read_optional(&root.join("tunnel.json"))? else { return Ok(None) };
-    for name in ["token", "private-key.pem", "certificate.pem", "chain.pem"] {
-        let content = read_optional(&root.join(name))?;
-        // The SDK accepts an empty chain but no empty token, key, or certificate.
-        if content.is_none_or(|content| content.is_empty() && name != "chain.pem") {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "Incomplete tunnel identity for default"));
-        }
-    }
-    let hostname = serde_json::from_str::<serde_json::Value>(&metadata)
-        .map_err(io::Error::other)?
-        .get("hostname")
-        .and_then(serde_json::Value::as_str)
-        .map(|hostname| format!("{route}.{hostname}"));
-    Ok(hostname)
 }
 
 /// The process exit code for a child's status: its code, else `128 + signal` as a shell reports it.
@@ -106,30 +77,24 @@ fn start_error(command: &TsCommand, source: io::Error) -> StartError {
     StartError { program: command.program.to_string_lossy().into_owned(), source }
 }
 
-fn read_optional(path: &Path) -> io::Result<Option<String>> {
-    match std::fs::read_to_string(path) {
-        Ok(content) => Ok(Some(content)),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error),
-    }
-}
-
 #[cfg(all(test, unix))]
 mod tests {
+    use std::path::Path;
+
     use super::*;
 
     fn script(dir: &Path, body: &str) -> TsCommand {
-        let path = dir.join("opencode");
+        let path = dir.join("openrho");
         crate::ts_command::write_script(&path, &format!("#!/bin/sh\n{body}\n"));
         TsCommand::new(path)
     }
 
     #[test]
     fn the_child_gets_the_arguments_and_reports_its_exit_code() {
-        let dir = opencode_util::temp::tempdir().unwrap();
+        let dir = openrho_util::temp::tempdir().unwrap();
         let log = dir.path().join("args");
         let command = script(dir.path(), &format!("printf '%s\\n' \"$@\" > '{}'\nexit 3", log.display()));
-        let status = enable_remote(&command).unwrap().wait().unwrap();
+        let status = spawn(&command, ["service", "set", "remote", "true"].map(OsString::from)).unwrap().wait().unwrap();
         assert_eq!(exit_code(status), 3);
         assert_eq!(std::fs::read_to_string(&log).unwrap(), "service\nset\nremote\ntrue\n");
         let killed = script(dir.path(), "kill -9 $$");
@@ -139,40 +104,15 @@ mod tests {
 
     #[test]
     fn a_missing_binary_names_the_variable() {
-        let error = spawn(&TsCommand::new("/nonexistent/opencode"), []).unwrap_err();
+        let error = spawn(&TsCommand::new("/nonexistent/openrho"), []).unwrap_err();
         assert!(
-            error.to_string().starts_with("Failed to start /nonexistent/opencode: No such file or directory"),
+            error.to_string().starts_with("Failed to start /nonexistent/openrho: No such file or directory"),
             "{error}"
         );
         assert!(
-            error.to_string().ends_with("Install opencode or set OPENCODE_TS_BIN to the TypeScript opencode binary.")
+            error.to_string().ends_with("Install openrho or set OPENRHO_TS_BIN to the TypeScript openrho binary.")
         );
-        let error = exec(&TsCommand::new("/nonexistent/opencode"), []);
+        let error = exec(&TsCommand::new("/nonexistent/openrho"), []);
         assert!(error.to_string().starts_with("Failed to start"));
-    }
-
-    #[test]
-    fn the_tunnel_hostname_needs_a_complete_identity() {
-        let dir = opencode_util::temp::tempdir().unwrap();
-        let paths = Paths::from_vars(|name| match name {
-            "HOME" => Some(dir.path().into()),
-            _ => None,
-        })
-        .unwrap();
-        assert_eq!(tunnel_hostname(&paths, "r1").unwrap(), None);
-        let root = dir.path().join(".local/share/opentunnel/default");
-        std::fs::create_dir_all(&root).unwrap();
-        std::fs::write(
-            root.join("tunnel.json"),
-            r#"{"id":"t","hostname":"abc.opentunnel.dev","certificateExpiry":"2027-01-01T00:00:00.000Z"}"#,
-        )
-        .unwrap();
-        let error = tunnel_hostname(&paths, "r1").unwrap_err();
-        assert_eq!(error.to_string(), "Incomplete tunnel identity for default");
-        for name in ["token", "private-key.pem", "certificate.pem"] {
-            std::fs::write(root.join(name), "x").unwrap();
-        }
-        std::fs::write(root.join("chain.pem"), "").unwrap();
-        assert_eq!(tunnel_hostname(&paths, "r1").unwrap().as_deref(), Some("r1.abc.opentunnel.dev"));
     }
 }

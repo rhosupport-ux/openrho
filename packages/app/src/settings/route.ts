@@ -5,16 +5,19 @@ export type SettingsRootTab =
   | "appearance"
   | "notifications"
   | "shortcuts"
+  | "voice"
   | "projects"
   | "workspaces"
+  | "memory-disk"
   | "providers"
   | "models"
   | "roles"
   | "secrets"
-  | "extensions"
+  | "guard"
   | "servers"
   | "experimental"
   | "about"
+  | "meet"
 
 declare const pluginTab: unique symbol
 
@@ -22,20 +25,12 @@ declare const pluginTab: unique symbol
 export type SettingsPluginTab = string & { readonly [pluginTab]: true }
 
 /** Root pages that show one server's settings: the selected server, or the default one. */
-export type SettingsServerTab =
-  | "projects"
-  | "workspaces"
-  | "providers"
-  | "models"
-  | "roles"
-  | "secrets"
-  | "extensions"
+export type SettingsServerTab = "projects" | "workspaces" | "providers" | "models" | "roles" | "secrets" | "guard"
 
-export type SettingsProjectTab = "general" | "workspaces" | "extensions"
+export type SettingsProjectTab = "general" | "workspaces" | "languages"
 
 type SettingsViewState = {
   target?: string
-  subtab?: "mcps" | "plugins" | "skills" | "lsps"
   searchActivation?: number
 }
 
@@ -59,29 +54,25 @@ const rootTabs: Record<SettingsRootTab, true> = {
   appearance: true,
   notifications: true,
   shortcuts: true,
+  voice: true,
   projects: true,
   workspaces: true,
+  "memory-disk": true,
   providers: true,
   models: true,
   roles: true,
   secrets: true,
-  extensions: true,
+  guard: true,
   servers: true,
   experimental: true,
   about: true,
+  meet: true,
 }
 
 const projectTabs: Record<SettingsProjectTab, true> = {
   general: true,
   workspaces: true,
-  extensions: true,
-}
-
-const subtabs: Record<NonNullable<SettingsView["subtab"]>, true> = {
-  mcps: true,
-  plugins: true,
-  skills: true,
-  lsps: true,
+  languages: true,
 }
 
 export function parseSettingsView(
@@ -93,24 +84,15 @@ export function parseSettingsView(
   const tab = params.get("tab") ?? "general"
   const server = params.get("server") ?? undefined
   const project = params.get("project")
-  const subtab = params.get("subtab")
-  const nested = subtab && isSubtab(subtab) && tab === "extensions" ? subtab : undefined
 
-  if (project && server && isProjectTab(tab))
-    return { type: "project", server, project, tab, subtab: nested, ...transient }
+  if (project && server && isProjectTab(tab)) return { type: "project", server, project, tab, ...transient }
 
   // Links to a server's own page, which the Servers page replaced, name a server without a tab.
   if (!project && server && !params.has("tab")) return { type: "root", tab: "servers", server, ...transient }
 
-  // The desktop's Plugins page is now the Plugins tab of Extensions, so links to it and `layout.settings("plugins")`
-  // land there.
-  if (!project && tab === "plugins") return { type: "root", tab: "extensions", server, subtab: "plugins", ...transient }
+  if (!project && isRootTab(tab)) return { type: "root", tab, server, ...transient }
 
-  if (!project && isRootTab(tab))
-    return { type: "root", tab, server, subtab: nested === "lsps" ? undefined : nested, ...transient }
-
-  if (!project && pluginTabs && isPluginTab(tab, pluginTabs))
-    return { type: "root", tab, server, subtab: undefined, ...transient }
+  if (!project && pluginTabs && isPluginTab(tab, pluginTabs)) return { type: "root", tab, server, ...transient }
 
   return { type: "root", tab: "general", ...transient }
 }
@@ -125,7 +107,6 @@ export function settingsViewUrl(view: SettingsView) {
   // A server without a tab names the Servers page, so a root view with a server always names its tab.
   if (view.tab !== "general" || (view.type === "root" && view.server)) params.set("tab", view.tab)
 
-  if (view.tab === "extensions" && view.subtab) params.set("subtab", view.subtab)
   const search = params.toString()
 
   return search ? `/settings?${search}` : "/settings"
@@ -164,8 +145,4 @@ export function isPluginTab(value: string, tabs: ReadonlySet<string>): value is 
 
 export function isProjectTab(value: string): value is SettingsProjectTab {
   return Object.hasOwn(projectTabs, value)
-}
-
-function isSubtab(value: string): value is NonNullable<SettingsView["subtab"]> {
-  return Object.hasOwn(subtabs, value)
 }

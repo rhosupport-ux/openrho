@@ -1,5 +1,5 @@
-import { define } from "@opencode/plugin/effect/plugin"
-import type { Entry } from "@opencode/schema/config"
+import { define } from "@openrho/plugin/effect/plugin"
+import type { Entry } from "@openrho/schema/config"
 import { Duration, Effect, FiberHandle, FiberSet, Option, Schedule, type Schema, Semaphore, Stream } from "effect"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { Config } from "../../config.js"
@@ -25,6 +25,11 @@ export type LocalModel = {
 // only delays when the models appear.
 const requestTimeout = "15 seconds"
 
+const listening = new Set<(providerID: string) => void>()
+
+/** Looks at once at what a program on this computer has, instead of at the next round. */
+export const rediscover = (providerID: string) => listening.forEach((look) => look(providerID))
+
 export type LocalDiscoveryClient = ReturnType<typeof createClient>
 
 export function createLocalProviderPlugin<Discovered>(input: {
@@ -32,6 +37,8 @@ export function createLocalProviderPlugin<Discovered>(input: {
   readonly providerID: string
   readonly name: string
   readonly origin: string
+  /** A runner of our own picks its port and key when it starts: asked before each look, gone when it answers nothing. */
+  readonly find?: () => Promise<{ readonly origin: string; readonly apiKey: string } | undefined>
   readonly stripPathSuffix?: RegExp
   readonly discover: (client: LocalDiscoveryClient) => Effect.Effect<readonly Discovered[], unknown>
   readonly model: (item: NoInfer<Discovered>) => LocalModel
@@ -67,7 +74,7 @@ export function createLocalProviderPlugin<Discovered>(input: {
           providers.update(input.providerID, (provider) => {
             provider.name = input.name
             provider.activation = "enabled"
-            provider.package = "@opencode/ai/providers/openai-compatible"
+            provider.package = "@openrho/ai/providers/openai-compatible"
             provider.settings = {
               baseURL: source.current.baseURL,
               provider: input.providerID,
@@ -89,7 +96,7 @@ export function createLocalProviderPlugin<Discovered>(input: {
               if (typeof spec.context === "number" && spec.context > 0) model.limit.context = spec.context
               if (spec.type !== "decision") return
               model.type = "decision"
-              model.package = "@opencode/ai/providers/openai-compatible/decisions"
+              model.package = "@openrho/ai/providers/openai-compatible/decisions"
               model.capabilities.output = ["decision"]
             })
           }
@@ -121,7 +128,22 @@ export function createLocalProviderPlugin<Discovered>(input: {
           )
         })
 
+        const locate = Effect.fnUntraced(function* () {
+          if (!input.find || remote) return
+          const at = yield* Effect.promise(input.find)
+          if (at?.apiKey === source.current.apiKey && (!at || source.current.root === new URL(at.origin).href)) return
+          source.current = at
+            ? { ...configured([], input.providerID, at.origin, suffix), apiKey: at.apiKey }
+            : configured([], input.providerID, undefined, suffix)
+          if (at || loaded.models.length === 0) return
+          loaded.models = []
+          loaded.hash = "[]"
+          yield* ctx.integration.reload()
+          yield* ctx.provider.reload()
+        })
+
         const refresh = Effect.fn("LocalProviderPlugin.refresh")(function* () {
+          yield* locate()
           const result = yield* discover()
           loaded.failing = false
           if (!result?.models || result.source !== source.current) return
@@ -153,7 +175,7 @@ export function createLocalProviderPlugin<Discovered>(input: {
         const polling = yield* FiberHandle.make<void, never>()
         const syncPolling = (immediate: boolean) =>
           Effect.suspend(() =>
-            source.current.endpoint
+            source.current.endpoint || input.find
               ? FiberHandle.run(
                   polling,
                   immediate
@@ -167,7 +189,20 @@ export function createLocalProviderPlugin<Discovered>(input: {
         // Event handlers start discovery without waiting on it, so a slow endpoint doesn't hold up the next event.
         const background = yield* FiberSet.make()
         yield* ProviderRefresh.onSwitch(input.providerID, FiberSet.run(background, attempt))
+        const run = yield* FiberSet.runtime(background)()
+        const look = (providerID: string) => {
+          if (providerID !== input.providerID) return
+          const known = source.current.root === undefined ? undefined : discovery.get(source.current.root)
+          if (known) known.checked = 0
+          run(attempt)
+        }
+        yield* Effect.acquireRelease(
+          Effect.sync(() => listening.add(look)),
+          () => Effect.sync(() => listening.delete(look)),
+        )
         const reload = Effect.fn("LocalProviderPlugin.reload")(function* () {
+          // Where our own runner is does not come from the configuration.
+          if (input.find) return
           const next = configured(yield* config.entries(), input.providerID, defaultOrigin, suffix)
           if (
             next.baseURL === source.current.baseURL &&

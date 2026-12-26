@@ -59,7 +59,7 @@ import { Video, type VideoModel, type VideoRequest, type VideoRequestInput } fro
 /**
  * Promise-first entrypoint for scripts and non-Effect callers. One `ManagedRuntime` hosts the text, image, video, speech,
  * transcription, decision and embedding clients over a request executor; every method runs the corresponding Effect API
- * from `@opencode/ai/effect` and rethrows `AIError` unchanged. `file` and `write` load `node:fs/promises` on first use,
+ * from `@openrho/ai/effect` and rethrows `AIError` unchanged. `file` and `write` load `node:fs/promises` on first use,
  * so importing this module does not.
  */
 export interface ClientOptions {
@@ -410,7 +410,7 @@ const scoped = <Self extends Effect.Effect<unknown, unknown, unknown> | Stream.S
 const fileError = (message: string, cause: unknown) =>
   new AIError({ reason: new InvalidRequestError({ message, cause }) })
 
-/** `tool` from `@opencode/ai/effect`, with an `execute` that returns a value or a Promise and throws to fail. */
+/** `tool` from `@openrho/ai/effect`, with an `execute` that returns a value or a Promise and throws to fail. */
 export const tool = <
   Input extends ToolInput = typeof Schema.Unknown,
   Success extends ToolOutputSchema = typeof Schema.Unknown,

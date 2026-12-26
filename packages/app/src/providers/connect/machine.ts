@@ -4,7 +4,7 @@ import type {
   IntegrationInfo,
   IntegrationMethod,
   IntegrationOauthConnectOutput,
-} from "@opencode/client/promise"
+} from "@openrho/client/promise"
 import {
   createProviderFormState,
   selectProviderFormView,
@@ -138,6 +138,8 @@ export type ProviderConnectEvent =
   | { readonly type: "refresh.succeeded"; readonly attempt: number }
   | { readonly type: "refresh.failed"; readonly attempt: number; readonly error: string }
   | { readonly type: "retry" }
+  /** Closes the waiting attempt and emails a new link to the same address. */
+  | { readonly type: "email.resend" }
   | { readonly type: "refresh" }
   | { readonly type: "back" }
   | { readonly type: "disposed" }
@@ -295,6 +297,13 @@ export function transitionProviderConnect(
     })
   }
 
+  if (state.status === "waiting" && event.type === "email.resend") {
+    if (!emailedTo(state)) return unchanged(state)
+    const next = select(state.catalog, state.methodIndex, state.attempt + 1, state.answer)
+
+    return { state: next.state, effects: [...cleanup(state), ...next.effects] }
+  }
+
   if (state.status === "waiting") return polled(state, event)
 
   if (state.status === "refreshing") {
@@ -351,6 +360,7 @@ export function selectProviderConnectView(state: ProviderConnectState) {
     methodIndex,
     method: methodIndex === undefined ? undefined : catalog?.methods.at(methodIndex),
     authorization,
+    emailed: state.status === "starting" || state.status === "waiting" ? emailedTo(state) : undefined,
     browserFailed: signIn?.kind === "browser" && signIn.browserFailed,
     commandOutput: signIn?.kind === "command" ? signIn.output : "",
     form: state.status === "form" ? selectProviderFormView(state.form) : undefined,
@@ -371,6 +381,13 @@ export function selectProviderConnectView(state: ProviderConnectState) {
 }
 
 export type ProviderConnectView = ReturnType<typeof selectProviderConnectView>
+
+/** The address a sign-in emails its link to, for the one kind that does. */
+function emailedTo(state: Selection) {
+  const method = state.catalog.methods[state.methodIndex]
+
+  return method?.type === "oauth" && method.id === "email" ? state.answer?.email?.toString().trim() : undefined
+}
 
 function screen(state: ProviderConnectState): ProviderConnectScreen {
   if (state.status === "choosing") return state.catalog.methods.length > 0 ? "methods" : "environment-only"
@@ -450,12 +467,10 @@ function started(
   if (event.type !== "oauth.started" || method.type !== "oauth") return unchanged(state)
   const authorization = event.authorization
 
-  // Same as `opencode auth login`: hand the user straight to the browser instead of asking them to click a link.
-  const open: ProviderConnectEffect = {
-    type: "open.browser",
-    attemptID: authorization.attemptID,
-    url: authorization.url,
-  }
+  // Same as `openrho auth login`: hand the user straight to the browser instead of asking them to click a link.
+  const open: ProviderConnectEffect[] = opensPage(authorization.url)
+    ? [{ type: "open.browser", attemptID: authorization.attemptID, url: authorization.url }]
+    : []
 
   if (authorization.mode === "code")
     return {
@@ -464,12 +479,22 @@ function started(
         status: "entering",
         signIn: { kind: "code", method, authorization },
       },
-      effects: [open],
+      effects: open,
     }
 
   const next = poll(state, { kind: "browser", method, authorization, browserFailed: false })
 
-  return { state: next.state, effects: [open, ...next.effects] }
+  return { state: next.state, effects: [...open, ...next.effects] }
+}
+
+/**
+ * Whether a sign-in has a page to open. An emailed link or an approval on the phone starts elsewhere and carries only
+ * its server's bare address, where a browser finds nothing for a person.
+ */
+export function opensPage(address: string) {
+  const url = new URL(address)
+
+  return url.pathname !== "/" || url.search !== "" || url.hash !== ""
 }
 
 function polled(

@@ -8,7 +8,7 @@ const appId = channel === "prod" ? "ai.rhobear.openrho" : `ai.rhobear.openrho.${
 
 const productName = channel === "prod" ? "OpenRho" : `OpenRho ${channel.charAt(0).toUpperCase() + channel.slice(1)}`
 
-const summary = `RHOBEAR's AI coding agent${channel !== "prod" ? ` (${channel})` : ""}`
+const summary = `Works with you on your computer${channel !== "prod" ? ` (${channel})` : ""}`
 
 const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">

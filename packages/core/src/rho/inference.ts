@@ -1,9 +1,9 @@
 import type { Fetch } from "./device"
 import { randomUUID } from "node:crypto"
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { Flock } from "@opencode/util/flock"
-import { createInferenceKey, revokeInferenceKey } from "./account"
+import { Flock } from "@openrho/util/flock"
+import { CloudRefusal, createInferenceKey, revokeInferenceKey } from "./account"
 import type { CredentialVault } from "./credential-vault"
 import { cloudBase } from "./device"
 
@@ -11,6 +11,11 @@ type Session = { url: string; sessionId: string; token: string }
 // `client: "openrho"`: minted as OpenRho's own key (account.ts), the only kind the cloud lets reach a linked Claude account.
 // Records written before keys were marked have none.
 type Stored = { sessionId: string; url: string; id: string; baseUrl: string; client?: "openrho" }
+/**
+ * A request for a key gives up after 15 seconds, so one this old is over: a key the cloud does not list by then was
+ * never made. Without an end to the doubt, one lost answer would keep this computer from ever signing in again.
+ */
+const UNSURE_FOR_MS = 60_000
 const accountFor = (id: string) => `rho-inference-${id}`
 
 function writeRecord(path: string, value: unknown) {
@@ -49,7 +54,7 @@ export async function provisionInferenceKey(session: Session, vault: CredentialV
       if (!previous || !journal.id || journal.id !== previous.id || journal.sessionId !== session.sessionId ||
           journal.url !== url || previous.sessionId !== session.sessionId || previous.url !== url ||
           !(await vault.get(accountFor(session.sessionId)))) {
-        throw new Error("An inference key creation is pending recovery")
+        throw new Error("Your last sign-in is still being tidied up (key creation pending). Wait a minute, then sign in again.")
       }
       rmSync(pending, { force: true })
     }
@@ -64,11 +69,15 @@ export async function provisionInferenceKey(session: Session, vault: CredentialV
     }
     const label = `rho-${randomUUID()}`
     writeRecord(pending, { sessionId: session.sessionId, url, label })
-    const key = await createInferenceKey(url, session.token, label, send)
+    const key = await createInferenceKey(url, session.token, label, send).catch((error: unknown) => {
+      // Refused (4xx): no key was made, so nothing is pending and the next sign-in may ask again.
+      if (error instanceof CloudRefusal && error.status >= 400 && error.status < 500) rmSync(pending, { force: true })
+      throw error
+    })
     writeRecord(pending, { sessionId: session.sessionId, url, label, id: key.id })
     try {
       await vault.set(accountFor(session.sessionId), key.token)
-      writeRecord(path, { sessionId: session.sessionId, url, id: key.id, baseUrl: key.baseUrl, client: "openrho" })
+      writeRecord(path, { sessionId: session.sessionId, url, id: key.id, baseUrl: key.baseUrl, ...(key.openrho ? { client: "openrho" as const } : {}) })
     } catch (error) {
       const revoked = await revokeInferenceKey(url, session.token, key.id, send)
       const cleared = await vault.delete(accountFor(session.sessionId)).then(() => true, () => false)
@@ -96,6 +105,7 @@ export async function recoverPendingInferenceKey(session: Session, vault: Creden
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return "cleared"
       return "pending"
     }
+    const settled = Date.now() - statSync(pending).mtimeMs > UNSURE_FOR_MS
     if (journal.sessionId !== session.sessionId || journal.url !== url || typeof journal.label !== "string" || !/^rho-[A-Za-z0-9-]+$/.test(journal.label)) return "pending"
     // Never revoke a key referenced by a committed record; provisionInferenceKey resolves its journal safely.
     try { readFileSync(join(home, "inference.json")); return "pending" }
@@ -111,6 +121,10 @@ export async function recoverPendingInferenceKey(session: Session, vault: Creden
         const keys = body && typeof body === "object" ? (body as { keys?: unknown }).keys : undefined
         if (!Array.isArray(keys)) return "pending"
         const matches = keys.filter((key) => key && typeof key === "object" && key.label === journal.label && typeof key.id === "string" && key.id)
+        if (matches.length === 0 && settled) {
+          rmSync(pending, { force: true })
+          return "cleared"
+        }
         if (matches.length !== 1) return "pending"
         id = matches[0].id
       } catch { return "pending" }

@@ -4,7 +4,7 @@ use crate::wire::{Server, WireOptions, delivered, events, start_session, text_de
 
 #[test]
 fn wraps_unknown_defects_without_leaking_raw_details() {
-    let error = opencode_acp::error::Failure::Defect {
+    let error = openrho_acp::error::Failure::Defect {
         name: Some("Error".to_owned()),
         detail: "stack has sk-ant-secret and oauth refresh token".to_owned(),
     }

@@ -1,9 +1,9 @@
-import { AI } from "@opencode/ai/effect"
+import { AI } from "@openrho/ai/effect"
 import { Context, Effect, Layer, Option } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientError } from "effect/http"
 import { Socket } from "effect/socket"
-import { makeGlobalNode } from "@opencode/util/effect/app-node"
-import { httpClient } from "@opencode/util/effect/app-node-platform"
+import { makeGlobalNode } from "@openrho/util/effect/app-node"
+import { httpClient } from "@openrho/util/effect/app-node-platform"
 import { ClientTls } from "#client-tls"
 import { WebSocketConstructor } from "./websocket-constructor.js"
 
@@ -55,7 +55,7 @@ const withClientCertificate = Layer.effect(
 )
 
 /** The HTTP client behind `AI`: model requests, media downloads and Realtime. */
-export class AIHttpClient extends Context.Service<AIHttpClient, HttpClient.HttpClient>()("@opencode/AIHttpClient") {}
+export class AIHttpClient extends Context.Service<AIHttpClient, HttpClient.HttpClient>()("@openrho/AIHttpClient") {}
 
 export const aiHttpClient = makeGlobalNode({
   service: AIHttpClient,

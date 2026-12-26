@@ -3,7 +3,8 @@ import path from "node:path"
 import { Option, Schema } from "effect"
 import electron from "electron"
 
-import { SETTINGS_STORE } from "./keys"
+import { carrySettingsFile } from "./carry"
+import { SETTINGS_STORE, STATE_PREFIX } from "./keys"
 
 /** The file: one JSON object, each key a setting whose reader decodes its value. */
 const SettingsFile = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Json))
@@ -21,13 +22,15 @@ export type SettingsStore = ReturnType<typeof createSettingsStore>
 //
 // We cannot instantiate the store at module load time because module import hoisting causes this
 // to run before app.setPath("userData", ...) has executed, which would result in files being
-// written to the default directory (e.g. bad: %APPDATA%\@opencode\desktop\opencode.settings vs
-// good: %APPDATA%\ai.rhobear.openrho.dev\opencode.settings).
+// written to the default directory (e.g. bad: %APPDATA%\@openrho\desktop\openrho.settings vs
+// good: %APPDATA%\ai.rhobear.openrho.dev\openrho.settings).
 export function getStore(name = SETTINGS_STORE) {
   const cached = cache.get(name)
 
   if (cached) return cached
-  const next = createSettingsStore(path.join(electron.app.getPath("userData"), name))
+  const file = path.join(electron.app.getPath("userData"), name)
+  carrySettingsFile(file, STATE_PREFIX)
+  const next = createSettingsStore(file)
   cache.set(name, next)
 
   return next

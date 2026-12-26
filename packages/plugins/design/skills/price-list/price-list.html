@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Price list</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+/* The sheet: one letter page, 816 x 1056 px, on screen and on paper. */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #e9e7e4; }
+.sheet { position: relative; width: 816px; height: 1056px; margin: 32px auto; overflow: hidden; background: #fff; display: flex; flex-direction: column; }
+@page { size: letter; margin: 0; }
+@media print { body { background: none; } .sheet { margin: 0; } * { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+</style>
+<style>
+/* Your design. */
+</style>
+</head>
+<body>
+<main class="sheet">
+
+</main>
+<script>
+window.checkPaper = () => {
+  const sheet = document.querySelector(".sheet")
+  const edge = sheet.getBoundingClientRect()
+  const found = [...new Set([...sheet.innerText.matchAll(/\[[^\]]*\]/g)].map(([blank]) => `${blank} is still a blank: fill it in, delete it, or tell them`))]
+  const words = []
+  const walk = document.createTreeWalker(sheet, NodeFilter.SHOW_TEXT)
+  while (walk.nextNode()) {
+    const text = walk.currentNode.textContent.trim()
+    if (!text || !walk.currentNode.parentElement.checkVisibility()) continue
+    const range = document.createRange()
+    range.selectNodeContents(walk.currentNode)
+    words.push({ text: text.slice(0, 40), box: range.getBoundingClientRect(), size: parseFloat(getComputedStyle(walk.currentNode.parentElement).fontSize) })
+  }
+  for (const { text, box, size } of words) {
+    if (box.bottom > edge.bottom - 24 || box.top < edge.top + 24 || box.right > edge.right - 24 || box.left < edge.left + 24) found.push(`"${text}" is off the sheet or too close to its edge`)
+    if (text.length > 1 && size < 18) found.push(`"${text}" is ${Math.round(size)} px: too small to read on a wall, use 18 or more`)
+  }
+  words.forEach((one, i) => words.slice(i + 1).forEach((two) => {
+    const wide = Math.min(one.box.right, two.box.right) - Math.max(one.box.left, two.box.left)
+    const high = Math.min(one.box.bottom, two.box.bottom) - Math.max(one.box.top, two.box.top)
+    if (wide > 4 && high > 0.35 * Math.min(one.size, two.size) + 4) found.push(`"${one.text}" and "${two.text}" lie on top of each other`)
+  }))
+  const last = Math.max(edge.top, ...words.map(({ box }) => box.bottom), ...[...sheet.querySelectorAll("svg, img")].map((part) => part.getBoundingClientRect().bottom))
+  const empty = Math.round(((edge.bottom - last) / edge.height) * 100)
+  if (empty > 15) found.push(`the bottom ${empty}% of the sheet is empty: make the names, the prices and the drawing bigger and spread the lines out`)
+  return found
+}
+</script>
+</body>
+</html>

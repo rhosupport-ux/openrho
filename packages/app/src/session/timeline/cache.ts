@@ -10,8 +10,8 @@ import {
   type Context,
   type JSX,
 } from "solid-js"
-import { DataContext, useData } from "@opencode/session-ui/context"
-import { MarkdownContext, useMarkdown } from "@opencode/session-ui/context/markdown"
+import { DataContext, useData } from "@openrho/session-ui/context"
+import { MarkdownContext, useMarkdown } from "@openrho/session-ui/context/markdown"
 import { createScopedCache } from "@/runtime/server/scoped-cache"
 import { useWorkspaceLocation, WorkspaceLocationContext } from "@/workspaces/location"
 import { createTimelineCacheEntryState, transitionTimelineCacheEntry } from "./cache-machine"
@@ -130,9 +130,14 @@ export function createTimelineCache(
                 get secretRequest() {
                   return data.secretRequest
                 },
+                get connectApp() {
+                  return data.connectApp
+                },
                 readMedia: data.readMedia,
                 peekMedia: data.peekMedia,
                 toolFile: data.toolFile,
+                readAloud: data.readAloud,
+                answerActions: data.answerActions,
                 mcpApp: data.mcpApp,
                 shellRunning: data.shellRunning,
                 // A hidden running shell stops polling its output and resumes from its cursor once selected.

@@ -8,6 +8,18 @@
   animation-play-state: paused;
 }
 
+/* Once the words show, the drawn mark breathes, so a long first start still looks alive. On its
+   own box: the drawing's end moves the startup on, so nothing may replace that animation. */
+[data-component="first-launch-splash"] [data-slot="startup-mark"][data-slow] {
+  animation: startup-mark-breathe 2s ease-in-out infinite;
+}
+
+@keyframes startup-mark-breathe {
+  50% {
+    opacity: 0.45;
+  }
+}
+
 @keyframes first-launch-mark-draw {
   from {
     opacity: 0;
@@ -20,7 +32,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-component="first-launch-splash"] [data-component="openrho-mark"] {
+  [data-component="first-launch-splash"] [data-component="openrho-mark"],
+  [data-component="first-launch-splash"] [data-slot="startup-mark"][data-slow] {
     animation: none;
   }
 }

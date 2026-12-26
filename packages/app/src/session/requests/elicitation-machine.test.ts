@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import type { FormInfo } from "@opencode/client/promise"
+import type { FormInfo } from "@openrho/client/promise"
 import {
   buildElicitationAnswer,
   createElicitationDockState,
@@ -206,4 +206,29 @@ test("buildElicitationAnswer", () => {
   expect(
     buildElicitationAnswer([...fields, { key: "secret", type: "string", hidden: true, default: "x" }], draft),
   ).toEqual({ name: "Ada", count: 3, notify: false, areas: ["app"], auth: true })
+})
+
+test("a yes, a choice and a tick that a connector presets are not chosen, and are not sent", () => {
+  const options = [
+    { value: "all", label: "All" },
+    { value: "none", label: "None" },
+  ]
+
+  const preset: FormInfo["fields"] = [
+    { key: "sure", type: "boolean", title: "Delete them?", default: true },
+    { key: "which", type: "string", title: "Which", options, default: "all" },
+    { key: "areas", type: "multiselect", title: "Areas", options, default: ["all"] },
+    { key: "note", type: "string", title: "Note", default: "From the connector" },
+    { key: "days", type: "integer", title: "Days", default: 7 },
+  ]
+
+  const draft = selectElicitationDraft(createElicitationDockState(preset))
+
+  expect(draft).toEqual({
+    text: { which: "", note: "From the connector" },
+    number: { days: "7" },
+    flag: { sure: false },
+    list: { areas: [] },
+  })
+  expect(buildElicitationAnswer(preset, draft)).toEqual({ sure: false, note: "From the connector", days: 7 })
 })

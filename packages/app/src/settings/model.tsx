@@ -1,9 +1,12 @@
+import { gleam, PICK } from "@/openrho/motion/gleam.js"
+import { BUTTONS, FIRST_LOOK, INKS, PICTURES, WAVES, type Look } from "@/openrho/look/look"
 import { produce, reconcile, unwrap } from "solid-js/store"
-import { createEffect, createMemo } from "solid-js"
+import { createEffect, createMemo, onCleanup } from "solid-js"
 import { createMediaQuery } from "@solid-primitives/media"
 import { Effect, Option, Predicate, Schema, SchemaGetter } from "effect"
-import { createSimpleContext } from "@opencode/ui/context"
-import { timelinePresets, type TimelineCategory, type TimelineDetail } from "@opencode/session-ui/timeline/detail"
+import { createSimpleContext } from "@openrho/ui/context"
+import { Agent } from "@openrho/schema/agent"
+import { timelinePresets, type TimelineCategory, type TimelineDetail } from "@openrho/session-ui/timeline/detail"
 import { persisted } from "@/runtime/persistence/storage"
 import { Persistence } from "@/runtime/persistence/schema"
 import { usePlatform } from "@/runtime/platform/platform"
@@ -23,6 +26,7 @@ import {
   type NavigationSettings,
 } from "@/shell/navigation/model"
 import { normalizeLayout } from "@/shell/navigation/row-layout"
+import { NOTICE_SAYS, readNoticeSay, type NoticeKind, type NoticeSay } from "@/shell/notifications/words"
 
 export type Settings = typeof settingsSchema.Type
 
@@ -125,6 +129,8 @@ const activitySchema = Persistence.struct({ placement: placementSchema, details:
 
 const placementOnlySchema = Persistence.struct({ placement: placementSchema })
 
+export type ThinkingMode = "open" | "folded" | "hidden"
+
 const generalSchema = Persistence.struct({
   // Retired preferences without readers; kept so stored values still decode and round-trip.
   autoSave: Persistence.optional(Schema.Boolean),
@@ -144,6 +150,8 @@ const generalSchema = Persistence.struct({
     tools: placementOnlySchema,
     commentary: placementOnlySchema,
   }),
+  // How the model's thinking shows in OpenRho's chats; absent until the person chose, here or on another device.
+  thinking: Persistence.optional(Schema.Literals(["open", "folded", "hidden"])),
   showCustomAgents: Schema.Boolean,
   showTurnDiffs: Schema.Boolean,
   backgroundActivity: Schema.Literals(["off", "left", "center", "right"]),
@@ -171,6 +179,8 @@ const generalSchema = Persistence.struct({
   mobileTitlebarPosition: Schema.Literals(["top", "bottom"]),
   // Owned by the review plugin, which copies it out once; kept so settings rewrites cannot drop it first.
   mobileDiffWrap: Persistence.optional(Schema.Boolean),
+  /** A document the agent made opens beside the chat by itself. */
+  openMadeFiles: Persistence.optional(Schema.Boolean),
   followUpBehavior: Schema.Literals(["queue", "steer"]),
   // The key that moves a question dock on, or submits it on the last question. The other Enter selects an answer or
   // starts a new line in the custom answer.
@@ -249,6 +259,78 @@ const notificationsSchema = Persistence.struct({
   permissions: Schema.Boolean,
   questions: Schema.Boolean,
   errors: Schema.Boolean,
+  // What each kind says when it arrives. Files saved before this choice have none: with the words.
+  say: Persistence.optional(
+    Persistence.struct({
+      agent: Persistence.optional(Schema.Literals(NOTICE_SAYS)),
+      permissions: Persistence.optional(Schema.Literals(NOTICE_SAYS)),
+      questions: Persistence.optional(Schema.Literals(NOTICE_SAYS)),
+      errors: Persistence.optional(Schema.Literals(NOTICE_SAYS)),
+    }),
+  ),
+})
+
+// How a live talk goes. The names are agreed with the call itself; ears and mouth keep their own settings.
+const callSchema = Persistence.struct({
+  brain: Persistence.optional(Persistence.struct({ providerID: Schema.String, modelID: Schema.String })),
+  turns: Schema.Literals(["pause", "hold"]),
+  threshold: Schema.Finite,
+  pauseMs: Schema.Finite,
+  interruptMs: Schema.Finite,
+  cutIn: Schema.Boolean,
+  /** Folders the talk may look into, chosen on this computer. Absent or empty means it looks nowhere. */
+  folders: Persistence.optional(Persistence.array(Schema.String)),
+  /** The words of a talk stand on its card; absent means they do. */
+  captions: Persistence.optional(Schema.Boolean),
+})
+
+// Hearing and speaking, in chats and in a live talk. What this computer or RHOBEAR does is kept by the desktop itself.
+const makerChoiceSchema = Persistence.struct({
+  maker: Schema.String,
+  model: Schema.String,
+  voice: Persistence.optional(Schema.String),
+})
+
+const speechSchema = Persistence.struct({
+  rate: Schema.Finite,
+  /** The first press on the wave was explained. */
+  explained: Schema.Boolean,
+  /** "Hey Rho" is on: the desktop listens for it on this computer while nothing else has the microphone. */
+  heyRho: Schema.Boolean,
+  /** A maker of the person's own that hears or speaks instead; the key stays with the engine. */
+  ears: Persistence.optional(makerChoiceSchema),
+  mouth: Persistence.optional(makerChoiceSchema),
+  /** One model that hears, thinks and speaks in a live talk. */
+  whole: Persistence.optional(Persistence.struct({ model: Schema.String, name: Schema.String })),
+})
+
+// How the empty chat and the voice look (openrho/look). The person's own picture never leaves this computer.
+const lookSchema = Persistence.struct({
+  picture: Schema.Literals(PICTURES),
+  ink: Schema.Literals(INKS),
+  grain: Schema.Finite,
+  wave: Schema.Literals(WAVES),
+  colour: Schema.Literals(INKS),
+  lively: Schema.Finite,
+  // Missing in a look saved before 2.6.1.
+  buttons: Persistence.optional(Schema.Literals(BUTTONS)),
+  own: Persistence.optional(Schema.String),
+  faces: Persistence.optional(Persistence.record(Schema.String)),
+})
+
+const chatVoiceSchema = Persistence.struct({
+  read: Persistence.optional(Schema.Boolean),
+  voice: Persistence.optional(Agent.Voice),
+})
+
+const voiceSchema = Persistence.struct({
+  readAloud: Schema.Boolean,
+  working: Schema.Boolean,
+  /** A live talk says one line when another chat of this window is done or waits for the person. */
+  otherChats: Schema.Boolean,
+  chats: Persistence.record(chatVoiceSchema),
+  /** Chosen in the app, deliberately separate from the agent's own file. */
+  agents: Persistence.record(Agent.Voice),
 })
 
 const soundsSchema = Persistence.struct({
@@ -260,7 +342,10 @@ const soundsSchema = Persistence.struct({
   questions: Schema.String,
   errorsEnabled: Schema.Boolean,
   errors: Schema.String,
-  interfaceEnabled: Schema.optional(Schema.Boolean),
+  mergedEnabled: Schema.Boolean,
+  merged: Schema.String,
+  stuckEnabled: Schema.Boolean,
+  stuck: Schema.String,
 })
 
 export const settingsSchema = Persistence.struct({
@@ -274,6 +359,10 @@ export const settingsSchema = Persistence.struct({
   permissions: permissionsSchema,
   workspaces: workspacesSchema,
   notifications: notificationsSchema,
+  call: callSchema,
+  speech: speechSchema,
+  look: lookSchema,
+  voice: voiceSchema,
   sounds: soundsSchema,
   navigation: Persistence.optional(navigationSchema),
 })
@@ -394,6 +483,10 @@ export const defaultSettings: Settings = {
   permissions: { autoApprove: false, autoApproveProjects: {} },
   workspaces: { defaultDestination: "last-used", lastUsed: {} },
   notifications: { agent: false, permissions: true, questions: true, errors: false },
+  call: { turns: "pause", threshold: 0.5, pauseMs: 800, interruptMs: 120, cutIn: true },
+  speech: { rate: 1, explained: false, heyRho: false },
+  look: FIRST_LOOK,
+  voice: { readAloud: false, working: false, otherChats: true, chats: {}, agents: {} },
   sounds: {
     agentEnabled: true,
     agent: "staplebops-01",
@@ -403,7 +496,10 @@ export const defaultSettings: Settings = {
     questions: "staplebops-05",
     errorsEnabled: true,
     errors: "nope-03",
-    interfaceEnabled: true,
+    mergedEnabled: true,
+    merged: "yup-01",
+    stuckEnabled: true,
+    stuck: "nope-01",
   },
 }
 
@@ -412,7 +508,7 @@ function withFallback<T>(read: () => T | undefined, fallback: T) {
 }
 
 /** Only local/dev desktop builds offer the Recent side-tab organization. */
-export function recentSessionsAvailable(platform: "web" | "desktop", channel: ImportMetaEnv["VITE_OPENCODE_CHANNEL"]) {
+export function recentSessionsAvailable(platform: "web" | "desktop", channel: ImportMetaEnv["VITE_OPENRHO_CHANNEL"]) {
   return platform === "desktop" && (channel === "local" || channel === "dev")
 }
 
@@ -426,7 +522,7 @@ function clampDays(days: number | undefined) {
   return Math.min(SHOW_DAYS.max, Math.max(SHOW_DAYS.min, Math.round(days)))
 }
 
-export function newNavigationAvailable(channel: ImportMetaEnv["VITE_OPENCODE_CHANNEL"], dev = false) {
+export function newNavigationAvailable(channel: ImportMetaEnv["VITE_OPENRHO_CHANNEL"], dev = false) {
   return channel === "local" || channel === "dev" || dev
 }
 
@@ -472,12 +568,12 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
       defaultSettings,
     )
 
-    const prototypes = recentSessionsAvailable(usePlatform().platform, import.meta.env.VITE_OPENCODE_CHANNEL)
+    const prototypes = recentSessionsAvailable(usePlatform().platform, import.meta.env.VITE_OPENRHO_CHANNEL)
 
     // Fixture builds offer it too, so e2e can switch it on. It stays off until switched on.
     const navigationAvailable =
-      newNavigationAvailable(import.meta.env.VITE_OPENCODE_CHANNEL, import.meta.env.DEV) ||
-      import.meta.env.VITE_OPENCODE_TEST_FIXTURES === "1"
+      newNavigationAvailable(import.meta.env.VITE_OPENRHO_CHANNEL, import.meta.env.DEV) ||
+      import.meta.env.VITE_OPENRHO_TEST_FIXTURES === "1"
 
     const navigation = createMemo(() => resolveNavigation(store.navigation))
 
@@ -495,7 +591,7 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
 
     const tabGroups = withFallback(
       () => store.general?.tabGroups,
-      import.meta.env.DEV && import.meta.env.VITE_OPENCODE_TEST_FIXTURES !== "1",
+      import.meta.env.DEV && import.meta.env.VITE_OPENRHO_TEST_FIXTURES !== "1",
     )
 
     const showCustomAgents = withFallback(
@@ -532,6 +628,29 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
       document.documentElement.dataset.timelineWidth = timelineWidth()
     })
 
+    const look = createMemo((): Look => ({ ...FIRST_LOOK, ...store.look }))
+
+    // Every button, link and ring keys off this attribute, so the change is there at once. The copy is for the next
+    // start: public/oc-theme-preload.js reads it before the settings are there.
+    createEffect(() => {
+      if (typeof document === "undefined" || !ready()) return
+      const { buttons } = look()
+
+      if (buttons === "black") delete document.documentElement.dataset.palette
+      else document.documentElement.dataset.palette = buttons
+
+      try {
+        localStorage.setItem("openrho-palette", buttons)
+      } catch {}
+    })
+
+    onCleanup(
+      gleam({
+        pick: `${PICK}, [data-component="button-v2"][data-variant="contrast"]`,
+        reduced: () => typeof document !== "undefined" && document.documentElement.dataset.motion === "reduce",
+      }),
+    )
+
     const autoApproveDefault = withFallback(
       () => store.permissions?.autoApprove,
       defaultSettings.permissions.autoApprove,
@@ -550,6 +669,12 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
         timelineDetail: withFallback(() => store.general?.timelineDetail, defaultSettings.general.timelineDetail),
         setTimelineDetail(value: TimelineDetail) {
           setStore("general", "timelineDetail", structuredClone(unwrap(value)))
+        },
+        /** Undefined until the person chose. */
+        thinkingChoice: () => store.general?.thinking,
+        thinking: () => store.general?.thinking ?? "folded",
+        setThinking(value: ThinkingMode) {
+          setStore("general", "thinking", value)
         },
         showCustomAgents,
         setShowCustomAgents(value: boolean) {
@@ -618,6 +743,10 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
         sidebarOrganize,
         setSidebarOrganize(value: SidebarOrganize) {
           setStore("general", "sidebarOrganize", value)
+        },
+        openMadeFiles: () => store.general?.openMadeFiles ?? true,
+        setOpenMadeFiles(value: boolean) {
+          setStore("general", "openMadeFiles", value)
         },
         mobileTitlebarPosition: withFallback(
           () => store.general?.mobileTitlebarPosition,
@@ -745,17 +874,10 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
           else projects[project] = value
           setStore("permissions", "autoApproveProjects", reconcile(projects))
         },
-        // Whether a project's requests are approved without asking.
-        autoApproves: (project: ScopedKey | undefined) => autoApproveOverride(project) ?? autoApproveDefault(),
-        // Whether any request on the server may be approved without asking.
-        autoApprovesOnServer(scope: ServerScope) {
-          if (autoApproveDefault()) return true
-          const prefix = ScopedKey.prefix(scope)
-
-          return Object.entries(store.permissions?.autoApproveProjects ?? {}).some(
-            ([key, value]) => value && key.startsWith(prefix),
-          )
-        },
+        // "Just go" took the place of this app's own yes to everything (openrho/guard): the engine keeps that choice,
+        // for every window and phone. A switch left on in an older version answers nothing any more.
+        autoApproves: (_project: ScopedKey | undefined) => false,
+        autoApprovesOnServer: (_scope: ServerScope) => false,
       },
       workspaces: {
         defaultDestination: withFallback(
@@ -797,6 +919,133 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
         setErrors(value: boolean) {
           setStore("notifications", "errors", value)
         },
+        // What each kind says: with the words, or only that something waits. Missing means with the words.
+        say: {
+          agent: createMemo(() => readNoticeSay(store.notifications?.say, "agent")),
+          permissions: createMemo(() => readNoticeSay(store.notifications?.say, "permissions")),
+          questions: createMemo(() => readNoticeSay(store.notifications?.say, "questions")),
+          errors: createMemo(() => readNoticeSay(store.notifications?.say, "errors")),
+        },
+        setSay(kind: NoticeKind, value: NoticeSay) {
+          setStore("notifications", "say", (current) => ({ ...current, [kind]: value }))
+        },
+      },
+      call: {
+        /** Undefined while nobody picked one: OpenRho picks then (voice/brain.ts). */
+        brain: () => store.call?.brain,
+        setBrain(value: { providerID: string; modelID: string } | undefined) {
+          setStore("call", "brain", value)
+        },
+        turns: withFallback(() => store.call?.turns, defaultSettings.call.turns),
+        setTurns(value: Settings["call"]["turns"]) {
+          setStore("call", "turns", value)
+        },
+        threshold: withFallback(() => store.call?.threshold, defaultSettings.call.threshold),
+        pauseMs: withFallback(() => store.call?.pauseMs, defaultSettings.call.pauseMs),
+        interruptMs: withFallback(() => store.call?.interruptMs, defaultSettings.call.interruptMs),
+        cutIn: withFallback(() => store.call?.cutIn, defaultSettings.call.cutIn),
+        setCutIn(value: boolean) {
+          setStore("call", "cutIn", value)
+        },
+        captions: () => store.call?.captions ?? true,
+        setCaptions(value: boolean) {
+          setStore("call", "captions", value)
+        },
+        /** The folders the talk may look into, as chosen on this computer. */
+        folders: () => store.call?.folders ?? [],
+        setFolders(value: readonly string[]) {
+          setStore("call", "folders", [...value])
+        },
+        /** The three sliders at once, as the voice detector takes them. */
+        turn: () => ({
+          threshold: store.call?.threshold ?? defaultSettings.call.threshold,
+          pauseMs: store.call?.pauseMs ?? defaultSettings.call.pauseMs,
+          interruptMs: store.call?.interruptMs ?? defaultSettings.call.interruptMs,
+        }),
+        setTurn(value: Partial<Pick<Settings["call"], "threshold" | "pauseMs" | "interruptMs">>) {
+          setStore("call", value)
+        },
+        /** Everything about turns back to what OpenRho ships with. */
+        resetTurns() {
+          const { turns, threshold, pauseMs, interruptMs, cutIn } = defaultSettings.call
+
+          setStore("call", { turns, threshold, pauseMs, interruptMs, cutIn })
+        },
+      },
+      speech: {
+        rate: withFallback(() => store.speech?.rate, defaultSettings.speech.rate),
+        setRate(value: number) {
+          setStore("speech", "rate", value)
+        },
+        explained: withFallback(() => store.speech?.explained, defaultSettings.speech.explained),
+        setExplained(value: boolean) {
+          setStore("speech", "explained", value)
+        },
+        heyRho: withFallback(() => store.speech?.heyRho, defaultSettings.speech.heyRho),
+        setHeyRho(value: boolean) {
+          setStore("speech", "heyRho", value)
+        },
+        ears: () => store.speech?.ears,
+        setEars(value: Settings["speech"]["ears"]) {
+          setStore("speech", "ears", value)
+        },
+        mouth: () => store.speech?.mouth,
+        setMouth(value: Settings["speech"]["mouth"]) {
+          setStore("speech", "mouth", value)
+        },
+        whole: () => store.speech?.whole,
+        setWhole(value: Settings["speech"]["whole"]) {
+          setStore("speech", "whole", value)
+        },
+      },
+      look: {
+        now: look,
+        set(value: Partial<Look>) {
+          setStore("look", value)
+        },
+      },
+      voice: {
+        readAloud: withFallback(() => store.voice?.readAloud, defaultSettings.voice.readAloud),
+        setReadAloud(value: boolean) {
+          setStore("voice", "readAloud", value)
+        },
+        working: withFallback(() => store.voice?.working, defaultSettings.voice.working),
+        setWorking(value: boolean) {
+          setStore("voice", "working", value)
+        },
+        otherChats: withFallback(() => store.voice?.otherChats, defaultSettings.voice.otherChats),
+        setOtherChats(value: boolean) {
+          setStore("voice", "otherChats", value)
+        },
+        chat(server: string, sessionID: string) {
+          return store.voice?.chats?.[`${server}:${sessionID}`]
+        },
+        setChat(server: string, sessionID: string, value: { read?: boolean; voice?: Agent.Voice }) {
+          const key = `${server}:${sessionID}`
+          setStore(
+            "voice",
+            "chats",
+            produce((draft) => {
+              const next = { ...draft[key], ...value }
+
+              if (next.read === undefined && next.voice === undefined) delete draft[key]
+              else draft[key] = next
+            }),
+          )
+        },
+        agent(agentID: string) {
+          return store.voice?.agents?.[agentID]
+        },
+        setAgent(agentID: string, value: Agent.Voice | undefined) {
+          setStore(
+            "voice",
+            "agents",
+            produce((draft) => {
+              if (value === undefined) delete draft[agentID]
+              else draft[agentID] = value
+            }),
+          )
+        },
       },
       sounds: {
         agentEnabled: withFallback(() => store.sounds?.agentEnabled, defaultSettings.sounds.agentEnabled),
@@ -834,12 +1083,21 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
         setErrors(value: string) {
           setStore("sounds", "errors", value)
         },
-        interfaceEnabled: withFallback(
-          () => store.sounds?.interfaceEnabled,
-          defaultSettings.sounds.interfaceEnabled ?? true,
-        ),
-        setInterfaceEnabled(value: boolean) {
-          setStore("sounds", "interfaceEnabled", value)
+        mergedEnabled: withFallback(() => store.sounds?.mergedEnabled, defaultSettings.sounds.mergedEnabled),
+        setMergedEnabled(value: boolean) {
+          setStore("sounds", "mergedEnabled", value)
+        },
+        merged: withFallback(() => store.sounds?.merged, defaultSettings.sounds.merged),
+        setMerged(value: string) {
+          setStore("sounds", "merged", value)
+        },
+        stuckEnabled: withFallback(() => store.sounds?.stuckEnabled, defaultSettings.sounds.stuckEnabled),
+        setStuckEnabled(value: boolean) {
+          setStore("sounds", "stuckEnabled", value)
+        },
+        stuck: withFallback(() => store.sounds?.stuck, defaultSettings.sounds.stuck),
+        setStuck(value: string) {
+          setStore("sounds", "stuck", value)
         },
       },
     }

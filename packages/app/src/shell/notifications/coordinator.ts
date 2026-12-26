@@ -2,13 +2,14 @@ import { onCleanup, untrack } from "solid-js"
 import { Predicate } from "effect"
 import { INITIAL_FOCUS_LOCK_STATE, transitionFocusLock, type FocusLockEvent } from "./focus-lock-machine"
 
-const FOCUS_LOCK = "opencode:notification-focus"
+const FOCUS_LOCK = "openrho:notification-focus"
 
-const DELIVERY_LOCK = "opencode:notification-delivery"
+const DELIVERY_LOCK = "openrho:notification-delivery"
 
 const MAX_CLAIMED = 500
 
-export function createNotificationCoordinator() {
+/** `quiet` holds back every sound and system notice; one it held is not told later. What happened stays in its chat. */
+export function createNotificationCoordinator(quiet: () => boolean = () => false) {
   const locks = typeof navigator === "undefined" ? undefined : navigator.locks
 
   const claimed = new Set<string>()
@@ -66,12 +67,12 @@ export function createNotificationCoordinator() {
     const key = `${kind}:${eventID}`
 
     const execute = async () => {
-      if (!claim(kind, key, claimed)) return
+      if (!claim(kind, key, claimed) || quiet()) return
       await run()
     }
 
     if (!locks) return execute()
-    await locks.request(`opencode:notification:${key}`, execute)
+    await locks.request(`openrho:notification:${key}`, execute)
   }
 
   return {
@@ -94,7 +95,7 @@ export function createNotificationCoordinator() {
       const focus = () => {
         if (!locks) return void open()
         void locks
-          .request("opencode:tip", { ifAvailable: true }, (lock) => (lock ? open() : undefined))
+          .request("openrho:tip", { ifAvailable: true }, (lock) => (lock ? open() : undefined))
           .catch(() => undefined)
       }
 
@@ -138,7 +139,7 @@ function claim(kind: "sound" | "system", eventID: string, claimed: Set<string>) 
 
   if (typeof localStorage !== "undefined") {
     try {
-      const storageKey = `opencode:notification-${kind}`
+      const storageKey = `openrho:notification-${kind}`
       const value: unknown = JSON.parse(localStorage.getItem(storageKey) ?? "[]")
       const events = Array.isArray(value) ? value.filter(Predicate.isString) : []
 

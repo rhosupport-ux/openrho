@@ -1,0 +1,40 @@
+{
+  "hosted": {
+    "baseUrl": "https://api.rhobear.ai/v1",
+    "baseUrlEnv": "RHOBEAR_VOICE_BASE_URL",
+    "keyEnv": "RHOBEAR_API_KEY",
+    "model": "rhobear-tts-standard",
+    "listenUrl": "https://proxy.rhobear.ai/v1",
+    "listenUrlEnv": "RHOBEAR_LISTEN_BASE_URL"
+  },
+  "providers": [
+    {
+      "id": "elevenlabs",
+      "label": "ElevenLabs",
+      "kind": "elevenlabs",
+      "baseUrl": "https://api.elevenlabs.io/v1",
+      "keyEnv": "ELEVENLABS_API_KEY",
+      "model": "eleven_v4",
+      "voice": "JBFqnCBsd6RMkjVDRZzb",
+      "voiceLabel": "George"
+    },
+    {
+      "id": "deepinfra",
+      "label": "DeepInfra",
+      "kind": "openai",
+      "baseUrl": "https://api.deepinfra.com/v1/openai",
+      "keyEnv": "DEEPINFRA_TTS_API_KEY",
+      "model": "hexgrad/Kokoro-82M",
+      "voice": "af_bella",
+      "voiceLabel": "Bella"
+    },
+    {
+      "id": "openai-compatible",
+      "label": "OpenAI-compatible",
+      "kind": "openai",
+      "baseUrlEnv": "RHO_TTS_BASE_URL",
+      "keyEnv": "RHO_TTS_API_KEY",
+      "modelEnv": "RHO_TTS_MODEL"
+    }
+  ]
+}

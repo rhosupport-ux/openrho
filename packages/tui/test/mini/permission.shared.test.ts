@@ -41,7 +41,7 @@ describe("run permission shared", () => {
   test("requires confirmation for allow always", () => {
     const next = permissionRun(body(), "perm-1", "always")
     expect(next.state.stage).toBe("always")
-    expect(next.state.selected).toBe("confirm")
+    expect(next.state.selected).toBe("cancel")
     expect(next.reply).toBeUndefined()
 
     expect(permissionRun(next.state, "perm-1", "confirm").reply).toEqual({

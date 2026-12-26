@@ -1,6 +1,6 @@
 import { Option, Schema } from "effect"
-import { withStatics } from "@opencode/schema/schema"
-import { Tool } from "@opencode/schema/tool"
+import { withStatics } from "@openrho/schema/schema"
+import { Tool } from "@openrho/schema/tool"
 import { CacheHint, JsonSchema } from "./options.js"
 import { Json } from "../utils/json.js"
 

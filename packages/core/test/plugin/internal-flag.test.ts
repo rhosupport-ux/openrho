@@ -1,34 +1,34 @@
 import { describe, expect } from "bun:test"
 import { Duration, Effect, Layer, Stream } from "effect"
-import { Config } from "@opencode/core/config"
-import { Document, Event, Info } from "@opencode/schema/config"
-import { ConfigExperimental } from "@opencode/schema/config/experimental"
-import { PluginHost } from "@opencode/core/plugin/host"
-import { ArtifactTools } from "@opencode/core/tool/plugin/artifact"
-import { AutomationTools } from "@opencode/core/tool/plugin/automation"
-import { ImageGenerateTool } from "@opencode/core/tool/plugin/image-generate"
-import { VideoGenerateTool } from "@opencode/core/tool/plugin/video-generate"
-import { WebSearchTool } from "@opencode/core/tool/plugin/websearch"
-import { WebSearch } from "@opencode/core/websearch"
-import { SessionInterruptTool } from "@opencode/core/tool/plugin/session-interrupt"
-import { CancelTool } from "@opencode/core/tool/plugin/cancel"
+import { Config } from "@openrho/core/config"
+import { Document, Event, Info } from "@openrho/schema/config"
+import { ConfigExperimental } from "@openrho/schema/config/experimental"
+import { PluginHost } from "@openrho/core/plugin/host"
+import { ArtifactTools } from "@openrho/core/tool/plugin/artifact"
+import { AutomationTools } from "@openrho/core/tool/plugin/automation"
+import { ImageGenerateTool } from "@openrho/core/tool/plugin/image-generate"
+import { VideoGenerateTool } from "@openrho/core/tool/plugin/video-generate"
+import { WebSearchTool } from "@openrho/core/tool/plugin/websearch"
+import { WebSearch } from "@openrho/core/websearch"
+import { SessionInterruptTool } from "@openrho/core/tool/plugin/session-interrupt"
+import { CancelTool } from "@openrho/core/tool/plugin/cancel"
 import { PluginTestLayer } from "./fixture"
 import { drain } from "../lib/clock"
-import { App } from "@opencode/core/app"
-import { ConfigPluginSource } from "@opencode/core/config/plugin/source"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { Flag } from "@opencode/core/flag"
-import { Instance } from "@opencode/core/instance"
-import { Location } from "@opencode/core/location"
-import { LocationServiceMap } from "@opencode/core/location-services"
-import { Plugin } from "@opencode/core/plugin"
-import { SdkPlugins } from "@opencode/core/plugin/sdk"
-import { AbsolutePath } from "@opencode/core/schema"
-import { Tool } from "@opencode/core/tool"
-import { TodoTool } from "@opencode/core/tool/plugin/todo"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { Global } from "@opencode/util/global"
-import { Npm } from "@opencode/util/npm"
+import { App } from "@openrho/core/app"
+import { ConfigPluginSource } from "@openrho/core/config/plugin/source"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { Flag } from "@openrho/core/flag"
+import { Instance } from "@openrho/core/instance"
+import { Location } from "@openrho/core/location"
+import { LocationServiceMap } from "@openrho/core/location-services"
+import { Plugin } from "@openrho/core/plugin"
+import { SdkPlugins } from "@openrho/core/plugin/sdk"
+import { AbsolutePath } from "@openrho/core/schema"
+import { Tool } from "@openrho/core/tool"
+import { TodoTool } from "@openrho/core/tool/plugin/todo"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { Global } from "@openrho/util/global"
+import { Npm } from "@openrho/util/npm"
 import { Bus } from "../../src/bus"
 import { Database } from "../../src/database/database"
 import { tempGlobalLayer } from "../fixture/global"
@@ -109,9 +109,9 @@ describe("PluginInternal flags", () => {
         Effect.provide(locations.get(Location.Ref.make({ directory: AbsolutePath.make(directory.path) }))),
       )
 
-      expect(registered).toContain("opencode_artifact_create")
+      expect(registered).toContain("openrho_artifact_create")
       expect(registered).toContain("shell")
-      expect(registered).toContain("opencode_session_interrupt")
+      expect(registered).toContain("openrho_session_interrupt")
       expect(registered).not.toContain(TodoTool.name)
       expect(direct).not.toContain("shell")
       // No keyless third-party search: RHOBEAR's own MCP is the only built-in provider.
@@ -147,7 +147,7 @@ describe("Flag-driven tool reloads", () => {
       expect((yield* tools.list()).map((tool) => tool.id)).not.toContain(TodoTool.name)
       expect((yield* tools.list()).map((tool) => tool.id)).not.toContain(CancelTool.name)
       // Not gated on full_codemode.
-      expect((yield* tools.list()).map((tool) => tool.id)).toContain("opencode_session_interrupt")
+      expect((yield* tools.list()).map((tool) => tool.id)).toContain("openrho_session_interrupt")
       expect((yield* toolDefinitions(tools)).map((tool) => tool.name)).toContain("websearch")
 
       yield* config.setEntries([new Document({ type: "document", info: new Info({ shell: "/bin/sh" }) })])
@@ -167,7 +167,7 @@ describe("Flag-driven tool reloads", () => {
       yield* drain
       expect(builds.count).toBe(initial + 1)
       expect((yield* tools.list()).map((tool) => tool.id)).toContain(TodoTool.name)
-      expect((yield* tools.list()).map((tool) => tool.id)).toContain("opencode_artifact_create")
+      expect((yield* tools.list()).map((tool) => tool.id)).toContain("openrho_artifact_create")
       // A top-level tool even with full_codemode.
       expect((yield* toolDefinitions(tools)).map((tool) => tool.name)).toContain(CancelTool.name)
       expect((yield* toolDefinitions(tools)).map((tool) => tool.name)).not.toContain("websearch")

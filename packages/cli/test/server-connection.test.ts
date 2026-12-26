@@ -1,6 +1,6 @@
 import { NodeFileSystem, NodeServices } from "@effect/platform-node"
-import { Global } from "@opencode/util/global"
-import { OPENCODE_VERSION } from "../src/version"
+import { Global } from "@openrho/util/global"
+import { OPENRHO_VERSION } from "../src/version"
 import { expect, test } from "bun:test"
 import { Console, Effect, FileSystem, Option, Scope } from "effect"
 import { Command } from "effect/cli"
@@ -12,17 +12,17 @@ import { Spec } from "../src/framework/spec"
 import { ServerConnection } from "../src/services/server-connection"
 import { ServiceConfig } from "../src/services/service-config"
 import { isolatedEnv } from "./fixture/environment"
-import { cliName } from "@opencode/util/brand"
+import { cliName } from "@openrho/util/brand"
 import { parse } from "jsonc-parser"
 
 test("resolution groups Effect-native lifecycle operations only for the managed service", async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-server-resolution-"))
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "openrho-server-resolution-"))
   const id = "server-resolution-test"
   const server = Bun.serve({
     port: 0,
     fetch() {
       return Response.json({
-        version: OPENCODE_VERSION,
+        version: OPENRHO_VERSION,
         pid: process.pid,
         urls: [],
       })
@@ -39,7 +39,7 @@ test("resolution groups Effect-native lifecycle operations only for the managed 
       registration,
       JSON.stringify({
         id,
-        version: OPENCODE_VERSION,
+        version: OPENRHO_VERSION,
         url: server.url.toString(),
         pid: process.pid,
       }),
@@ -69,7 +69,7 @@ test("resolution groups Effect-native lifecycle operations only for the managed 
 // A version check accepts this CLI's version and newer: a newer service that another RHOBEAR program started is used as
 // it is, and only an older one is replaced (the Rust client's rule).
 test("service options only check the version when requested, and then accept this CLI's version or newer", async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-service-options-"))
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "openrho-service-options-"))
   const layer = Global.layerWith({ config: path.join(root, "config"), state: path.join(root, "state") })
   const runPromise = <A, E>(effect: Effect.Effect<A, E, Global.Service | FileSystem.FileSystem | Scope.Scope>) =>
     Effect.runPromise(effect.pipe(Effect.provide(layer), Effect.provide(NodeFileSystem.layer), Effect.scoped))
@@ -78,7 +78,7 @@ test("service options only check the version when requested, and then accept thi
     expect((await runPromise(ServiceConfig.options())).version).toBeUndefined()
     const { version } = await runPromise(ServiceConfig.options({ checkVersion: true }))
     expect(version).toBeFunction()
-    expect(typeof version === "function" && version(OPENCODE_VERSION) && version("999.0.0")).toBe(true)
+    expect(typeof version === "function" && version(OPENRHO_VERSION) && version("999.0.0")).toBe(true)
   } finally {
     await fs.rm(root, { recursive: true, force: true })
   }
@@ -128,35 +128,35 @@ test("global --server and --standalone flags parse in any position for server-co
   const runArgs = (args: ReadonlyArray<string>) =>
     Effect.runPromise(
       Command.runWith(bindTree(Commands).pipe(Command.withGlobalFlags([PrintLogs])), {
-        version: OPENCODE_VERSION,
+        version: OPENRHO_VERSION,
         renderErrors: false,
       })(args).pipe(Effect.provideService(Console.Console, silentConsole), Effect.provide(NodeServices.layer)),
     )
 
   const url = "http://127.0.0.1:43210"
   const serverCases: ReadonlyArray<readonly [ReadonlyArray<string>, string]> = [
-    [["--server", url, "session", "list"], "opencode session list"],
-    [["session", "--server", url, "list"], "opencode session list"],
-    [["session", "list", "--server", url], "opencode session list"],
-    [["session", "--server", url, "delete", "ses_123"], "opencode session delete"],
-    [["--server", url, "plugin", "list"], "opencode plugin list"],
-    [["plugin", "--server", url, "list"], "opencode plugin list"],
-    [["plugin", "list", "--server", url], "opencode plugin list"],
-    [["plugin", "--server", url, "check"], "opencode plugin check"],
-    [["plugin", "--server", url, "update"], "opencode plugin update"],
-    [["--server", url, "mcp", "list"], "opencode mcp list"],
-    [["mcp", "--server", url, "list"], "opencode mcp list"],
-    [["mcp", "list", "--server", url], "opencode mcp list"],
-    [["mcp", "--server", url, "auth", "linear"], "opencode mcp auth"],
-    [["mcp", "--server", url, "logout", "linear"], "opencode mcp logout"],
-    [["auth", "--server", url, "list"], "opencode auth list"],
-    [["debug", "--server", url, "config"], "opencode debug config"],
-    [["debug", "--server", url, "agents"], "opencode debug agents"],
-    [["debug", "--server", url, "heap-dump"], "opencode debug heap-dump"],
-    [["--server", url, "models"], "opencode models"],
-    [["models", "--server", url], "opencode models"],
-    [["--server", url, "run", "hello"], "opencode run"],
-    [["run", "hello", "--server", url], "opencode run"],
+    [["--server", url, "session", "list"], "openrho session list"],
+    [["session", "--server", url, "list"], "openrho session list"],
+    [["session", "list", "--server", url], "openrho session list"],
+    [["session", "--server", url, "delete", "ses_123"], "openrho session delete"],
+    [["--server", url, "plugin", "list"], "openrho plugin list"],
+    [["plugin", "--server", url, "list"], "openrho plugin list"],
+    [["plugin", "list", "--server", url], "openrho plugin list"],
+    [["plugin", "--server", url, "check"], "openrho plugin check"],
+    [["plugin", "--server", url, "update"], "openrho plugin update"],
+    [["--server", url, "mcp", "list"], "openrho mcp list"],
+    [["mcp", "--server", url, "list"], "openrho mcp list"],
+    [["mcp", "list", "--server", url], "openrho mcp list"],
+    [["mcp", "--server", url, "auth", "linear"], "openrho mcp auth"],
+    [["mcp", "--server", url, "logout", "linear"], "openrho mcp logout"],
+    [["auth", "--server", url, "list"], "openrho auth list"],
+    [["debug", "--server", url, "config"], "openrho debug config"],
+    [["debug", "--server", url, "agents"], "openrho debug agents"],
+    [["debug", "--server", url, "heap-dump"], "openrho debug heap-dump"],
+    [["--server", url, "models"], "openrho models"],
+    [["models", "--server", url], "openrho models"],
+    [["--server", url, "run", "hello"], "openrho run"],
+    [["run", "hello", "--server", url], "openrho run"],
   ]
 
   for (const [args, expectedPath] of serverCases) {
@@ -167,7 +167,7 @@ test("global --server and --standalone flags parse in any position for server-co
 
   captured.length = 0
   await runArgs(["session", "--standalone", "list"])
-  expect(captured).toEqual([{ path: "opencode session list", server: undefined, standalone: true }])
+  expect(captured).toEqual([{ path: "openrho session list", server: undefined, standalone: true }])
 
   const inferred = [
     ["example.com", "https://example.com"],
@@ -180,7 +180,7 @@ test("global --server and --standalone flags parse in any position for server-co
   for (const [server, expected] of inferred) {
     captured.length = 0
     await runArgs(["--server", server, "session", "list"])
-    expect(captured).toEqual([{ path: "opencode session list", server: expected, standalone: false }])
+    expect(captured).toEqual([{ path: "openrho session list", server: expected, standalone: false }])
   }
 
   for (const server of ["ftp://example.com", "exa mple.com"]) {
@@ -205,7 +205,7 @@ test("global --server and --standalone flags parse in any position for server-co
 })
 
 test("local config commands do not start or require a server", async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-local-config-cmd-"))
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "openrho-local-config-cmd-"))
   try {
     const env = isolatedEnv(root)
     const child = Bun.spawn(
@@ -235,9 +235,9 @@ test("local config commands do not start or require a server", async () => {
     expect({ exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" })
     expect(stdout).toContain('MCP server "demo" added')
     // rho: the first run wrote its starting config, so the server lands in that file next to rho's defaults.
-    const config = parse(await Bun.file(path.join(root, "config", "opencode.jsonc")).text())
+    const config = parse(await Bun.file(path.join(root, "config", "openrho.jsonc")).text())
     expect(config).toMatchObject({
-      plugins: ["-opencode.provider.opencode"],
+      plugins: ["-openrho.provider.openrho"],
       mcp: {
         servers: {
           demo: { type: "remote", url: "https://example.com/mcp" },

@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test"
 import path from "node:path"
-import type { Permission } from "@opencode/schema/permission"
+import type { Permission } from "@openrho/schema/permission"
 import { makeSession, rpcError, startWire, type Wire } from "./wire-fixture"
 
-const key = "opencode.acp.additionalDirectories"
+const key = "openrho.acp.additionalDirectories"
 
 const grant = (directory: string): Permission.Rule => ({
   action: "external_directory",
@@ -78,6 +78,25 @@ describe("acp additional directories over the wire", () => {
     expect((await acp.request("session/list", { cwd: "/workspace" })).sessions[0]).not.toHaveProperty(
       "additionalDirectories",
     )
+  })
+
+  test("a chat saved by an earlier release keeps its folders, and they are let go like ours", async () => {
+    // In pieces: the own-name rename must leave the earlier release's key as it was written.
+    const earlier = ["open", "code.acp.additionalDirectories"].join("")
+    await using acp = await startWire()
+    acp.server.sessions.set("ses_saved", {
+      ...makeSession("ses_saved"),
+      metadata: { [earlier]: [old] },
+      permissions: [grant(old), ...other],
+    })
+    await acp.initialize()
+
+    expect((await acp.request("session/list", { cwd: "/workspace" })).sessions[0]).toMatchObject({
+      additionalDirectories: [old],
+    })
+    await acp.request("session/resume", { cwd: "/workspace", sessionId: "ses_saved" })
+    expect(acp.server.sessions.get("ses_saved")?.metadata).toEqual({})
+    expect(acp.server.sessions.get("ses_saved")?.permissions).toEqual(other)
   })
 
   test("forks replace inherited grants with the requested list", async () => {

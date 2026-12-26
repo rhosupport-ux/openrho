@@ -1,5 +1,5 @@
-import { checksum } from "@opencode/util/encode"
-import { parseSmallMarkdown } from "@opencode/ui/context/marked-base"
+import { checksum } from "@openrho/util/encode"
+import { parseSmallMarkdown } from "@openrho/ui/context/marked-base"
 import DOMPurify from "dompurify"
 import {
   INITIAL_MARKDOWN_CACHE_STATE,

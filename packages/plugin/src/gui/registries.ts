@@ -409,8 +409,9 @@ export interface SettingsPage {
    * Adds a section to a host page. Omit it to add a page.
    * - `general`: the General page.
    * - `servers`: the Servers page.
+   * - `about`: the About page.
    */
-  readonly page?: "general" | "servers"
+  readonly page?: "general" | "servers" | "about"
   /**
    * `general`: with `page: "general"`, adds rows to that page's General section instead of a section of its own:
    * `render` returns settings rows, which the host places in its list. Search lists the entries under the host
@@ -982,7 +983,7 @@ export const Panel = Registry.define<Panel>("panel")
  *
  * @example
  * ```ts
- * ctx.add(SettingsPage, { id: "updates", page: "general", title: ctx.t("title"), render: () => <Section /> })
+ * ctx.add(SettingsPage, { id: "updates", page: "about", title: ctx.t("title"), render: () => <Section /> })
  * ```
  */
 export const SettingsPage = Registry.define<SettingsPage>("settings-page")

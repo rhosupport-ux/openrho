@@ -7,13 +7,13 @@ import { useServer } from "@/runtime/server/current"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { useMachineName } from "./frame"
 import { machinePick, SERVERS_URL } from "./model"
-import machinesIcon from "../../vendor/rhobear-design/icons/machines.png"
-import shellIcon from "../../vendor/rhobear-design/icons/shell.png"
-import spacesIcon from "../../vendor/rhobear-design/icons/spaces.png"
+import machinesIcon from "../../vendor/rhobear-design/parts/place-signs/rb-sign-machines.svg"
+import shellIcon from "../../vendor/rhobear-design/parts/place-signs/rb-sign-running.svg"
+import spacesIcon from "../../vendor/rhobear-design/parts/place-signs/rb-sign-servers.svg"
 
 /**
  * "rho on <machine>" (builds-2-3): who the chat talks to. Lists the machines this app reaches, then adds one or rents a
- * server. Another machine opens OpenCode's own location picker, which moves the chat to that server.
+ * server. Another machine opens OpenRho's own location picker, which moves the chat to that server.
  */
 export function OpenRhoAgentPicker() {
   const language = useLanguage()
@@ -27,6 +27,7 @@ export function OpenRhoAgentPicker() {
   let root: HTMLDivElement | undefined
   let menu: HTMLDivElement | undefined
   let pill: HTMLButtonElement | undefined
+
   const toggle = () => {
     if (open() || !pill) return setOpen(undefined)
     const rect = pill.getBoundingClientRect()
@@ -36,8 +37,10 @@ export function OpenRhoAgentPicker() {
   const close = (event: PointerEvent | KeyboardEvent) => {
     if (event instanceof KeyboardEvent) return event.key === "Escape" && setOpen(undefined)
     const target = event.target as Node
+
     if (!root?.contains(target) && !menu?.contains(target)) setOpen(undefined)
   }
+
   document.addEventListener("pointerdown", close)
   document.addEventListener("keydown", close)
   onCleanup(() => {
@@ -47,11 +50,15 @@ export function OpenRhoAgentPicker() {
 
   const label = (conn: ServerConnection.Any) =>
     language.t("openrho.agentOn", { agent: language.t("openrho.agent.rho"), machine: machine(conn) })
+
   const current = (conn: ServerConnection.Any) => ServerConnection.key(conn) === server.key
+
   const pick = (conn: ServerConnection.Any) => {
     setOpen(undefined)
+
     if (machinePick(current(conn)) === "move") command.trigger("session.location.select")
   }
+
   const go = (run: () => void) => {
     setOpen(undefined)
     run()

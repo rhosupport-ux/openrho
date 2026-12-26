@@ -1,5 +1,5 @@
-// Type-checks every script plugin in packages/cli-rs with `tsc` (@typescript/native) against `opencode-plugin.d.ts`
-// and psychoscript's `GLOBALS_DTS` (written by `opencode-native plugin types`), and checks `script/script-expect/*.ts`.
+// Type-checks every script plugin in packages/cli-rs with `tsc` (@typescript/native) against `openrho-plugin.d.ts`
+// and psychoscript's `GLOBALS_DTS` (written by `openrho-native plugin types`), and checks `script/script-expect/*.ts`.
 //
 // Script plugins are JavaScript: each plugin is checked at its `init.js` (or an `entry` ending in `.js`) with
 // `allowJs` and `checkJs`. A directory the loader routes to its Luau carrier is skipped, not refused, and the
@@ -11,7 +11,7 @@ import { tmpdir } from "node:os"
 import path from "node:path"
 
 const root = path.resolve(import.meta.dir, "..")
-const stub = path.join(root, "crates", "plugin", "src", "script", "opencode-plugin.d.ts")
+const stub = path.join(root, "crates", "plugin", "src", "script", "openrho-plugin.d.ts")
 
 const compilerOptions = {
   strict: true,
@@ -33,7 +33,7 @@ let failed = false
 try {
   const tsc = await findTsc()
   const version = tscVersion(tsc)
-  work = await mkdtemp(path.join(tmpdir(), "opencode-plugin-types-"))
+  work = await mkdtemp(path.join(tmpdir(), "openrho-plugin-types-"))
   const globals = writeGlobals(work)
   const config = path.join(work, "tsconfig.json")
 
@@ -82,9 +82,9 @@ function writeGlobals(dir: string) {
       "--locked",
       "-q",
       "-p",
-      "opencode-cli",
+      "openrho-cli",
       "--bin",
-      "opencode-native",
+      "openrho-native",
       "--",
       "plugin",
       "types",
@@ -94,7 +94,7 @@ function writeGlobals(dir: string) {
   )
   if (proc.exitCode !== 0) {
     throw new Error(
-      `opencode-native plugin types failed:\n${(proc.stdout.toString() + proc.stderr.toString()).trimEnd()}`,
+      `openrho-native plugin types failed:\n${(proc.stdout.toString() + proc.stderr.toString()).trimEnd()}`,
     )
   }
   return path.join(dir, "psychoscript.d.ts")

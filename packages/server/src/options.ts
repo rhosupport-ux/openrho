@@ -1,8 +1,8 @@
-import { Database } from "@opencode/core/database/database"
-import { ModelsDev } from "@opencode/core/models-dev"
-import { PersistentPty } from "@opencode/core/persistent-pty"
+import { Database } from "@openrho/core/database/database"
+import { ModelsDev } from "@openrho/core/models-dev"
+import { PersistentPty } from "@openrho/core/persistent-pty"
 import { Schema } from "effect"
-import type { LayerNodePlatform } from "@opencode/util/effect/app-node-platform"
+import type { LayerNodePlatform } from "@openrho/util/effect/app-node-platform"
 
 /** The application runtime: everything the service graph reads, with or without an HTTP listener in front. */
 export const AppOptions = Schema.Struct({
@@ -14,6 +14,8 @@ export const AppOptions = Schema.Struct({
     }),
   ),
   database: Schema.optional(Database.Options),
+  /** "system" keeps provider keys sealed with a key in the operating system's key store; without it that store is never touched. */
+  credentials: Schema.optional(Schema.Struct({ store: Schema.Literal("system") })),
   pty: Schema.optional(PersistentPty.Options),
   events: Schema.optional(
     Schema.Struct({
@@ -22,7 +24,7 @@ export const AppOptions = Schema.Struct({
   ),
   models: Schema.optional(ModelsDev.Options),
   /**
-   * Replaces `globalThis.fetch` for OpenCode's own HTTP requests: OpenCode Console config, model requests, web fetch
+   * Replaces `globalThis.fetch` for OpenRho's own HTTP requests: Upstream Console config, model requests, web fetch
    * and search, well-known config, and remote MCP servers. Agent code in Code Mode keeps `globalThis.fetch`. For
    * example, a Cloudflare Worker can route requests through a Service Binding.
    */
@@ -67,7 +69,7 @@ const HttpListenerOptions = Schema.Struct({
 export const ServerOptions = Schema.Struct({
   ...AppOptions.fields,
   ...HttpListenerOptions.fields,
-  // Swaps the service graph for the simulation backend (`OPENCODE_SIMULATE`).
+  // Swaps the service graph for the simulation backend (`OPENRHO_SIMULATE`).
   simulation: Schema.optional(Schema.Boolean),
 })
 export type ServerOptions = typeof ServerOptions.Type

@@ -1,6 +1,6 @@
 import { gzipSync } from "node:zlib"
 import type { BunPlugin } from "bun"
-import { Effect, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { ModelsDev } from "../src/models-dev"
 
 // A floor, not equality: guards against an error page or a truncated body
@@ -8,17 +8,16 @@ import { ModelsDev } from "../src/models-dev"
 const MINIMUM_PROVIDERS = 100
 export const committedSnapshot = new URL("../src/models-dev/snapshot.txt", import.meta.url)
 
-export async function fetchModelsSnapshot() {
-  // OpenRho never reads a third-party catalog by default: a maintainer names the mirror to refresh from.
-  const source = process.env.OPENCODE_MODELS_URL
-  if (!source) throw new Error("Set OPENCODE_MODELS_URL to the catalog mirror to refresh the snapshot from")
+// OpenRho never reads a third-party catalog by default: a maintainer names the mirror to refresh from.
+export async function fetchModelsSnapshot(source = process.env.OPENRHO_MODELS_URL) {
+  if (!source) throw new Error("Set OPENRHO_MODELS_URL to the catalog mirror to refresh the snapshot from")
   const url = `${source}${ModelsDev.catalogPath}`
   const response = await fetch(url, { signal: AbortSignal.timeout(30_000) })
   if (!response.ok) throw new Error(`${url} returned ${response.status} ${response.statusText}`)
-  return validateModelsSnapshot(trim(await response.text()))
+  return validateModelsSnapshot(houseCatalog(await response.text()))
 }
 
-// Model fields opencode never reads. Dropping them keeps the bundled copy small; every
+// Model fields openrho never reads. Dropping them keeps the bundled copy small; every
 // other field, including ones models.dev adds later, is kept as published.
 const UNUSED_MODEL_FIELDS = new Set([
   "description",
@@ -30,32 +29,54 @@ const UNUSED_MODEL_FIELDS = new Set([
   "metadata",
 ])
 
+const Entry = Schema.Record(Schema.String, Schema.Unknown)
 const Catalog = Schema.fromJsonString(
   Schema.Record(
     Schema.String,
-    Schema.StructWithRest(
-      Schema.Struct({ models: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.Unknown)) }),
-      [Schema.Record(Schema.String, Schema.Unknown)],
-    ),
+    Schema.StructWithRest(Schema.Struct({ models: Schema.Record(Schema.String, Entry) }), [Entry]),
+  ),
+)
+const decodeApis = Schema.decodeUnknownOption(
+  Schema.Record(
+    Schema.String,
+    Schema.Struct({
+      base_url: Schema.optional(Schema.String),
+      sdk: Schema.optional(Schema.Struct({ opencodeai: Schema.optional(Schema.String) })),
+    }),
   ),
 )
 
-function trim(text: string) {
+// OpenRho is a hard fork: what upstream serves (Zen, Go) is never listed, so nothing calls its servers.
+const theirs = (model: Readonly<Record<string, unknown>>) =>
+  Object.values(Option.getOrElse(decodeApis(model.api), () => ({}))).some(
+    (api) => ModelsDev.servedUpstream(api.base_url) || api.sdk?.opencodeai?.includes("/providers/opencode"),
+  )
+
+// The house rules for a catalog from elsewhere, for the list this build ships and for the one we serve.
+export function houseCatalog(text: string) {
   const catalog = Schema.decodeUnknownSync(Catalog)(text)
   return JSON.stringify(
     Object.fromEntries(
-      Object.entries(catalog).map(([id, provider]) => [
-        id,
-        {
-          ...provider,
-          models: Object.fromEntries(
-            Object.entries(provider.models).map(([modelID, model]) => [
-              modelID,
-              Object.fromEntries(Object.entries(model).filter(([key]) => !UNUSED_MODEL_FIELDS.has(key))),
-            ]),
-          ),
-        },
-      ]),
+      Object.entries(catalog).flatMap(([id, provider]) => {
+        const models = Object.entries(provider.models).filter(([, model]) => !theirs(model))
+        const doc = typeof provider.doc === "string" ? provider.doc : undefined
+        if (ModelsDev.servedUpstream(doc) || (models.length === 0 && Object.keys(provider.models).length > 0))
+          return []
+        return [
+          [
+            id,
+            {
+              ...provider,
+              models: Object.fromEntries(
+                models.map(([modelID, model]) => [
+                  modelID,
+                  Object.fromEntries(Object.entries(model).filter(([key]) => !UNUSED_MODEL_FIELDS.has(key))),
+                ]),
+              ),
+            },
+          ],
+        ]
+      }),
     ),
   )
 }
@@ -85,7 +106,7 @@ export function compiledModelsSnapshotModule(compiled: ModelsDev.CompiledSnapsho
 }
 
 export async function bundledModelsSnapshot() {
-  const file = process.env.OPENCODE_MODELS_SNAPSHOT
+  const file = process.env.OPENRHO_MODELS_SNAPSHOT
   const { compiled, providers } = await compile(await Bun.file(file ?? committedSnapshot).text())
   if (file) {
     if (providers < MINIMUM_PROVIDERS)
@@ -98,7 +119,7 @@ export async function bundledModelsSnapshot() {
 export function modelsSnapshotPlugin(compiled: ModelsDev.CompiledSnapshot): BunPlugin {
   const contents = compiledModelsSnapshotModule(compiled)
   return {
-    name: "opencode-models-snapshot",
+    name: "openrho-models-snapshot",
     setup(build) {
       build.onLoad({ filter: /models-dev[/\\]bundled\.[jt]s$/ }, () => ({ contents, loader: "js" }))
     },

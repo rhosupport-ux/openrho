@@ -18,7 +18,7 @@ const oauth: ProviderConnectMethod = { id: "device", type: "oauth", label: "Sign
 
 const external: ProviderConnectMethod = { id: "claude-login", type: "external", label: "Claude Code login" }
 
-// OpenCode's first screen for [oauth, key]: the account sign-in, with the API key as the way out.
+// OpenRho's first screen for [oauth, key]: the account sign-in, with the API key as the way out.
 
 const none: ProviderAccounts = { count: 0, activeID: undefined, problem: false }
 

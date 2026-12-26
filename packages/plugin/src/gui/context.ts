@@ -38,6 +38,7 @@ import type {
   Toasts,
   Ui,
   Workspaces,
+  Voice,
 } from "./host-apis.js"
 
 /**
@@ -188,6 +189,17 @@ export interface Context extends BaseContext {
    * ```
    */
   readonly attention: Attention
+  /**
+   * Talking with the person: the question box on screen listens, and answers are read aloud. Undefined where the app
+   * cannot listen (the web).
+   *
+   * @example
+   * ```ts
+   * const box = ctx.voice?.box()
+   * box?.listen({ firstWordMs: 10_000, pauseMs: 2_000, done: () => box.send() })
+   * ```
+   */
+  readonly voice: Voice | undefined
   /**
    * Runs published plugin commands and the app's own, as the command palette does.
    *

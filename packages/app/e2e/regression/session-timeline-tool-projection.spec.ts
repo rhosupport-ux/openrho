@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test"
-import { timelinePresets } from "@opencode/session-ui/timeline/detail"
+import { timelinePresets } from "@openrho/session-ui/timeline/detail"
 import { assistantMessage, partUpdated, setupTimeline, textPart, toolPart, userMessage } from "../utils/timeline"
-import { openStep, skipWhatTheFrameReplaces } from "../utils/openrho-frame"
+import { openRunningStep, skipWhatTheFrameReplaces } from "../utils/openrho-frame"
 
 skipWhatTheFrameReplaces()
 
@@ -69,9 +69,9 @@ test("keeps rendering when a plugin tool reports progress metadata that is not a
     ],
   })
 
-  // OpenRho's frame draws the call as a step card; opened, OpenCode's renderer under it reads the progress metadata.
-  await openStep(page.locator(`[data-timeline-part-id="${toolID}"]`))
-  await timeline.waitForPart(toolID)
+  // OpenRho's working line shows the call in progress; opened, upstream's renderer in it reads the progress metadata.
+  const line = await openRunningStep(page)
+  await expect(line.getByText("a cat")).toBeVisible()
 
   const progress = partUpdated(
     toolPart(toolID, "plugin_imagegen", "running", input, { metadata: { status: "x" } }),
@@ -85,7 +85,7 @@ test("keeps rendering when a plugin tool reports progress metadata that is not a
   await timeline.send(partUpdated(textPart("prt_plugin_progress_text", "Still polling the image task.")))
 
   await expect(page.getByText("Still polling the image task.")).toBeVisible()
-  await expect(page.locator(`[data-timeline-part-id="${toolID}"]`)).toBeVisible()
+  await expect(line).toBeVisible()
   await expect(page.getByRole("heading", { name: "Something went wrong" })).toHaveCount(0)
 })
 

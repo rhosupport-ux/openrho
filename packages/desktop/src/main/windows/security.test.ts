@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { EventEmitter } from "node:events"
 import type { BrowserWindow, Session, WebContents } from "electron"
-import { allowRendererPermissions, receivesPluginPort } from "./security"
+import { allowRendererPermissions, receivesPluginPort, wireNavigationPolicy } from "./security"
 
 type RequestHandler = NonNullable<Parameters<Session["setPermissionRequestHandler"]>[0]>
 
@@ -137,4 +137,36 @@ test("hands the plugin port only to the app's own document, never to a page the 
   expect(receivesPluginPort(window("https://renderer.evil.test/oc://renderer/index.html"))).toBe(false)
   expect(receivesPluginPort(window(""))).toBe(false)
   expect(receivesPluginPort(window(url, true))).toBe(false)
+})
+
+test("a panel's frame goes nowhere, and the app's other frames go on", () => {
+  const contents = Object.assign(new EventEmitter(), { setWindowOpenHandler: () => {} })
+  const opened: string[] = []
+  // SAFETY: wireNavigationPolicy listens to the window's contents and sets its open handler, no more.
+  // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- see SAFETY above
+  wireNavigationPolicy({ webContents: contents } as unknown as BrowserWindow, (url) => opened.push(url))
+
+  const stopped = (from: string | null, to: string, isMainFrame = false) => {
+    let prevented = false
+    contents.emit("will-frame-navigate", {
+      url: to,
+      isMainFrame,
+      frame: from === null ? null : { url: from },
+      preventDefault: () => (prevented = true),
+    })
+
+    return prevented
+  }
+
+  expect(stopped("about:srcdoc", "https://example.com/login")).toBe(true)
+  expect(stopped("about:srcdoc", "data:text/html,hello")).toBe(true)
+  expect(stopped("about:srcdoc", "http://127.0.0.1:4096/")).toBe(true)
+  // Its own document, loading.
+  expect(stopped("about:blank", "about:srcdoc")).toBe(false)
+  expect(stopped("", "about:srcdoc")).toBe(false)
+  // A page the agent made, in its own frame, and the app itself.
+  expect(stopped("oc://renderer/preview", "https://example.com/")).toBe(false)
+  expect(stopped(null, "https://example.com/")).toBe(false)
+  expect(stopped("oc://renderer/index.html", "https://example.com/", true)).toBe(false)
+  expect(opened).toEqual([])
 })

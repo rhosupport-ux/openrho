@@ -3,7 +3,36 @@
 # Vendored as is from rhobear75/rhobear-design (cleaned upstream in rhobear-design#17): drop when re-pinned.
 packages/ui/src/theme/rhobear-design/tokens.css :: neo
 packages/app/public/visual-widgets/rhobear-design/tokens.css :: neo
+packages/ui/src/theme/rhobear-design/components.css :: neo
+packages/app/public/visual-widgets/rhobear-design/components.css :: neo
 packages/core/src/oauth/rhobear-design/inline.ts :: neo
+
+# The private house-look submodule. A checkout of this repo holds only its commit, so these files are not listed; our
+# test runner fills the folder in and lists them. Of what goes public from it (releases/public-sync.mjs), the files
+# below are allowed one term and stay checked for every other.
+packages/app/vendor/rhobear-design/components.css :: neo
+packages/app/vendor/rhobear-design/parts/state-symbols/state-symbols.js :: neo
+packages/app/vendor/rhobear-design/parts/step-signs/drawing.js :: neo
+packages/app/vendor/rhobear-design/parts/step-signs/step-signs.js :: neo
+packages/app/vendor/rhobear-design/parts/success-moment/success-moment.js :: neo
+# The rest of it never leaves that private repo.
+packages/app/vendor/rhobear-design/.github/
+packages/app/vendor/rhobear-design/APPS.md
+packages/app/vendor/rhobear-design/DESIGN.md
+packages/app/vendor/rhobear-design/README.md
+packages/app/vendor/rhobear-design/SOURCES.md
+packages/app/vendor/rhobear-design/components/
+packages/app/vendor/rhobear-design/mockups/
+packages/app/vendor/rhobear-design/motion/
+packages/app/vendor/rhobear-design/parts/get-buttons/SOURCES.md
+packages/app/vendor/rhobear-design/parts/place-signs/drawing.js
+packages/app/vendor/rhobear-design/parts/success-moment/README.md
+packages/app/vendor/rhobear-design/preview/
+packages/app/vendor/rhobear-design/recipes/
+packages/app/vendor/rhobear-design/research/
+packages/app/vendor/rhobear-design/retired/
+packages/app/vendor/rhobear-design/skill/
+packages/app/vendor/rhobear-design/tests/
 
 # A real typeface name (Korean system font).
 services/site/src/component/site/locale-type.css :: neo
@@ -13,10 +42,18 @@ services/site/src/style/script-fonts.css :: neo
 packages/core/src/models-dev/snapshot.txt :: hermes
 
 # TRACKED DRIFT: the console docs (17 locales, their glossaries, stamps and navigation) are upstream's and document Hermes as a harness to set up. Whether
-# they stay is the OpenRho lane's call (2.5.3 OpenCode-branding work, support/openrho.md); remove with that PR.
+# they stay is the OpenRho lane's call (2.5.3 upstream-branding work, support/openrho.md); remove with that PR.
 services/site/src/docs/ :: hermes
 # Drafting-grid backgrounds and a typeface style, in the design skills: ordinary words, not product or people names.
-.opencode/skills/background-blueprint-grid/ :: blueprint
-.opencode/skills/background-design/ :: blueprint
+.openrho/skills/background-blueprint-grid/ :: blueprint
+.openrho/skills/background-design/ :: blueprint
 packages/cli/src/rho-backgrounds.ts :: blueprint
-.opencode/skills/typography/SKILL.md :: neo
+.openrho/skills/typography/FULL.md :: neo
+# What people say when they ask for that look.
+packages/core/test/skill/pick-cases.json :: blueprint
+packages/app/src/openrho/skills/model.ts :: blueprint
+packages/app/src/openrho/skills/pictures/ :: blueprint
+# A chart of which apps people use a model in: "Hermes Agent" is one of those apps, by its own name, in measured data.
+packages/app/src/openrho/market/model-standings.json :: hermes
+# The always-on page names the agents a person can keep running on their own server; "Hermes" is one of them, by its own name.
+packages/app/src/openrho/keep-running/always-on.tsx :: hermes

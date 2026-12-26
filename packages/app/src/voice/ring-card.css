@@ -1,0 +1,69 @@
+/* An agent rings. Top corner, so the message box and what is being typed stay free. */
+.or-ring {
+  position: fixed;
+  top: 56px;
+  right: 20px;
+  z-index: 60;
+  width: min(320px, calc(100vw - 32px));
+  box-sizing: border-box;
+  display: grid;
+  gap: var(--rb-space-3);
+  padding: var(--rb-space-4);
+  border: 1px solid var(--rb-glass-edge);
+  border-radius: var(--rb-radius-l);
+  background: var(--rb-ground);
+  color: var(--rb-ink);
+  box-shadow: var(--rb-shadow);
+}
+.or-ring p {
+  margin: 0;
+}
+.or-ring-who {
+  display: flex;
+  align-items: center;
+  gap: var(--rb-space-2);
+  font-weight: 600;
+}
+/* The green phone: it rings until it is answered, or stands still for who asked for no motion. */
+.or-ring-sign {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--rb-green);
+  color: var(--rb-ground);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .or-ring-sign svg {
+    animation: or-ring 1.2s ease-in-out infinite;
+  }
+}
+@keyframes or-ring {
+  0%,
+  50%,
+  100% {
+    rotate: 0deg;
+  }
+  10%,
+  30% {
+    rotate: 14deg;
+  }
+  20%,
+  40% {
+    rotate: -14deg;
+  }
+}
+.or-ring-bar {
+  display: flex;
+  gap: var(--rb-space-2);
+}
+.or-ring-write input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--rb-space-2);
+  border: 1px solid var(--rb-glass-edge);
+  border-radius: var(--rb-radius-s, 8px);
+  background: transparent;
+  color: inherit;
+}

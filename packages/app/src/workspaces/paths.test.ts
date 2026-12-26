@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import type { SessionInfo } from "@opencode/client/promise"
+import type { SessionInfo } from "@openrho/client/promise"
 import {
   filterWorkspaceInventory,
   inspectWorkspaceDeletion,
@@ -9,6 +9,7 @@ import {
   sessionsForWorkspace,
   workspaceInventory,
   workspaceSelectionDestination,
+  workspaceUsed,
 } from "./paths"
 import { withWorktreeInventory } from "./inventory"
 import { pathKey } from "./path-key"
@@ -31,7 +32,7 @@ describe("isWorkspaceDirectory", () => {
     expect(isWorkspaceDirectory(undefined, "C:\\repo-workspaces\\feature")).toBe(false)
   })
 
-  const root = "C:/OpenCode/WorkspaceAccent"
+  const root = "C:/OpenRho/WorkspaceAccent"
 
   const inventoried = withWorktreeInventory(
     normalizeProjectInfo({
@@ -43,16 +44,16 @@ describe("isWorkspaceDirectory", () => {
     [
       { directory: root },
       { directory: `${root}/.worktrees/feature`, strategy: "git" },
-      { directory: "C:/OpenCode/WorkspaceCopy", strategy: "copy" },
-      { directory: "C:/OpenCode/RegisteredDirectory" },
+      { directory: "C:/OpenRho/WorkspaceCopy", strategy: "copy" },
+      { directory: "C:/OpenRho/RegisteredDirectory" },
     ],
   )
 
   test.each([
     { name: "nested main directory", directory: `${root}/packages/app`, expected: false },
     { name: "unregistered sibling with the same prefix", directory: `${root}/.worktrees/feature-x`, expected: false },
-    { name: "workspace using another strategy", directory: "C:/OpenCode/WorkspaceCopy", expected: true },
-    { name: "registered directory without a strategy", directory: "C:/OpenCode/RegisteredDirectory", expected: true },
+    { name: "workspace using another strategy", directory: "C:/OpenRho/WorkspaceCopy", expected: true },
+    { name: "registered directory without a strategy", directory: "C:/OpenRho/RegisteredDirectory", expected: true },
   ])("classifies an inventoried $name", ({ directory, expected }) => {
     expect(isWorkspaceDirectory(inventoried, directory)).toBe(expected)
   })
@@ -91,6 +92,16 @@ describe("workspaceSelectionDestination", () => {
     expect(workspaceSelectionDestination("create", "/repo")).toBe("create")
     expect(workspaceSelectionDestination("/workspaces/feature", "/repo")).toBe("create")
   })
+})
+
+test("a chat is remembered as a copy only when it ran in one", () => {
+  const copies = ["/copies/one", "/repo/.copies/two"]
+  expect(["main", "/repo", "/repo/packages/site"].map((at) => workspaceUsed(at, copies))).toEqual(
+    Array(3).fill("local"),
+  )
+  expect(
+    ["create", "/copies/one/", "/copies/one/packages", "/repo/.copies/two"].map((at) => workspaceUsed(at, copies)),
+  ).toEqual(Array(4).fill("workspace"))
 })
 
 test("groups and filters workspace inventory by project", () => {

@@ -1,6 +1,6 @@
 import type { Fetch } from "../src/rho/device"
 import { describe, expect, test } from "bun:test"
-import { awaitDeviceApproval, pollDeviceSignIn, startDeviceSignIn } from "../src/rho/device"
+import { awaitDeviceApproval, startBrowserSignIn, pollDeviceSignIn, startDeviceSignIn } from "../src/rho/device"
 
 describe("RHOBEAR device sign-in", () => {
   test("starts a phone approval using the configured cloud", async () => {
@@ -91,4 +91,23 @@ describe("RHOBEAR device sign-in", () => {
     expect(calls).toBe(0)
   })
 
+  test("a refused run of sign-in mails is told to the person in words", async () => {
+    const send = async () => Response.json({ error: "too_many_sign_in_emails" }, { status: 429 })
+    await expect(startBrowserSignIn("https://example.test", { method: "email", port: 1, label: "Studio", email: "a@example.test" }, send))
+      .rejects.toThrow("Too many sign-ins in a row. Use another way to sign in, or try again later.")
+  })
+
+  test("at the mail limit the person reads the cloud's own words, with the real wait", async () => {
+    const answer = (body: unknown): Fetch => async () => Response.json(body, { status: 429 })
+    const ask = (body: unknown) =>
+      startBrowserSignIn("https://example.test", { method: "email", port: 1, label: "Studio", email: "a@example.test" }, answer(body))
+    const words = "Too many sign-in emails. Try again in 3 hours, or use Google, GitHub or Apple."
+    await expect(ask({ error: "too_many_sign_in_emails", message: words, retry_after: 7711 })).rejects.toThrow(words)
+    // Anything that isn't one plain, short line of that answer keeps our own words.
+    const own = "Too many sign-ins in a row. Use another way to sign in, or try again later."
+    await expect(ask({ error: "other", message: "Something else" })).rejects.toThrow(own)
+    await expect(ask({ error: "too_many_sign_in_emails", message: "bad\u001b[31m words" })).rejects.toThrow(own)
+    await expect(ask({ error: "too_many_sign_in_emails", message: "x".repeat(201) })).rejects.toThrow(own)
+    await expect(ask(null)).rejects.toThrow(own)
+  })
 })

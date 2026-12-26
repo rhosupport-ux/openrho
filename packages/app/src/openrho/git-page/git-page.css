@@ -1,0 +1,32 @@
+/* The Git page: the end of a failed check's log, as plain text. */
+.or-git-pull {
+  margin-bottom: var(--rb-space-3);
+}
+.or-git-pull .or-head {
+  align-items: flex-start;
+}
+.or-git-log {
+  display: grid;
+  gap: var(--rb-space-3);
+  padding: 0 var(--rb-space-4) var(--rb-space-4);
+}
+.or-log {
+  margin: 0;
+  max-height: 260px;
+  overflow: auto;
+  padding: var(--rb-space-3) var(--rb-space-4);
+  border-radius: var(--rb-radius-s);
+  background: var(--rb-field);
+  color: var(--rb-ink);
+  font-family: var(--rb-mono);
+  font-size: var(--rb-size-s);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+/* The place and number stand under the pull request's name, also when that takes two lines. */
+.or-git-pull .or-head small {
+  display: block;
+}

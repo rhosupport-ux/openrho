@@ -6,11 +6,11 @@
 use std::collections::HashSet;
 
 use futures_util::StreamExt;
-use opencode_api::client::Client;
-use opencode_api::error::Error;
-use opencode_api::generated::LocationRef;
-use opencode_store::State;
-use opencode_ui::prompt_input::attach::data_uri;
+use openrho_api::client::Client;
+use openrho_api::error::Error;
+use openrho_api::generated::LocationRef;
+use openrho_store::State;
+use openrho_ui::prompt_input::attach::data_uri;
 use opentui::app::TaskHandle;
 
 use super::model::{self, MediaItem};

@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { LLM } from "@opencode/schema/llm"
+import { LLM } from "@openrho/schema/llm"
 import { ContentBlockID, ToolCallID } from "./ids.js"
 import {
   AssistantMessage,
@@ -114,7 +114,7 @@ export class Usage extends Schema.Class<Usage>("AI.Usage")({
     }),
   ),
   /**
-   * What the call cost in USD. `provider`: what the host reported it charged (OpenRouter, LiteLLM, OpenCode, xAI, ...),
+   * What the call cost in USD. `provider`: what the host reported it charged (OpenRouter, LiteLLM, OpenRho, xAI, ...),
    * where `0` means free or covered by a subscription; it always wins. `estimate`: computed from the model's `cost`
    * when the host reported nothing. Absent when neither is known.
    */

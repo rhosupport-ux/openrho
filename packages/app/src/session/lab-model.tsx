@@ -13,16 +13,16 @@ import type { Todo } from "@/session/composer/todos"
 import { SettingsProvider } from "@/settings/model"
 import { SubagentBar } from "@/session/composer/subagent-bar"
 import { SessionPanelFrame, SessionRouteFrame } from "@/session/session-frame"
-import type { FormInfo, PermissionRequest, SessionStatus } from "@opencode/client/promise"
-import type { SessionDocument } from "@opencode/session-ui/document"
-import type { McpAppSource } from "@opencode/session-ui/context"
-import type { TimelineDetail } from "@opencode/session-ui/timeline/detail"
-import { CurrentSessionProviders, LAB_MODEL } from "@opencode/session-ui/lab"
-import { SessionTimeline } from "@opencode/session-ui/timeline"
+import type { FormInfo, PermissionRequest, SessionStatus } from "@openrho/client/promise"
+import type { SessionDocument } from "@openrho/session-ui/document"
+import type { McpAppSource } from "@openrho/session-ui/context"
+import type { TimelineDetail } from "@openrho/session-ui/timeline/detail"
+import { CurrentSessionProviders, LAB_MODEL } from "@openrho/session-ui/lab"
+import { SessionTimeline } from "@openrho/session-ui/timeline"
 import { createComposerEditor } from "@/composer/editor/interaction"
 import type { ComposerPersistedState } from "@/composer/types"
-import { Button } from "@opencode/ui/button"
-import { Icon } from "@opencode/ui/icon"
+import { Button } from "@openrho/ui/button"
+import { Icon } from "@openrho/ui/icon"
 import { QueryClient, QueryClientProvider } from "@tanstack/solid-query"
 import { children, Show, type ComponentProps, type JSX } from "solid-js"
 import { createStore } from "solid-js/store"
@@ -229,6 +229,7 @@ function SessionSurfaceState(props: SessionPreviewProps & { onReset: () => void 
 
   const region = {
     state: {
+      signInRequest: () => undefined,
       questionRequest: () => (state.request?.type === "question" ? state.request.value : undefined),
       secretRequest: () => undefined,
       elicitationRequest: () => (state.request?.type === "elicitation" ? state.request.value : undefined),

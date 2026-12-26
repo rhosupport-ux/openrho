@@ -28,7 +28,7 @@ const root = provider("opencode", "xyz", { integrationID: "opencode", models: []
 
 const managed = provider("console-openai", "Foo / Bar", { integrationID: "opencode", canonical: "openai" })
 
-test.each([provider("opencode", "xyz", { integrationID: "opencode" }), provider("opencode", "OpenCode")])(
+test.each([provider("opencode", "xyz", { integrationID: "opencode" }), provider("opencode", "OpenRho")])(
   "omits native provider $name",
   (native) => {
     const all = catalog(native)
@@ -62,7 +62,7 @@ test.each([
   })
 })
 
-test.each(["Foo / OpenCode", "xyz"])("a workspace provider keeps its whole name when the root is named %p", (name) => {
+test.each(["Foo / OpenRho", "xyz"])("a workspace provider keeps its whole name when the root is named %p", (name) => {
   const all = catalog(provider("opencode", name, { integrationID: "opencode", models: [] }), managed)
 
   expect(composerProviderName(managed.id, all)).toBe("Foo / Bar")

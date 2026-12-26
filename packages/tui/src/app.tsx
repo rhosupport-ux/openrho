@@ -3,10 +3,10 @@ import path from "path"
 import { render, useRenderer, useTerminalDimensions } from "@opentui/solid"
 import "./component/spinner-renderable"
 import { Effect, Latch } from "effect"
-import { Service, type Endpoint } from "@opencode/client/effect/service"
-import { OpenCode, type SessionInfo } from "@opencode/client"
-import { Global } from "@opencode/util/global"
-import { noTimeoutFetch } from "@opencode/util/no-timeout-fetch"
+import { Service, type Endpoint } from "@openrho/client/effect/service"
+import { OpenRho, type SessionInfo } from "@openrho/client"
+import { Global } from "@openrho/util/global"
+import { noTimeoutFetch } from "@openrho/util/no-timeout-fetch"
 import { ClipboardProvider, useClipboard } from "./context/clipboard"
 import { LogProvider, type LogSink } from "./context/log"
 import { ExitProvider, useExit } from "./context/exit"
@@ -91,10 +91,10 @@ import { PromptHistoryProvider } from "./prompt/history"
 import { FrecencyProvider } from "./prompt/frecency"
 import { PromptStashProvider } from "./prompt/stash"
 import { Toast, ToastProvider, useToast } from "./ui/toast"
-import { isFallbackTitle } from "@opencode/util/session-title-fallback"
+import { isFallbackTitle } from "@openrho/util/session-title-fallback"
 import * as Model from "./util/model"
 import { ArgsProvider, useArgs, type Args } from "./context/args"
-import { openUrl } from "@opencode/util/open"
+import { openUrl } from "@openrho/util/open"
 import { PromptRefProvider, usePromptRef } from "./context/prompt"
 import { Config, ConfigProvider, useConfig } from "./config"
 import { newSessionLocation } from "./config/new-session-location"
@@ -105,6 +105,7 @@ import { PluginRoute, Slot } from "./plugin/render"
 import { CommandPaletteDialog } from "./component/command-palette"
 import { COMMAND_PALETTE_COMMAND, Keymap, type KeymapCommand } from "./context/keymap"
 
+import { DialogGuard, DialogGuardFolder } from "./component/dialog-guard"
 import { DialogVariant } from "./component/dialog-variant"
 import { destroyRenderer, setTerminalTitle } from "./util/renderer"
 import { cliErrorMessage, errorFormat } from "./util/error"
@@ -165,15 +166,16 @@ const appBindingCommands = [
   "agent.cycle.reverse",
   "variant.cycle",
   "variant.list",
+  "guard.choose",
   "provider.connect",
   "rho.account",
-  "opencode.settings",
-  "opencode.status",
-  "opencode.update",
+  "openrho.settings",
+  "openrho.status",
+  "openrho.update",
   "server.pair",
   "service.restart",
   "location.reload",
-  "opencode.debug",
+  "openrho.debug",
   "theme.switch",
   "theme.switch_mode",
   "theme.mode.lock",
@@ -228,7 +230,7 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
     headers,
     fetch: noTimeoutFetch,
   }
-  const api = OpenCode.make(options)
+  const api = OpenRho.make(options)
   const location = yield* Effect.tryPromise(() => api.file.list({ location: { directory: process.cwd() } })).pipe(
     Effect.map((response) => response.location),
     Effect.catch(() => Effect.tryPromise(() => api.location.get())),
@@ -243,7 +245,7 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
         reconnect: async (signal: AbortSignal) => {
           const endpoint = await managed.reconnect(signal)
           const next = { baseUrl: endpoint.url, headers: Service.headers(endpoint), fetch: noTimeoutFetch }
-          return { api: OpenCode.make(next), url: endpoint.url, headers: next.headers }
+          return { api: OpenRho.make(next), url: endpoint.url, headers: next.headers }
         },
         restart: managed.restart,
       }
@@ -281,8 +283,8 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
             }),
           )
         }
-        if (process.env.OPENCODE_DRIVE) {
-          const { Drive } = yield* Effect.promise(() => import("@opencode/simulation/frontend"))
+        if (process.env.OPENRHO_DRIVE) {
+          const { Drive } = yield* Effect.promise(() => import("@openrho/simulation/frontend"))
           return yield* Drive.create(options, input.app.version)
         }
         return yield* Effect.acquireRelease(
@@ -375,21 +377,21 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
                             >
                               <TuiStartupProvider
                                 value={{
-                                  initialRoute: process.env.OPENCODE_STORY
+                                  initialRoute: process.env.OPENRHO_STORY
                                     ? {
                                         type: "plugin",
-                                        id: "opencode.storybook",
+                                        id: "openrho.storybook",
                                         name: "storybook",
-                                        // OPENCODE_STORY=1 opens the index; any other value opens that story.
+                                        // OPENRHO_STORY=1 opens the index; any other value opens that story.
                                         data:
-                                          process.env.OPENCODE_STORY === "1"
+                                          process.env.OPENRHO_STORY === "1"
                                             ? undefined
-                                            : { story: process.env.OPENCODE_STORY },
+                                            : { story: process.env.OPENRHO_STORY },
                                       }
-                                    : process.env.OPENCODE_ROUTE
-                                      ? JSON.parse(process.env.OPENCODE_ROUTE)
+                                    : process.env.OPENRHO_ROUTE
+                                      ? JSON.parse(process.env.OPENRHO_ROUTE)
                                       : undefined,
-                                  skipInitialLoading: Boolean(process.env.OPENCODE_FAST_BOOT),
+                                  skipInitialLoading: Boolean(process.env.OPENRHO_FAST_BOOT),
                                 }}
                               >
                                 <ClipboardProvider value={clipboard}>
@@ -769,7 +771,7 @@ function App() {
     if (config.data.highlights === false) return
     if (route.data.type !== "home" || dialog.stack.length > 0 || promptRef.current?.current.text) return
     if (args.prompt || args.continue || args.sessionID || args.newSessionID) return
-    if (process.env.OPENCODE_DRIVE || process.env.OPENCODE_STORY || process.env.OPENCODE_ROUTE) return
+    if (process.env.OPENRHO_DRIVE || process.env.OPENRHO_STORY || process.env.OPENRHO_ROUTE) return
     void claim(storage, {
       version: app.version,
       count: items.length,
@@ -1033,6 +1035,18 @@ function App() {
         },
       },
       {
+        name: "guard.choose",
+        title: "What may it do?",
+        category: "Agent",
+        palette: true as const,
+        slash: { name: "may", aliases: ["permissions", "yolo"] },
+        run: () => {
+          dialog.replace(() => (
+            <DialogGuard sessionID={route.data.type === "session" ? route.data.sessionID : undefined} />
+          ))
+        },
+      },
+      {
         name: "agent.cycle.reverse",
         title: "Agent cycle reverse",
         category: "Agent",
@@ -1072,7 +1086,7 @@ function App() {
       ...(app.highlights?.length
         ? [
             {
-              name: "opencode.highlights",
+              name: "openrho.highlights",
               title: "Show release highlights",
               slash: { name: "highlights" },
               run: () => dialog.replace(() => <DialogHighlights version={app.version} items={app.highlights ?? []} />),
@@ -1081,7 +1095,7 @@ function App() {
           ]
         : []),
       {
-        name: "opencode.settings",
+        name: "openrho.settings",
         title: "Open settings",
         suggested: true,
         slash: { name: "settings" },
@@ -1091,7 +1105,7 @@ function App() {
         category: "System",
       },
       {
-        name: "opencode.status",
+        name: "openrho.status",
         title: "View status",
         slash: { name: "status" },
         run: () => {
@@ -1102,7 +1116,7 @@ function App() {
       ...(updater.open
         ? [
             {
-              name: "opencode.update",
+              name: "openrho.update",
               title: "Update OpenRho",
               slash: { name: "update" },
               run: () => updater.open?.("manual"),
@@ -1157,7 +1171,7 @@ function App() {
         category: "System",
       },
       {
-        name: "opencode.debug",
+        name: "openrho.debug",
         title: "View debug info",
         slash: { name: "debug" },
         run: () => {
@@ -1177,7 +1191,8 @@ function App() {
       {
         name: "theme.switch_mode",
         title: mode() === "dark" ? "Switch to light mode" : "Switch to dark mode",
-        palette: undefined,
+        palette: true as const,
+        slash: { name: mode() === "dark" ? "light" : "dark" },
         enabled: () => supports(mode() === "dark" ? "light" : "dark"),
         run: () => {
           setMode(mode() === "dark" ? "light" : "dark")
@@ -1394,6 +1409,21 @@ function App() {
     keymap.dispatch(evt.data.command)
   })
 
+  const shownFolders = new Set<string>()
+  const askFolder = () =>
+    void client.api.guard.folders().then(
+      (folders) => {
+        const here = location.current?.directory ?? data.location.default().directory
+        const asked = folders.find((item) => item.folder === here && item.state === "waits")
+        if (!asked || shownFolders.has(asked.mark)) return
+        shownFolders.add(asked.mark)
+        dialog.replace(() => <DialogGuardFolder folder={asked} />)
+      },
+      () => undefined,
+    )
+  event.on("guard.updated", askFolder)
+  onMount(askFolder)
+
   event.on("tui.toast.show", (evt, { directory }) => {
     if (directory !== (location.current?.directory ?? data.location.default().directory)) return
     toast.show({
@@ -1524,7 +1554,7 @@ function App() {
           <PaneResizeHandle resize={tabsResize} left={tabsResize.size() - 1} />
         </Show>
       </box>
-      <Show when={devtools() && !(route.data.type === "plugin" && route.data.id === "opencode.stats")}>
+      <Show when={devtools() && !(route.data.type === "plugin" && route.data.id === "openrho.stats")}>
         <DevToolsBar />
       </Show>
       <Show when={!startup.skipInitialLoading}>

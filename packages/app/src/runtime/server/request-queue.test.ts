@@ -172,13 +172,13 @@ describe("createRequestQueue", () => {
   })
 
   test("never counts the event stream of a server under a path prefix against the budget", async () => {
-    const input = setup({ limit: 1, prefix: "/opencode" })
-    void input.queue.fetch("http://server/opencode/api/session")
-    void input.queue.fetch("http://server/opencode/api/event")
+    const input = setup({ limit: 1, prefix: "/openrho" })
+    void input.queue.fetch("http://server/openrho/api/session")
+    void input.queue.fetch("http://server/openrho/api/event")
     await input.settle()
     expect(input.pending.map((item) => new URL(item.url).pathname).toSorted()).toEqual([
-      "/opencode/api/event",
-      "/opencode/api/session",
+      "/openrho/api/event",
+      "/openrho/api/session",
     ])
     expect(input.queue.inflight()).toBe(1)
   })
@@ -263,6 +263,51 @@ describe("createRequestQueue", () => {
     input.pending[0]!.resolve()
     await expect(create).resolves.toBeInstanceOf(Response)
     expect(input.queue.inflight()).toBe(0)
+  })
+
+  test("making a voice and hearing a saved one outlive the normal deadline, while the rest of the voice calls do not", async () => {
+    const input = setup({ limit: 4, headersTimeoutMs: 10, setupHeadersTimeoutMs: 200 })
+    const clones = "http://server/api/experimental/rhobear/voice/clones"
+
+    // The service builds a voice, and a sample of one, for up to two minutes; core waits 180 s for either.
+    const build = [
+      input.queue.fetch(clones, { method: "POST" }),
+      input.queue.fetch(`${clones}/c1/sample`, { method: "POST" }),
+    ].map((request) => request.catch((cause: unknown) => cause))
+
+    const quick = [input.queue.fetch(clones), input.queue.fetch(`${clones}/c1`, { method: "DELETE" })].map((request) =>
+      request.catch((cause: unknown) => cause),
+    )
+
+    jest.advanceTimersByTime(10)
+    const errors = await Promise.all(quick)
+    expect(errors.map((error) => error instanceof DOMException && error.name)).toEqual(["TimeoutError", "TimeoutError"])
+    // Past the normal deadline, and up to their own, both builds are still on the wire.
+    jest.advanceTimersByTime(189)
+    await input.settle()
+    expect(input.pending.slice(0, 2).map((request) => request.signal.aborted)).toEqual([false, false])
+    input.pending.slice(0, 2).forEach((request) => request.resolve())
+    expect(await Promise.all(build)).toEqual([expect.any(Response), expect.any(Response)])
+    expect(input.queue.inflight()).toBe(0)
+  })
+
+  test("starting and finishing a sign-in outlive the normal deadline, asking how it goes does not", async () => {
+    const input = setup({ limit: 4, headersTimeoutMs: 10, setupHeadersTimeoutMs: 200 })
+    const oauth = "http://server/api/integration/rhobear/connect/oauth"
+
+    const signIns = [
+      input.queue.fetch(oauth, { method: "POST" }),
+      input.queue.fetch(`${oauth}/att_1/complete`, { method: "POST" }),
+    ]
+
+    const status = input.queue.fetch(`${oauth}/att_1`).catch((cause: unknown) => cause)
+
+    jest.advanceTimersByTime(199)
+    expect(await status).toBeInstanceOf(DOMException)
+    await input.settle()
+    expect(input.pending.slice(0, 2).map((request) => request.signal.aborted)).toEqual([false, false])
+    input.pending.slice(0, 2).forEach((request) => request.resolve())
+    await Promise.all(signIns)
   })
 
   test("caller aborts still reach the underlying request", async () => {

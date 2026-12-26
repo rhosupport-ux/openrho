@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "id": "rings",
+  "name": "Rings",
+  "about": "Rings of small round dots round a clean middle, on colors that drift. A dark violet world after dark.",
+  "words": "dark",
+  "sky": { "colors": ["rgb(87% 80% 98%)", "rgb(79% 87% 98%)", "rgb(91% 80% 92%)", "rgb(99% 80% 80%)"], "veils": [0.8, 0.9] },
+  "dots": { "shape": "rings", "colors": ["rgb(100% 100% 100%)"], "strength": 0, "size": 0.95, "halo": 0.22 },
+  "night": {
+    "sky": { "colors": ["#1b1742", "#2b2a5e", "#321a50", "#4b2352"], "veils": [0.8, 0.9] },
+    "wash": { "colors": ["#1b1742", "#321a50"], "amount": 0 },
+    "dots": { "shape": "rings", "colors": ["#8b6bb8", "#c4809c", "#eaa283"], "strength": 1, "size": 0.95, "halo": 0.22 }
+  }
+}

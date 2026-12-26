@@ -2,7 +2,34 @@ import { describe, expect, test } from "bun:test"
 import { createRoot, createSignal } from "solid-js"
 import { createKeybindSettingsController } from "../src/settings/keybinds/keybinds"
 
-function setup(overrides: Record<string, string> = {}, plugins?: ReadonlySet<string>, active?: () => boolean) {
+type CommandInput = {
+  catalog: {
+    id: string
+    plugin?: string
+    title: string
+    section?: "general" | "session" | "navigation" | "model" | "terminal" | "prompt"
+    keybind?: string
+    hidden?: boolean
+  }[]
+  options: { id: string; title: string; keybind?: string; hidden?: true }[]
+}
+
+const defaultCommands: CommandInput = {
+  catalog: [
+    { id: "session.alpha", title: "Alpha", keybind: "mod+a" },
+    { id: "session.beta", title: "Beta", keybind: "mod+b" },
+    { id: "session.chord", title: "Chord", keybind: "mod+k mod+c" },
+    { id: "acme.open", plugin: "acme", title: "Open Acme", section: "session" },
+  ],
+  options: [],
+}
+
+function setup(
+  overrides: Record<string, string> = {},
+  plugins?: ReadonlySet<string>,
+  active?: () => boolean,
+  commands: CommandInput = defaultCommands,
+) {
   const changes: [string, string][] = []
   const suppression: boolean[] = []
   const notifications: { title: string; description?: string }[] = []
@@ -13,13 +40,8 @@ function setup(overrides: Record<string, string> = {}, plugins?: ReadonlySet<str
     controller = createKeybindSettingsController(
       {
         command: {
-          catalog: [
-            { id: "session.alpha", title: "Alpha", keybind: "mod+a" },
-            { id: "session.beta", title: "Beta", keybind: "mod+b" },
-            { id: "session.chord", title: "Chord", keybind: "mod+k mod+c" },
-            { id: "acme.open", plugin: "acme", title: "Open Acme", section: "session" },
-          ],
-          options: [],
+          catalog: commands.catalog,
+          options: commands.options,
           suspend: () => {
             suppression.push(false)
 
@@ -190,6 +212,58 @@ describe("keybind settings controller", () => {
     state.controller.settings.reset()
     expect(state.resets()).toBe(1)
     expect(state.notifications[0]?.title).toBe("settings.shortcuts.reset.toast.title")
+
+    state.dispose()
+  })
+
+  // A released app registers the heap tool hidden, while the catalog still remembers it from an older build.
+  test("a hidden command leaves the shortcuts list while the catalog still remembers it", () => {
+    const state = setup({}, new Set(["debug"]), undefined, {
+      catalog: [{ id: "debug.heap", plugin: "debug", title: "Capture heap snapshots" }],
+      options: [{ id: "debug.heap", title: "Capture heap snapshots", hidden: true }],
+    })
+
+    expect([...state.controller.catalog.filtered("").values()].flat()).not.toContain("debug.heap")
+
+    state.dispose()
+  })
+
+  test("a catalog that carries hidden keeps a saved shortcut off the shortcuts list", () => {
+    const state = setup({ "debug.heap": "ctrl+shift+h" }, new Set(["debug"]), undefined, {
+      catalog: [{ id: "debug.heap", plugin: "debug", title: "Capture heap snapshots", hidden: true }],
+      options: [],
+    })
+
+    expect([...state.controller.catalog.filtered("").values()].flat()).not.toContain("debug.heap")
+
+    state.dispose()
+  })
+
+  // Both are hidden from the command palette alone: their shortcuts work, and a person can change them here.
+  test("the palette and a hidden command with a shortcut keep their rows, and the shortcut still clashes", () => {
+    const search = { id: "session.search", title: "Search messages", keybind: "mod+f", hidden: true as const }
+    const palette = { id: "command.palette", title: "Command palette", hidden: true as const }
+    const state = setup({}, new Set<string>(), undefined, {
+      catalog: [{ id: "session.beta", title: "Beta", keybind: "mod+b" }, search, palette],
+      options: [search, palette, { id: "tab.1", title: "", keybind: "mod+1", hidden: true }],
+    })
+
+    const rows = [...state.controller.catalog.filtered("").values()].flat()
+
+    expect(rows).toContain("session.search")
+    expect(rows).toContain("command.palette")
+    // The tabs' own shortcuts have no name to show.
+    expect(rows).not.toContain("tab.1")
+
+    const mac = /(Mac|iPod|iPhone|iPad)/.test(navigator.platform)
+
+    state.controller.capture.toggle("session.beta")
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "f", ctrlKey: !mac, metaKey: mac, bubbles: true, cancelable: true }),
+    )
+
+    expect(state.notifications).toHaveLength(1)
+    expect(state.changes).toEqual([])
 
     state.dispose()
   })

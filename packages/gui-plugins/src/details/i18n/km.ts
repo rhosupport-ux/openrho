@@ -54,9 +54,6 @@ export default {
   "mcp.error.status": "ការតភ្ជាប់បានបរាជ័យ",
   "mcp.error.actionLabel": "ព័ត៌មានលម្អិតសម្រាប់ {{name}}",
   "mcp.signIn.open": "ចូលទៅ {{name}}",
-  "mcp.signIn.description":
-    "កម្មវិធីរុករករបស់អ្នកនឹងបើក ដើម្បីឱ្យអ្នកអាចចូល {{name}}។ ប្រសិនបើវាមិនអាចទៅដល់ម៉ាស៊ីនដែលកំពុងដំណើរការ OpenRho សូមបិទភ្ជាប់ URL ដែលវាត្រូវបានបញ្ជូនបន្តទៅនៅខាងក្រោម។",
-  "mcp.signIn.waiting": "កំពុងរង់ចាំការអនុញ្ញាត…",
   "mcp.signIn.failed": "ការអនុញ្ញាតបានបរាជ័យ៖ {{error}}",
   "mcp.signIn.expired": "ការអនុញ្ញាតបានផុតកំណត់",
   "mcp.signIn.openBrowser": "បើកកម្មវិធីរុករក",

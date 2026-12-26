@@ -64,7 +64,7 @@
     width: 16px;
     height: 16px;
     border-radius: 4px;
-    color: var(--v2-icon-icon-contrast);
+    color: var(--rb-on-accent, var(--v2-icon-icon-contrast));
     background: var(--v2-background-bg-base);
     box-shadow: inset 0 0 0 0.5px var(--v2-border-border-strong);
     transition:

@@ -14,7 +14,6 @@ export default defineCli({
       ["service", "set", "password", "pw"],
       ["service", "set", "disabled", "true"],
       ["service", "set", "disabled", "false"],
-      ["service", "set", "remote", "false"],
       ["service", "unset", "env", "B"],
       ["service", "unset", "hostname"],
       ["service", "unset", "disabled"],
@@ -23,5 +22,5 @@ export default defineCli({
     { cat: true },
   ),
   env,
-  setup: (root) => writeConfig(root, { remote: { route: "0123456789abcdef" }, port: 1 }),
+  setup: (root) => writeConfig(root, { port: 1 }),
 })

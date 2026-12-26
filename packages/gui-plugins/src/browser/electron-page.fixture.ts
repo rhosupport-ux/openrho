@@ -1,9 +1,10 @@
 import { createServer } from "node:http"
 import electron from "electron"
-import type { BuiltinMainStorage } from "@opencode/plugin/gui/builtin"
-import type { Embeds } from "@opencode/plugin/gui/main"
+import type { BuiltinMainStorage } from "@openrho/plugin/gui/builtin"
+import type { Embeds } from "@openrho/plugin/gui/main"
 import type { TabActivity } from "./policy"
 import type { Profile } from "./profile"
+import { createTestPasswords } from "./passwords/test-store"
 
 // The Electron main process of `electron-page.test.ts`, bundled and run by the pinned Electron. It opens one pane page
 // as the pane does, loads a page that navigates by itself while it boots, right-clicks it as the agent and as the
@@ -37,7 +38,7 @@ electron.Menu.prototype.popup = () => {
 
 void electron.app.whenReady().then(async () => {
   const { Schema } = await import("effect")
-  const { Browser } = await import("@opencode/plugin-browser/rpc")
+  const { Browser } = await import("@openrho/plugin-browser/rpc")
   const { createBrowserPage } = await import("./chromium")
   const { createHandlePath } = await import("./disk")
   const { createBrowserPane } = await import("./pane")
@@ -171,22 +172,21 @@ void electron.app.whenReady().then(async () => {
   const agent = await rightClick()
   const person = await personClick()
   const after = await rightClick()
-  // The agent's `wait` sends the page nothing. The person takes the tab back first, so the wait starting shows as the
-  // tab becoming the agent's again; their right-click while it is still held is then their own.
+  // The agent's `wait` sends the page nothing and takes nothing over. The person takes the tab back first, and their
+  // right-click while the wait still runs is their own; the page's word for that click is what ends the wait.
   await personClick()
+  await page.contents.executeJavaScript(`addEventListener("contextmenu", () => document.body.append("Menu"))`)
   const waited = { done: false }
 
   const wait = page
-    .execute({ action: { type: "wait", tabID, condition: "delay", timeoutMs: 800 }, files: [] }, signal, "agent")
+    .execute({ action: { type: "wait", tabID, condition: "text", text: "Menu", timeoutMs: 10_000 }, files: [] }, signal, "agent")
     .finally(() => {
       waited.done = true
     })
 
-  const started = (): Promise<void> =>
-    activityOwner(activity) === "agent" || waited.done ? Promise.resolve() : new Promise<void>((resolve) => setImmediate(resolve)).then(started)
-
-  await started()
-  const waiting = { ...(await personClick()), during: !waited.done }
+  await new Promise<void>((resolve) => setTimeout(resolve, 100))
+  const during = !waited.done
+  const waiting = { ...(await personClick()), during }
   await wait
   await page.dispose()
 
@@ -207,6 +207,7 @@ void electron.app.whenReady().then(async () => {
   } as unknown as Profile
 
   const pane = createBrowserPane({
+    passwords: createTestPasswords().store,
     toolbar: false,
     windows: { get: (id) => (id === win.id ? win : undefined), list: () => [win], focused: () => win, on: () => () => undefined },
     t: (key) => key,

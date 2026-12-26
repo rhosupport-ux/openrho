@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test"
-import { Agent } from "@opencode/core/agent"
-import { Model } from "@opencode/core/model"
-import { Provider } from "@opencode/core/provider"
-import { SessionMessage } from "@opencode/core/session/message"
-import { LiveToolMetadata } from "@opencode/core/session/runner/live-tool-metadata"
+import { Agent } from "@openrho/core/agent"
+import { Model } from "@openrho/core/model"
+import { Provider } from "@openrho/core/provider"
+import { SessionMessage } from "@openrho/core/session/message"
+import { LiveToolMetadata } from "@openrho/core/session/runner/live-tool-metadata"
 import { DateTime } from "effect"
 
 const id = SessionMessage.ID.create()

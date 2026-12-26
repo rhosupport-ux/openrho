@@ -1,8 +1,8 @@
 import { describe, expect } from "bun:test"
-import { Identity } from "@opencode/core/identity"
-import { Integration } from "@opencode/core/integration"
+import { Identity } from "@openrho/core/identity"
+import { Integration } from "@openrho/core/integration"
 import { Effect, Layer } from "effect"
-import { ConfigIdentity } from "@opencode/schema/config/identity"
+import { ConfigIdentity } from "@openrho/schema/config/identity"
 import { identityProvider } from "../fixture/oidc"
 import { testEffect } from "../lib/effect"
 import { serve } from "./fixture/http"
@@ -87,7 +87,7 @@ describe("MCP identities", () => {
         flags,
         integration: integration([]),
         identities: {
-          acme: { type: "oidc", name: "Acme SSO", issuer: "https://sso.acme.test", client_id: "opencode" },
+          acme: { type: "oidc", name: "Acme SSO", issuer: "https://sso.acme.test", client_id: "openrho" },
         },
         servers: { jira: remote(server.url, { oauth: undefined, identity: "acme" }) },
       })
@@ -213,7 +213,7 @@ describe("MCP identities", () => {
           ? undefined
           : new Response(null, { status: 401 }),
       )
-      const identity = { type: "oidc", name: "Acme SSO", issuer: idp.issuer, client_id: "opencode" } as const
+      const identity = { type: "oidc", name: "Acme SSO", issuer: idp.issuer, client_id: "openrho" } as const
       const place = yield* (yield* world).open({
         flags,
         integration: "real",

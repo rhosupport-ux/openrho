@@ -240,6 +240,7 @@ export const dict = {
   "ui.tool.shell.timeout": "命令逾時",
   "ui.tool.shell.cancelled": "命令已取消",
   "ui.message.thought": "思考",
+  "ui.message.thoughtFor": "思考 · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "已切換至 {{model}}",
   "ui.sessionTurn.retry.attemptLabel": "第 {{attempt}} 次嘗試",
   "ui.sessionTurn.retry.attemptRetrying": "試 {{attempt}} - {{line}}",

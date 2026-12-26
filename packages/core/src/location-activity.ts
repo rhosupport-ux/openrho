@@ -1,7 +1,7 @@
 export * as LocationActivity from "./location-activity.js"
 
 import { Clock, Context, Duration, Effect, Layer, Option, Queue, Schema } from "effect"
-import type { Document } from "@opencode/schema/config"
+import type { Document } from "@openrho/schema/config"
 import { Bus } from "./bus.js"
 import { Config } from "./config.js"
 import { Job } from "./job.js"
@@ -11,11 +11,27 @@ import { LocationServiceMap } from "./location-service-map.js"
 import { SessionEvent } from "./session/event.js"
 import { SessionExecution } from "./session/execution.js"
 import { SessionStore } from "./session/store.js"
-import { makeGlobalNode } from "@opencode/util/effect/app-node"
+import { makeGlobalNode } from "@openrho/util/effect/app-node"
 
 const isSessionEvent = Schema.is(SessionEvent.Durable)
 
-export class Service extends Context.Service<Service, {}>()("@opencode/LocationActivity") {}
+export type Folder = {
+  readonly ref: Location.Ref
+  readonly touchedAt: number
+  /** Work runs in it, a terminal or a client is open in it, or its settings say it never goes. */
+  readonly needed: boolean
+  /** It was let go before its time and somebody opened it again. */
+  readonly back: boolean
+}
+
+export interface Interface {
+  /** Every loaded folder. */
+  readonly folders: Effect.Effect<readonly Folder[]>
+  /** Unloads a folder before its time, for memory; false when it is needed after all. */
+  readonly letGo: (ref: Location.Ref) => Effect.Effect<boolean>
+}
+
+export class Service extends Context.Service<Service, Interface>()("@openrho/LocationActivity") {}
 
 export function layer(options: { readonly timeToLive?: Duration.Input; readonly sweepInterval?: Duration.Input } = {}) {
   return Layer.effect(
@@ -29,6 +45,7 @@ export function layer(options: { readonly timeToLive?: Duration.Input; readonly 
       const sessions = yield* SessionStore.Service
       const timeToLive = Duration.fromInputUnsafe(options.timeToLive ?? "60 minutes")
       const entries = new Map<string, { readonly ref: Location.Ref; touchedAt: number }>()
+      const early = new Set<string>()
       const wake = yield* Queue.sliding<void>(1)
       const key = (ref: Location.Ref) => `${LocationServiceMap.canonical(ref).directory}\0${ref.workspaceID ?? ""}`
       const touchSync = (ref: Location.Ref) => {
@@ -92,6 +109,31 @@ export function layer(options: { readonly timeToLive?: Duration.Input; readonly 
         const unwatch = locations.onBoot((ref) => touchSync(LocationServiceMap.canonical(ref)))
         yield* Effect.addFinalizer(() => Effect.sync(unwatch))
       }
+      // Waiting on a question, a long tool call, or a background job emits no durable activity.
+      const working = Effect.gen(function* () {
+        const owners = [
+          ...(yield* execution.active),
+          ...(yield* jobs.runningBackground).flatMap((recovery) =>
+            recovery.kind === "subagent" ? [recovery.childSessionID, recovery.parentSessionID] : [recovery.sessionID],
+          ),
+        ]
+        return new Set(
+          (yield* Effect.forEach(owners, (sessionID) => sessions.get(sessionID))).flatMap((session) =>
+            session ? [key(session.location)] : [],
+          ),
+        )
+      })
+      const evict = Effect.fnUntraced(function* (ref: Location.Ref) {
+        entries.delete(key(ref))
+        yield* Effect.logInfo("location services evicted", {
+          directory: ref.directory,
+          workspaceID: ref.workspaceID,
+        })
+        yield* locations.invalidate(ref)
+      })
+      const needed = Effect.fnUntraced(function* (ref: Location.Ref, occupied: ReadonlySet<string>) {
+        return occupied.has(key(ref)) || (yield* retained(ref)) || (yield* idleTimeout(ref)) === false
+      })
       const sweep = Effect.gen(function* () {
         const refs = yield* locations.keys
         const cached = new Set(refs.map(key))
@@ -106,29 +148,14 @@ export function layer(options: { readonly timeToLive?: Duration.Input; readonly 
           ),
         )
         if (expired.length === 0) return
-        // Waiting on a question, a long tool call, or a background job emits no durable activity.
-        const owners = [
-          ...(yield* execution.active),
-          ...(yield* jobs.runningBackground).flatMap((recovery) =>
-            recovery.kind === "subagent" ? [recovery.childSessionID, recovery.parentSessionID] : [recovery.sessionID],
-          ),
-        ]
-        const occupied = new Set(
-          (yield* Effect.forEach(owners, (sessionID) => sessions.get(sessionID))).flatMap((session) =>
-            session ? [key(session.location)] : [],
-          ),
-        )
+        const occupied = yield* working
         yield* Effect.forEach(
           expired,
           (entry) =>
             Effect.gen(function* () {
               if (occupied.has(key(entry.ref)) || (yield* retained(entry.ref))) return yield* touch(entry.ref)
-              entries.delete(key(entry.ref))
-              yield* Effect.logInfo("location services evicted", {
-                directory: entry.ref.directory,
-                workspaceID: entry.ref.workspaceID,
-              })
-              yield* locations.invalidate(entry.ref)
+              early.delete(key(entry.ref))
+              yield* evict(entry.ref)
             }),
           { discard: true },
         )
@@ -149,7 +176,20 @@ export function layer(options: { readonly timeToLive?: Duration.Input; readonly 
         }
       }).pipe(Effect.forkScoped({ startImmediately: true }))
 
-      return Service.of({})
+      return Service.of({
+        folders: Effect.gen(function* () {
+          const occupied = yield* working
+          return yield* Effect.forEach(Array.from(entries.entries()), ([id, entry]) =>
+            needed(entry.ref, occupied).pipe(Effect.map((needed) => ({ ...entry, needed, back: early.has(id) }))),
+          )
+        }),
+        letGo: Effect.fn("LocationActivity.letGo")(function* (ref) {
+          if (!(yield* locations.has(ref)) || (yield* needed(ref, yield* working))) return false
+          early.add(key(ref))
+          yield* evict(ref)
+          return true
+        }),
+      })
     }),
   )
 }

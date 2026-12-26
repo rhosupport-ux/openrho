@@ -1,0 +1,738 @@
+/* The message box as drawn: three pills, how full the chat is, add, dictate, and one round button. */
+.or-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  min-height: 34px;
+  padding: 0 var(--rb-space-3);
+  border: 0;
+  border-radius: var(--rb-radius-pill);
+  background: var(--rb-press);
+  color: var(--rb-ink);
+  font: inherit;
+  font-size: var(--rb-size-s);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.or-pill:hover,
+.or-pill[aria-expanded="true"] {
+  background: color-mix(in oklab, var(--rb-press), var(--rb-ink) 6%);
+}
+.or-pill:focus-visible {
+  box-shadow: var(--rb-focus);
+}
+.or-pill > .rb-ic {
+  width: 20px;
+  height: 20px;
+}
+.or-pill > .or-letter {
+  --rb-tile: 20px;
+}
+.or-pill > .or-mk {
+  width: 20px;
+  height: 20px;
+}
+/* This owner wants its sign at least 20 px wide. */
+.or-pill > .or-mk.or-wide {
+  width: 24px;
+  height: 24px;
+}
+.or-pill > .or-mk:not(.or-full) img {
+  width: 14px;
+  height: 14px;
+}
+.or-pill.or-pill-model {
+  flex: 0 1 auto;
+  min-width: 72px;
+  overflow: hidden;
+}
+.or-pill-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.or-pill.or-clear {
+  background: none;
+  color: var(--rb-muted);
+  font-weight: 500;
+  min-width: 0;
+}
+.or-pill.or-clear:hover,
+.or-pill.or-clear[aria-expanded="true"] {
+  background: var(--rb-press);
+}
+.or-pill.or-clear > span {
+  min-width: 0;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Where the chat runs: a pill as strong as the others, its path under the heading. */
+.or-pill.or-place-chip > span {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.or-pill.or-place-chip .or-place-gone,
+.or-place-line[data-gone],
+.or-place-bad {
+  color: var(--rb-red);
+}
+.or-place-bad {
+  padding: 0 var(--rb-space-4);
+}
+.or-pop > .or-find {
+  flex: none;
+  margin: var(--rb-space-1) var(--rb-space-2);
+}
+:is(.or-empty, .or-place-narrow) .or-place-line {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - var(--rb-space-5));
+  min-height: 24px;
+  margin: var(--rb-space-1) 0 0;
+  padding: 0 var(--rb-space-2);
+  border: 0;
+  border-radius: var(--rb-radius-pill);
+  background: none;
+  color: var(--rb-muted);
+  font: inherit;
+  font-size: var(--rb-size-s);
+  white-space: nowrap;
+  cursor: pointer;
+}
+:is(.or-empty, .or-place-narrow) .or-place-line > bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:is(.or-empty, .or-place-narrow) button.or-place-line:hover {
+  background: var(--rb-press);
+}
+:is(.or-empty, .or-place-narrow) button.or-place-line:focus-visible {
+  box-shadow: var(--rb-focus);
+}
+:is(.or-empty, .or-place-narrow) .or-place-line[data-gone] {
+  color: var(--rb-red);
+  cursor: default;
+}
+.or-place-narrow {
+  display: flex;
+}
+.or-place-narrow .or-place-line > span {
+  flex: none;
+}
+.or-where {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px;
+  padding-top: var(--rb-space-2);
+}
+.or-pill.or-pill-full {
+  margin-inline-start: auto;
+  padding: 0 var(--rb-space-2);
+  background: none;
+  color: var(--rb-muted);
+  font-size: var(--rb-size-xs);
+  font-weight: 400;
+}
+.or-pill-full:hover {
+  background: var(--rb-press);
+}
+.or-pill-full i {
+  width: 32px;
+  height: 5px;
+  border-radius: 5px;
+  background: var(--rb-press);
+  overflow: hidden;
+}
+.or-pill-full:hover i {
+  background: var(--rb-ground);
+}
+.or-pill-full b {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  background: var(--rb-fill);
+}
+
+.or-pop {
+  position: fixed;
+  z-index: calc(var(--rb-z-toast) + var(--rb-z-head));
+  box-sizing: border-box;
+  max-width: calc(100vw - 24px);
+  padding: 6px;
+  overflow: auto;
+  outline: 0;
+  overscroll-behavior: contain;
+  border: 1px solid var(--rb-glass-edge);
+  border-radius: var(--rb-radius-m);
+  background: var(--rb-ground);
+  box-shadow: var(--rb-shadow);
+  color: var(--rb-ink);
+  font-family: var(--rb-font);
+  font-size: var(--rb-size-m);
+  text-align: start;
+  /* Rows far down the list of models cost nothing until they are scrolled to. */
+  content-visibility: visible;
+}
+.or-pop .rb-li {
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--rb-radius-s);
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 52px;
+}
+.or-pop .rb-li > :is(.rb-ic, .or-mk, .or-letter) {
+  --rb-tile: 28px;
+  width: 28px;
+  height: 28px;
+}
+.or-pop .rb-li b {
+  display: block;
+}
+.or-pop .rb-li:hover,
+.or-pop .rb-li:focus-visible {
+  background: var(--rb-press);
+  outline: 0;
+}
+.or-pop .rb-li.rb-on {
+  background: var(--rb-accent-soft);
+}
+.or-pop .rb-li.rb-on:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--rb-ring);
+}
+.or-pop .rb-label {
+  display: block;
+  padding: var(--rb-space-2) var(--rb-space-3) var(--rb-space-1);
+  font-size: var(--rb-size-xs);
+}
+.or-pop hr {
+  margin: 6px 12px;
+  border: 0;
+  border-top: 1px solid var(--rb-line);
+}
+.or-pop .or-end {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--rb-space-2);
+}
+.or-pop-top {
+  padding: 4px 4px 0;
+}
+.or-pop-top .or-chips {
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 2px 0;
+}
+.or-pop .or-chip {
+  padding-inline: 10px;
+  white-space: nowrap;
+  border: 0;
+  background: var(--rb-press);
+  color: var(--rb-ink);
+}
+.or-pop .or-chip[aria-pressed="true"] {
+  background: var(--rb-chip-on);
+  color: var(--rb-accent);
+}
+.or-pop-note {
+  margin: 0;
+  padding: 4px 12px 8px;
+}
+.or-pick {
+  display: flex;
+  align-items: center;
+}
+.or-pick > .rb-li {
+  min-width: 0;
+  flex: 1;
+}
+.or-star {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--rb-radius-s);
+  background: none;
+  color: var(--rb-ink-3);
+  cursor: pointer;
+}
+.or-star:is(:hover, :focus-visible) {
+  background: var(--rb-press);
+  color: var(--rb-ink);
+  outline: 0;
+}
+.or-star[aria-pressed="true"] {
+  color: var(--rb-accent);
+}
+.or-star[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+.or-marks {
+  display: inline-flex;
+  gap: 6px;
+  color: var(--rb-muted);
+}
+.or-marks span {
+  display: inline-flex;
+}
+.or-full {
+  display: grid;
+  gap: var(--rb-space-2);
+  padding: 6px;
+}
+.or-pop .or-full .rb-label,
+.or-full .rb-kv {
+  padding: 0;
+}
+.or-full .rb-kv {
+  border: 0;
+  font-size: var(--rb-size-s);
+}
+.or-full .rb-kv.or-total {
+  padding-top: var(--rb-space-2);
+  border-top: 1px solid var(--rb-line);
+}
+.or-full u {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-inline-end: 8px;
+  border-radius: 50%;
+  background: var(--rb-fill);
+}
+.or-full-bar {
+  position: relative;
+  display: flex;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--rb-press);
+}
+.or-full-bar i {
+  background: var(--rb-fill);
+}
+/* Where the chat is summed up by itself. */
+.or-full-bar s {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--rb-ink);
+}
+.or-full-points {
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+/* One round button that says what it does: a voice when the box is empty, an arrow with words in it, a square to stop. */
+/* The same air under the row of pills as beside it. */
+[data-component="openrho-shell"] [data-component="composer"] > div:has(> [data-slot="composer-actions"]) {
+  height: 52px;
+  padding-bottom: 8px;
+}
+.or-stop {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--rb-press);
+  color: var(--rb-ink);
+  cursor: pointer;
+}
+.or-stop:focus-visible {
+  box-shadow: var(--rb-focus);
+}
+.or-stop i {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  background: currentColor;
+}
+.or-go {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.or-go i {
+  position: absolute;
+  width: 3px;
+  border-radius: 3px;
+  background: currentColor;
+  transition: all var(--rb-dur) var(--rb-motion-spring-soft, ease);
+}
+.or-go i:nth-child(1) {
+  height: 8px;
+  translate: -10px 0;
+}
+.or-go i:nth-child(2) {
+  height: 18px;
+  translate: -5px 0;
+}
+.or-go i:nth-child(3) {
+  height: 12px;
+}
+.or-go i:nth-child(4) {
+  height: 20px;
+  translate: 5px 0;
+}
+.or-go i:nth-child(5) {
+  height: 7px;
+  translate: 10px 0;
+}
+.or-go[data-does="send"] i:is(:nth-child(1), :nth-child(5)) {
+  height: 0;
+  opacity: 0;
+  translate: 0 0;
+}
+.or-go[data-does="send"] i:nth-child(3) {
+  height: 18px;
+}
+.or-go[data-does="send"] i:nth-child(2) {
+  height: 11px;
+  translate: -3.5px -4.5px;
+  rotate: 45deg;
+}
+.or-go[data-does="send"] i:nth-child(4) {
+  height: 11px;
+  translate: 3.5px -4.5px;
+  rotate: -45deg;
+}
+.or-go[data-does="stop"] i {
+  opacity: 0;
+}
+.or-go[data-does="stop"]::after {
+  content: "";
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  background: currentColor;
+}
+.or-full-more {
+  align-self: start;
+  padding: var(--rb-space-1) 0;
+  border: 0;
+  background: none;
+  color: var(--rb-accent);
+  font: inherit;
+  font-size: var(--rb-size-s);
+  cursor: pointer;
+}
+.or-full-more:hover {
+  text-decoration: underline;
+}
+/* The likeness that shows Send being pressed (send-press.ts). */
+.or-sent {
+  position: fixed;
+  z-index: 400;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.or-sent svg {
+  width: 24px;
+  height: 24px;
+}
+.or-go[aria-busy="true"] i {
+  animation: or-go-busy 1s ease-in-out infinite alternate;
+}
+@keyframes or-go-busy {
+  to {
+    opacity: 0.4;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .or-go i {
+    transition: none;
+    animation: none;
+  }
+}
+/* A narrow box, such as beside an open side panel, keeps the signs and drops the words first. */
+[data-component="openrho-shell"] [data-component="composer"] {
+  container: or-box / inline-size;
+}
+@container or-box (max-width: 440px) {
+  .or-pill-agent,
+  .or-pill-level,
+  .or-pill-full span,
+  /* Their signs open them as well without the arrow; with it the last pill is cut off. */
+  .or-pill-agent + *,
+  .or-pill-level + * {
+    display: none;
+  }
+}
+
+/* The empty chat: our orb in dots behind the words, the box at the foot. */
+.or-empty {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0 var(--rb-space-4);
+  text-align: center;
+}
+.or-empty canvas {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(600px, 92%);
+  max-height: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  translate: -50% -50%;
+  pointer-events: none;
+}
+.or-empty h1 {
+  position: relative;
+  margin: 0;
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--rb-ink);
+}
+.or-empty p {
+  position: relative;
+  min-height: 1.4em;
+  margin: var(--rb-space-2) 0 0;
+  font-size: 18px;
+  color: var(--rb-muted);
+}
+.or-dock {
+  position: relative;
+  flex: none;
+  width: min(720px, 100% - 32px);
+  margin: 0 auto;
+  padding-bottom: var(--rb-space-5);
+}
+.or-new {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+.or-new.hidden {
+  display: none;
+}
+.or-chat-pull {
+  display: flex;
+  align-items: center;
+  gap: var(--rb-space-4);
+  width: 100%;
+  margin: var(--rb-space-2) 0;
+  padding: var(--rb-space-3) var(--rb-space-4);
+  border: 0;
+  border-radius: var(--rb-radius-l);
+  background: var(--rb-card);
+  color: var(--rb-ink);
+  font: inherit;
+  font-size: var(--rb-size-m);
+  text-align: start;
+  cursor: pointer;
+}
+.or-chat-pull:hover {
+  background: var(--rb-press);
+}
+.or-chat-pull .rb-ic {
+  width: 52px;
+  height: 52px;
+}
+.or-chat-pull b,
+.or-chat-pull small {
+  display: block;
+}
+
+.or-chat-pull-signs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--rb-space-1);
+  margin-top: var(--rb-space-1);
+}
+.or-chat-branch {
+  flex-wrap: wrap;
+  cursor: default;
+}
+.or-chat-branch:hover {
+  background: var(--rb-card);
+}
+.or-chat-branch > .rb-grow {
+  min-width: 200px;
+}
+.or-chat-branch i {
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+.or-chat-branch .or-plus {
+  color: var(--rb-green);
+}
+.or-chat-branch .or-minus {
+  color: var(--rb-red);
+}
+.or-chat-branch-sign {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: var(--rb-radius-m);
+  background: var(--rb-ground);
+  color: var(--rb-accent);
+}
+.or-chat-branch-do {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--rb-space-2);
+  margin-inline-start: auto;
+}
+.or-chat-made {
+  flex-wrap: wrap;
+  cursor: default;
+}
+.or-chat-made .or-chat-branch-do:empty {
+  display: none;
+}
+.or-chat-made:hover {
+  background: var(--rb-card);
+}
+.or-chat-made-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--rb-space-4);
+  min-width: 200px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--rb-radius-m);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.or-chat-made-open:focus-visible {
+  outline: none;
+  box-shadow: var(--rb-focus);
+}
+.or-chat-made-open:hover b {
+  color: var(--rb-accent);
+}
+.or-kind {
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+}
+.or-pull-sign {
+  display: inline-flex;
+  flex: none;
+  color: var(--rb-muted);
+}
+.or-pull-sign[data-sign="failed"],
+.or-pull-sign[data-sign="changes"],
+.or-pull-sign[data-sign="closed"] {
+  color: var(--rb-red);
+}
+.or-pull-sign[data-sign="running"] {
+  color: var(--rb-amber);
+}
+.or-pull-sign[data-sign="ready"],
+.or-pull-sign[data-sign="live"] {
+  color: var(--rb-green);
+}
+.or-pull-sign[data-sign="merged"],
+.or-pull-sign[data-sign="pushed"] {
+  color: var(--rb-work);
+}
+
+/* Under a provider's name: who is paid for its models. */
+.or-pays {
+  margin: calc(-1 * var(--rb-space-1)) 0 var(--rb-space-1);
+  padding: 0 var(--rb-space-3);
+  color: var(--rb-muted);
+  font-size: 12px;
+}
+
+/* Free chat, under the box: a thin bar with its words, or a quiet card. */
+.or-free {
+  background: none;
+  padding-top: var(--rb-space-2);
+}
+.or-free-left {
+  display: flex;
+  align-items: center;
+  gap: var(--rb-space-2);
+  padding: 0 var(--rb-space-3);
+}
+.or-free-left > .rb-meter {
+  flex: none;
+  width: 64px;
+}
+.or-free-other {
+  margin: 0;
+  padding: 0 var(--rb-space-3);
+}
+.or-free-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rb-space-2);
+  text-align: start;
+}
+.or-free-card p {
+  margin: 0;
+}
+.or-free-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--rb-space-2);
+}
+
+/* Whom a new chat is with, above its first questions. */
+.or-chat-with {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--rb-space-3);
+  margin-block-end: var(--rb-space-4);
+}
+.or-empty .or-chat-with .rb-note {
+  order: 1;
+  flex-basis: 100%;
+  min-height: 0;
+  margin: 0;
+  font-size: 14px;
+}
+.or-chat-with .or-chip .rb-ic {
+  width: 20px;
+  height: 20px;
+}

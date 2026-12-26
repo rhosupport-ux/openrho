@@ -1,7 +1,8 @@
-import { expect } from "bun:test"
+import { expect, test } from "bun:test"
 import { Effect, Exit, Fiber, Queue } from "effect"
 import { Socket } from "effect/socket"
 import { it } from "../../core/test/lib/effect"
+import { mergeInput } from "../src/handlers/persistent-pty"
 import { type Outbound, runPtySocket } from "../src/handlers/pty-socket"
 
 const connection = Effect.gen(function* () {
@@ -87,3 +88,22 @@ it.live("detaches when interrupted", () =>
     expect(pty.state.detached).toBeTrue()
   }),
 )
+
+test("keys that pile up go on as one, and never across a change of size", () => {
+  const frame = (type: number, cols: number, text: string) =>
+    Buffer.concat([Buffer.from([type, 0, cols, 0, 24]), Buffer.from(text)])
+  const said = (frames: readonly (string | Uint8Array)[]) =>
+    mergeInput(frames).map((item) =>
+      typeof item === "string" ? item : [item[0], item[2], String(Buffer.from(item.subarray(5)))],
+    )
+
+  expect(said([frame(1, 80, "a"), frame(1, 80, "\u65e5"), frame(1, 80, "c")])).toEqual([[1, 80, "a\u65e5c"]])
+  expect(said([frame(1, 80, "a"), frame(1, 90, "b"), frame(0, 90, ""), frame(1, 90, "c"), "x"])).toEqual([
+    [1, 80, "a"],
+    [1, 90, "b"],
+    [0, 90, ""],
+    [1, 90, "c"],
+    "x",
+  ])
+  expect(mergeInput([frame(1, 80, "a".repeat(20_000)), frame(1, 80, "b".repeat(20_000))])).toHaveLength(2)
+})

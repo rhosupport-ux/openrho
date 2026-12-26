@@ -54,9 +54,6 @@ export default {
   "mcp.error.status": "සම්බන්ධතාවය අසාර්ථක විය",
   "mcp.error.actionLabel": "{{name}} සඳහා විස්තර",
   "mcp.signIn.open": "{{name}} වෙත පුරනය වන්න",
-  "mcp.signIn.description":
-    "ඔබට {{name}} වෙත පුරනය වීමට ඔබගේ බ්‍රවුසරය විවෘත වේ. එයට OpenRho ධාවනය වන යන්ත්‍රය වෙත ළඟා විය නොහැකි නම්, එය යළි-යොමු කළ URL එක පහතින් අලවන්න.",
-  "mcp.signIn.waiting": "අවසරය සඳහා රැඳී සිටිමින්…",
   "mcp.signIn.failed": "අවසරය අසාර්ථක විය: {{error}}",
   "mcp.signIn.expired": "අවසරය කල් ඉකුත් විය",
   "mcp.signIn.openBrowser": "බ්‍රවුසරය විවෘත කරන්න",

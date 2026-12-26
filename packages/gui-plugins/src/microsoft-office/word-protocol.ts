@@ -52,13 +52,19 @@ export type WordLayoutStep =
    */
   | { readonly done: true; readonly pages: readonly WordPageSize[]; readonly kept: readonly boolean[] }
 
+/** A document's first pages, whether more follow, and whether they were laid out for the pane instead of for paper. */
+export type WordFirstPages = {
+  readonly pages: readonly WordPageSize[]
+  readonly loading: boolean
+  readonly narrow: boolean
+}
+
 /** The document worker's methods. Every method but `open` needs a document `open` opened. */
 export type WordMethods = {
-  /** Opens the file's bytes and lays out its first pages; the reply lists them and whether more follow. */
-  readonly open: Method<
-    { readonly bytes: ArrayBuffer },
-    { readonly pages: readonly WordPageSize[]; readonly loading: boolean }
-  >
+  /** Opens the file's bytes and lays out its first pages for a pane `width` CSS pixels wide. */
+  readonly open: Method<{ readonly bytes: ArrayBuffer; readonly width: number | undefined }, WordFirstPages>
+  /** Lays the document out again when its pages no longer read well at this width; undefined when they still do. */
+  readonly fit: Method<{ readonly width: number }, WordFirstPages | undefined>
   /** Lays out a short step more of the document. */
   readonly layout: Method<undefined, WordLayoutStep>
   /** Paints a page at `scale` page pixels per CSS pixel times `ratio` device pixels per CSS pixel. */
@@ -71,8 +77,5 @@ export type WordMethods = {
   /** A page's text layer. */
   readonly text: Method<{ readonly index: number }, readonly WordSpan[]>
   /** Where a bookmark sits in the pages laid out so far: its page and the height on it, in page pixels. */
-  readonly bookmark: Method<
-    { readonly name: string },
-    { readonly index: number; readonly y: number } | undefined
-  >
+  readonly bookmark: Method<{ readonly name: string }, { readonly index: number; readonly y: number } | undefined>
 }

@@ -2,11 +2,12 @@
 import { $ } from "bun"
 import { cp, mkdir, readdir, rm } from "node:fs/promises"
 import path from "node:path"
+import { fetchLinuxSecret } from "./linux-secret"
 import { getCurrentCli, resolveChannel } from "./utils"
 import { checkFeedFiles, writeUpdateConfig } from "./update-config"
 
-// Packages the built app (out/) for OPENCODE_TARGET into dist/desktop at the repository root, unsigned:
-// macOS: the .app as a tarball. Windows: the unpacked app in app/, or with OPENCODE_DESKTOP_APP, the NSIS
+// Packages the built app (out/) for OPENRHO_TARGET into dist/desktop at the repository root, unsigned:
+// macOS: the .app as a tarball. Windows: the unpacked app in app/, or with OPENRHO_DESKTOP_APP, the NSIS
 // installer around that (signed) app. Linux: AppImage, deb and rpm. The release workflow signs afterwards.
 const dir = path.resolve(import.meta.dir, "..")
 
@@ -20,7 +21,7 @@ const os =
     ["win32", "win"],
   ]).get(cli.os) ?? "linux"
 
-const app = process.env.OPENCODE_DESKTOP_APP
+const app = process.env.OPENRHO_DESKTOP_APP
 
 const flags = [`--${os}`, `--${cli.cpu}`, "--publish", "never", "--config", "electron-builder.config.ts"]
 
@@ -31,6 +32,8 @@ await rm("dist", { recursive: true, force: true })
 await rm(out, { recursive: true, force: true })
 
 await mkdir(out, { recursive: true })
+
+if (os === "linux") await fetchLinuxSecret(path.join(dir, "resources/linux-secret"), cli.cpu)
 
 if (app) {
   // The installer uses the channel's icons; the rest of the app is already built and signed.

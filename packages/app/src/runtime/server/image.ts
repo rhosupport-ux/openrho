@@ -1,5 +1,5 @@
-import { getDirectory, getFilename, isMachinePath } from "@opencode/util/path"
-import type { OpenCodeClient } from "@opencode/client/promise"
+import { getDirectory, getFilename, isMachinePath } from "@openrho/util/path"
+import type { OpenRhoClient } from "@openrho/client/promise"
 import { Predicate } from "effect"
 
 const imageTypes = new Map([
@@ -35,7 +35,7 @@ const mediaTypes = new Map([
  * nothing rather than failing, so it is not read again and again.
  */
 export async function readLocalImage(
-  api: Pick<OpenCodeClient, "file" | "experimental">,
+  api: Pick<OpenRhoClient, "file" | "experimental">,
   directory: string,
   path: string,
   signal: AbortSignal,
@@ -46,7 +46,12 @@ export async function readLocalImage(
 
   if (/^[\\/]{2}/.test(path) || (!drive && !machine && /^[a-z][a-z\d+.-]*:/i.test(path))) return
   const extension = path.match(/\.([^./]+)$/)?.[1]?.toLowerCase() ?? ""
-  const type = imageTypes.get(extension) ?? (options?.media ? mediaTypes.get(extension) : undefined)
+
+  // A 3D file is shown wherever a picture would be.
+  const type =
+    imageTypes.get(extension) ??
+    (extension === "stl" ? "model/stl" : undefined) ??
+    (options?.media ? mediaTypes.get(extension) : undefined)
 
   if (!type) return
 

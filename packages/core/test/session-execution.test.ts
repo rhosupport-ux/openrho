@@ -1,54 +1,55 @@
-import type { FileSystem } from "@opencode/core/filesystem"
+import type { FileSystem } from "@openrho/core/filesystem"
 import { describe, expect, test } from "bun:test"
-import { AIError, TransportError } from "@opencode/ai/effect"
-import { Money } from "@opencode/schema/money"
-import { Database } from "@opencode/core/database/database"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { Bus } from "@opencode/core/bus"
-import { CodeModeAgents } from "@opencode/core/codemode/agents"
-import { Instance } from "@opencode/core/instance/service"
-import { Job } from "@opencode/core/job"
-import { JobTable } from "@opencode/core/job/sql"
-import { KV } from "@opencode/core/kv"
-import { LocationServiceMap } from "@opencode/core/location-service-map"
+import { AIError, TransportError } from "@openrho/ai/effect"
+import { Money } from "@openrho/schema/money"
+import { Database } from "@openrho/core/database/database"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { Bus } from "@openrho/core/bus"
+import { CodeModeAgents } from "@openrho/core/codemode/agents"
+import { Instance } from "@openrho/core/instance/service"
+import { Job } from "@openrho/core/job"
+import { JobTable } from "@openrho/core/job/sql"
+import { KV } from "@openrho/core/kv"
+import { LocationServiceMap } from "@openrho/core/location-service-map"
 import { makeLocationServiceMap } from "./fixture/location-service-map"
-import type { LocationServices } from "@opencode/core/location-services"
-import { Project } from "@opencode/core/project"
-import { ProjectTable } from "@opencode/core/project/sql"
-import { AbsolutePath } from "@opencode/core/schema"
-import { Session } from "@opencode/core/session"
-import { SessionExecution } from "@opencode/core/session/execution"
-import { CodeModeRepl } from "@opencode/core/codemode/repl"
-import { CodeModeSnapshotFile } from "@opencode/core/codemode/snapshot-file"
-import { CodeModeSnapshots } from "@opencode/core/codemode/snapshots"
-import { SessionRestart } from "@opencode/core/session/execution/restart"
-import { SessionEvent } from "@opencode/core/session/event"
-import { SessionInbox } from "@opencode/core/session/inbox"
-import { SessionMessage } from "@opencode/core/session/message"
-import { SessionRunner } from "@opencode/core/session/runner/index"
-import { SessionInboxTable, SessionTable } from "@opencode/core/session/sql"
-import { SessionStore } from "@opencode/core/session/store"
-import { Shell } from "@opencode/core/shell"
+import type { LocationServices } from "@openrho/core/location-services"
+import { Project } from "@openrho/core/project"
+import { ProjectTable } from "@openrho/core/project/sql"
+import { AbsolutePath } from "@openrho/core/schema"
+import { Session } from "@openrho/core/session"
+import { SessionExecution } from "@openrho/core/session/execution"
+import { CodeModeRepl } from "@openrho/core/codemode/repl"
+import { CodeModeSnapshotFile } from "@openrho/core/codemode/snapshot-file"
+import { CodeModeSnapshots } from "@openrho/core/codemode/snapshots"
+import { SessionRecent } from "@openrho/core/session/execution/recent"
+import { SessionRestart } from "@openrho/core/session/execution/restart"
+import { SessionEvent } from "@openrho/core/session/event"
+import { SessionInbox } from "@openrho/core/session/inbox"
+import { SessionMessage } from "@openrho/core/session/message"
+import { SessionRunner } from "@openrho/core/session/runner/index"
+import { SessionInboxTable, SessionMessageTable, SessionPartTable, SessionTable } from "@openrho/core/session/sql"
+import { SessionStore } from "@openrho/core/session/store"
+import { Shell } from "@openrho/core/shell"
 import path from "node:path"
-import { BlobStore } from "@opencode/core/blob-store"
-import { Environments } from "@opencode/core/environments"
-import { Environment } from "@opencode/core/environment/index"
-import { FileAccess } from "@opencode/core/file-access"
-import { Flag } from "@opencode/core/flag"
-import { Location } from "@opencode/core/location"
-import { Machines } from "@opencode/core/machine/machines"
-import { Permission } from "@opencode/core/permission"
-import { Tool } from "@opencode/core/tool"
-import { VideoGeneration } from "@opencode/core/video-generation"
-import { VideoID } from "@opencode/schema/generate"
-import { FSUtil } from "@opencode/util/fs-util"
-import { Global } from "@opencode/util/global"
+import { BlobStore } from "@openrho/core/blob-store"
+import { Environments } from "@openrho/core/environments"
+import { Environment } from "@openrho/core/environment/index"
+import { FileAccess } from "@openrho/core/file-access"
+import { Flag } from "@openrho/core/flag"
+import { Location } from "@openrho/core/location"
+import { Machines } from "@openrho/core/machine/machines"
+import { Permission } from "@openrho/core/permission"
+import { Tool } from "@openrho/core/tool"
+import { VideoGeneration } from "@openrho/core/video-generation"
+import { VideoID } from "@openrho/schema/generate"
+import { FSUtil } from "@openrho/util/fs-util"
+import { Global } from "@openrho/util/global"
 import { location } from "./fixture/location"
 import { tmpdirScoped } from "./fixture/tmpdir"
-import { Agent } from "@opencode/core/agent"
-import { ID } from "@opencode/core/model"
-import { Provider } from "@opencode/core/provider"
+import { Agent } from "@openrho/core/agent"
+import { ID } from "@openrho/core/model"
+import { Provider } from "@openrho/core/provider"
 import { daemonShells } from "./fixture/shell-daemon"
 import {
   Cause,
@@ -138,6 +139,190 @@ describe("SessionExecution lifecycle", () => {
       yield* restart.resumeSuspendedSessions
       expect(drained).toEqual([child])
       expect(yield* claims(database)).toEqual({ [parent]: false, [child]: false, [idle]: false })
+    }),
+  )
+
+  test("only the last minutes count, and nothing unknown or in the future", () => {
+    const minute = 60_000
+    const now = 100 * minute
+    for (const [at, goesOn] of [
+      [undefined, false],
+      [now, true],
+      [now - 5 * minute, true],
+      [now - 5 * minute - 1, false],
+      [now - 14 * 60 * minute, false],
+      [now + minute, false],
+    ] as const)
+      expect(SessionRecent.isRecent(at, now)).toBe(goesOn)
+  })
+
+  it.effect("stands still after a start with 14 old cut-off chats: no model asked, no folder loaded", () =>
+    Effect.gen(function* () {
+      const database = yield* Database.Service
+      const bus = yield* Bus.Service
+      const store = yield* SessionStore.Service
+      const jobs = yield* Job.Service
+      const old = Array.from({ length: 14 }, (_, index) => Session.ID.make(`ses_old_${index}`))
+      const parent = old[0]
+      const child = Session.ID.make("ses_old_child")
+      const reported = Session.ID.make("ses_old_reported")
+      const idle = Session.ID.make("ses_old_idle")
+      yield* seedSessions(database, old, { time_suspended: Date.now() })
+      yield* seedSessions(database, [child, reported], { parent_id: parent, time_suspended: Date.now() })
+      yield* seedSessions(database, [idle])
+      yield* seedShellCall(bus, old[1], "call-old-shell")
+      yield* jobs.start({
+        id: child,
+        type: "subagent",
+        recovery: {
+          kind: "subagent",
+          parentSessionID: parent,
+          childSessionID: child,
+          agent: "explore",
+          description: "Old inspection",
+        },
+        run: Effect.never,
+      })
+      yield* jobs.background(child)
+      yield* jobs.start({
+        id: "call-old-server",
+        type: "shell",
+        recovery: { kind: "shell", sessionID: idle, shellID: "sh_old", command: "bun dev" },
+        run: Effect.never,
+      })
+      yield* jobs.background("call-old-server")
+      yield* jobs.recordSubagentReport({
+        notificationID: SessionMessage.ID.create(),
+        status: "completed",
+        output: "Found it",
+        recovery: {
+          kind: "subagent",
+          parentSessionID: idle,
+          childSessionID: reported,
+          agent: "explore",
+          description: "Finished inspection",
+        },
+      })
+
+      const scope = yield* Scope.make()
+      yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void))
+      const restarted = yield* Job.make.pipe(Effect.provideService(Scope.Scope, scope))
+      const drained: Session.ID[] = []
+      const loaded: string[] = []
+      const context = yield* buildExecution(
+        scope,
+        ({ sessionID }) => Effect.sync(() => void drained.push(sessionID)),
+        undefined,
+        restarted,
+        undefined,
+        Layer.effectDiscard(Effect.sync(() => void loaded.push("folder"))),
+      )
+      const restart = Context.get(context, SessionRestart.Service)
+      const execution = Context.get(context, SessionExecution.Service)
+      yield* restart.begin(undefined)
+      yield* Effect.forEach([...old, child, reported, idle], execution.awaitIdle)
+
+      expect(drained).toEqual([])
+      expect(loaded).toEqual([])
+      expect(Object.values(yield* claims(database)).filter(Boolean)).toEqual([])
+      expect((yield* store.context(old[5])).at(-1)).toMatchObject({
+        type: "idle",
+        outcome: "failed",
+        error: { type: "session.cut-off" },
+      })
+      expect(yield* shellCallState(store, old[1])).toMatchObject({ status: "error" })
+      // What the helpers and the command left behind waits in the chat for its next turn.
+      expect(yield* restarted.pendingBackground).toEqual([])
+      expect(yield* SessionInbox.list(database.db, parent)).toMatchObject([
+        { payload: { metadata: { source: "subagent", childID: child, state: "error" } } },
+      ])
+      expect(yield* SessionInbox.list(database.db, idle)).toHaveLength(2)
+
+      // The chat that waited for its helper and its command was cut off too: its person is asked as well.
+      expect((yield* store.context(idle)).at(-1)).toMatchObject({ type: "idle", error: { type: "session.cut-off" } })
+
+      // A later start right after an update finds nothing left to wake either.
+      yield* restart.resumeSuspendedSessions
+      yield* Effect.forEach([...old, child, reported, idle], execution.awaitIdle)
+      expect(drained).toEqual([])
+    }),
+  )
+
+  it.live("after our own restart only the chat that was at work goes on, and the 14 old ones ask", () =>
+    Effect.gen(function* () {
+      const database = yield* Database.Service
+      const bus = yield* Bus.Service
+      const store = yield* SessionStore.Service
+      const minute = 60_000
+      const stoppedAt = Date.now() - minute
+      const old = Array.from({ length: 14 }, (_, index) => Session.ID.make(`ses_stale_${index}`))
+      const busy = Session.ID.make("ses_busy")
+      const parent = Session.ID.make("ses_busy_parent")
+      const child = Session.ID.make("ses_busy_child")
+      yield* seedSessions(database, [...old, busy, parent], { time_suspended: stoppedAt - 60 * minute })
+      yield* seedSessions(database, [child], { parent_id: parent, time_suspended: stoppedAt - 60 * minute })
+      const day = stoppedAt - 24 * 60 * minute
+      for (const [sessionID, created, updated] of [
+        ...old.map((sessionID) => [sessionID, day, day] as const),
+        // It waits for an answer since yesterday; the stop itself wrote on its call.
+        [old[0], day, stoppedAt + 1_000] as const,
+        [busy, day, stoppedAt - minute] as const,
+        // A parent is silent as long as its helper works.
+        [parent, day, day] as const,
+        [child, stoppedAt - minute, stoppedAt + 1_000] as const,
+      ]) {
+        const messageID = yield* seedShellCall(bus, sessionID, `call-${sessionID}-${updated}`)
+        yield* database.db
+          .update(SessionMessageTable)
+          .set({ time_created: created, time_updated: updated })
+          .where(eq(SessionMessageTable.id, messageID))
+          .run()
+          .pipe(Effect.orDie)
+        yield* database.db
+          .update(SessionPartTable)
+          .set({ time_created: created, time_updated: updated })
+          .where(eq(SessionPartTable.message_id, messageID))
+          .run()
+          .pipe(Effect.orDie)
+      }
+
+      const drained: Session.ID[] = []
+      const context = yield* buildExecution(yield* Scope.fork(yield* Effect.scope), ({ sessionID }) =>
+        Effect.sync(() => void drained.push(sessionID)),
+      )
+      const execution = Context.get(context, SessionExecution.Service)
+      yield* Context.get(context, SessionRestart.Service).begin(stoppedAt)
+      yield* Effect.yieldNow
+      yield* Effect.forEach([...old, busy, parent, child], execution.awaitIdle)
+
+      expect(drained.toSorted()).toEqual([busy, child, parent].toSorted())
+      for (const sessionID of old)
+        expect((yield* store.context(sessionID)).at(-1)).toMatchObject({
+          type: "idle",
+          error: { type: "session.cut-off" },
+        })
+    }),
+  )
+
+  it.live("a turn its person started before the sweep came to it is left alone", () =>
+    Effect.gen(function* () {
+      const database = yield* Database.Service
+      const store = yield* SessionStore.Service
+      const sessionID = Session.ID.make("ses_quicker")
+      yield* seedSessions(database, [sessionID], { time_suspended: Date.now() - 1_000 })
+      const running = yield* Deferred.make<void>()
+      const scope = yield* Scope.fork(yield* Effect.scope)
+      const context = yield* buildExecution(scope, () =>
+        Deferred.succeed(running, undefined).pipe(Effect.andThen(Effect.never)),
+      )
+      const execution = Context.get(context, SessionExecution.Service)
+      yield* execution.resume(sessionID).pipe(Effect.forkIn(scope))
+      yield* Deferred.await(running)
+      yield* Context.get(context, SessionRestart.Service).begin(undefined)
+
+      expect(yield* execution.isActive(sessionID)).toBe(true)
+      expect((yield* claims(database))[sessionID]).toBe(true)
+      expect((yield* store.context(sessionID)).filter((message) => message.type === "idle")).toEqual([])
     }),
   )
 
@@ -1447,7 +1632,7 @@ describe("SessionRestart background recovery", () => {
       const scope = yield* Scope.make()
       yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void))
       const restarted = yield* Job.make.pipe(Effect.provideService(Scope.Scope, scope))
-      const directory = (yield* tmpdirScoped("opencode-video-restart-")).path
+      const directory = (yield* tmpdirScoped("openrho-video-restart-")).path
       const storage = yield* Layer.buildWithScope(
         AppNodeBuilder.build(LayerNode.group([BlobStore.node, FSUtil.node]), [
           Global.node.replace(Global.layerWith({ data: directory, config: directory })),
@@ -1493,7 +1678,7 @@ describe("SessionRestart background recovery", () => {
       const bus = yield* Bus.Service
       const store = yield* SessionStore.Service
       const jobs = yield* Job.Service
-      const directory = (yield* tmpdirScoped("opencode-video-remote-restart-")).path
+      const directory = (yield* tmpdirScoped("openrho-video-remote-restart-")).path
       const hostEnvironment = Environment.make(Environment.localID, Environment.makeMemoryDriver(), { local: true })
       const remoteID = Environment.ID.make("gpu")
       const remoteEnvironment = Environment.make(remoteID, Environment.makeMemoryDriver(), { path: path.posix })

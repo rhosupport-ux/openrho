@@ -1,12 +1,12 @@
-import type { OpenCodeEvent } from "@opencode/client/promise"
+import type { OpenRhoEvent } from "@openrho/client/promise"
 import { expect, test, type Page } from "@playwright/test"
 import { SERVER, sessionHref } from "../utils/app"
 import { installSseTransport } from "../utils/sse-transport"
 import { expectSessionTitle } from "../utils/waits"
-import { mockWorkspace, type WorkspaceInput } from "../utils/workspace"
+import { mockWorkspace, openSession, type WorkspaceInput } from "../utils/workspace"
 import { openChatAt } from "../utils/openrho-frame"
 
-const directory = "C:/OpenCode/RequestDocks"
+const directory = "C:/OpenRho/RequestDocks"
 
 const sessionID = "ses_request_docks"
 
@@ -59,6 +59,7 @@ test("shows a pending question dock", async ({ page }) => {
   })
 
   const reply = waitForReply(page, "frm_question_request")
+  await settle(page)
   await minimal.click()
   expect((await reply).postDataJSON()).toEqual({ answer: { q0: "minimal" } })
   expect(rejectRequests).toEqual([])
@@ -87,6 +88,7 @@ test("replies with predefined choices and the edited custom multiselect answer",
   })
 
   await expect(files).toHaveAttribute("aria-selected", "false")
+  await settle(page)
   await files.click()
   await input.fill("Original custom answer")
   await expect(custom).toBeChecked()
@@ -141,6 +143,9 @@ const includeForm = (id: string) => ({
   ],
 })
 
+// A question takes no answer in its first moment, so that what someone was typing or clicking never gives one.
+const settle = (page: Page) => page.waitForTimeout(800)
+
 const waitForReply = (page: Page, id: string) =>
   page.waitForRequest(
     (request) =>
@@ -148,9 +153,7 @@ const waitForReply = (page: Page, id: string) =>
   )
 
 test.describe("question dock keys", () => {
-  test("Enter submits a multiselect answer, and Shift+Enter marks answers and breaks custom lines", async ({
-    page,
-  }) => {
+  test("Enter ticks the answer Tab went to, and sends from the field", async ({ page }) => {
     await mockServer(page, {
       forms: [includeForm("frm_question_enter")],
     })
@@ -165,13 +168,16 @@ test.describe("question dock keys", () => {
     const input = question.getByRole("textbox", { name: "Type your answer…", exact: true })
     const send = question.getByRole("button", { name: "Send", exact: true })
 
-    await expect(send).toHaveAttribute("aria-keyshortcuts", "Enter Meta+Enter Control+Enter")
+    await expect(send).toHaveAttribute("aria-keyshortcuts", "Meta+Enter Control+Enter")
     await expect(list).toBeFocused()
-    await list.press("Shift+Enter")
+    await settle(page)
+    await list.press("Tab")
+    await list.press("Enter")
     await expect(files).toHaveAttribute("aria-selected", "true")
-    await list.press("ArrowDown")
-    await list.press("Shift+Enter")
-    await list.press("Shift+Enter")
+    await list.press("Tab")
+    await list.press("Enter")
+    await expect(terminal).toHaveAttribute("aria-selected", "true")
+    await list.press("Enter")
     await expect(terminal).toHaveAttribute("aria-selected", "false")
 
     const height = await input.evaluate((el) => el.getBoundingClientRect().height)
@@ -188,7 +194,7 @@ test.describe("question dock keys", () => {
     expect((await reply).postDataJSON()).toEqual({ answer: { q0: ["files", "First line\nSecond line"] } })
   })
 
-  test("Enter on a highlighted answer submits the answers marked so far", async ({ page }) => {
+  test("Send is its own stop after the answers and sends the ticked ones", async ({ page }) => {
     await mockServer(page, {
       forms: [includeForm("frm_question_enter_option")],
     })
@@ -200,13 +206,18 @@ test.describe("question dock keys", () => {
     const terminal = question.getByRole("option", { name: "Terminal", exact: true })
 
     await expect(list).toBeFocused()
-    await list.press("ArrowDown")
-    await list.press("Space")
+    await settle(page)
+    await list.press("Tab")
+    await list.press("Tab")
+    await list.press("Enter")
     await expect(terminal).toHaveAttribute("aria-selected", "true")
-    await list.press("ArrowUp")
+    await list.press("Tab")
+    await expect(question.getByRole("textbox")).toBeFocused()
+    await page.keyboard.press("Tab")
+    await expect(question.getByRole("button", { name: "Send", exact: true })).toBeFocused()
 
     const reply = waitForReply(page, "frm_question_enter_option")
-    await list.press("Enter")
+    await page.keyboard.press("Enter")
     expect((await reply).postDataJSON()).toEqual({ answer: { q0: ["terminal"] } })
   })
 
@@ -239,45 +250,12 @@ test.describe("question dock keys", () => {
 
     const list = page.locator('[data-component="dock-prompt"][data-kind="question"]').getByRole("listbox")
     await expect(list).toBeFocused()
-    await list.press("ArrowDown")
+    await settle(page)
+    await list.press("Tab")
+    await list.press("Tab")
 
     const reply = waitForReply(page, "frm_question_single_enter")
     await list.press("Enter")
-    expect((await reply).postDataJSON()).toEqual({ answer: { q0: "extended" } })
-  })
-
-  test("a number answers a single-choice question and sends it", async ({ page }) => {
-    await mockServer(page, {
-      forms: [
-        {
-          id: "frm_question_single_number",
-          sessionID,
-          title: "Questions",
-          metadata: { kind: "question" },
-          fields: [
-            {
-              key: "q0",
-              type: "string",
-              title: "Implementation",
-              description: "Which implementation should be used?",
-              options: [
-                { value: "minimal", label: "Minimal" },
-                { value: "extended", label: "Extended" },
-              ],
-              custom: true,
-            },
-          ],
-        },
-      ],
-    })
-    await page.goto(sessionHref(sessionID))
-    await expectSessionTitle(page, title)
-
-    const list = page.locator('[data-component="dock-prompt"][data-kind="question"]').getByRole("listbox")
-    await expect(list).toBeFocused()
-
-    const reply = waitForReply(page, "frm_question_single_number")
-    await list.press("2")
     expect((await reply).postDataJSON()).toEqual({ answer: { q0: "extended" } })
   })
 
@@ -305,6 +283,7 @@ test.describe("question dock keys", () => {
     })
 
     await expect(submit).toHaveAttribute("aria-keyshortcuts", "Meta+Enter Control+Enter")
+    await settle(page)
     await files.press("Enter")
     await expect(files).toBeChecked()
 
@@ -333,8 +312,9 @@ test.describe("question dock keys", () => {
 
     await expect(question.getByRole("button", { name: "Send", exact: true })).toHaveAttribute(
       "aria-keyshortcuts",
-      "Enter Meta+Enter Control+Enter",
+      "Meta+Enter Control+Enter",
     )
+    await settle(page)
     await input.click()
     await input.pressSequentially("One")
     await input.press("Shift+Enter")
@@ -404,6 +384,9 @@ test("keeps a choice when a custom answer with its value is turned off, and repl
   const send = question.getByRole("button", { name: "Send", exact: true })
   const dismiss = question.getByRole("button", { name: "Dismiss", exact: true })
 
+  // The card's first moment starts when it stands.
+  await expect(files).toBeVisible()
+  await settle(page)
   await files.click()
   await input.fill("files")
   await expect(custom).toBeChecked()
@@ -457,16 +440,19 @@ test("shows a pending permission dock", async ({ page }) => {
   await page.goto(sessionHref(sessionID))
   await expectSessionTitle(page, title)
 
-  const permission = page.locator('[data-component="dock-prompt"][data-kind="permission"]')
+  const permission = page.locator('[data-component="openrho-guard"]')
   await expect(permission).toBeVisible()
-  await expect(permission.getByText("Run shell commands", { exact: true })).toBeVisible()
-  await expect(permission.getByText("git status")).toBeVisible()
-  await expect(permission.getByText("git diff")).toBeVisible()
-  await expect(permission.locator('[data-slot="permission-footer-actions"] button')).toHaveCount(3)
+  await expect(permission.locator(".or-guard-code")).toHaveText("git status\ngit diff")
+  // Yes for this chat belongs to the guard's own questions; a rule of the person's own has none.
+  await expect(permission.locator(".or-guard-answers button")).toHaveCount(3)
   await expect(page.locator('[data-component="composer"]')).toHaveCount(0)
 
-  const reply = page.waitForResponse((response) => response.request().method() === "POST")
-  await permission.getByRole("button", { name: "Allow once" }).click()
+  const reply = page.waitForResponse(
+    (response) => response.request().method() === "POST" && response.url().includes("/permission/"),
+  )
+
+  await settle(page)
+  await permission.getByRole("button", { name: "Yes, once" }).click()
   const response = await reply
   expect(new URL(response.url()).pathname).toBe(`/api/session/${sessionID}/permission/permission-request/reply`)
   expect(response.request().postDataJSON()).toEqual({ decision: "once" })
@@ -488,18 +474,84 @@ test("scrolls a long permission resource list within the dock", async ({ page })
   await page.goto(sessionHref(sessionID))
   await expectSessionTitle(page, title)
 
-  const permission = page.locator('[data-component="dock-prompt"][data-kind="permission"]')
-  const list = permission.locator('[data-slot="permission-patterns"]')
-  await expect(list.locator("code")).toHaveCount(patterns.length)
-  await expect(permission.getByRole("button", { name: "Allow once" })).toBeInViewport()
+  const permission = page.locator('[data-component="openrho-guard"]')
+  const list = permission.locator(".or-guard-code")
+  await expect(list).toContainText(patterns.at(-1)!)
+  await expect(permission.getByRole("button", { name: "Yes, once" })).toBeInViewport()
 
   const size = await list.evaluate((element) => ({ client: element.clientHeight, scroll: element.scrollHeight }))
   expect(size.scroll).toBeGreaterThan(size.client)
   expect(size.client).toBeLessThanOrEqual(240)
+})
 
-  await list.evaluate((element) => element.scrollTo({ top: element.scrollHeight }))
-  await expect(list.getByText("echo step-40", { exact: true })).toBeInViewport()
-  await expect(permission.getByRole("button", { name: "Allow once" })).toBeInViewport()
+test("'Choose another model' on a private question opens the list of models once the message box is back", async ({
+  page,
+}) => {
+  const replies: unknown[] = []
+  const transport = await installSseTransport(page, { server: SERVER })
+  // The server lists the question too: a list that arrives after the event would otherwise take the card away.
+  const pending: Record<string, unknown[]> = {}
+
+  const workspace = await openSession(page, {
+    name: "Another model",
+    sessionPermissions: pending,
+    onPermissionReply: (reply) => {
+      replies.push(reply.body)
+      delete pending[reply.sessionID]
+    },
+  })
+  await transport.waitForConnection()
+
+  const metadata = {
+    required: true,
+    guard: {
+      mode: "big",
+      findings: [],
+      always: [],
+      folder: "/project",
+      asked: Date.now(),
+      private: { what: "keys", target: "/project/.env", model: "m", provider: "p" },
+    },
+  }
+  pending[workspace.session.id] = [
+    {
+      id: "per_private",
+      sessionID: workspace.session.id,
+      permission: "read",
+      patterns: ["/project/.env"],
+      metadata,
+      always: [],
+    },
+  ]
+
+  void transport.send({
+    id: "evt_private",
+    created: 1700000001000,
+    location: { directory: workspace.directory },
+    type: "permission.asked",
+    data: {
+      id: "per_private",
+      sessionID: workspace.session.id,
+      action: "read",
+      resources: ["/project/.env"],
+      metadata,
+    },
+  } as OpenRhoEvent)
+
+  const card = page.locator('[data-component="openrho-guard"]')
+  await expect(card).toBeVisible()
+  // A card answers nothing in its first moment, so a sentence being typed does not press it.
+  await page.waitForTimeout(1_000)
+  await card.getByRole("button", { name: "Choose another model" }).click()
+
+  await expect.poll(() => replies).toHaveLength(1)
+  await expect(card).toHaveCount(0)
+  const list = page.locator(".or-pop")
+  await expect(list).toBeVisible()
+  // It hangs above the button it belongs to, not over a message box that was still on its way back.
+  const foot = await list.evaluate((element) => element.getBoundingClientRect().bottom)
+  const button = page.locator('[data-component="session-composer-dock"] [aria-haspopup][aria-expanded="true"]')
+  await expect.poll(() => button.evaluate((element) => element.getBoundingClientRect().top)).toBeGreaterThan(foot)
 })
 
 test("sends one permission reply and closes the dock when it lands, before permission.replied", async ({ page }) => {
@@ -530,59 +582,22 @@ test("sends one permission reply and closes the dock when it lands, before permi
   await page.goto(sessionHref(sessionID))
   await expectSessionTitle(page, title)
 
-  const permission = page.locator('[data-component="dock-prompt"][data-kind="permission"]')
-  const actions = permission.locator('[data-slot="permission-footer-actions"]')
-  await permission.getByRole("button", { name: "Allow once" }).dblclick()
+  const permission = page.locator('[data-component="openrho-guard"]')
+  const actions = permission.locator(".or-guard-answers")
+  const once = permission.getByRole("button", { name: "Yes, once" })
+  await expect(once).toBeVisible()
+  // A card that has only just come up takes no answer: what a person was still pressing must not count.
+  await page.waitForTimeout(1_000)
+  await once.dblclick()
   await expect.poll(() => replies.length).toBe(1)
 
-  for (const name of ["Deny", "Allow always", "Allow once"])
-    await expect(actions.getByRole("button", { name, exact: true })).toBeDisabled()
+  for (const button of await actions.getByRole("button").all()) await expect(button).toBeDisabled()
 
   released.resolve()
   await expect(permission).toHaveCount(0)
   await expect(page.locator('[data-component="composer"]')).toBeVisible()
   await expect(page.getByText("Request failed", { exact: true })).toHaveCount(0)
   expect(replies).toEqual([{ decision: "once" }])
-})
-
-test("shows an auto-accepted permission in the dock once its replies stop answering", async ({ page }) => {
-  const permissionID = "permission-hung"
-  const attempts = { count: 0 }
-  await page.clock.install()
-  await mockWorkspace(page, {
-    name: "RequestDocks",
-    directory,
-    sessions: [{ id: sessionID, title }],
-    sessionPermissions: {
-      [sessionID]: [
-        { id: permissionID, sessionID, action: "shell", resources: ["git status"], metadata: {}, save: [] },
-      ],
-    },
-    seed: { settings: { permissions: { autoApprove: true } } },
-  })
-  // Every reply reaches the server and never answers.
-  await page.route(new RegExp(`/api/session/${sessionID}/permission/${permissionID}/reply(\\?|$)`), (route) => {
-    if (route.request().method() !== "POST") return route.fallback()
-    attempts.count++
-  })
-
-  await page.goto(sessionHref(sessionID))
-  await expectSessionTitle(page, title)
-  const permission = page.locator('[data-component="dock-prompt"][data-kind="permission"]')
-
-  // Each reply times out, then the next one starts after its retry delay.
-  await expect.poll(() => attempts.count).toBe(1)
-  await page.clock.fastForward(15_000)
-  await page.clock.fastForward(1_000)
-  await expect.poll(() => attempts.count).toBe(2)
-  await page.clock.fastForward(15_000)
-  await page.clock.fastForward(2_000)
-  await expect.poll(() => attempts.count).toBe(3)
-  await expect(permission).toHaveCount(0)
-
-  await page.clock.fastForward(15_000)
-  await expect(permission.getByText("git status")).toBeVisible()
-  expect(attempts.count).toBe(3)
 })
 
 test("keeps a typed MCP elicitation answer across a session switch and submits it once", async ({ page }) => {
@@ -619,6 +634,8 @@ test("keeps a typed MCP elicitation answer across a session switch and submits i
   await expectSessionTitle(page, title)
   await expect(input).toHaveValue("staging")
 
+  // A card takes no click in its first moment.
+  await page.waitForTimeout(900)
   await dock.getByRole("button", { name: "Submit", exact: true }).dblclick()
   await expect(dock).toHaveCount(0)
   await expect(page.locator('[data-component="composer"]')).toBeVisible()
@@ -652,6 +669,8 @@ test("gives a Location elicitation's hung reply back after 30 s and closes it on
   const submit = dock.getByRole("button", { name: "Submit", exact: true })
   await input.fill("prod")
 
+  // A card takes no click in its first moment.
+  await page.waitForTimeout(900)
   await submit.dblclick()
   await expect.poll(() => replies.length).toBe(1)
   await expect(submit).toBeDisabled()
@@ -674,7 +693,7 @@ test("gives a Location elicitation's hung reply back after 30 s and closes it on
   expect(replies).toHaveLength(1)
 })
 
-test("names the MCP tool, the hook's message and the full input in the permission dock", async ({ page }) => {
+test("names the MCP tool, the hook's message and the full input in the permission card", async ({ page }) => {
   const body = "x".repeat(3000)
   await mockServer(page, {
     sessionPermissions: {
@@ -695,17 +714,13 @@ test("names the MCP tool, the hook's message and the full input in the permissio
   await page.goto(sessionHref(sessionID))
   await expectSessionTitle(page, title)
 
-  const permission = page.locator('[data-component="dock-prompt"][data-kind="permission"]')
-  const input = permission.locator('[data-slot="permission-input"]')
-  await expect(permission.getByText("linear_save_comment")).toBeVisible()
+  const permission = page.locator('[data-component="openrho-guard"]')
+  const input = permission.locator(".or-guard-code")
+  await expect(permission.getByRole("heading")).toContainText("linear_save_comment")
   await expect(permission.getByText("Posts a comment on a Linear issue")).toBeVisible()
-  await expect(input.getByText("issueId: ENG-1")).toBeVisible()
-  await expect(input.getByText('labels: ["bug"]')).toBeVisible()
-  // The user approves these arguments, so a long one stays whole and scrolls inside the dock instead of being cut
-  await expect(input.getByText(`body: ${body}`, { exact: true })).toBeVisible()
+  // The user approves these arguments, so a long one stays whole and scrolls inside the card instead of being cut.
+  await expect(input).toHaveText(`issueId: ENG-1\nlabels: ["bug"]\nbody: ${body}`)
   await expect.poll(() => input.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
-  // "Allow always" saves the wildcard, so its scope stays visible next to this call's input
-  await expect(permission.locator('[data-slot="permission-patterns"]').getByText("*", { exact: true })).toBeVisible()
 })
 
 test("loads a running subagent's question without polling idle subagents on every update", async ({ page }) => {
@@ -755,14 +770,14 @@ test("loads a running subagent's question without polling idle subagents on ever
   await workspace.push(
     [...idleIDs, sessionID].map(
       (id, index) =>
-        // SAFETY: the fixture event matches the generated OpenCodeEvent shape for its type.
+        // SAFETY: the fixture event matches the generated OpenRhoEvent shape for its type.
         ({
           id: `evt_request_rename_${index}`,
           created: index + 2,
           type: "session.renamed",
           durable: { aggregateID: id, seq: 1, version: 1 },
           data: { sessionID: id, title: id === sessionID ? "Renamed request docks" : `${id} renamed` },
-        }) as OpenCodeEvent,
+        }) as OpenRhoEvent,
     ),
   )
   await expect(page.getByRole("heading", { name: "Renamed request docks", exact: true })).toBeVisible()
@@ -825,7 +840,7 @@ test("recovers a running child session's permission on load and across reconnect
   const first = await transport.waitForConnection()
   await expectSessionTitle(page, title)
 
-  const permission = page.locator('[data-component="dock-prompt"][data-kind="permission"]')
+  const permission = page.locator('[data-component="openrho-guard"]')
   const composer = page.locator('[data-component="composer"]')
   await expect(permission).toBeVisible()
   await expect(permission.getByText("git status")).toBeVisible()
@@ -853,7 +868,8 @@ test("recovers a running child session's permission on load and across reconnect
       new URL(response.url()).pathname === `/api/session/${childID}/permission/perm_child_reconnect/reply`,
   )
 
-  await permission.getByRole("button", { name: "Allow once" }).click()
+  await settle(page)
+  await permission.getByRole("button", { name: "Yes, once" }).click()
   expect((await reply).status()).toBe(204)
   expect(replies).toEqual([{ sessionID: childID, permissionID: "perm_child_reconnect", body: { decision: "once" } }])
   await expect(permission).toHaveCount(0)

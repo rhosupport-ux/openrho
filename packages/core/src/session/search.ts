@@ -2,13 +2,14 @@ export * as SessionSearch from "./search.js"
 
 import { and, asc, desc, eq, gt, inArray, isNull, lt, sql, type SQL } from "drizzle-orm"
 import { Context, DateTime, Effect, Layer, Schema } from "effect"
-import { makeGlobalNode } from "@opencode/util/effect/app-node"
-import { optional } from "@opencode/schema/schema"
-import { Project } from "@opencode/schema/project"
-import { Session } from "@opencode/schema/session"
-import type { Tool } from "@opencode/schema/tool"
+import { makeGlobalNode } from "@openrho/util/effect/app-node"
+import { optional } from "@openrho/schema/schema"
+import { Project } from "@openrho/schema/project"
+import { Session } from "@openrho/schema/session"
+import type { Tool } from "@openrho/schema/tool"
 import { Database } from "../database/database.js"
 import { SessionHistory } from "./history.js"
+import { SessionLetter } from "./letter.js"
 import { SessionMessage } from "./message.js"
 import { SessionSearchIndex } from "./search-index.js"
 import { SessionMessageTable, SessionTable } from "./sql.js"
@@ -67,6 +68,8 @@ export const SessionSummary = Schema.Struct({
   created: Schema.String,
   updated: Schema.String,
   parentID: Session.ID.pipe(optional),
+  startedBy: Session.ID.pipe(optional).annotate({ description: "The chat that opened this one." }),
+  working: Schema.Boolean.pipe(optional).annotate({ description: "True while it works." }),
 })
 export type SessionSummary = typeof SessionSummary.Type
 
@@ -142,7 +145,7 @@ export interface Interface {
   readonly read: (input: ReadInput) => Effect.Effect<ReadOutput, SessionNotFoundError | MessageNotFoundError>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/SessionSearch") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/SessionSearch") {}
 
 export const layer = Layer.effect(
   Service,
@@ -557,6 +560,7 @@ function toSummary(row: typeof SessionTable.$inferSelect): SessionSummary {
     created: string
     updated: string
     parentID?: Session.ID
+    startedBy?: Session.ID
   } = {
     sessionID: row.id,
     title: row.title || "(untitled)",
@@ -565,6 +569,8 @@ function toSummary(row: typeof SessionTable.$inferSelect): SessionSummary {
     updated: formatTime(row.time_updated),
   }
   if (row.parent_id !== null) summary.parentID = row.parent_id
+  const by = SessionLetter.startedBy(row.metadata ?? undefined)
+  if (by) summary.startedBy = by.sessionID
   return summary
 }
 

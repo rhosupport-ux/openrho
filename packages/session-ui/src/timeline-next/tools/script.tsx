@@ -1,11 +1,11 @@
-import type { SessionMessageAssistantTool } from "@opencode/client/promise"
-import { Badge } from "@opencode/ui/badge"
-import { useDialog } from "@opencode/ui/context/dialog"
-import { type UiI18n, useI18n } from "@opencode/ui/context/i18n"
-import { Icon } from "@opencode/ui/icon"
-import { IconButton } from "@opencode/ui/icon-button"
-import { TextShimmer } from "@opencode/ui/text-shimmer"
-import { Tooltip } from "@opencode/ui/tooltip"
+import type { SessionMessageAssistantTool } from "@openrho/client/promise"
+import { Badge } from "@openrho/ui/badge"
+import { useDialog } from "@openrho/ui/context/dialog"
+import { type UiI18n, useI18n } from "@openrho/ui/context/i18n"
+import { Icon } from "@openrho/ui/icon"
+import { IconButton } from "@openrho/ui/icon-button"
+import { TextShimmer } from "@openrho/ui/text-shimmer"
+import { Tooltip } from "@openrho/ui/tooltip"
 import { createMemo, Show } from "solid-js"
 import { BasicTool } from "../../components/basic-tool"
 import {
@@ -22,7 +22,7 @@ import {
   CODEMODE_SEARCH_TOOL,
   collapseExecuteCallsFromMetadata,
   splitToolNamespace,
-} from "../codemode"
+} from "../../timeline/codemode"
 
 function formatExecuteError(
   status: string | undefined,

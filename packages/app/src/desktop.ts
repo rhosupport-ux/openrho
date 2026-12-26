@@ -6,7 +6,12 @@ export { currentRoute, type LayoutRoute, useCurrentRoute } from "./shell/state/l
 
 export { loadLocaleDict, normalizeLocale, type Locale, useLanguage } from "./runtime/i18n/language"
 
-export { type FatalRendererErrorLog, type Platform, PlatformProvider } from "./runtime/platform/platform"
+export {
+  type CommandLinkStatus,
+  type FatalRendererErrorLog,
+  type Platform,
+  PlatformProvider,
+} from "./runtime/platform/platform"
 
 export { ServerConnection, useServers } from "./runtime/server/registry"
 
@@ -25,3 +30,7 @@ export { flushPersisted } from "./runtime/persistence/persist"
 export { usePluginServers } from "./runtime/plugin/servers"
 
 export { OpenRhoMark } from "./openrho/brand"
+
+export { OpeningCurtain } from "./openrho/first-minute/curtain"
+
+export { isRetryableCatalogError } from "./providers/catalog/retry"

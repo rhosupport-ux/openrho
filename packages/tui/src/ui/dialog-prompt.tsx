@@ -24,6 +24,8 @@ export type DialogPromptProps = {
   description?: () => JSX.Element
   placeholder?: string
   value?: string
+  /** Rows of a box that takes more than one line. Enter still sends it; Shift+Enter starts the next line. */
+  lines?: number
   busy?: boolean
   busyText?: string
   actions?: DialogPromptAction[]
@@ -157,8 +159,8 @@ export function DialogPrompt(props: DialogPromptProps) {
       <box gap={1}>
         {props.description?.()}
         <textarea
-          height={1}
-          wrapMode="none"
+          height={props.lines ?? 1}
+          wrapMode={props.lines ? "word" : "none"}
           ref={(val: TextareaRenderable) => {
             textarea = val
             setTextareaTarget(val)

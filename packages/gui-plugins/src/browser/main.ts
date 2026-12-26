@@ -1,6 +1,6 @@
 import path from "node:path"
-import { builtinMainContext } from "@opencode/plugin/gui/builtin"
-import { MenubarItem, type Plugin } from "@opencode/plugin/gui/main"
+import { builtinMainContext } from "@openrho/plugin/gui/builtin"
+import { MenubarItem, type Plugin } from "@openrho/plugin/gui/main"
 import { BrowserHistory } from "./history/ipc"
 import type { HistoryStore } from "./history/store"
 import type { Pane } from "./pane"
@@ -10,6 +10,8 @@ import { viewportToolbarAvailable } from "./viewport-toolbar-machine"
 import { BrowserPane } from "./ipc"
 import { BrowserProfile, type ImportResult } from "./profile/ipc"
 import { BrowserSites, createSitePermissions } from "./site-permissions"
+import { createPasswords } from "./passwords/main"
+import { BrowserPasswords } from "./passwords/ipc"
 import { createSystemMedia } from "./system-media"
 import { createHandlePath } from "./disk"
 import {
@@ -36,6 +38,14 @@ const setup: Plugin.MainSetup = (ctx) => {
   const refs = ctx.storage.store("refs", RefsStore)
   // The permission decisions the user kept for sites; "Clear browsing data" keeps them, as they are settings.
   const sites = createSitePermissions(ctx.storage, () => sitesIpc.changed())
+
+  // The saved passwords, in the computer's own safe; nothing of them is read before a pane or the settings page asks.
+  const passwords = createPasswords({ ctx, changed: () => passwordsIpc.changed(), passkeysOff: () => {
+    const current = selectPane(paneState)
+
+    if (current.kind === "ready") current.pane.refusePasskeys()
+  } })
+
   // The desktop's one browser profile, created the first time a pane or the settings page needs it. A failed creation
   // is forgotten, so the next request tries again.
   const loaded: LoadedProfile = {}
@@ -158,7 +168,7 @@ const setup: Plugin.MainSetup = (ctx) => {
           loads.set(effect.attempt, Promise.withResolvers())
           // The pane brings the CDP driver and the full RPC client with every protocol schema;
           // load it when a window first registers a pane instead of at startup.
-          void Promise.all([import("./pane"), profile()])
+          void Promise.all([import("./pane"), profile(), passwords.settled()])
             .then(([module, value]) => {
               // Cleanup ran while the module loaded: create no pane, so no runtime outlives the plugin.
               if (!isLoadingPaneAttempt(paneState, effect.attempt)) return
@@ -174,6 +184,7 @@ const setup: Plugin.MainSetup = (ctx) => {
                   embeds: ctx.embeds,
                   profile: value,
                   sites,
+                  passwords: passwords.store,
                   // Development builds log each system call for the camera and microphone, so a tester can see that
                   // the system is asked only after a click on Allow.
                   system: createSystemMedia(ctx.app.packaged ? undefined : (line) => ctx.log.write("info", line)),
@@ -377,12 +388,15 @@ const setup: Plugin.MainSetup = (ctx) => {
     remove: async (input) => sites.remove(input),
   })
 
+  const passwordsIpc = ctx.provide(BrowserPasswords, passwords.ipc)
+
   // The host withdraws the Ipc before this runs, so windows hear nothing; they suspend on the Ipc going away.
   // The profile holds the session's preloads and extensions. One still loading is awaited and disposed
   // here, so the next instance of this plugin never starts beside it, and it never tears down the next one's.
   ctx.onCleanup(async () => {
     dispatch({ type: "disposed" })
     await disposing
+    passwords.dispose()
     const value = loaded.value ?? (await loaded.profile?.catch(() => undefined))
     value?.dispose()
     const store = await opened.store?.catch(() => undefined)

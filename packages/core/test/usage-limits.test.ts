@@ -1,7 +1,7 @@
 import { expect } from "bun:test"
-import { Credential } from "@opencode/core/credential"
-import { Integration } from "@opencode/core/integration"
-import { UsageLimits } from "@opencode/core/usage-limits"
+import { Credential } from "@openrho/core/credential"
+import { Integration } from "@openrho/core/integration"
+import { UsageLimits } from "@openrho/core/usage-limits"
 import { Effect, Layer } from "effect"
 import { HttpClient, type HttpClientRequest, HttpClientResponse } from "effect/http"
 import { testEffect } from "./lib/effect"
@@ -16,10 +16,10 @@ const signedIn = Credential.OAuth.make({
   access: "console-access",
   refresh: "console-refresh",
   expires: 1,
-  metadata: { server: "https://dev.opencode.ai/console", orgID: "wrk_anomaly", orgName: "Anomaly" },
+  metadata: { server: "https://dev.example.com/console", orgID: "wrk_anomaly", orgName: "Anomaly" },
 })
 
-/** Reads usage limits for a location whose saved OpenCode Console connection resolves to `credential`. */
+/** Reads usage limits for a location whose saved Upstream Console connection resolves to `credential`. */
 const read = (
   credential: Credential.Value | undefined,
   respond: (url: string) => Response,
@@ -68,9 +68,9 @@ const read = (
     ),
   )
 
-// OpenRho is a hard fork: it never calls OpenCode's servers. A Console sign-in saved by an earlier version still
+// OpenRho is a hard fork: it never calls upstream's servers. A Console sign-in saved by an earlier version still
 // sits in the store, and reading usage limits must neither resolve it nor send it anywhere.
-it.effect("never asks OpenCode Console for usage limits, even with a saved Console sign-in", () =>
+it.effect("never asks Upstream Console for usage limits, even with a saved Console sign-in", () =>
   Effect.gen(function* () {
     const requests: HttpClientRequest.HttpClientRequest[] = []
     expect(yield* read(signedIn, () => Response.json([]), requests)).toBeUndefined()

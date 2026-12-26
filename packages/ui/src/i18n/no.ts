@@ -39,6 +39,7 @@ export const dict: Record<Keys, string> = {
   "ui.tool.shell.timeout": "Tidsavbrudd for kommandoen",
   "ui.tool.shell.cancelled": "Kommandoen ble avbrutt",
   "ui.message.thought": "Tanke",
+  "ui.message.thoughtFor": "Tanke · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "Byttet til {{model}}",
   "ui.sessionReview.title": "Sesjonsendringer",
   "ui.sessionReview.title.lastTurn": "Endringer i siste runde",

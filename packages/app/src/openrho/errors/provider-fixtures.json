@@ -1,0 +1,182 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "openai-empty-account",
+      "provider": "openai",
+      "at": "2026-12-23T10:42:00-07:00",
+      "source": "https://developers.openai.com/api/docs/guides/error-codes (checked 2026-12-23); packages/ai/test/provider-error.test.ts",
+      "error": {
+        "type": "provider.quota",
+        "message": "You exceeded your current quota, please check your plan and billing details.",
+        "status": 429,
+        "response": {
+          "body": "{\"error\":{\"message\":\"You exceeded your current quota, please check your plan and billing details.\",\"type\":\"insufficient_quota\",\"code\":\"insufficient_quota\"}}"
+        }
+      },
+      "entry": "provider-quota"
+    },
+    {
+      "id": "deepinfra-rate-limit",
+      "provider": "deepinfra",
+      "at": "2026-12-23T10:42:00-07:00",
+      "source": "https://docs.deepinfra.com/account/rate-limits (checked 2026-12-23); Retry-After parsing in packages/ai/src/route/executor.ts",
+      "error": {
+        "type": "provider.rate-limit",
+        "message": "Model busy",
+        "status": 429,
+        "retryAfterMs": 8000,
+        "response": {
+          "body": "{\"error\":{\"message\":\"Model busy\",\"code\":\"model_busy\"}}"
+        }
+      },
+      "entry": "provider-rate-limit"
+    },
+    {
+      "id": "google-denied",
+      "provider": "google",
+      "at": "2026-12-23T10:42:00-07:00",
+      "source": "https://aistudio.google.com/docs/troubleshooting (checked 2026-12-23); Google RPC cases in packages/ai/test/provider-error.test.ts",
+      "error": {
+        "type": "provider.auth",
+        "message": "Request had insufficient authentication scopes.",
+        "status": 403,
+        "response": {
+          "body": "{\"error\":{\"code\":403,\"message\":\"Request had insufficient authentication scopes.\",\"status\":\"PERMISSION_DENIED\"}}"
+        }
+      },
+      "entry": "provider-forbidden"
+    },
+    {
+      "id": "kimi-key-rejected",
+      "provider": "moonshot",
+      "at": "2026-12-23T10:42:00-07:00",
+      "source": "https://platform.kimi.ai/docs/api/errors (checked 2026-12-23)",
+      "error": {
+        "type": "provider.auth",
+        "message": "Invalid Authentication",
+        "status": 401,
+        "response": {
+          "body": "{\"error\":{\"message\":\"Invalid Authentication\",\"type\":\"invalid_authentication_error\"}}"
+        }
+      },
+      "entry": "provider-key"
+    },
+    {
+      "id": "venice-model-gone",
+      "provider": "venice",
+      "at": "2026-12-23T10:42:00-07:00",
+      "source": "packages/ai/test/fixtures/recordings/venice-chat/surfaces-venice-model-errors.json (recorded 2026-10-05)",
+      "error": {
+        "type": "provider.invalid-request",
+        "message": "Specified model not found: no-such-model-xyz. Did you mean: z-ai-glm-5-3, z-ai-glm-5-3-flash, z-ai-glm-5-turbo?",
+        "status": 404,
+        "response": {
+          "body": "{\"error\":\"Specified model not found: no-such-model-xyz. Did you mean: z-ai-glm-5-3, z-ai-glm-5-3-flash, z-ai-glm-5-turbo?\"}"
+        }
+      },
+      "entry": "model-gone"
+    },
+    {
+      "id": "google-context-full",
+      "provider": "google",
+      "at": "2026-12-23T10:42:00-07:00",
+      "source": "Google RPC INVALID_ARGUMENT envelope; context phrases in packages/ai/src/provider-error.ts",
+      "error": {
+        "type": "provider.invalid-request",
+        "message": "The input token count (1198145) exceeds the maximum number of tokens allowed (1048576).",
+        "status": 400,
+        "response": {
+          "body": "{\"error\":{\"code\":400,\"message\":\"The input token count (1198145) exceeds the maximum number of tokens allowed (1048576).\",\"status\":\"INVALID_ARGUMENT\"}}"
+        }
+      },
+      "entry": "context-full"
+    },
+    {
+      "id": "openai-payload-large",
+      "provider": "openai",
+      "at": "2026-12-23T10:42:00-07:00",
+      "source": "OpenAI-compatible request_too_large envelope; packages/ai/src/provider-error.ts payload classification",
+      "error": {
+        "type": "provider.invalid-request",
+        "message": "Request too large.",
+        "status": 413,
+        "response": {
+          "body": "{\"error\":{\"message\":\"Request too large.\",\"type\":\"invalid_request_error\",\"code\":\"request_too_large\"}}"
+        }
+      },
+      "entry": "payload-large"
+    },
+    {
+      "id": "local-model-refused",
+      "provider": "ollama",
+      "at": "2026-12-23T10:42:00-07:00",
+      "source": "Node system error shape; transport codes in packages/ai/src/schema/errors.ts",
+      "error": {
+        "type": "provider.transport",
+        "message": "fetch failed: connect ECONNREFUSED 127.0.0.1:11434",
+        "response": {
+          "body": "{\"code\":\"ECONNREFUSED\"}"
+        }
+      },
+      "entry": "local-model"
+    },
+    {
+      "id": "dns-not-found",
+      "provider": "deepinfra",
+      "at": "2026-12-23T10:42:00-07:00",
+      "source": "Node DNS system error shape; unreachable codes in packages/core/src/model-retry.ts",
+      "error": {
+        "type": "provider.transport",
+        "message": "getaddrinfo ENOTFOUND api.deepinfra.com",
+        "response": {
+          "body": "{\"code\":\"ENOTFOUND\"}"
+        }
+      },
+      "entry": "dns"
+    },
+    {
+      "id": "deepinfra-server-error",
+      "provider": "deepinfra",
+      "at": "2026-12-23T10:42:00-07:00",
+      "source": "OpenAI-compatible provider server error envelope; packages/ai/src/provider-error.ts SERVER_CODES",
+      "error": {
+        "type": "provider.internal",
+        "message": "Service temporarily unavailable",
+        "status": 503,
+        "response": {
+          "body": "{\"error\":{\"message\":\"Service temporarily unavailable\",\"code\":\"service_unavailable\"}}"
+        }
+      },
+      "entry": "provider-server"
+    },
+    {
+      "id": "openai-stream-broken",
+      "provider": "openai",
+      "at": "2026-12-23T10:42:00-07:00",
+      "source": "packages/ai/src/schema/errors.ts InvalidProviderOutput incomplete-stream",
+      "error": {
+        "type": "provider.invalid-output",
+        "message": "The stream ended before the answer was complete.",
+        "response": {
+          "body": "{\"error\":{\"message\":\"The stream ended before the answer was complete.\",\"code\":\"incomplete-stream\"}}"
+        }
+      },
+      "entry": "stream-broken"
+    },
+    {
+      "id": "unknown-upstream",
+      "provider": "deepinfra",
+      "at": "2026-12-23T10:42:00-07:00",
+      "source": "Unknown-error fallback contract; synthetic provider message, not a recorded provider response",
+      "error": {
+        "type": "upstream.frobnicator",
+        "message": "Upstream frobnicator detached without a status.",
+        "response": {
+          "body": "{\"error\":{\"message\":\"Upstream frobnicator detached without a status.\",\"code\":\"xyz_strange\"}}"
+        }
+      },
+      "entry": "unknown"
+    }
+  ]
+}

@@ -1,11 +1,19 @@
 /*
-  Shared scrollbar for every native scroll container, so a plain `overflow: auto` matches ScrollView's thumb:
-  a 4px pill that shows while the container is hovered and darkens while it is hovered or dragged.
-  Only pointer devices get it; touch devices keep their platform overlay scrollbars.
+  No scroll bar is drawn beside a page, a panel or a list. Scrolling stays: wheel, trackpad, keys, touch and selecting
+  with a drag. The permission card and the guard's sheets keep their bars (the card, its commands, its cut-off reasons;
+  a folder's settings, the mode choice, "Just go"), so nothing is said yes to unseen and no answer is hidden below the
+  fold. So do the system's high-contrast modes. The styles below draw those: a 4px pill that shows while the container
+  is hovered. Touch devices keep their platform overlay scrollbars.
 
   Chromium ignores the ::-webkit-scrollbar parts on any element that sets `scrollbar-width` or
   `scrollbar-color`, so set those only to hide a scrollbar (`scrollbar-width: none`), never to restyle one.
 */
+
+@media (forced-colors: none) and (prefers-contrast: no-preference) {
+  :not(.or-guard, .or-guard-code, .or-guard-rows dd, .or-guard-sheet) {
+    scrollbar-width: none;
+  }
+}
 
 @property --scrollbar-hover {
   syntax: "<number>";
@@ -14,14 +22,6 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  /* The width a scrollbar takes from layout. Containers that reserve it with `scrollbar-gutter: stable` subtract it
-     from their padding, so content keeps its width; it stays 0 where scrollbars overlay the content. */
-  @supports selector(::-webkit-scrollbar) {
-    :root {
-      --scrollbar-size: 8px;
-    }
-  }
-
   ::-webkit-scrollbar {
     width: 8px;
     height: 8px;

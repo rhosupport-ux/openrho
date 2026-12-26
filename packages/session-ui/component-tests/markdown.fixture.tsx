@@ -1,12 +1,12 @@
 import { createSignal, Show } from "solid-js"
 import { render } from "solid-js/web"
-import { DialogProvider } from "@opencode/ui/context/dialog"
-import { I18nProvider, useI18n } from "@opencode/ui/context/i18n"
+import { DialogProvider } from "@openrho/ui/context/dialog"
+import { I18nProvider, useI18n } from "@openrho/ui/context/i18n"
 import { Markdown } from "../src/components/markdown"
 import { preloadMarkdown } from "../src/components/markdown-cache"
 import { MarkdownProvider, type MarkdownLocalFileExists } from "../src/context/markdown"
-import { OpenCode } from "@opencode/client/promise"
-import { motionTuning } from "@opencode/ui/motion-tuning"
+import { OpenRho } from "@openrho/client/promise"
+import { motionTuning } from "@openrho/ui/motion-tuning"
 import { setMediaExperimentEnabled } from "../src/media/experiment"
 import { readLocalImage } from "../../app/src/runtime/server/image"
 import type { MediaLimit, MediaPlacement } from "../src/media/experiment"
@@ -57,7 +57,7 @@ export async function mountMarkdown(options: {
   host.dataset.testid = "markdown-fixture"
   document.body.appendChild(host)
   render(() => {
-    const api = OpenCode.make({
+    const api = OpenRho.make({
       baseUrl: location.origin,
       headers: { Authorization: `Basic ${btoa("opencode:fixture")}` },
     })

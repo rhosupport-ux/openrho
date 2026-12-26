@@ -57,7 +57,9 @@ for archive in "$@"; do
 
   codesign --force --timestamp --options runtime --entitlements "$ENT" --identifier "$IDENTIFIER" --sign "$ID" "$bin"
   codesign --verify --strict --verbose=2 "$bin"
-  codesign -dvv "$bin" 2>&1 | grep -q "Authority=Developer ID Application" \
+  # Read all of it before looking: under pipefail, grep -q leaving at the first match kills codesign and fails the check.
+  signed="$(codesign -dvv "$bin" 2>&1)"
+  printf '%s\n' "$signed" | grep -q "Authority=Developer ID Application" \
     || { echo "sign-mac-cli: $name: not signed by a Developer ID Application identity" >&2; exit 1; }
 
   ditto -c -k --keepParent "$bin" "$work/rho.zip"

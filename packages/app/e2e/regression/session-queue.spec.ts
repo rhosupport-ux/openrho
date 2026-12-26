@@ -1,9 +1,9 @@
 import { expect, test, type Page } from "@playwright/test"
-import type { OpenCodeEvent, SessionInboxInfo, SessionMessageInfo, ShellInfo } from "@opencode/client/promise"
-import { PromptInput } from "@opencode/schema/prompt-input"
-import { SessionInbox } from "@opencode/schema/session-inbox"
-import { SessionMessage } from "@opencode/schema/session-message"
-import { timelinePresets } from "@opencode/session-ui/timeline/detail"
+import type { OpenRhoEvent, SessionInboxInfo, SessionMessageInfo, ShellInfo } from "@openrho/client/promise"
+import { PromptInput } from "@openrho/schema/prompt-input"
+import { SessionInbox } from "@openrho/schema/session-inbox"
+import { SessionMessage } from "@openrho/schema/session-message"
+import { timelinePresets } from "@openrho/session-ui/timeline/detail"
 import { Schema } from "effect"
 import { holdRoute, provider, seed, SERVER } from "../utils/app"
 import type { MockServerConfig } from "../utils/mock-server"
@@ -66,7 +66,7 @@ function createQueueMock(seed: string[], messages: SessionMessageInfo[] = []) {
     delivery: "queue",
   }))
 
-  const events: OpenCodeEvent[] = []
+  const events: OpenRhoEvent[] = []
   const prompts: (typeof PromptBody.Type)[] = []
   const compactions: SessionInboxInfo[] = []
   const changes: { inboxID: string; action: "cancel" | "steer" | "queue" }[] = []
@@ -75,19 +75,19 @@ function createQueueMock(seed: string[], messages: SessionMessageInfo[] = []) {
   const shells: ShellInfo[] = []
   let sequence = 0
 
-  const emit = <Type extends OpenCodeEvent["type"]>(
+  const emit = <Type extends OpenRhoEvent["type"]>(
     type: Type,
-    data: Extract<OpenCodeEvent, { type: Type }>["data"],
+    data: Extract<OpenRhoEvent, { type: Type }>["data"],
   ) => {
     sequence += 1
-    // SAFETY: `type` selects `data` from the same OpenCodeEvent member, so the pair is that member.
+    // SAFETY: `type` selects `data` from the same OpenRhoEvent member, so the pair is that member.
     events.push({
       id: `evt_queue_${sequence}`,
       type,
       created: Date.now(),
       durable: { aggregateID: sessionID, seq: sequence, version: type === "session.tool.success" ? 2 : 1 },
       data,
-    } as OpenCodeEvent)
+    } as OpenRhoEvent)
   }
 
   return {
@@ -1280,7 +1280,7 @@ test("/compact runs with the composer model and shows a queued compaction, as in
   await expect(userRow(page, "msg_queue_delivered")).toContainText("First prompt")
   await runSlash(page, view.input, "compact")
 
-  await expect(page.locator('[data-timeline-row="CompactionQueued"]')).toHaveText("Session compaction queued")
+  await expect(page.locator('[data-timeline-row="CompactionQueued"]')).toHaveText("Will shorten the chat")
   // The row is optimistic; the model switch still precedes the admission.
   await expect.poll(() => mock.log).toEqual(["model", "compact"])
   expect(models).toMatchObject([{ model: { id: "queue-model", providerID: "opencode" } }])
@@ -1651,7 +1651,7 @@ test("a steer moves a blocking shell to the background after its admission, so t
     id: "sh_steer_background",
     status: "running",
     command: "bun test --timeout 600000",
-    cwd: "C:/OpenCode/SessionQueueRegression",
+    cwd: "C:/OpenRho/SessionQueueRegression",
     shell: "bash",
     file: "/tmp/steer-background.out",
     metadata: { sessionID },

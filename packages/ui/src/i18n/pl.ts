@@ -248,6 +248,7 @@ export const dict = {
   "ui.tool.shell.timeout": "Przekroczono limit czasu polecenia",
   "ui.tool.shell.cancelled": "Polecenie anulowano",
   "ui.message.thought": "Myśl",
+  "ui.message.thoughtFor": "Myśl · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "Przełączono na {{model}}",
   "ui.common.file.few": "pliki",
   "ui.common.file.many": "plików",

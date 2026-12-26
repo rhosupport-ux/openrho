@@ -1,0 +1,128 @@
+/* The buttons at the top right of a chat: the browser's and the side panel's. */
+.or-side-doors {
+  display: flex;
+  align-items: center;
+  gap: var(--rb-space-1);
+}
+.or-side-door {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--rb-radius-s);
+  background: none;
+  color: var(--rb-muted);
+  cursor: pointer;
+  app-region: no-drag;
+  transition:
+    background var(--rb-dur-fast),
+    scale var(--rb-dur) var(--rb-motion-spring-soft, ease);
+}
+.or-side-door:hover {
+  background: var(--rb-hover);
+  color: var(--rb-ink);
+}
+.or-side-door:active {
+  scale: 0.95;
+}
+.or-side-door[aria-pressed="true"] {
+  background: var(--rb-accent-soft);
+  color: var(--rb-accent);
+}
+.or-side-door:focus-visible {
+  box-shadow: var(--rb-focus);
+}
+.or-side-door[aria-busy="true"] {
+  animation: or-side-wait 0.8s ease-in-out infinite alternate;
+}
+.or-side-door [data-component="icon-svg"],
+.or-side-door svg {
+  width: 18px;
+  height: 18px;
+}
+@keyframes or-side-wait {
+  to {
+    opacity: 0.4;
+  }
+}
+
+/* What an empty side panel offers. */
+.or-side-choices {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  container-type: inline-size;
+  padding: var(--rb-space-6);
+}
+.or-side-choices > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--rb-space-3);
+  max-width: 560px;
+  margin: 8vh auto 0;
+}
+@container (max-width: 380px) {
+  .or-side-choices > div {
+    grid-template-columns: 1fr;
+  }
+}
+.or-side-choices button {
+  position: relative;
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: var(--rb-space-1);
+  min-height: 132px;
+  padding: var(--rb-space-5);
+  border: 0;
+  border-radius: var(--rb-radius-m);
+  background: var(--rb-card);
+  color: var(--rb-ink);
+  font: inherit;
+  font-size: var(--rb-size-m);
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background var(--rb-dur-fast),
+    scale var(--rb-dur) var(--rb-motion-spring-soft, ease);
+}
+.or-side-choices button:hover {
+  background: var(--rb-hover);
+}
+.or-side-choices button:active {
+  scale: 0.97;
+}
+.or-side-choices button:focus-visible {
+  box-shadow: var(--rb-focus);
+}
+.or-side-choices svg {
+  width: 22px;
+  height: 22px;
+  margin-bottom: var(--rb-space-2);
+  color: var(--rb-accent);
+}
+.or-side-choices b {
+  font-weight: var(--rb-weight-strong);
+}
+.or-side-choices small {
+  color: var(--rb-muted);
+  font-size: var(--rb-size-s);
+}
+.or-side-choices [data-component="keybind"] {
+  position: absolute;
+  top: var(--rb-space-5);
+  inset-inline-end: var(--rb-space-5);
+}
+@media (prefers-reduced-motion: reduce) {
+  .or-side-door,
+  .or-side-choices button {
+    transition: none;
+    animation: none;
+  }
+  .or-side-door:active,
+  .or-side-choices button:active {
+    scale: none;
+  }
+}

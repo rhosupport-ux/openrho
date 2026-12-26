@@ -1,4 +1,4 @@
-import { FileDiff } from "@opencode/schema/file-diff"
+import { FileDiff } from "@openrho/schema/file-diff"
 import { formatPatch, structuredPatch } from "diff"
 
 export function fileDiff(

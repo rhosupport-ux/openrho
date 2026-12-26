@@ -1,7 +1,7 @@
-import { Button } from "@opencode/ui/button"
-import { useDialog } from "@opencode/ui/context/dialog"
-import { usePlugin } from "@opencode/plugin/gui"
-import { PluginContext } from "@opencode/plugin/gui/host"
+import { Button } from "@openrho/ui/button"
+import { useDialog } from "@openrho/ui/context/dialog"
+import { usePlugin } from "@openrho/plugin/gui"
+import { PluginContext } from "@openrho/plugin/gui/host"
 import { onMount } from "solid-js"
 import { DialogReleaseNotes, type Highlight } from "./whats-new"
 

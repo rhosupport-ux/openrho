@@ -214,6 +214,7 @@ export const dict = {
   "ui.tool.shell.timeout": "Buýrugyň wagty gutardy",
   "ui.tool.shell.cancelled": "Buýruk ýatyryldy",
   "ui.message.thought": "Pikir",
+  "ui.message.thoughtFor": "Pikir · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "{{model}} modeline geçildi",
   "ui.sessionTurn.retry.attemptLabel": "Synanyşyk {{attempt}}",
   "ui.sessionTurn.retry.attemptRetrying": "Synanyşyk {{attempt}} - {{line}}",

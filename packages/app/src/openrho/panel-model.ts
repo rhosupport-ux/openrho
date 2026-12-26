@@ -1,16 +1,44 @@
 import type { ServerHealth } from "@/runtime/server/health-machine"
 import type { InboxStatus } from "@/shell/titlebar/inbox-model"
 
-export type Panel = "agents" | "machines" | "keys" | MarketPanel
+export type Panel =
+  | "agents"
+  | "tools"
+  | "rooms"
+  | "skills"
+  | "memory"
+  | "automations"
+  | "running"
+  | "questions"
+  | "pulls"
+  | "for-you"
+  | "machines"
+  | "keys"
+  | "credit"
+  | MarketPanel
 
 /** What RHOBEAR and others offer, under one name in the side bar; open to look at with nobody signed in. */
-export const MARKET_PANELS = ["models", "connectors", "servers"] as const
+export const MARKET_PANELS = [
+  "front",
+  "apps",
+  "pictures",
+  "make3d",
+  "talk",
+  "search",
+  "files",
+  "business",
+  "models",
+  "servers",
+  "always-on",
+  "connectors",
+  "plans",
+  "addons",
+] as const
 
 export type MarketPanel = (typeof MARKET_PANELS)[number]
 
 /** The side bar's place a panel belongs to. */
-export const panelPlace = (panel: Panel) =>
-  panel === "models" || panel === "connectors" || panel === "servers" ? "marketplace" : panel
+export const panelPlace = (panel: Panel) => (MARKET_PANELS.some((item) => item === panel) ? "marketplace" : panel)
 
 export type Status = {
   key: `openrho.status.${string}`
@@ -24,12 +52,15 @@ export const KEY_LIMIT = 10
 /** RHOBEAR's own MCP plans and its servers, as the account web pages sell them. */
 export const MCP_PLANS_URL = "https://api.rhobear.ai/buy/mcp"
 
-export function money(amount: number, digits = 2) {
+export function money(amount: number, digits = 2, currency = "USD") {
   if (!Number.isFinite(amount) || amount < 0) return undefined
+  // Three letters is all the formatter takes; it throws at anything else.
+
+  if (!/^[A-Z]{3}$/i.test(currency)) return `${amount.toFixed(2)} ${currency}`
 
   return new Intl.NumberFormat("en-US", {
     style: "currency",
-    currency: "USD",
+    currency,
     minimumFractionDigits: 2,
     maximumFractionDigits: digits,
   }).format(amount)
@@ -125,12 +156,11 @@ const STEPS: [Intl.RelativeTimeFormatUnit, number][] = [
   ["year", Infinity],
 ]
 
-function ago(at: number, now: number, locale: string) {
+export function ago(at: number, now: number, locale: string) {
   let value = Math.round((at - now) / 60_000)
 
   for (const [unit, size] of STEPS) {
-    if (Math.abs(value) < size)
-      return new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "short" }).format(value, unit)
+    if (Math.abs(value) < size) return new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(value, unit)
     value = Math.round(value / size)
   }
 
@@ -153,6 +183,18 @@ export function shortDate(at: string | undefined, locale: string, time = false) 
 }
 
 /** "Made Dec 8 · Used 2 min. ago", or "never used": the key's row under its name (builds-3-1). */
+/**
+ * What a key is called. Signing in on a computer makes one named `rho-<uuid>`, which tells nobody anything; when it was
+ * made and used, beside it, tells them apart.
+ */
+export function keyName(label: string) {
+  if (!label) return { key: "openrho.keys.untitled" as const }
+
+  return /^rho-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(label)
+    ? { key: "openrho.keys.signIn" as const }
+    : { text: label }
+}
+
 export function keyDetail(
   key: { createdAt: string; lastUsedAt?: string },
   now: number,
@@ -170,8 +212,23 @@ export function keyDetail(
 export type Remote = {
   enabled: boolean
   removed: boolean
+  /** Nobody answered yet: put the question, or say once that it is already on. */
+  ask?: "first" | "tell"
   machine: { id: string; name: string } | null
   online: boolean | null
+}
+
+/** What Pair a Phone shows first. `undefined` is still being read, null is signed out, "failed" could not be read. */
+export type PhoneWay = "loading" | "signed-out" | "ask" | "connecting" | "ready" | "failed"
+
+export function phoneWay(remote: Remote | null | undefined, failed: boolean): PhoneWay {
+  if (remote === null) return "signed-out"
+
+  if (remote === undefined) return failed ? "failed" : "loading"
+
+  if (!remote.enabled) return "ask"
+
+  return remote.machine && remote.online ? "ready" : "connecting"
 }
 
 export function remoteStatus(remote: Remote): Status {
@@ -185,3 +242,13 @@ export function remoteStatus(remote: Remote): Status {
     ? { key: "openrho.status.reachable", tone: "green" }
     : { key: "openrho.status.offline", tone: "neutral" }
 }
+
+/** A first request to paste in a terminal. The key is named, never written in: it stays out of the shell's history. */
+export const firstCall = (baseUrl: string, model = "MODEL_ID") =>
+  [
+    `curl ${baseUrl}/chat/completions \\`,
+    `  -H "Authorization: Bearer $RHOBEAR_API_KEY" \\`,
+    `  -H "Content-Type: application/json" \\`,
+    `  -d '{"model": "${model}",`,
+    `       "messages": [{"role": "user", "content": "Hi"}]}'`,
+  ].join("\n")

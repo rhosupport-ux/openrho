@@ -7,7 +7,7 @@ import { dirname, join } from "node:path"
 
 const root = dirname(fileURLToPath(import.meta.url))
 process.env.PLAYWRIGHT_MODULE ??= createRequire(join(root, "../packages/app/package.json")).resolve("@playwright/test")
-const { runRules } = await import("../.opencode/skills/design-rules/run.mjs")
+const { runRules } = await import("../.openrho/skills/design-rules/run.mjs")
 const fixture = (name) => join(root, "fixtures/design-rules", name)
 const rows = (results, checker) => results.filter((r) => r.checker === checker).flatMap((r) => r.rows)
 

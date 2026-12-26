@@ -1,4 +1,4 @@
-import type { SessionMessageInfo } from "@opencode/client"
+import type { SessionMessageInfo } from "@openrho/client"
 import type { LineInfo, TextChunk } from "@opentui/core"
 import { stringWidth } from "../../util/string-width"
 import { resolvePart, type SessionRow } from "./rows"
@@ -11,12 +11,18 @@ export type FindRange = { start: number; end: number }
 /**
  * Searchable text in transcript order: prompts, assistant text and compaction summaries, not reasoning or tool
  * output.
+ * `shown` is how a prompt's words stand on the screen, with names in place of chat IDs.
  */
-export function findParts(rows: readonly SessionRow[], message: (messageID: string) => SessionMessageInfo | undefined) {
+export function findParts(
+  rows: readonly SessionRow[],
+  message: (messageID: string) => SessionMessageInfo | undefined,
+  shown = (text: string) => text,
+) {
   return rows.flatMap((row): FindPart[] => {
     if (row.type === "message") {
       const item = message(row.messageID)
-      if (item?.type === "user") return item.text ? [{ messageID: item.id, partID: "message", text: item.text }] : []
+      if (item?.type === "user")
+        return item.text ? [{ messageID: item.id, partID: "message", text: shown(item.text) }] : []
       if (item?.type !== "compaction") return []
       // CompactionMessage renders the trimmed summary, or the error of a compaction that failed but was not cancelled.
       const text = (

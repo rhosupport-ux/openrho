@@ -221,6 +221,7 @@ export const dict = {
   "ui.tool.shell.timeout": "S'ha esgotat el temps d'espera de l'ordre",
   "ui.tool.shell.cancelled": "S'ha cancel·lat l'ordre",
   "ui.message.thought": "Pensament",
+  "ui.message.thoughtFor": "Pensament · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "S'ha canviat al model {{model}}",
   "ui.common.file.many": "fitxers",
   "ui.common.question.many": "preguntes",

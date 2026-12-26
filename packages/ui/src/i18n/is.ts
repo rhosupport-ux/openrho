@@ -215,6 +215,7 @@ export const dict = {
   "ui.tool.shell.timeout": "Tímamörk skipunarinnar runnu út",
   "ui.tool.shell.cancelled": "Hætt var við skipun",
   "ui.message.thought": "Hugsun",
+  "ui.message.thoughtFor": "Hugsun · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "Skipti yfir í {{model}}",
   "ui.sessionTurn.retry.attemptLabel": "Tilraun {{attempt}}",
   "ui.sessionTurn.retry.attemptRetrying": "Tilraun {{attempt}} - {{line}}",

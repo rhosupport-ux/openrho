@@ -1,4 +1,4 @@
-import type { SessionMessageInfo } from "@opencode/client/promise"
+import type { SessionMessageInfo } from "@openrho/client/promise"
 import { For } from "solid-js"
 import type { SessionDocument } from "../../document"
 import { CURRENT_SESSION_ID, LAB_MODEL, LAB_TIME } from "../../lab/current-session-fixtures"
@@ -61,8 +61,8 @@ const cases: Case[] = [
     seen: "2 times",
     before: "Two separators, one per move",
     notices: [
-      moved("moved", "~/Developer/opencode", "~/worktree/opencode/calm-orchid", 10),
-      moved("again", "~/worktree/opencode/calm-orchid", "~/worktree/opencode/quiet-garden", 11),
+      moved("moved", "~/Developer/openrho", "~/worktree/openrho/calm-orchid", 10),
+      moved("again", "~/worktree/openrho/calm-orchid", "~/worktree/openrho/quiet-garden", 11),
     ],
   },
   {
@@ -70,7 +70,7 @@ const cases: Case[] = [
     seen: "11 times",
     before: "Three separators: the move, the agent and the model",
     notices: [
-      moved("moved", "~/Developer/opencode", "~/worktree/opencode/calm-orchid", 10),
+      moved("moved", "~/Developer/openrho", "~/worktree/openrho/calm-orchid", 10),
       agent("agent", "build", 11),
       model("model", opus, LAB_MODEL, 12),
     ],

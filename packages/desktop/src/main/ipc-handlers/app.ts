@@ -1,8 +1,11 @@
-import { BrowserWindow } from "electron"
-import { parseDesktopNativeBundle } from "@opencode/app/i18n/desktop-native"
+import { homedir } from "node:os"
+import path from "node:path"
+import { app, BrowserWindow } from "electron"
+import { parseDesktopNativeBundle } from "@openrho/app/i18n/desktop-native"
 import { Effect } from "effect"
 import { AppRpcs } from "../../shared/ipc-rpc"
 import { checkAppExists, resolveAppPath } from "../files/apps"
+import { findSlicers, openInSlicer, type Computer } from "../files/slicers"
 import { setForceFocus } from "../native/debug"
 import { DesktopLogging, scoped } from "../native/logging"
 import { getSmoothScrollingEnabled, setSmoothScrollingEnabled } from "../native/smooth-scrolling"
@@ -11,8 +14,18 @@ import { setNativeTranslations } from "../native/translations"
 import { IpcPortHandoff } from "../ipc-transport"
 import { ApplicationLifecycle } from "../lifecycle"
 import { finishFirstLaunchOnboarding, isFirstLaunchOnboardingPending } from "../lifecycle/onboarding"
+import { getKeepComputerAwake, setKeepComputerAwake } from "../power/keep-awake"
 import { BackgroundService } from "../service/background-service"
 import { getKeepServiceRunning, setKeepServiceRunning } from "../service/keep-running"
+import {
+  canStartWithComputer,
+  getReadyForPhone,
+  getStartsWithComputer,
+  setReadyForPhone,
+  setStartsWithComputer,
+} from "../service/phone"
+import { modelFeedback } from "../model-feedback"
+import { shareCommand } from "../service/share-command"
 import { SidecarCredentials } from "../service/sidecar-credentials"
 import { getWindowID, setBackgroundColor } from "../windows"
 import { sender } from "./context"
@@ -42,13 +55,34 @@ export const appHandlers = AppRpcs.toLayer(
         finishFirstLaunchOnboarding(createDefaultProject).pipe(Effect.orDie),
       AppCheckAppExists: ({ appName }) => checkAppExists(appName).pipe(Effect.orDie),
       AppResolveAppPath: ({ appName }) => resolveAppPath(appName).pipe(Effect.orDie),
+      AppSlicers: () => promise(() => findSlicers(here())),
+      AppSlice: ({ name, bytes, slicer }) =>
+        promise(() =>
+          openInSlicer({ name, bytes }, slicer, path.join(app.getPath("documents"), "OpenRho Prints"), here()),
+        ),
       AppSetBackgroundColor: ({ color }) => Effect.sync(() => setBackgroundColor(color)),
+      AppShareCommand: () => Effect.sync(shareCommand),
+      AppModelFeedback: (feedback) => Effect.promise(() => modelFeedback(feedback).catch(() => "failed" as const)),
       AppGetSpellcheckEnabled: () => Effect.sync(getSpellcheckEnabled),
       AppSetSpellcheckEnabled: ({ enabled }) => Effect.sync(() => setSpellcheckEnabled(enabled)),
       AppGetSmoothScrollingEnabled: () => Effect.sync(getSmoothScrollingEnabled),
       AppSetSmoothScrollingEnabled: ({ enabled }) => Effect.sync(() => setSmoothScrollingEnabled(enabled)),
       AppGetKeepServiceRunning: () => Effect.sync(getKeepServiceRunning),
       AppSetKeepServiceRunning: ({ enabled }) => Effect.sync(() => setKeepServiceRunning(enabled)),
+      AppGetKeepComputerAwake: () => Effect.sync(getKeepComputerAwake),
+      AppSetKeepComputerAwake: ({ enabled }) => Effect.sync(() => setKeepComputerAwake(enabled)),
+      AppGetPhoneReady: () =>
+        Effect.sync(() => ({
+          ready: getReadyForPhone(),
+          startsWithComputer: canStartWithComputer() ? getStartsWithComputer() : undefined,
+        })),
+      AppSetPhoneReady: ({ ready, startsWithComputer }) =>
+        Effect.sync(() => {
+          setReadyForPhone(ready)
+          // Started by itself it only waits for the phone, so without that there is nothing to start for.
+          setStartsWithComputer(ready && startsWithComputer)
+          lifecycle.updateTray()
+        }),
       AppExportDebugLogs: () => logging.exportDebug,
       AppSetForceFocus: ({ enabled }, context) => promise(() => setForceFocus(sender(handoff, context), enabled)),
       AppRecordFatalRendererError: ({ error }) =>
@@ -73,6 +107,8 @@ export const appHandlers = AppRpcs.toLayer(
     })
   }),
 )
+
+const here = (): Computer => ({ platform: process.platform, home: homedir(), env: process.env })
 
 function promise<A>(evaluate: () => A | Promise<A>) {
   return Effect.tryPromise(async () => evaluate()).pipe(Effect.orDie)

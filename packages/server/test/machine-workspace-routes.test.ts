@@ -1,7 +1,7 @@
 import { expect } from "bun:test"
-import { Environment } from "@opencode/core/environment/index"
-import { Workspace } from "@opencode/core/workspace"
-import { WorkspaceDriver } from "@opencode/core/workspace/driver"
+import { Environment } from "@openrho/core/environment/index"
+import { Workspace } from "@openrho/core/workspace"
+import { WorkspaceDriver } from "@openrho/core/workspace/driver"
 import { Context, Effect } from "effect"
 import path from "node:path"
 import { tmpdirScoped } from "../../core/test/fixture/tmpdir"
@@ -13,7 +13,7 @@ const authorization = `Basic ${btoa("opencode:secret")}`
 // A workspace provider over an in-memory POSIX sandbox, as on every host: its home is `home`, and `broken` fails to
 // connect.
 const start = Effect.fnUntraced(function* () {
-  const directory = (yield* tmpdirScoped("opencode-machine-workspace-")).path
+  const directory = (yield* tmpdirScoped("openrho-machine-workspace-")).path
   const home = "/workspace"
   const driver = Environment.makeMemoryDriver()
   const files = Environment.makeFiles(driver)
@@ -53,7 +53,7 @@ const start = Effect.fnUntraced(function* () {
   const request = (action: "read" | "list", file: string, headers?: Record<string, string>) =>
     Effect.promise(() =>
       server.fetch(
-        `http://opencode.local/api/experimental/machine/file/${action}?${new URLSearchParams({ path: file })}`,
+        `http://openrho.local/api/experimental/machine/file/${action}?${new URLSearchParams({ path: file })}`,
         {
           headers: { authorization, ...headers },
         },

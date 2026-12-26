@@ -1,0 +1,10 @@
+.settings-reach-time {
+  width: auto;
+  min-height: 32px;
+  padding: 0 var(--rb-space-2);
+  font-size: var(--rb-size-s);
+  font-variant-numeric: tabular-nums;
+}
+.settings-reach-time:disabled {
+  color: var(--rb-soft);
+}

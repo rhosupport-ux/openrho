@@ -2,7 +2,7 @@
 #
 # These scripts run in sign and publish jobs that hold secrets. They must never execute repository code
 # or artifact contents: artifacts are data, and every value that names a destination comes from the
-# environment the workflow sets (OPENCODE_VERSION, OPENCODE_CHANNEL, OPENCODE_DRY_RUN, ...).
+# environment the workflow sets (OPENRHO_VERSION, OPENRHO_CHANNEL, OPENRHO_DRY_RUN, ...).
 
 set -euo pipefail
 # Without this, set -e does not apply inside $(...), so a failing command in a function called as
@@ -20,7 +20,7 @@ die() {
 }
 
 dry_run() {
-  [ "${OPENCODE_DRY_RUN:-false}" = true ]
+  [ "${OPENRHO_DRY_RUN:-false}" = true ]
 }
 
 stage_account() {
@@ -44,17 +44,17 @@ size() {
   wc -c < "$1" | tr -d ' '
 }
 
-# OpenRho never publishes to OpenCode's servers (a hard fork: no OpenCode bucket, update feed or tap). Its releases are
+# OpenRho publishes only to its own servers (a hard fork: no upstream bucket, update feed or tap). Its releases are
 # uploaded to models.rhobear.ai by rhobear-operations releases/upload-build.sh after the openrho-desktop-build run, so the
-# helpers that used to push to OpenCode stop here instead of reaching a server we do not own.
+# helpers that used to push upstream stop here instead of reaching a server we do not own.
 no_upstream_publish() {
-  die "$1: OpenRho does not publish to OpenCode's servers; releases go through rhobear-operations releases/upload-build.sh"
+  die "$1: OpenRho does not publish to servers that are not ours; releases go through rhobear-operations releases/upload-build.sh"
 }
 
 # Where this version's files are published: release_base. OPENRHO_RELEASE_BASE has no default on purpose.
 release_base() {
   [ -n "${OPENRHO_RELEASE_BASE:-}" ] || die "Set OPENRHO_RELEASE_BASE to our release host (https://models.rhobear.ai/releases)"
-  printf '%s/bin/%s' "${OPENRHO_RELEASE_BASE%/}" "$OPENCODE_VERSION"
+  printf '%s/bin/%s' "${OPENRHO_RELEASE_BASE%/}" "$OPENRHO_VERSION"
 }
 
 # Prints the update-server file map for the files named. Dry runs only; a real upload stops, see no_upstream_publish.
@@ -66,7 +66,7 @@ upload_files() {
     local name
     name=$(basename "$file")
     if dry_run; then
-      echo "dry-run upload: bin/$OPENCODE_VERSION/$name" >&2
+      echo "dry-run upload: bin/$OPENRHO_VERSION/$name" >&2
     else
       no_upstream_publish "upload $name"
     fi
@@ -87,7 +87,7 @@ r2_credentials() {
 # Prints the registration body for one artifact: publish_update <name> <distribution> <metadata json>. Dry runs only.
 publish_update() {
   local body
-  body=$(jq -n --arg channel "$OPENCODE_CHANNEL" --arg version "$OPENCODE_VERSION" --arg name "$1" --arg distribution "$2" \
+  body=$(jq -n --arg channel "$OPENRHO_CHANNEL" --arg version "$OPENRHO_VERSION" --arg name "$1" --arg distribution "$2" \
     --argjson metadata "$3" '{channel: $channel, name: $name, distribution: $distribution, version: $version, metadata: $metadata}')
   echo "$body" | jq .
   if dry_run; then return; fi

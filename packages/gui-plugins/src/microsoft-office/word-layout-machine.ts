@@ -46,6 +46,8 @@ export type WordLayoutEvent =
     }
   /** The step threw in the worker, or its call rejected. */
   | { readonly type: "step.failed"; readonly attempt: number }
+  /** The worker laid the document out again for another width: its first pages replace the ones shown. */
+  | { readonly type: "refitted"; readonly pages: readonly WordPageSize[]; readonly loading: boolean }
   | { readonly type: "disposed" }
 
 export type WordLayoutEffect =
@@ -85,6 +87,18 @@ export function transitionWordLayout(state: WordLayoutState, event: WordLayoutEv
             ]
           : [{ type: "resolve-waiters", completed: false }],
     }
+
+  if (event.type === "refitted") {
+    const next = createWordLayoutState(event)
+
+    return {
+      state: next,
+      effects: [
+        ...(state.status === "laying-out" ? [{ type: "end-step" as const, attempt: state.attempt }] : []),
+        ...(next.status === "complete" ? [{ type: "report-details" as const, pageCount: event.pages.length }] : []),
+      ],
+    }
+  }
 
   // The first paint starts the rest of the layout; a failed layout waits for Retry or a bookmark rather than retrying on
   // every scroll.

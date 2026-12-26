@@ -13,12 +13,12 @@ import {
 } from "solid-js"
 import { createStore, produce, type Store } from "solid-js/store"
 import type { Schema } from "effect"
-import { useDialog } from "@opencode/ui/context/dialog"
-import { useTheme } from "@opencode/ui/theme/context"
-import { toaster } from "@opencode/ui/toast"
-import { writeClipboard } from "@opencode/session-ui/copy"
-import { base64Encode } from "@opencode/util/encode"
-import { uuid } from "@opencode/util/uuid"
+import { useDialog } from "@openrho/ui/context/dialog"
+import { useTheme } from "@openrho/ui/theme/context"
+import { toaster } from "@openrho/ui/toast"
+import { writeClipboard } from "@openrho/session-ui/copy"
+import { base64Encode } from "@openrho/util/encode"
+import { uuid } from "@openrho/util/uuid"
 import {
   type App,
   type Layout,
@@ -34,15 +34,23 @@ import {
   type Storage,
   type StorageScope,
   type Tabs,
-} from "@opencode/plugin/gui"
-import { BuiltinPanel, BuiltinPromptGate, type BuiltinOpenOptions, type BuiltinStoreFrom, type BuiltinStoreOptions } from "@opencode/plugin/gui/builtin"
+} from "@openrho/plugin/gui"
+import {
+  BuiltinPanel,
+  BuiltinPromptGate,
+  type BuiltinOpenOptions,
+  type BuiltinStoreFrom,
+  type BuiltinStoreOptions,
+} from "@openrho/plugin/gui/builtin"
 import { usePlatform } from "@/runtime/platform/platform"
+import { goTo } from "@/openrho/go"
 import { startDragOut } from "@/runtime/platform/drag-out"
 import { same } from "@/runtime/persistence/equality"
 import { Persist, persisted, removePersisted } from "@/runtime/persistence/storage"
 import { useGlobal, type ServerCtx } from "@/runtime/server/runtime"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { isServerIncompatible } from "@/runtime/server/health-machine"
+import { reach } from "@/runtime/server/reach"
 import { useDirectoryPicker } from "@/workspaces/selection/picker"
 import { SessionRouteKey, SessionStateKey, type ServerScope } from "@/runtime/server/scope"
 import { findSessionTab, tabKey, useTabs, type Tab } from "@/shell/tabs/tabs"
@@ -98,6 +106,7 @@ import {
   storeName,
 } from "./stores"
 import { ui } from "./ui"
+import { createVoiceHost } from "./voice"
 
 type Attached = {
   sessions: Accessor<readonly SessionRef[]>
@@ -185,6 +194,8 @@ export function createHostApis() {
 
   // Writes still waiting when the plugin root goes away are dropped.
   if (getOwner()) onCleanup(() => dispatchAttach({ type: "disposed" }))
+
+  const voice = createVoiceHost()
 
   const embeds = createEmbeds({
     bridge: platform.plugins,
@@ -327,6 +338,8 @@ export function createHostApis() {
             launch: (path, app) => platform.openPath?.(path, app) ?? Promise.resolve(),
             reveal: (path) => platform.revealPath?.(path) ?? Promise.resolve(false),
             installed: (app) => platform.checkAppExists?.(app) ?? Promise.resolve(false),
+            slicers: () => platform.slicers?.() ?? Promise.resolve([]),
+            slice: (file, slicer) => platform.slice?.(file, slicer) ?? Promise.reject(new Error("No slicer here")),
             forceFocus: (enabled) => platform.setForceFocus?.(enabled) ?? Promise.resolve(),
             dragOut: (event, path) => startDragOut(platform, event, path),
             async pick(options) {
@@ -354,8 +367,8 @@ export function createHostApis() {
     app: () => ({
       name: "openrho",
       version: platform.version ?? "",
-      // SAFETY: the build sets VITE_OPENCODE_CHANNEL to one of the release channels, or leaves it unset locally.
-      channel: (import.meta.env.VITE_OPENCODE_CHANNEL ?? "local") as App["channel"],
+      // SAFETY: the build sets VITE_OPENRHO_CHANNEL to one of the release channels, or leaves it unset locally.
+      channel: (import.meta.env.VITE_OPENRHO_CHANNEL ?? "local") as App["channel"],
       platform: platform.platform,
       packaged: platform.plugins?.packaged ?? false,
     }),
@@ -450,7 +463,20 @@ export function createHostApis() {
             void value.notify(plugin, options).then(resolve)
           }, skip)
         }),
+      present: (presenter) => {
+        if (context.signal.aborted) return () => {}
+
+        const stop = platform.presentNotifications?.(presenter) ?? (() => {})
+        context.signal.addEventListener("abort", stop, { once: true })
+
+        return () => {
+          context.signal.removeEventListener("abort", stop)
+          stop()
+        }
+      },
     }),
+    voice: (plugin, _owner, _context, register) =>
+      platform.platform === "desktop" && platform.dictation ? voice.forPlugin(plugin, register) : undefined,
     // No command is registered before the interface mounts.
     commands: () => ({ run: (id) => untrack(attached)?.run(id) ?? false }),
     screen: () => ({
@@ -494,6 +520,8 @@ export function createHostApis() {
 
   return {
     apis,
+    /** Where question boxes and the reader join `ctx.voice`. */
+    voice,
     /**
      * Runs `run` now while the app interface is mounted and no write waits; otherwise after the interface's first
      * render, behind the writes made before it. The returned function cancels a run that still waits.
@@ -594,6 +622,9 @@ export function createPluginAttachment(apis: HostApis) {
       },
       get connected() {
         return global.serverCtx(key)?.sdk.connection.status() === "connected"
+      },
+      get reach() {
+        return reach(id)
       },
     }
 
@@ -1146,7 +1177,8 @@ export function createPluginAttachment(apis: HostApis) {
     if (session) {
       await global.sessionPreferences.ready.promise
 
-      const root = global.serverCtx(ServerConnection.Key.make(session.server))?.data.session.root(session.id) ?? session.id
+      const root =
+        global.serverCtx(ServerConnection.Key.make(session.server))?.data.session.root(session.id) ?? session.id
 
       if (
         global.sessionPreferences.muted(session.server, session.id) ||
@@ -1203,7 +1235,9 @@ export function createPluginAttachment(apis: HostApis) {
     servers: () => global.servers.list().map(ServerConnection.key),
     server,
     // SAFETY: a plugin names a page it contributed through `SettingsPage`, which settings lists as a plugin tab.
-    settings: (page) => surface.open(page as Parameters<typeof surface.open>[0]),
+    // The pairing page stands in Machines, not in Settings.
+    settings: (page) =>
+      page === "pair" ? goTo("machines", "pair") : surface.open(page as Parameters<typeof surface.open>[0]),
     layout: {
       ready: layout.ready,
       open,
@@ -1247,6 +1281,8 @@ export function createPluginAttachment(apis: HostApis) {
      * every plugin to settle, so writes and dialogs made before then apply after that render.
      */
     attach: () => apis.attach(mounted),
+    /** Where a question box offers itself to `ctx.voice`. */
+    voice: apis.voice,
     /** The routed `MountedSession`. */
     current,
     /**
@@ -1258,7 +1294,11 @@ export function createPluginAttachment(apis: HostApis) {
 
       if (!session) return Promise.resolve()
 
-      return settlePromptGates(untrack(() => host.items(BuiltinPromptGate)), host.builtin, session)
+      return settlePromptGates(
+        untrack(() => host.items(BuiltinPromptGate)),
+        host.builtin,
+        session,
+      )
     },
     closed,
     /** Opens and selects a side tab by key, as a reopened closed tab comes back. */

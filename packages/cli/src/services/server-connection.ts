@@ -1,6 +1,6 @@
-import { Service, type Endpoint, type EnsureOptions } from "@opencode/client/effect/service"
-import { ClientError, isUnauthorizedError, OpenCode } from "@opencode/client/promise"
-import { OPENCODE_VERSION } from "../version"
+import { Service, type Endpoint, type EnsureOptions } from "@openrho/client/effect/service"
+import { ClientError, isUnauthorizedError, OpenRho } from "@openrho/client/promise"
+import { OPENRHO_VERSION } from "../version"
 import { Effect, Option, Redacted } from "effect"
 import { Server, Standalone } from "../commands/commands"
 import { Env } from "../env"
@@ -37,14 +37,14 @@ export const resolve = Effect.fn("cli.server-connection.resolve")(function* (arg
       url: server,
       auth: password ? { type: "basic" as const, username: "opencode", password: Redacted.value(password) } : undefined,
     } satisfies Endpoint
-    const client = OpenCode.make({ baseUrl: endpoint.url, headers: Service.headers(endpoint) })
+    const client = OpenRho.make({ baseUrl: endpoint.url, headers: Service.headers(endpoint) })
     const health = yield* Effect.tryPromise({
       try: () => client.server.info({ signal: AbortSignal.timeout(5_000) }),
       catch: (cause) => connectError(endpoint, cause),
     })
-    if (health.version !== OPENCODE_VERSION)
+    if (health.version !== OPENRHO_VERSION)
       process.stderr.write(
-        `Warning: Server at ${endpoint.url} has version ${health.version}; this client is ${OPENCODE_VERSION}. Continuing anyway.\n`,
+        `Warning: Server at ${endpoint.url} has version ${health.version}; this client is ${OPENRHO_VERSION}. Continuing anyway.\n`,
       )
     return { endpoint } satisfies Resolved
   }
@@ -55,8 +55,10 @@ export const resolve = Effect.fn("cli.server-connection.resolve")(function* (arg
   const mismatch = args.mismatch ?? "ignore"
   const options = yield* ServiceConfig.options({ checkVersion: mismatch !== "ignore" })
   if (args.autostart === false) {
-    const endpoint = yield* Service.discover({ ...options, version: undefined })
-    if (!endpoint) return { endpoint: yield* start(), standalone: true } satisfies Resolved
+    const running = yield* Service.discover({ ...options, version: undefined })
+    if (!running) return { endpoint: yield* start(), standalone: true } satisfies Resolved
+    // An update leaves the old program's server running. Change over to ours; only an older one fails the check.
+    const endpoint = mismatch === "replace" ? yield* Service.ensure({ ...options, onStart: args.onStart }) : running
     return { endpoint, service: managedService(options) } satisfies Resolved
   }
   return {
@@ -71,7 +73,7 @@ function managedService(options: EnsureOptions) {
     reconnect: () => Service.ensure(reconnectOptions),
     restart: () =>
       Effect.gen(function* () {
-        yield* Service.stop({ file: options.file, pty: "handoff" })
+        yield* Service.stop({ file: options.file, pty: "handoff", restarting: true })
         yield* Service.ensure(reconnectOptions)
       }),
   }
@@ -82,7 +84,7 @@ export const shutdownPersistentPty = Effect.fn("cli.server-connection.shutdown-p
 ) {
   const endpoint = yield* Service.discover({ ...options, version: undefined })
   if (!endpoint) return
-  const client = OpenCode.make({ baseUrl: endpoint.url, headers: Service.headers(endpoint) })
+  const client = OpenRho.make({ baseUrl: endpoint.url, headers: Service.headers(endpoint) })
   yield* Effect.tryPromise(() => client.experimental.persistentPty.shutdown())
 })
 
@@ -102,7 +104,7 @@ function connectError(endpoint: Endpoint, cause: unknown) {
   if (isUnauthorizedError(cause)) {
     return new Error(
       endpoint.auth === undefined
-        ? `Server at ${endpoint.url} requires a password; set OPENCODE_PASSWORD`
+        ? `Server at ${endpoint.url} requires a password; set OPENRHO_PASSWORD`
         : `Server at ${endpoint.url} rejected the password`,
       { cause },
     )

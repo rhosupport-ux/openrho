@@ -2,10 +2,10 @@
 import { CliRenderEvents, RGBA, type TerminalColors } from "@opentui/core"
 import { testRender } from "@opentui/solid"
 import { expect, test } from "bun:test"
-import { resolveThemeDocument } from "@opencode/theme/tui"
+import { resolveThemeDocument } from "@openrho/theme/tui"
 import { ConfigProvider, useConfig, type Info } from "../../src/config"
 import { ThemeProvider, useTheme, useThemes } from "../../src/context/theme"
-import { DEFAULT_THEME, getOpenCodeTheme, getOpenCodeClassicTheme, getRhobearTheme } from "../../src/theme"
+import { DEFAULT_THEME, getOpenRhoTheme, getOpenRhoClassicTheme, getRhobearTheme } from "../../src/theme"
 import { emptyThemeSource, tmpdir } from "../fixture/fixture"
 import { TestTuiContexts } from "../fixture/tui-environment"
 import { createTuiResolvedConfig } from "../fixture/tui-runtime"
@@ -58,9 +58,9 @@ test("the system theme follows a palette reply that arrives after the query", as
   }
 })
 
-test("names the new theme opencode and the previous one opencode-classic", async () => {
+test("names the new theme openrho and the previous one openrho-classic", async () => {
   await using temporary = await tmpdir()
-  const settings: Info = { theme: { name: "opencode" } }
+  const settings: Info = { theme: { name: "openrho" } }
   let config!: ReturnType<typeof useConfig>
   let themes!: ReturnType<typeof useThemes>
   let theme!: ReturnType<typeof useTheme>
@@ -92,12 +92,12 @@ test("names the new theme opencode and the previous one opencode-classic", async
   try {
     app.renderer.start()
     await app.waitForFrame(() => themes !== undefined)
-    const newTheme = resolveThemeDocument(getOpenCodeTheme(), "dark").background.base
-    const classic = resolveThemeDocument(getOpenCodeClassicTheme(), "dark").background.base
+    const newTheme = resolveThemeDocument(getOpenRhoTheme(), "dark").background.base
+    const classic = resolveThemeDocument(getOpenRhoClassicTheme(), "dark").background.base
     expect(theme.background.base.equals(newTheme)).toBeTrue()
-    expect(themes.set("opencode-classic")).toBeTrue()
+    expect(themes.set("openrho-classic")).toBeTrue()
     expect(theme.background.base.equals(classic)).toBeTrue()
-    expect(themes.set("opencode2")).toBeTrue()
+    expect(themes.set("openrho2")).toBeTrue()
     expect(theme.background.base.equals(newTheme)).toBeTrue()
 
     // The names do not depend on the new designs experiment.
@@ -105,7 +105,7 @@ test("names the new theme opencode and the previous one opencode-classic", async
       draft.experimental = { "new-designs": false }
     })
     expect(theme.background.base.equals(newTheme)).toBeTrue()
-    expect(themes.has("opencode-classic")).toBeTrue()
+    expect(themes.has("openrho-classic")).toBeTrue()
   } finally {
     app.renderer.destroy()
   }

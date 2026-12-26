@@ -214,6 +214,7 @@ export const dict = {
   "ui.tool.shell.timeout": "Käsu ajalimiit sai täis",
   "ui.tool.shell.cancelled": "Käsk tühistati",
   "ui.message.thought": "Mõte",
+  "ui.message.thoughtFor": "Mõte · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "Lülituti mudelile {{model}}",
   "ui.sessionTurn.retry.attemptLabel": "Proovige {{attempt}}",
   "ui.sessionTurn.retry.attemptRetrying": "Katse {{attempt}} – {{line}}",

@@ -1,13 +1,18 @@
 import { createStore } from "solid-js/store"
-import { createMemo, For, Match, onCleanup, onMount, Show, Switch } from "solid-js"
-import { Portal, useRenderer, useTerminalDimensions, type JSX } from "@opentui/solid"
-import type { TextareaRenderable } from "@opentui/core"
+import { createMemo, For, Match, onCleanup, Show, Switch } from "solid-js"
+import { Portal, usePaste, useRenderer, useTerminalDimensions, type JSX } from "@opentui/solid"
+import { decodePasteBytes, stripAnsiSequences, type TextareaRenderable } from "@opentui/core"
 import { useTheme, useThemes } from "../../context/theme"
-import type { PermissionReply, PermissionRequest } from "@opencode/client"
+import type { PermissionReply, PermissionRequest } from "@openrho/client"
 import { SplitBorder } from "../../ui/border"
 import { useData } from "../../context/data"
 import { filetype } from "../../util/filetype"
-import { permissionAlwaysLines, permissionOptionLabel, permissionPresentation } from "../../util/permission"
+import {
+  permissionAlwaysLines,
+  permissionChoices,
+  permissionGuarded,
+  permissionPresentation,
+} from "../../util/permission"
 import { getScrollAcceleration } from "../../util/scroll"
 import { useConfig, useCursorStyle } from "../../config"
 import { Keymap } from "../../context/keymap"
@@ -17,6 +22,8 @@ import { SimulationSemantics } from "../../simulation/semantics"
 import { PatchDiff } from "../../component/patch-diff"
 import { useToast } from "../../ui/toast"
 import { usePromptRef } from "../../context/prompt"
+import { useDialog } from "../../ui/dialog"
+import { ANSWER_KEYS, createAnswerGuard, typedText, walkAnswers } from "../../util/answer-guard"
 
 type PermissionStage = "permission" | "reject"
 
@@ -111,8 +118,7 @@ function EditBody(props: { file?: string; diff?: string; patch?: string }) {
   )
 }
 
-/** `hidden` keeps the action card’s visible shortcuts (y, a, n) active. */
-export function PermissionPrompt(props: { request: PermissionRequest; directory?: string; hidden?: boolean }) {
+export function PermissionPrompt(props: { request: PermissionRequest; directory?: string }) {
   const data = useData()
   const toast = useToast()
   const [store, setStore] = createStore({
@@ -134,12 +140,9 @@ export function PermissionPrompt(props: { request: PermissionRequest; directory?
   })
 
   const theme = useTheme()
-  // Asked in the action card: the composer starts unfocused so y, a and n answer; clicking into it types an
-  // instruction instead, and while it has focus the keys type. Only the hidden prompt sits beside a composer.
-  const promptRef = props.hidden ? usePromptRef() : undefined
-  onMount(() => promptRef?.current?.blur())
-  onCleanup(() => promptRef?.current?.focus())
-  const keysEnabled = () => !promptRef?.current?.focused
+  const promptRef = usePromptRef()
+
+  const guarded = () => permissionGuarded(props.request)
 
   function reply(value: PermissionReply, message?: string) {
     void data.session.permission
@@ -174,7 +177,7 @@ export function PermissionPrompt(props: { request: PermissionRequest; directory?
             pathFormatter.format,
           )
           const presentationBody = () =>
-            props.request.action === "edit" ? (
+            props.request.action === "edit" && !guarded() ? (
               <EditBody file={current.file} diff={current.diff} patch={current.patch} />
             ) : props.request.action === "external_directory" ? (
               <Show when={current.lines.length > 0}>
@@ -211,7 +214,7 @@ export function PermissionPrompt(props: { request: PermissionRequest; directory?
                 <text fg={theme.text.feedback.warning.base}>{"△"}</text>
                 <text fg={theme.text.base}>Needs you</text>
               </box>
-              <Show when={props.request.action !== "shell" && current.title}>
+              <Show when={(props.request.action !== "shell" || guarded()) && current.title}>
                 <box flexDirection="row" gap={1} paddingLeft={2} flexShrink={0}>
                   <text fg={theme.text.muted} flexShrink={0}>
                     {current.icon}
@@ -229,17 +232,28 @@ export function PermissionPrompt(props: { request: PermissionRequest; directory?
               instance={props.request.id}
               header={header()}
               body={(option) => (
-                <Show when={option === "always"} fallback={
-                  <>
-                    {presentationBody()}
-                    <For each={props.request.resources.filter((resource) =>
-                      !current.lines.includes(resource) && !current.lines.includes(`$ ${resource}`) &&
-                      !current.lines.includes(`- ${resource}`),
-                    )}>
-                      {(resource) => <text fg={theme.text.base} wrapMode="word">{resource}</text>}
-                    </For>
-                  </>
-                }>
+                <Show
+                  when={option === "always"}
+                  fallback={
+                    <>
+                      {presentationBody()}
+                      <For
+                        each={props.request.resources.filter(
+                          (resource) =>
+                            !current.lines.includes(resource) &&
+                            !current.lines.includes(`$ ${resource}`) &&
+                            !current.lines.includes(`- ${resource}`),
+                        )}
+                      >
+                        {(resource) => (
+                          <text fg={theme.text.base} wrapMode="word">
+                            {resource}
+                          </text>
+                        )}
+                      </For>
+                    </>
+                  }
+                >
                   <box paddingLeft={1} gap={1}>
                     <For each={permissionAlwaysLines(props.request)}>
                       {(line, index) => <text fg={index() === 0 ? theme.text.muted : theme.text.base}>{line}</text>}
@@ -248,23 +262,14 @@ export function PermissionPrompt(props: { request: PermissionRequest; directory?
                 </Show>
               )}
               options={
-                props.request.save?.length
-                  ? {
-                      once: permissionOptionLabel("once"),
-                      always: permissionOptionLabel("always"),
-                      reject: permissionOptionLabel("reject"),
-                    }
-                  : { once: permissionOptionLabel("once"), reject: permissionOptionLabel("reject") }
+                Object.fromEntries(
+                  permissionChoices(props.request).map((choice) => [choice.decision, choice.label]),
+                ) as Record<PermissionReply, string>
               }
               escapeKey="reject"
-              quickKeys={{ once: "y", always: "a", reject: "n" }}
-              // Hidden beside the action card, the card itself already shows the always scope, so
-              // `a` answers right away; in the full prompt the scope only appears once "Always
-              // allow" is the selected option, so `a` selects it first and Enter confirms.
-              confirmQuickKeys={props.hidden ? undefined : ["always"]}
               fullscreen
-              hidden={props.hidden}
-              keysEnabled={keysEnabled}
+              // The message box waits under this card: what is typed goes on in it.
+              onType={(text) => promptRef.current?.insert(text)}
               onSelect={(option) => {
                 if (option === "always") {
                   reply("always")
@@ -288,6 +293,85 @@ export function PermissionPrompt(props: { request: PermissionRequest; directory?
       </Match>
     </Switch>
   )
+}
+
+/**
+ * The keys of a question asked in an action card. The message box keeps the keyboard until an arrow or Tab goes to No;
+ * Tab walks on to the other answers, Enter answers, and any other key goes back to the text.
+ */
+export function PermissionCardKeys(props: { request: PermissionRequest }) {
+  const data = useData()
+  const toast = useToast()
+  const promptRef = usePromptRef()
+  const keymap = Keymap.use()
+  const dialog = useDialog()
+  const enabled = useInteractivity()
+  const guard = createAnswerGuard()
+  const active = () =>
+    enabled() && dialog.stack.length === 0 && (!!promptRef.answering || promptRef.current?.focused !== false)
+  const leave = () => {
+    promptRef.answer(undefined)
+    promptRef.current?.focus()
+  }
+  // Only when the key has nothing to do in the text.
+  const no = (free: boolean) => {
+    if (!free && !promptRef.answering) return false
+    if (guard.ready()) promptRef.answer({ chosen: "reject" })
+  }
+  const walk = (step: number) => {
+    const answering = promptRef.answering
+    if (!answering) return no(top())
+    if (!guard.ready()) return
+    const all = permissionChoices(props.request).map((choice) => choice.decision)
+    promptRef.answer({ chosen: walkAnswers(all, answering.chosen, step) })
+  }
+  const empty = () => promptRef.current?.empty !== false
+  const top = () => promptRef.current?.top !== false
+  onCleanup(() => promptRef.answer(undefined))
+  onCleanup(
+    keymap.intercept("key", ({ event }) => {
+      if (!active()) return guard.restart()
+      guard.key(event)
+      // The box is focused before the key reaches it, so a letter that leaves the answers is typed there.
+      if (!promptRef.answering || !guard.letsGo(event)) return
+      if (ANSWER_KEYS.has(event.name)) promptRef.answer({ chosen: "reject" })
+      else leave()
+    }),
+  )
+  usePaste(() => {
+    if (active() && promptRef.answering) leave()
+  })
+
+  Keymap.createLayer(() => ({
+    mode: "base",
+    priority: 2,
+    enabled: active,
+    commands: [
+      { bind: "up", title: "Go to No", run: () => no(top()) },
+      { bind: "down", title: "Go to No", run: () => no(false) },
+      { bind: "left,right", title: "Go to No", run: () => no(empty()) },
+      { bind: "tab", title: "Next answer", run: () => walk(1) },
+      { bind: "shift+tab", title: "Previous answer", run: () => (promptRef.answering ? walk(-1) : false) },
+      {
+        bind: "return",
+        title: "Answer",
+        run: () => {
+          // The end of a sentence that was under way when the question came: it stays in the box, unsent.
+          if (!promptRef.answering) return guard.settled() ? false : undefined
+          const decision = promptRef.answering.chosen
+          if (!guard.ready() || !decision) return
+          void data.session.permission
+            .reply({
+              sessionID: props.request.sessionID,
+              requestID: props.request.id,
+              decision,
+            })
+            .catch((error: unknown) => toast.error(error))
+        },
+      },
+    ].map((command) => ({ ...command, group: "Permission" })),
+  }))
+  return null
 }
 
 export function permissionSemanticLabel(action: string, title?: string) {
@@ -437,23 +521,21 @@ export function SessionQuestion<const T extends Record<string, string>>(props: {
   group?: string
   choicesLabel?: string
   header?: JSX.Element
-  body: JSX.Element | ((option: keyof T) => JSX.Element)
+  body: JSX.Element | ((option: keyof T | undefined) => JSX.Element)
   options: T
+  /** The answer Escape gives, and the one the card starts on. */
   escapeKey?: keyof T
-  quickKeys?: Partial<Record<keyof T, string>>
-  /** Quick keys that first select their option, revealing its detail, instead of answering right away. */
-  confirmQuickKeys?: (keyof T)[]
   fullscreen?: boolean
-  hidden?: boolean
-  /** When given, the answer keys work only while it returns true (e.g. while the composer is not being typed in). */
-  keysEnabled?: () => boolean
+  /** Takes what is typed or pasted while the card is open: no letter ever answers it. */
+  onType?: (text: string) => void
   onSelect: (option: keyof T) => void
 }) {
   const theme = useTheme()
   const dimensions = useTerminalDimensions()
   const keys = Object.keys(props.options) as (keyof T)[]
+  const first = props.escapeKey ?? keys[0]
   const [store, setStore] = createStore({
-    selected: keys[0],
+    selected: first as keyof T | undefined,
     expanded: false,
   })
   const narrow = createMemo(() => dimensions().width < 80)
@@ -468,43 +550,40 @@ export function SessionQuestion<const T extends Record<string, string>>(props: {
     if (props.escapeKey) props.onSelect(props.escapeKey)
   }
 
-  const gate = () => props.keysEnabled?.() ?? true
+  const guard = createAnswerGuard()
+  const keymap = Keymap.use()
+  const enabled = useInteractivity()
+  const dialog = useDialog()
+  const renderer = useRenderer()
+  const active = () => enabled() && dialog.stack.length === 0 && !renderer.currentFocusedEditor
+  onCleanup(
+    keymap.intercept("key", ({ event }) => {
+      if (!active()) return guard.restart()
+      guard.key(event)
+      if (guard.letsGo(event)) setStore("selected", first)
+      const text = typedText(event)
+      if (text !== undefined) props.onType?.(text)
+    }),
+  )
+  usePaste((event) => {
+    if (!active()) return
+    guard.restart()
+    setStore("selected", first)
+    props.onType?.(stripAnsiSequences(decodePasteBytes(event.bytes)).replace(/\r\n?/g, "\n"))
+  })
+  const choose = (option: keyof T | undefined) => {
+    if (guard.ready()) setStore("selected", () => option)
+  }
+  const answer = (option: keyof T) => {
+    if (guard.open()) props.onSelect(option)
+  }
+
   Keymap.createLayer(() => ({
     mode: "base",
+    enabled: active,
     commands: [
-      ...keys.flatMap((option) => {
-        const bind = props.quickKeys?.[option]
-        if (!bind) return []
-        return [
-          {
-            bind,
-            title: props.options[option],
-            group: group(),
-            enabled: gate,
-            run: () => {
-              // An option whose detail only shows once selected (the scope "Always allow" would
-              // save) is never answered blind: the key selects it first; Enter, or the key a
-              // second time, confirms.
-              if (props.confirmQuickKeys?.includes(option) && store.selected !== option) {
-                setStore("selected", option)
-                return
-              }
-              props.onSelect(option)
-            },
-          },
-        ]
-      }),
-      ...(!props.hidden ? [
       ...(props.escapeKey
-        ? [
-            {
-              id: "app.exit",
-              title: "Reject permission",
-              group: group(),
-              bind: false as const,
-              run: dismiss,
-            },
-          ]
+        ? [{ id: "app.exit", title: "Reject permission", group: group(), bind: false as const, run: dismiss }]
         : []),
       ...(props.fullscreen
         ? [
@@ -519,25 +598,18 @@ export function SessionQuestion<const T extends Record<string, string>>(props: {
         : []),
       ...(keys.length > 1
         ? [
+            { bind: "left,right,up,down", title: "First option", group: group(), run: () => choose(first) },
             {
-              bind: "left,h",
-              title: "Previous option",
-              group: group(),
-              enabled: gate,
-              run: () => {
-                const index = keys.indexOf(store.selected)
-                setStore("selected", keys[(index - 1 + keys.length) % keys.length])
-              },
-            },
-            {
-              bind: "right,l",
+              bind: "tab",
               title: "Next option",
               group: group(),
-              enabled: gate,
-              run: () => {
-                const index = keys.indexOf(store.selected)
-                setStore("selected", keys[(index + 1) % keys.length])
-              },
+              run: () => choose(walkAnswers(keys, store.selected, 1)),
+            },
+            {
+              bind: "shift+tab",
+              title: "Previous option",
+              group: group(),
+              run: () => choose(walkAnswers(keys, store.selected, -1)),
             },
           ]
         : []),
@@ -545,19 +617,27 @@ export function SessionQuestion<const T extends Record<string, string>>(props: {
         bind: "return",
         title: "Select option",
         group: group(),
-        enabled: gate,
-        run: () => props.onSelect(store.selected),
+        run: () => {
+          if (guard.ready() && store.selected !== undefined) props.onSelect(store.selected)
+        },
       },
       ...(props.escapeKey
-        ? [{ bind: "escape", title: "Reject permission", group: group(), enabled: gate, run: dismiss }]
+        ? [
+            {
+              bind: "escape",
+              title: "Reject permission",
+              group: group(),
+              run: () => {
+                if (guard.ready()) dismiss()
+              },
+            },
+          ]
         : []),
-      ] : []),
     ],
-    bindings: props.hidden ? [] : [...(props.escapeKey ? ["app.exit"] : []), ...(props.fullscreen ? ["permission.prompt.fullscreen"] : [])],
+    bindings: [...(props.escapeKey ? ["app.exit"] : []), ...(props.fullscreen ? ["permission.prompt.fullscreen"] : [])],
   }))
 
   const hint = createMemo(() => (store.expanded ? "minimize" : "fullscreen"))
-  useRenderer()
 
   const content = () => (
     <box
@@ -638,17 +718,12 @@ export function SessionQuestion<const T extends Record<string, string>>(props: {
                     ? theme.background.action.primary.focused
                     : theme.background.action.primary.base
                 }
-                onMouseMove={() => setStore("selected", option)}
-                onMouseUp={() => {
-                  setStore("selected", option)
-                  props.onSelect(option)
-                }}
+                onMouseUp={() => answer(option)}
               >
                 <text
                   fg={option === store.selected ? theme.text.action.primary.focused : theme.text.action.primary.base}
                 >
                   {props.options[option]}
-                  <Show when={props.quickKeys?.[option]}>{(key) => <span> {key()}</span>}</Show>
                 </text>
               </box>
             )}
@@ -662,7 +737,7 @@ export function SessionQuestion<const T extends Record<string, string>>(props: {
           </Show>
           <Show when={keys.length > 1}>
             <text fg={theme.text.base}>
-              {"⇆"} <span style={{ fg: theme.text.muted }}>select</span>
+              tab <span style={{ fg: theme.text.muted }}>next answer</span>
             </text>
           </Show>
           <text fg={theme.text.base}>
@@ -674,10 +749,8 @@ export function SessionQuestion<const T extends Record<string, string>>(props: {
   )
 
   return (
-    <Show when={!props.hidden}>
-      <Show when={!store.expanded} fallback={<Portal>{content()}</Portal>}>
-        {content()}
-      </Show>
+    <Show when={!store.expanded} fallback={<Portal>{content()}</Portal>}>
+      {content()}
     </Show>
   )
 }

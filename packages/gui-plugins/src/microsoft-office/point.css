@@ -1,0 +1,4 @@
+/* What is pointed at stays marked after the cursor moves to the box, which ends the selection. */
+::highlight(pointed) {
+  background-color: rgb(0 120 215 / 0.3);
+}

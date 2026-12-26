@@ -4,20 +4,19 @@ import type { MockServerConfig } from "../utils/mock-server"
 import { mockWorkspace } from "../utils/workspace"
 import { expectSessionTitle } from "../utils/waits"
 
-const directory = "C:\\OpenCode\\main"
+const directory = "C:\\OpenRho\\main"
 
-const workspace = "C:\\OpenCode\\worktree"
+const workspace = "C:\\OpenRho\\worktree"
 
 const sessionID = "ses_mcp_workspace"
 
 const title = "Workspace MCP routing"
 
-type Surface = "popover" | "dialog" | "settings"
+type Surface = "dialog"
 
 // A session in a worktree of the project. The harness answers the MCP list for each location directory and stores
 // connect/disconnect results per directory; `requests` records every MCP request and the directory it targeted.
-// The popover is the session details' MCP list; the dialog (Ctrl+;) is the app's own MCP manager; settings is the
-// Extensions page opened (Ctrl+,) from the session.
+// The dialog (Ctrl+;) is the app's own MCP manager. The Connectors place has its own tests.
 async function open(
   page: Page,
   input: { surface: Surface } & Pick<
@@ -60,60 +59,18 @@ async function open(
   await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toBeEditable()
 
   const panel = {
-    settings: page.getByTestId("settings-screen"),
-    popover: page.getByRole("group", { name: "MCP", exact: true }),
     dialog: page.getByRole("dialog", { name: "MCPs", exact: true }),
   }[input.surface]
 
-  const show = async () => {
-    if (input.surface === "dialog") return page.keyboard.press("Control+;")
-
-    if (input.surface === "settings") {
-      // Settings opens with the platform's command key, which the app reads from navigator.platform.
-      const mac = await page.evaluate(() => /(Mac|iPod|iPhone|iPad)/.test(navigator.platform))
-      await page.keyboard.press(mac ? "Meta+," : "Control+,")
-
-      return panel.getByRole("tab", { name: "Extensions", exact: true }).click()
-    }
-
-    await page.getByRole("button", { name: "Session details", exact: true }).click()
-    const item = page.getByRole("button", { name: "MCP", exact: true })
-    await item.click()
-    await expect(panel).toBeVisible()
-  }
+  const show = () => page.keyboard.press("Control+;")
 
   await show()
-  // The settings row also names its switch with a visually hidden label.
-  await expect(
-    input.surface === "settings"
-      ? panel.getByRole("switch", { name: "figma-desktop", exact: true })
-      : panel.locator('[data-slot="truncated-text-label"]').filter({ hasText: "figma-desktop" }),
-  ).toBeVisible()
+  await expect(panel.locator('[data-slot="truncated-text-label"]').filter({ hasText: "figma-desktop" })).toBeVisible()
 
   return { requests, panel, show, push: mock.push, toggle: panel.getByRole("switch") }
 }
 
-test("settings shows and toggles the MCP of the session it was opened from", async ({ page }) => {
-  const actions: Parameters<NonNullable<MockServerConfig["onMcpAction"]>>[0][] = []
-
-  const view = await open(page, {
-    surface: "settings",
-    mcp: (target) => [{ name: "figma-desktop", status: { status: target === workspace ? "connected" : "disabled" } }],
-    onMcpAction: (action) => void actions.push(action),
-  })
-
-  await expect(view.toggle).toBeChecked()
-  await expect(view.toggle).toBeEnabled()
-  view.requests.length = 0
-
-  await view.panel.locator('[data-slot="switch-control"]').click()
-  await expect(view.toggle).not.toBeChecked()
-  await expect(view.toggle).toBeEnabled()
-  expect(actions).toEqual([{ server: "figma-desktop", action: "disconnect", directory: workspace }])
-  expect(view.requests).toContainEqual({ path: "/api/experimental/mcp/figma-desktop/disconnect", directory: workspace })
-})
-
-for (const surface of ["popover", "dialog"] as const) {
+for (const surface of ["dialog"] as const) {
   for (const shared of [true, false]) {
     test(`toggles the workspace MCP from the ${surface} when the default location ${shared ? "has" : "does not have"} the server`, async ({
       page,
@@ -158,100 +115,6 @@ for (const surface of ["popover", "dialog"] as const) {
     })
   }
 }
-
-test("the MCP popover shows a failed server and reconnects it from its details", async ({ page }) => {
-  const error = "Streamable HTTP error: Error POSTing to endpoint: 404 Not Found"
-  const again = "Streamable HTTP error: Error POSTing to endpoint: 503 Service Unavailable"
-  const retries = { connecting: false, failing: true }
-
-  const view = await open(page, {
-    surface: "popover",
-    mcp: (target) => [
-      {
-        name: "figma-desktop",
-        status:
-          target !== workspace
-            ? { status: "connected" }
-            : retries.connecting
-              ? { status: "pending" }
-              : { status: "failed", error },
-      },
-    ],
-    // The first retry fails again with another error, reported by the refreshed status; the second connects.
-    onMcpAction: (input) => {
-      if (input.action !== "connect" || !retries.failing) return
-      retries.failing = false
-
-      return { status: "failed", error: again }
-    },
-  })
-
-  const row = view.panel.locator(".session-mcp-row").filter({ hasText: "figma-desktop" })
-  // The red dot is the status, and opens the error.
-  await expect(view.toggle).toHaveAccessibleDescription("Failed")
-  const failed = row.getByRole("button", { name: "Details for figma-desktop", exact: true })
-  view.requests.length = 0
-  await failed.click()
-  const details = page.getByRole("dialog", { name: "figma-desktop", exact: true })
-  await expect(details).toHaveAccessibleDescription("Connection failed")
-  await expect(details.getByText(error, { exact: true })).toBeVisible()
-  const retry = details.getByRole("button", { name: "Try again", exact: true })
-  const connect = await holdRoute(page, /\/api\/experimental\/mcp\/figma-desktop\/connect(?:\?|$)/, { method: "POST" })
-  await retry.click()
-  await connect.arrived
-  // The server reports that it is connecting; the details stay open while the retry runs, and take no second retry.
-  retries.connecting = true
-
-  const listed = page.waitForResponse((response) => {
-    const url = new URL(response.url())
-
-    return (
-      response.request().method() === "GET" &&
-      url.pathname === "/api/mcp" &&
-      url.searchParams.get("location[directory]") === workspace
-    )
-  })
-
-  await view.push([
-    {
-      id: "evt_mcp_connecting",
-      created: 1,
-      type: "mcp.status.changed",
-      location: { directory: workspace },
-      data: { server: "figma-desktop" },
-    },
-  ])
-  await listed
-  await expect(details.getByText(error, { exact: true })).toBeVisible()
-  await expect(retry).toBeDisabled()
-  await expect(details.getByRole("button", { name: "Disable", exact: true })).toBeDisabled()
-  connect.release()
-  // A retry that fails again shows its new error in place.
-  await expect(details.getByText(again, { exact: true })).toBeVisible()
-  await expect(retry).toBeEnabled()
-
-  const reconnect = await holdRoute(page, /\/api\/experimental\/mcp\/figma-desktop\/connect(?:\?|$)/, {
-    method: "POST",
-  })
-
-  await retry.click()
-  await reconnect.arrived
-  await page.keyboard.press("Escape")
-  await expect(details).toBeHidden()
-
-  // The details closed and opened again still show the retry the dialog started, and take no second connect.
-  if (await view.panel.isVisible()) await page.getByRole("button", { name: "Session details", exact: true }).click()
-  await expect(view.panel).toBeHidden()
-  await view.show()
-  await expect(view.toggle).toBeDisabled()
-  reconnect.release()
-  await expect(view.toggle).toHaveAccessibleDescription("Connected")
-  await expect(view.toggle).toBeEnabled()
-  expect(view.requests.filter((request) => request.path.endsWith("/connect"))).toEqual([
-    { path: "/api/experimental/mcp/figma-desktop/connect", directory: workspace },
-    { path: "/api/experimental/mcp/figma-desktop/connect", directory: workspace },
-  ])
-})
 
 test("the MCP dialog keeps a retrying server's error open, and its other servers stay free", async ({ page }) => {
   const error = "Streamable HTTP error: Error POSTing to endpoint: 404 Not Found"
@@ -497,7 +360,7 @@ test("toggling an MCP from the dialog keeps it highlighted", async ({ page }) =>
   await expect(row).toHaveAttribute("aria-selected", "true")
 })
 
-for (const surface of ["popover", "dialog"] as const) {
+for (const surface of ["dialog"] as const) {
   test(`signs in to an auth-gated MCP from the ${surface}`, async ({ page, context }) => {
     const state = { signedIn: false }
     const attempts: string[] = []
@@ -564,7 +427,7 @@ for (const surface of ["popover", "dialog"] as const) {
   })
 }
 
-for (const surface of ["popover", "dialog"] as const) {
+for (const surface of ["dialog"] as const) {
   test(`a pasted MCP sign-in from the ${surface} submits once and recovers from a failed refresh`, async ({
     page,
     context,
@@ -603,12 +466,12 @@ for (const surface of ["popover", "dialog"] as const) {
     )
 
     await view.panel.getByRole("button", { name: "Sign in to figma-desktop", exact: true }).click()
-    const dialog = page.getByRole("dialog", { name: "Sign in to figma-desktop", exact: true })
+    const dialog = page.getByRole("dialog", { name: "Finish signing in in your browser", exact: true })
     const redirect = dialog.getByRole("textbox", { name: "Redirect URL", exact: true })
 
-    // The details popover closes behind the dialog and returns focus to its trigger; type once that settled.
-    if (surface === "popover") await expect(view.panel).toBeHidden()
-
+    // The paste box stays out of the way until the browser fails to come back.
+    await expect(redirect).toHaveCount(0)
+    await dialog.getByRole("button", { name: "It didn’t come back", exact: true }).click()
     await redirect.fill("http://127.0.0.1:19876/callback?code=abc")
 
     // A second Enter while the paste is in flight does not send it again.
@@ -621,7 +484,7 @@ for (const surface of ["popover", "dialog"] as const) {
     // The sign-in succeeded but the lists did not reload: the dialog offers a retry instead of waiting forever.
     const retry = dialog.getByRole("button", { name: "Try again", exact: true })
     await expect(retry).toBeVisible()
-    await expect(dialog.getByText("Waiting for authorization…", { exact: true })).toHaveCount(0)
+    await expect(dialog.getByRole("status")).toHaveCount(0)
     await expect(redirect).toHaveCount(0)
 
     state.recovered = true
@@ -632,7 +495,7 @@ for (const surface of ["popover", "dialog"] as const) {
   })
 }
 
-for (const surface of ["popover", "dialog"] as const) {
+for (const surface of ["dialog"] as const) {
   test(`long MCP names keep their status and controls visible in the ${surface}`, async ({ page }) => {
     const names = ["connected", "disabled", "failed", "needs_auth"].map(
       (status) =>

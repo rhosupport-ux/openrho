@@ -1,5 +1,5 @@
-import { Automation } from "@opencode/schema/automation"
-import { Session } from "@opencode/schema/session"
+import { Automation } from "@openrho/schema/automation"
+import { Session } from "@openrho/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiSchema, OpenApi } from "effect/http-api"
 import { AutomationNotFoundError, ForbiddenError, InvalidRequestError, SessionNotFoundError } from "../errors.js"
@@ -19,6 +19,13 @@ const annotations = (identifier: string, summary: string, description: string) =
 
 export const CreatePayload = Automation.CreateInput.annotate({ identifier: "Automation.CreatePayload" })
 export type CreatePayload = typeof CreatePayload.Type
+
+export const RunsQuery = Schema.Struct({
+  limit: Schema.Int.pipe(Schema.optional).annotate({
+    description: "How many of the newest runs to list. Defaults to 50, at most 200.",
+  }),
+}).annotate({ identifier: "Automation.RunsQuery" })
+export type RunsQuery = typeof RunsQuery.Type
 
 export const ListQuery = Schema.Struct({
   sessionID: Session.ID.pipe(Schema.optional).annotate({ description: "Only automations created by this Session." }),
@@ -56,6 +63,29 @@ export const AutomationEndpoints = [
     success: Schema.Struct({ data: Automation.Info }),
     error: errors,
   }).annotateMerge(annotations("pause", "Pause automation", "Stop an automation from running until it is resumed.")),
+  HttpApiEndpoint.post("automation.stop", "/api/experimental/automation/:automationID/stop", {
+    params,
+    success: Schema.Struct({ data: Automation.Info }),
+    error: errors,
+  }).annotateMerge(
+    annotations(
+      "stop",
+      "Stop automation",
+      "Pause an automation and stop it at once: a shell command or script running now is killed, and a prompt it admitted that nobody has read is taken back.",
+    ),
+  ),
+  HttpApiEndpoint.get("automation.runs", "/api/experimental/automation/:automationID/runs", {
+    params,
+    query: RunsQuery,
+    success: Schema.Struct({ data: Automation.Runs }),
+    error: errors,
+  }).annotateMerge(
+    annotations(
+      "runs",
+      "Automation runs",
+      "The newest runs of an automation with what each spent, and what all of them spent together. A run whose answer is still in progress, or whose Session is gone, has no usage: not known, never nothing.",
+    ),
+  ),
   HttpApiEndpoint.post("automation.resume", "/api/experimental/automation/:automationID/resume", {
     params,
     success: Schema.Struct({ data: Automation.Info }),
@@ -81,6 +111,6 @@ export const AutomationEndpoints = [
   HttpApiEndpoint.delete("automation.delete", "/api/experimental/automation/:automationID", {
     params,
     success: HttpApiSchema.NoContent,
-    error: errors,
+    error: [...errors, InvalidRequestError],
   }).annotateMerge(annotations("delete", "Delete automation", "Delete an automation.")),
 ] as const

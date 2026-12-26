@@ -35,6 +35,13 @@ function rowPaintKey(target: EventTarget | null, container: HTMLElement | undefi
   return row.querySelector<HTMLElement>("[data-model-paint-key]")?.dataset.modelPaintKey
 }
 
+/** A control of its own in the row, such as a list to choose from: a press on it is meant for it, not for the row. */
+function ownControl(target: EventTarget | null) {
+  if (!(target instanceof Element) || target.closest("[data-model-paint-key]")) return false
+
+  return !!target.closest("button, select, input, a, [role=button], [role=combobox], [data-action]")
+}
+
 /**
  * Wires press-and-drag visibility painting onto a model list container. Pressing a row with a mouse or pen toggles it
  * and paints that value onto every row crossed until release; touch and keyboard stay on their native click paths.
@@ -67,7 +74,7 @@ export function createModelPaint(options: {
       return
     }
 
-    const key = rowPaintKey(event.target, container)
+    const key = ownControl(event.target) ? undefined : rowPaintKey(event.target, container)
 
     if (!key) {
       dispatch({ type: "pointer.ignored" })

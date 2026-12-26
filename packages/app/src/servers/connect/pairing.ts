@@ -1,4 +1,4 @@
-import { isUnauthorizedError, OpenCode } from "@opencode/client/promise"
+import { isUnauthorizedError, OpenRho } from "@openrho/client/promise"
 import { Option, Schema } from "effect"
 import { checkServerHealth } from "@/runtime/server/health"
 import { normalizeServerUrl } from "@/runtime/server/registry"
@@ -86,7 +86,7 @@ export type Redeemed =
 // Every address may reach the same server, but the code is single-use, so at most one attempt succeeds.
 export function redeemPairingLink(link: { urls: ReadonlyArray<string>; code: string }) {
   const attempts = link.urls.map((url) =>
-    OpenCode.make({ baseUrl: url })
+    OpenRho.make({ baseUrl: url })
       .server.connect({ code: link.code }, { signal: AbortSignal.timeout(5_000) })
       .then((session): Pairing => ({ url, password: session.token })),
   )

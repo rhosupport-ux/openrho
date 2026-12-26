@@ -1,0 +1,72 @@
+/* Floats over the end of the chat, so the question box never moves under the finger that holds the button. */
+.dictation-status {
+  position: absolute;
+  inset-inline: 0;
+  bottom: calc(100% + 8px);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-height: 36px;
+  padding-block: 4px;
+  padding-inline: 12px 6px;
+  border-radius: 10px;
+  background: var(--v2-background-bg-layer-01);
+  box-shadow: var(--v2-elevation-floating);
+  font-size: 13px;
+  line-height: var(--line-height-compact);
+  color: var(--v2-text-text-base);
+}
+.dictation-text {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.dictation-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  margin-inline-start: auto;
+}
+.dictation-progress {
+  flex: 0 1 140px;
+  height: 4px;
+  appearance: none;
+  overflow: hidden;
+  border: 0;
+  border-radius: 2px;
+  background: var(--v2-background-bg-layer-03);
+}
+.dictation-progress::-webkit-progress-bar {
+  background: transparent;
+}
+.dictation-progress::-webkit-progress-value {
+  border-radius: 2px;
+  background: var(--v2-background-bg-accent);
+}
+/* The dot grows with the voice, so a dead microphone shows before the first word is missing. */
+.dictation-level {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--v2-background-bg-accent);
+  transform: scale(calc(0.75 + var(--dictation-level) * 1));
+  transition: transform 100ms linear;
+}
+.dictation-button[data-listening] {
+  color: var(--rb-on-accent, var(--v2-icon-icon-inverse));
+  background: var(--v2-background-bg-accent);
+  box-shadow: 0 0 0 calc(var(--dictation-level) * 4px)
+    color-mix(in oklch, var(--v2-background-bg-accent) 30%, transparent);
+  transition: box-shadow 100ms linear;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dictation-level {
+    transform: none;
+  }
+  .dictation-button[data-listening] {
+    box-shadow: none;
+  }
+}

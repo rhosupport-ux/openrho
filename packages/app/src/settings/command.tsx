@@ -1,3 +1,5 @@
+import { makeEventListener } from "@solid-primitives/event-listener"
+import { inOrbBar } from "@/runtime/orb-bar"
 import { useCommand } from "@/shell/commands/command"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useSettingsSurface } from "./surface"
@@ -17,7 +19,16 @@ export function useSettingsCommand() {
   const command = useCommand()
   const language = useLanguage()
   const show = useSettingsDialog()
+  // For the talk's card, which stands above the Settings pages and cannot open them itself.
+  const showVoice = useSettingsDialog("voice")
   const openWindow = useSettingsOpenWindowOptions()
+  const surface = useSettingsSurface()
+
+  // The orb's own menu asks for a page from outside the app.
+  if (inOrbBar)
+    makeEventListener<{ "orb:settings": CustomEvent<SettingsRootTab> }>(window, "orb:settings", (event) =>
+      surface.open(event.detail),
+    )
 
   command.register("settings", () => [
     {
@@ -25,6 +36,12 @@ export function useSettingsCommand() {
       title: language.t("command.settings.open"),
       category: language.t("command.category.settings"),
       onSelect: show,
+    },
+    {
+      id: "settings.voice",
+      title: language.t("openrho.talk.settings"),
+      category: language.t("command.category.settings"),
+      onSelect: showVoice,
     },
     ...openWindow(),
   ])

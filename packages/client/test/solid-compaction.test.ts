@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { createRoot } from "solid-js"
 import { createData, type CreateDataInput } from "../src/solid"
-import { OpenCode, type OpenCodeEvent, type SessionInboxCompaction, type SessionInboxInfo } from "../src/promise"
+import { OpenRho, type OpenRhoEvent, type SessionInboxCompaction, type SessionInboxInfo } from "../src/promise"
 import { until } from "./fixture/turn"
 
 test("admits compaction before model setup and serializes the following prompt", async () => {
@@ -105,6 +105,7 @@ test.each(["started", "cancelled", "failed"])(
       fixture.emit({
         ...event,
         type: "session.compaction.ended",
+        metadata: { pictureCleanup: true },
         data: {
           sessionID,
           reason: "manual",
@@ -115,11 +116,12 @@ test.each(["started", "cancelled", "failed"])(
           tokens,
         },
       })
-      // The live fold carries the provider window and request usage so the label matches a reloaded session.
+      // The live fold carries the metadata, the provider window and request usage so the label matches a reloaded session.
       expect(fixture.data.session.message.list(sessionID)).toMatchObject([
         {
           type: "compaction",
           status: "completed",
+          metadata: { pictureCleanup: true },
           summary: "Summary",
           model,
           native,
@@ -347,8 +349,8 @@ function setup(override?: (request: Request) => Promise<Response | undefined>) {
   const proposals: string[] = []
   const pending: SessionInboxInfo[] = []
   const listeners = new Set<Parameters<CreateDataInput["event"]["listen"]>[0]>()
-  const api = OpenCode.make({
-    baseUrl: "http://opencode.local",
+  const api = OpenRho.make({
+    baseUrl: "http://openrho.local",
     fetch: async (input, init) => {
       const request = input instanceof Request ? input : new Request(input, init)
       const overridden = await override?.(request)
@@ -388,7 +390,7 @@ function setup(override?: (request: Request) => Promise<Response | undefined>) {
     }),
     dispose,
   }))
-  const emit = (details: OpenCodeEvent) => listeners.forEach((listener) => listener({ name: details.type, details }))
+  const emit = (details: OpenRhoEvent) => listeners.forEach((listener) => listener({ name: details.type, details }))
   return {
     data: root.data,
     api,

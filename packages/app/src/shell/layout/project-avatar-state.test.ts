@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { createEffect, createMemo, createRoot } from "solid-js"
 import { createStore } from "solid-js/store"
-import { OpenCode, type PermissionRequest, type SessionInfo } from "@opencode/client/promise"
-import { createData, type CreateDataInput } from "@opencode/client/solid"
-import { sessionRequests, sessionStatus } from "./project-avatar-state"
+import { OpenRho, type PermissionRequest, type SessionInfo } from "@openrho/client/promise"
+import { createData, type CreateDataInput } from "@openrho/client/solid"
+import { sessionBusy, sessionRequests, sessionStatus } from "./project-avatar-state"
 
 const LOCATION = { directory: "/project" }
 
@@ -22,12 +22,9 @@ function createTestCtx() {
   let listCalls = 0
   const [permissionBySession, setPermissionBySession] = createStore<Record<string, PermissionRequest[]>>({})
 
-  const api = OpenCode.make({
-    baseUrl: "http://opencode.local",
-    fetch: Object.assign(
-      async () => Response.json({ data: [] }),
-      { preconnect: () => {} },
-    ),
+  const api = OpenRho.make({
+    baseUrl: "http://openrho.local",
+    fetch: Object.assign(async () => Response.json({ data: [] }), { preconnect: () => {} }),
   })
 
   const events: CreateDataInput["event"] = {
@@ -224,5 +221,44 @@ describe("project-avatar-state", () => {
     const rootRequests = sessionRequests(state.env.ctx, "root", false)
     expect(rootRequests.permission?.id).toBe("perm_root")
     expect(state.env.listCalls()).toBe(0)
+  })
+})
+
+describe("sessionBusy", () => {
+  // 2.5.10, 23 Dec 2026: the run failed before it took the message, and the chat said Working for minutes.
+  const busy = (input: {
+    running?: boolean
+    idle?: number
+    pending?: { type: string; created: number }[]
+    at?: number
+  }) =>
+    sessionBusy(
+      {
+        session: {
+          activeAt: () => input.at ?? 0,
+          status: () => (input.running ? "running" : "idle"),
+          get: () => sessionInfo("ses_1", { time: { created: 1, updated: 1, idle: input.idle } }),
+          pending: { list: () => (input.pending ?? []).map((item) => ({ ...item, time: { created: item.created } })) },
+        },
+      } as unknown as Parameters<typeof sessionBusy>[0],
+      "ses_1",
+    )
+
+  test("a message left behind by a run that ended is not work", () => {
+    expect(busy({ idle: 50, pending: [{ type: "user", created: 10 }] })).toBe(false)
+  })
+
+  // 23 Dec 2026: a chat whose run never ended properly said Working for hours, also after the app was reopened.
+  test("after a restart the engine decides, not what still waits in the chat", () => {
+    expect(busy({ at: 100, pending: [{ type: "user", created: 10 }] })).toBe(false)
+    expect(busy({ at: 100, running: true, pending: [{ type: "user", created: 10 }] })).toBe(true)
+    expect(busy({ at: 100, pending: [{ type: "user", created: 120 }] })).toBe(true)
+  })
+
+  test("a message sent since then is, and so is a running session", () => {
+    expect(busy({ pending: [{ type: "user", created: 10 }] })).toBe(true)
+    expect(busy({ idle: 5, pending: [{ type: "user", created: 10 }] })).toBe(true)
+    expect(busy({ idle: 50, running: true })).toBe(true)
+    expect(busy({ idle: 5, pending: [{ type: "synthetic", created: 10 }] })).toBe(false)
   })
 })

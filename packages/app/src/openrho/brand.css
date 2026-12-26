@@ -1,0 +1,5 @@
+/* One of OpenRhoMark's two pictures shows. !important: the caller's class may set display. */
+[data-color-scheme="dark"] [data-scheme-mark="light"],
+:root:not([data-color-scheme="dark"]) [data-scheme-mark="night"] {
+  display: none !important;
+}

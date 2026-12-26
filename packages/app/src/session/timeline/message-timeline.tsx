@@ -1,35 +1,40 @@
 import { createEffect, createMemo, createSignal, onCleanup, Show, type Accessor, type JSX } from "solid-js"
+import { createResizeObserver } from "@solid-primitives/resize-observer"
 import { Predicate } from "effect"
-import { abort } from "@opencode/util/abort"
+import { abort } from "@openrho/util/abort"
 import { createAnimatedPresence } from "@/runtime/animated-presence"
-import type { SessionMessageUser } from "@opencode/client/promise"
-import type { SessionUserActions } from "@opencode/session-ui/actions"
-import { useData } from "@opencode/session-ui/context"
-import { Button } from "@opencode/ui/button"
-import { Icon } from "@opencode/ui/icon"
-import { IconButton } from "@opencode/ui/icon-button"
-import { Menu } from "@opencode/ui/menu"
-import { InlineInput } from "@opencode/ui/inline-input"
-import { Keybind } from "@opencode/ui/keybind"
-import { TextShimmer } from "@opencode/ui/text-shimmer"
-import type { BackgroundTask, MountedSession, SessionScreen } from "@opencode/plugin/gui"
+import type { SessionMessageCompaction, SessionMessageUser } from "@openrho/client/promise"
+import type { SessionUserActions } from "@openrho/session-ui/actions"
+import { useData } from "@openrho/session-ui/context"
+import { Button } from "@openrho/ui/button"
+import { Icon } from "@openrho/ui/icon"
+import { IconButton } from "@openrho/ui/icon-button"
+import { Menu } from "@openrho/ui/menu"
+import { InlineInput } from "@openrho/ui/inline-input"
+import { Keybind } from "@openrho/ui/keybind"
+import { TextShimmer } from "@openrho/ui/text-shimmer"
+import type { BackgroundTask, MountedSession, SessionScreen } from "@openrho/plugin/gui"
 import { PluginSlot } from "@/runtime/plugin/render"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useSettings } from "@/settings/model"
 import { useServer } from "@/runtime/server/current"
+import { reach } from "@/runtime/server/reach"
 import { useWorkspaceLocation } from "@/workspaces/location"
-import { Timeline } from "@opencode/session-ui/timeline/projection"
-import { createSessionTimelineRowRenderer } from "@opencode/session-ui/timeline/row"
-import { createNextTimelineRowRenderer, laneGap, StatusLane, timelineStatus } from "@opencode/session-ui/timeline-next"
-import { getReadyMarkdown, preloadMarkdown } from "@opencode/session-ui/markdown-cache"
+import { Timeline } from "@openrho/session-ui/timeline/projection"
+import { createSessionTimelineRowRenderer } from "@openrho/session-ui/timeline/row"
+import { createNextTimelineRowRenderer, laneGap, StatusLane, timelineStatus } from "@openrho/session-ui/timeline-next"
+import { getReadyMarkdown, preloadMarkdown } from "@openrho/session-ui/markdown-cache"
 import { createTimelineController, type TimelineController, type TimelineSessionSource } from "./controller"
 import type { TimelineFollow } from "./follow"
 import { createTimelineVirtualizer, type TimelineRouteReveal } from "./virtualizer"
 import { createSelectedEffect } from "./selected-effect"
-import { containsDirectory } from "@opencode/util/path"
-import { isWorkspaceDirectory } from "@/workspaces/paths"
+import { containsDirectory, sameDirectory } from "@openrho/util/path"
+import { isProjectDirectory, isWorkspaceDirectory } from "@/workspaces/paths"
+import { ownFolder } from "@/workspaces/own-folder"
 import { parseCommentNote, readPromptPresentation } from "@/composer/comment-note"
+import { useCopySessionChat } from "@/session/commands/copy-chat-session"
 import { parseVoiceDelegation } from "./voice-delegation"
+import { awaitingFirstWord, createSlowAnswer } from "./slow-answer"
 import { useCommand } from "@/shell/commands/command"
 import { usePluginScoped } from "@/runtime/plugin/commands"
 import {
@@ -39,9 +44,18 @@ import {
   SessionHeaderFade,
   SessionTitleHeader,
 } from "../session-identity-header"
+import { PlainSteps } from "@openrho/session-ui/context/plain-steps"
+import { useViewMode } from "@/openrho/about-you-context"
 import { useOpenRhoFrame } from "@/openrho/frame"
 import { SessionHeaderSpacer } from "@/session/header/session-header"
 import { SessionHeaderGap } from "@/session/header/drag-area"
+import { messageFrom } from "@/openrho/chat-family"
+import { ChatMade } from "@/openrho/chat-made"
+import { ChatPulls } from "@/openrho/chat-pulls"
+import { PictureWaits } from "@/openrho/picture-waits"
+import { ProjectNotesOffer } from "@/openrho/project-notes/offer"
+import { workingNow } from "@/openrho/working-now"
+import { WorkingLine } from "@/openrho/working-line"
 import { SessionWorkingIndicator } from "@/session/header/session-working-indicator"
 import type { BlockingTask } from "@/session/requests/background"
 
@@ -63,13 +77,40 @@ export function BackgroundMoveHint(props: { keybind?: string[]; onMove?: () => v
       type="button"
       variant="ghost-faint"
       size="small"
-      class="max-w-full"
+      // Its words, not its padding and border, stand on the chat's left edge.
+      class="-ms-[9px] max-w-full"
       aria-label={language.t("session.background.moveInline", { keybind: keybind() })}
       onClick={() => props.onMove?.()}
     >
       <span class="min-w-0 truncate">{language.t("session.background.moveRunning")}</span>
       <Keybind keys={keys()} variant="neutral" />
     </Button>
+  )
+}
+
+/** Says that the wait is the model's, and offers another. Nothing is stopped or switched by itself. */
+export function SlowAnswerHint(props: { onPick: () => void }) {
+  const language = useLanguage()
+
+  return (
+    <div
+      data-component="session-slow-answer"
+      class="flex min-w-0 max-w-full items-center gap-1 text-[13px]"
+      role="status"
+    >
+      <span class="min-w-0 truncate text-text-weak">{language.t("session.timeline.slow")}</span>
+      <Button
+        type="button"
+        variant="ghost"
+        size="small"
+        class="shrink-0 text-text-strong"
+        aria-label={language.t("session.timeline.slow.pick")}
+        onClick={() => props.onPick()}
+      >
+        <span class="max-md:hidden">{language.t("session.timeline.slow.pick")}</span>
+        <span class="md:hidden">{language.t("session.timeline.slow.pick.short")}</span>
+      </Button>
+    </div>
   )
 }
 
@@ -107,17 +148,21 @@ type MessageTimelineProps = {
 
 export function MessageTimeline(props: MessageTimelineProps) {
   const settings = useSettings()
+  const openrho = useOpenRhoFrame()
+  const viewMode = useViewMode()
 
   // The New timeline experiment (and its flattened Code Mode layout) builds its own projection and rows, so toggling
   // either mounts the timeline again.
   return (
-    <Show
-      when={settings.general.newTimeline() ? (settings.general.newCodeModeTimeline() ? "flatten" : "next") : false}
-      keyed
-      fallback={<MountedTimeline {...props} next={false} flattenCodeMode={false} />}
-    >
-      {(mode) => <MountedTimeline {...props} next flattenCodeMode={mode === "flatten"} />}
-    </Show>
+    <PlainSteps.Provider value={() => openrho() && viewMode() === "results"}>
+      <Show
+        when={settings.general.newTimeline() ? (settings.general.newCodeModeTimeline() ? "flatten" : "next") : false}
+        keyed
+        fallback={<MountedTimeline {...props} next={false} flattenCodeMode={false} />}
+      >
+        {(mode) => <MountedTimeline {...props} next flattenCodeMode={mode === "flatten"} />}
+      </Show>
+    </PlainSteps.Provider>
   )
 }
 
@@ -166,6 +211,7 @@ function MessageTimelineView(
   const pluginScoped = usePluginScoped()
   const openrho = useOpenRhoFrame()
   const server = useServer()
+  const copySessionChat = useCopySessionChat()
   const data = server.ctx.data
   const sdk = useWorkspaceLocation()
   const sessionID = props.data.sessionID
@@ -189,6 +235,26 @@ function MessageTimelineView(
 
   const workspaceSession = createMemo(() => isWorkspaceDirectory(project(), sessionDirectory()))
 
+  // The project whose notes the chat could write down: a folder of the person's own, not the engine's or the home
+  // folder, and inside the project itself or one of its worktrees.
+  const notesProject = createMemo(() => {
+    const directory = sessionDirectory()
+    const item = project()
+    const home = server.ctx.sync.data.path.home
+
+    if (!item || !directory || ownFolder(directory) || item.id === "global") return
+
+    if (home && sameDirectory(home, directory)) return
+
+    const inside =
+      isProjectDirectory(item, directory) ||
+      item.worktrees.some((worktree) => containsDirectory(worktree.directory, directory))
+
+    if (!inside) return
+
+    return item.id
+  })
+
   const headerProject = createMemo(() => {
     const session = props.session.data.info()
 
@@ -207,7 +273,7 @@ function MessageTimelineView(
       void data.location.vcs.sync({ directory }).catch(() => undefined)
     },
   )
-  const turnPadding = () => "px-4 md:px-6"
+  const turnPadding = () => "px-session"
   const showHeader = createMemo(() => !props.hideHeader && (props.data.showHeader() || workspaceSession()))
   const messageByID = projection.messageByID
 
@@ -219,6 +285,9 @@ function MessageTimelineView(
 
     return laneGap(projection.rows(), active, messageByID())
   })
+
+  // Its smallest (`min-h-12`) until it is measured.
+  const [laneHeight, setLaneHeight] = createSignal(openrho() ? 48 : 0)
 
   const virtualized = createTimelineVirtualizer({
     active: () => props.active !== false,
@@ -237,7 +306,8 @@ function MessageTimelineView(
     onContentResize: props.onContentResize,
     bottomInset: () => props.bottomInset ?? 0,
     // The status line's gap above it (--timeline-gap-* in timeline-next.css) past the old lane's 16px.
-    tailExtra: () => ({ s: 0, m: 4, l: 16 })[laneSpacing() ?? "s"],
+    // OpenRho's lane is as tall as what it says: the line, an opened thought or step, the offer under it.
+    tailExtra: () => Math.max({ s: 0, m: 4, l: 16 }[laneSpacing() ?? "s"], laneHeight() - 36),
     setVisibleRef: props.setVisibleRef,
     onScheduleScrollState: props.onScheduleScrollState,
     onUserScroll: props.onUserScroll,
@@ -365,7 +435,10 @@ function MessageTimelineView(
       const parsed = value ? undefined : parseCommentNote(message.text)
       const voice = parseVoiceDelegation(value?.displayText ?? message.text)
 
+      const from = messageFrom(message.metadata)
+
       return {
+        from: from && { sessionID: from.sessionID, label: language.t("openrho.chat.from", { name: from.title }) },
         displayText: voice ? (voice.framing ?? voice.instruction) : value?.displayText,
         comments: value?.comments ?? (parsed ? [parsed] : []),
         references: value?.attachments,
@@ -379,6 +452,12 @@ function MessageTimelineView(
     padding: turnPadding,
     anchor: props.anchor,
     revealPart: virtualized.revealPart,
+    compactionLabel: (message: SessionMessageCompaction) =>
+      message.metadata?.pictureCleanup === true
+        ? language.t("openrho.chat.pictures.cleaned")
+        : message.status === "failed" && message.error.type === "compaction.pictures"
+          ? language.t("openrho.chat.pictures.kept")
+          : undefined,
   }
 
   const nextRenderer = props.next
@@ -538,7 +617,7 @@ function MessageTimelineView(
 
   // A running compaction shows its own Compacting indicator, so Working steps aside for it too.
   const liveCompaction = createMemo(() => {
-    if (!props.next) return false
+    if (!props.next && !openrho()) return false
     const active = projection.activeMessageID()
 
     return projection.rows().some((row) => {
@@ -548,6 +627,53 @@ function MessageTimelineView(
       return message?.type === "compaction" && message.status === "running"
     })
   })
+
+  // OpenRho's line stays for the whole turn. A retry and a compaction have a row of their own that counts and moves.
+  const doing = createMemo(() => {
+    const id = sessionID()
+    const turn = projection.activeMessageID()
+
+    if (!openrho() || !id || !turn || sessionStatus().type !== "busy" || liveCompaction()) return
+    const step = projection.assistantMessagesByParent().get(turn)?.at(-1)
+
+    if (step?.retry) return
+    const connection = server.ctx.sdk.connection
+
+    return {
+      id,
+      turn,
+      step,
+      now: workingNow({
+        connected: connection.status() !== "reconnecting",
+        quiet: connection.quiet(),
+        blocked: data.session.permission.list(id)?.length
+          ? "approval"
+          : data.session.form.list(id)?.length
+            ? "answer"
+            : undefined,
+        step,
+      }),
+    }
+  })
+
+  // Kept while the line goes: its orb may ask once more, and the value `Show` hands over then throws.
+  const lastDoing = createMemo<ReturnType<typeof doing>>((last) => doing() ?? last)
+
+  const slowAnswer = createSlowAnswer(
+    createMemo(() => {
+      const id = sessionID()
+      const active = projection.activeMessageID()
+
+      return awaitingFirstWord({
+        id: active,
+        busy: !!id && sessionStatus().type === "busy",
+        blocked:
+          liveCompaction() ||
+          !!(id && (data.session.permission.list(id)?.length || data.session.form.list(id)?.length)),
+        answers: (active && projection.assistantMessagesByParent().get(active)) || [],
+      })
+    }),
+  )
 
   const working = () => {
     if (!props.next) return showWorking()
@@ -560,19 +686,36 @@ function MessageTimelineView(
   const activityRow = createMemo(() => projection.rows().some((row) => Predicate.isTagged(row, "Activity")))
 
   const hint = (live: () => boolean) => (
-    <Show when={live() && backgroundHintPresence.present()}>
-      <div
-        ref={setBackgroundHintRef}
-        data-component="session-background-hint-row"
-        class="duration-150 motion-reduce:animate-none"
-        classList={{
-          "animate-in fade-in": backgroundHintPresence.animate() && backgroundHintPresence.show(),
-          "animate-out fade-out fill-mode-forwards": backgroundHintPresence.animate() && !backgroundHintPresence.show(),
-        }}
-      >
-        <BackgroundMoveHint onMove={props.background.move} />
-      </div>
-    </Show>
+    <>
+      <Show when={live() && slowAnswer()}>
+        <SlowAnswerHint onPick={() => command.trigger("model.choose")} />
+      </Show>
+      <Show when={live() && backgroundHintPresence.present()}>
+        <div
+          ref={setBackgroundHintRef}
+          data-component="session-background-hint-row"
+          class="duration-150 motion-reduce:animate-none"
+          classList={{
+            "animate-in fade-in": backgroundHintPresence.animate() && backgroundHintPresence.show(),
+            "animate-out fade-out fill-mode-forwards":
+              backgroundHintPresence.animate() && !backgroundHintPresence.show(),
+          }}
+        >
+          <BackgroundMoveHint onMove={props.background.move} />
+        </div>
+      </Show>
+    </>
+  )
+
+  const bareLane = (live: () => boolean) => (
+    <div class={`flex h-9 items-center gap-2 pt-3 text-[13px] font-[530] leading-text-compact ${turnPadding()}`}>
+      <Show when={live() && showWorking()}>
+        <div data-component="session-working" role="status">
+          <TextShimmer text={language.t("session.timeline.working")} active />
+        </div>
+      </Show>
+      {hint(live)}
+    </div>
   )
 
   // The lane keeps its height while empty, so Working and the hint come and go without moving the rows around it.
@@ -588,14 +731,42 @@ function MessageTimelineView(
       <Show
         when={props.next}
         fallback={
-          <div class={`flex h-9 items-center gap-2 pt-3 text-[13px] font-[530] leading-text-compact ${turnPadding()}`}>
-            <Show when={live() && showWorking()}>
-              <div data-component="session-working" role="status">
-                <TextShimmer text={language.t("session.timeline.working")} active />
-              </div>
-            </Show>
-            {hint(live)}
-          </div>
+          <Show when={openrho()} fallback={bareLane(live)}>
+            <div
+              ref={(element) => {
+                if (inRow) return
+                createResizeObserver(element, () => setLaneHeight(element.offsetHeight))
+                onCleanup(() => setLaneHeight(openrho() ? 48 : 0))
+              }}
+              class={`flex min-h-12 flex-col gap-2 pt-3 text-[13px] ${turnPadding()}`}
+            >
+              <Show when={live() && doing() && !!lastDoing()}>
+                <WorkingLine
+                  now={lastDoing()!.now}
+                  sessionID={lastDoing()!.id}
+                  turnID={lastDoing()!.turn}
+                  step={lastDoing()!.step}
+                />
+              </Show>
+              <PictureWaits sessionID={sessionID() ?? ""} directory={props.session.data.info()?.location.directory} />
+              <ChatMade
+                sessionID={sessionID() ?? ""}
+                directory={props.session.data.info()?.location.directory}
+                working={live() && working()}
+              />
+              <Show when={reach(server.key).changes}>
+                <ChatPulls sessionID={sessionID() ?? ""} working={live() && working()} />
+                <ProjectNotesOffer
+                  sessionID={sessionID() ?? ""}
+                  directory={sessionDirectory()}
+                  project={notesProject()}
+                  helper={!!parentID()}
+                  working={sessionStatus().type !== "idle"}
+                />
+              </Show>
+              {hint(live)}
+            </div>
+          </Show>
         }
       >
         {/* The status line sits where the turn's next row will, so that row takes its place without moving; the
@@ -817,6 +988,9 @@ function MessageTimelineView(
                           onSelect={() => props.action.regenerateTitle(id)}
                         >
                           {language.t("common.regenerateTitle")}
+                        </Menu.Item>
+                        <Menu.Item onSelect={() => void copySessionChat({ server: server.key, sessionID: id })}>
+                          {language.t("common.copyChat")}
                         </Menu.Item>
                         <Menu.Item disabled={props.action.exporting(id)} onSelect={() => props.action.export(id)}>
                           {language.t("common.export")}…

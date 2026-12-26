@@ -1,18 +1,22 @@
 export * as WebSearchTool from "./websearch.js"
 
-import type { Context } from "@opencode/plugin/effect/plugin"
-import { ToolFailure } from "@opencode/ai/effect"
-import { Effect, Schema, Semaphore } from "effect"
+import type { Context } from "@openrho/plugin/effect/plugin"
+import { ToolFailure } from "@openrho/ai/effect"
+import { Effect, Schedule, Schema, Semaphore } from "effect"
 import { HttpClientError } from "effect/http"
 import { Flag } from "../../flag.js"
 import { Form } from "../../form.js"
 import { Permission } from "../../permission.js"
+import { KV } from "../../kv.js"
 import { WebSearch } from "../../websearch.js"
 import { WebSearchMcp } from "../../plugin/websearch/mcp.js"
 
 export const name = "websearch"
+const Ours = "rhobear"
+export const NOT_SIGNED_IN =
+  "Nothing was searched: web search needs a RHOBEAR sign-in and the user did not sign in. Do not ask again in this job."
+export const PriceSaidKey = "websearch:price-said"
 export const NO_RESULTS = "No search results found. Please try a different query."
-const providerSelectionLock = Semaphore.makeUnsafe(1)
 const httpErrors = new Map([
   [429, "Web search rate limited (HTTP 429)"],
   [401, "Web search authentication failed (HTTP 401)"],
@@ -35,12 +39,20 @@ const Output = Schema.Array(
   }),
 )
 export const Plugin = {
-  id: "opencode.tool.websearch",
+  id: "openrho.tool.websearch",
   effect: Effect.fn("WebSearchTool.Plugin")(function* (ctx: Context) {
     const permission = yield* Permission.Service
     const forms = yield* Form.Service
     const websearch = yield* WebSearch.Service
+    const kv = yield* KV.Service
     const flags = yield* Flag.Service
+    const locks = new Map<string, Semaphore.Semaphore>()
+    const lockFor = (sessionID: string) => {
+      const lock = locks.get(sessionID) ?? Semaphore.makeUnsafe(1)
+      locks.set(sessionID, lock)
+      return lock
+    }
+    const declined = new Set<string>()
 
     yield* ctx.tool
       .transform((editor) =>
@@ -62,97 +74,77 @@ export const Plugin = {
                 metadata: input,
                 ...Permission.invocation(context),
               })
+              // The service that was asked, by its name, so the step can say who searched.
+              let asked: string | undefined
               const search = (providerID?: WebSearch.ID) =>
                 websearch.query(
                   { ...input, providerID },
                   {
                     sessionID: context.sessionID,
-                    onProvider: (provider) => context.progress({ provider: provider.id }),
+                    onProvider: (provider) => {
+                      asked = provider.name
+                      return context.progress({ provider: provider.id, name: provider.name })
+                    },
                   },
                 )
-              const result = yield* search().pipe(
-                Effect.catchTag("WebSearch.ProviderRequired", () => {
-                  return providerSelectionLock
-                    .withPermit(
-                      Effect.gen(function* () {
-                        if (yield* websearch.default()) return
-                        const providers = (yield* ctx.websearch.providers()).data
-                        const defaultProvider = providers[0]
-                        if (!defaultProvider) return yield* new WebSearch.ProviderRequiredError()
-                        const response = yield* forms.ask({
-                          sessionID: context.sessionID,
-                          title: "Web Search",
-                          metadata: { kind: "websearch.provider" },
-                          fields: [
-                            {
-                              key: "choice",
-                              description: "Allow OpenRho to search the web for up-to-date information?",
-                              type: "string",
-                              required: true,
-                              custom: false,
-                              options: [
-                                {
-                                  value: "allow",
-                                  label: `Allow search via ${providers.map((provider) => provider.name).join(", ")}`,
-                                },
-                                {
-                                  value: "choose",
-                                  label: "Choose another provider",
-                                },
-                                { value: "disable", label: "Disable web search" },
-                              ],
-                            },
+              // Nobody to ask means signed out: one card to sign in, and then the same question is searched.
+              const signIn = Effect.fnUntraced(function* (required: WebSearch.ProviderRequiredError) {
+                if (yield* websearch.default()) return true
+                if (!(yield* websearch.providers()).some((provider) => provider.id === Ours)) return yield* required
+                // Searches made at once share one answer: after "go on without" the next one does not ask again.
+                const turn = `${context.sessionID}:${context.messageID}`
+                if (declined.has(turn)) return false
+                // A sign-in made anywhere answers the card, so a chat nobody is looking at goes on too.
+                const signedIn = yield* Effect.raceFirst(
+                  forms
+                    .ask({
+                      sessionID: context.sessionID,
+                      title: "Sign in to search the web",
+                      metadata: {
+                        kind: "rhobear-signin",
+                        // Clients that do not draw the card show this form instead, so it says where to go.
+                        message: "Sign in to RHOBEAR in the OpenRho app to search the web.",
+                        tool: { messageID: context.messageID, id: context.id },
+                      },
+                      fields: [
+                        {
+                          key: "status",
+                          title: "Sign in to search the web",
+                          type: "string",
+                          required: true,
+                          custom: false,
+                          options: [
+                            { value: "signed-in", label: "I have signed in" },
+                            { value: "skipped", label: "Go on without searching" },
                           ],
-                        })
-                        if (response.status === "cancelled")
-                          return yield* Effect.fail(new Error("Web search cancelled"))
-                        if (response.answer.choice === "disable") {
-                          yield* websearch.select(false)
-                          return yield* new WebSearch.DisabledError()
-                        }
-                        const selection =
-                          response.answer.choice === "choose"
-                            ? yield* forms.ask({
-                                sessionID: context.sessionID,
-                                title: "Choose a web search provider",
-                                metadata: { kind: "websearch.provider" },
-                                fields: [
-                                  {
-                                    key: "provider",
-                                    description: "Choose a provider for web search.",
-                                    type: "string",
-                                    required: true,
-                                    custom: false,
-                                    options: providers.map((provider) => ({
-                                      value: provider.id,
-                                      label: provider.name,
-                                    })),
-                                  },
-                                ],
-                              })
-                            : undefined
-                        if (selection?.status === "cancelled")
-                          return yield* Effect.fail(new Error("Web search cancelled"))
-                        const providerID = selection?.answer.provider ?? "random"
-                        if (providerID === "random") {
-                          yield* websearch.select("random")
-                          return
-                        }
-                        const provider = providers.find((provider) => provider.id === providerID)
-                        if (!provider) return yield* new WebSearch.ProviderRequiredError()
-                        yield* websearch.select(provider.id)
-                        return provider.id
-                      }),
-                    )
+                        },
+                      ],
+                    })
                     .pipe(
-                      Effect.timeoutOrElse({
-                        duration: "1 minute",
-                        orElse: () => Effect.fail(new Error("Web search cancelled")),
-                      }),
-                      Effect.flatMap(search),
-                    )
-                }),
+                      Effect.flatMap((response) =>
+                        response.status === "answered" && response.answer.status === "signed-in"
+                          ? Effect.map(websearch.default(), (provider) => provider !== undefined)
+                          : Effect.succeed(false),
+                      ),
+                    ),
+                  websearch.default().pipe(
+                    Effect.repeat({ until: (provider) => provider !== undefined, schedule: Schedule.spaced("1 second") }),
+                    Effect.as(true),
+                  ),
+                ).pipe(Effect.timeoutOrElse({ duration: "15 minutes", orElse: () => Effect.succeed(false) }))
+                if (!signedIn) declined.add(turn)
+                return signedIn
+              })
+              const result = yield* search().pipe(
+                Effect.catchTag("WebSearch.ProviderRequired", (required) =>
+                  // One card per chat: a card left standing in one chat holds no other chat up.
+                  lockFor(context.sessionID)
+                    .withPermit(signIn(required))
+                    .pipe(Effect.flatMap((signedIn) => (signedIn ? search() : Effect.succeed(undefined)))),
+                ),
               )
+              if (!result)
+                return { output: [], content: NOT_SIGNED_IN, metadata: { provider: Ours, signedOut: true } }
               const output = result.results.map((hit) => ({
                 url: hit.url,
                 ...(hit.title === undefined ? {} : { title: hit.title }),
@@ -170,7 +162,14 @@ export const Plugin = {
                     })
                     .join("\n\n")
                 : NO_RESULTS
-              return { output, content, metadata: { provider: result.providerID } }
+              // Ours costs the person credit, so the first search that answers says so, once.
+              const price = result.providerID === Ours && !(yield* kv.get(PriceSaidKey))
+              if (price) yield* kv.set(PriceSaidKey, true)
+              return {
+                output,
+                content,
+                metadata: { provider: result.providerID, name: asked, ...(price ? { price } : {}) },
+              }
             }).pipe(
               Effect.mapError((error) => {
                 const fallback = `Unable to search the web for ${input.query}`

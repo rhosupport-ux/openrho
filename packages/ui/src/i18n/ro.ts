@@ -222,6 +222,7 @@ export const dict = {
   "ui.tool.shell.timeout": "Comanda a expirat",
   "ui.tool.shell.cancelled": "Comanda a fost anulată",
   "ui.message.thought": "Gând",
+  "ui.message.thoughtFor": "Gând · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "S-a comutat la {{model}}",
   "ui.common.file.few": "fișiere",
   "ui.common.question.few": "întrebări",

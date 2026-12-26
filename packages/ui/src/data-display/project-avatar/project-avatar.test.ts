@@ -11,8 +11,8 @@ describe("getProjectAvatarSource", () => {
     expect(getProjectAvatarSource("abc", { url: "data:auto" })).toBe("data:auto")
   })
 
-  test("never loads an icon from OpenCode's site, even for its own repository", () => {
-    const id = createHash("sha1").update("git-remote:github.com/anomalyco/opencode").digest("hex")
+  test("never loads an icon from OpenRho's site, even for its own repository", () => {
+    const id = createHash("sha1").update("git-remote:github.com/rhobear75/rho").digest("hex")
 
     expect(getProjectAvatarSource(id)).toBeUndefined()
     expect(getProjectAvatarSource(id, { url: "data:auto" })).toBe("data:auto")

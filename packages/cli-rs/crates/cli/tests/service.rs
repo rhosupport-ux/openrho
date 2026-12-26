@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
-use opencode_service::ts_command::write_script;
+use openrho_service::ts_command::write_script;
 
 const SERVICE: &str = r#"
 import { appendFile, rename, writeFile } from "node:fs/promises"
@@ -33,21 +33,21 @@ await rename(registration + ".tmp", registration)
 "#;
 
 struct Sandbox {
-    root: opencode_util::temp::TempDir,
+    root: openrho_util::temp::TempDir,
 }
 
 impl Sandbox {
     fn new() -> Option<Self> {
         if Command::new("bun").arg("--version").output().is_err() {
             assert!(
-                std::env::var_os("OPENCODE_RS_REQUIRE_TS").is_none(),
-                "OPENCODE_RS_REQUIRE_TS is set, but skipped: bun is not on PATH"
+                std::env::var_os("OPENRHO_RS_REQUIRE_TS").is_none(),
+                "OPENRHO_RS_REQUIRE_TS is set, but skipped: bun is not on PATH"
             );
             eprintln!("skipped: bun is not on PATH");
             return None;
         }
-        let sandbox = Self { root: opencode_util::temp::tempdir().unwrap() };
-        for dir in ["home", "state/opencode", "config/opencode", "data", "cache", "work"] {
+        let sandbox = Self { root: openrho_util::temp::tempdir().unwrap() };
+        for dir in ["home", "state/openrho", "config/openrho", "data", "cache", "work"] {
             std::fs::create_dir_all(sandbox.path(dir)).unwrap();
         }
         std::fs::write(sandbox.path("service.ts"), SERVICE).unwrap();
@@ -56,26 +56,15 @@ impl Sandbox {
 echo "$*" >> '{log}'
 case "$*" in
   "serve --service") exec bun '{service}' '{registration}' '{log}' ;;
-  "service set remote true")
-    mkdir -p '{data}/opentunnel/default'
-    printf '{{"hostname":"t1.tunnel.test","id":"t","certificateExpiry":"2099-01-01T00:00:00.000Z"}}' > '{data}/opentunnel/default/tunnel.json'
-    for name in token private-key.pem certificate.pem; do printf x > "{data}/opentunnel/default/$name"; done
-    : > '{data}/opentunnel/default/chain.pem'
-    config='{config}'
-    if [ -f "$config" ]; then body=$(sed 's/}}$//' "$config" | tr -d '\n'); else body='{{'; fi
-    case "$body" in "{{") sep="" ;; *) sep="," ;; esac
-    printf '%s%s"remote":{{"route":"r0ute"}}}}\n' "$body" "$sep" > "$config"
-    ;;
+  "pair --remote"*|"service "*" remote"*) echo true ;;
   *) exit 9 ;;
 esac
 "#,
             log = sandbox.path("log").display(),
             service = sandbox.path("service.ts").display(),
-            registration = sandbox.path("state/opencode/service-local.json").display(),
-            data = sandbox.path("data").display(),
-            config = sandbox.path("config/opencode/service-local.json").display(),
+            registration = sandbox.path("state/openrho/service-local.json").display(),
         );
-        write_script(&sandbox.path("opencode-ts"), &script);
+        write_script(&sandbox.path("openrho-ts"), &script);
         Some(sandbox)
     }
 
@@ -84,7 +73,7 @@ esac
     }
 
     fn run(&self, args: &[&str], env: &[(&str, &str)]) -> Output {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_opencode-native"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_openrho-native"));
         command
             .args(args)
             .env_clear()
@@ -94,15 +83,15 @@ esac
             .env("XDG_CONFIG_HOME", self.path("config"))
             .env("XDG_DATA_HOME", self.path("data"))
             .env("XDG_CACHE_HOME", self.path("cache"))
-            .env("OPENCODE_CONFIG_DIR", self.path("config/opencode"))
-            .env("OPENCODE_CHANNEL", "local")
-            .env("OPENCODE_CLI_NAME", "opencode")
-            .env("OPENCODE_TS_BIN", self.path("opencode-ts"))
+            .env("OPENRHO_CONFIG_DIR", self.path("config/openrho"))
+            .env("OPENRHO_CHANNEL", "local")
+            .env("OPENRHO_CLI_NAME", "openrho")
+            .env("OPENRHO_TS_BIN", self.path("openrho-ts"))
             .current_dir(self.path("work"));
         for (name, value) in env {
             command.env(name, value);
         }
-        command.output().unwrap_or_else(|error| panic!("opencode-native {args:?}: {error}"))
+        command.output().unwrap_or_else(|error| panic!("openrho-native {args:?}: {error}"))
     }
 
     fn log(&self) -> String {
@@ -110,13 +99,13 @@ esac
     }
 
     fn registration(&self) -> Option<serde_json::Value> {
-        let text = std::fs::read_to_string(self.path("state/opencode/service-local.json")).ok()?;
+        let text = std::fs::read_to_string(self.path("state/openrho/service-local.json")).ok()?;
         serde_json::from_str(&text).ok()
     }
 
     fn config(&self) -> serde_json::Value {
         let text =
-            std::fs::read_to_string(self.path("config/opencode/service-local.json")).unwrap_or_else(|_| "{}".into());
+            std::fs::read_to_string(self.path("config/openrho/service-local.json")).unwrap_or_else(|_| "{}".into());
         serde_json::from_str(&text).unwrap()
     }
 
@@ -229,9 +218,9 @@ fn invalid_service_config_is_not_overwritten_while_status_and_stop_still_work() 
     let start = sandbox.run(&["service", "start"], &[]);
     assert!(start.status.success(), "{}", text(&start.stderr));
     let url = text(&start.stdout);
-    let registration_before = std::fs::read_to_string(sandbox.path("state/opencode/service-local.json")).unwrap();
+    let registration_before = std::fs::read_to_string(sandbox.path("state/openrho/service-local.json")).unwrap();
 
-    let file = sandbox.path("config/opencode/service-local.json");
+    let file = sandbox.path("config/openrho/service-local.json");
     let raw = "{\"hostname\":\"127.0.0.1\",\"port\":\"4096\",\"password\":\"keep-me\",\"env\":{\"KEEP\":\"1\"}}\n";
     std::fs::write(&file, raw).unwrap();
 
@@ -254,7 +243,7 @@ fn invalid_service_config_is_not_overwritten_while_status_and_stop_still_work() 
         assert!(stderr.contains(r#"["port"]"#), "{args:?}: {stderr}");
         assert_eq!(std::fs::read_to_string(&file).unwrap(), raw, "{args:?}");
         assert_eq!(
-            std::fs::read_to_string(sandbox.path("state/opencode/service-local.json")).unwrap(),
+            std::fs::read_to_string(sandbox.path("state/openrho/service-local.json")).unwrap(),
             registration_before,
             "{args:?}"
         );
@@ -286,42 +275,26 @@ fn set_stops_the_service_without_ending_terminals() {
 }
 
 #[test]
-fn set_remote_true_runs_the_typescript_command() {
+fn the_phones_way_in_is_the_typescript_command() {
     let Some(sandbox) = Sandbox::new() else { return };
-    let set = sandbox.run(&["service", "set", "remote", "true"], &[]);
-    assert!(set.status.success(), "{}", text(&set.stderr));
-    assert_eq!(sandbox.log(), "service set remote true\n");
-    assert_eq!(text(&sandbox.run(&["service", "get", "remote"], &[]).stdout), "true\n");
+    let all: [&[&str]; 5] = [
+        &["service", "set", "remote", "true"],
+        &["service", "set", "remote", "false"],
+        &["service", "unset", "remote"],
+        &["service", "get", "remote"],
+        &["pair", "--remote", "--yes"],
+    ];
+    for args in all {
+        let output = sandbox.run(args, &[]);
+        assert!(output.status.success(), "{args:?}: {}", text(&output.stderr));
+        assert_eq!(text(&output.stdout), "true\n", "{args:?}");
+    }
+    assert_eq!(sandbox.log().lines().collect::<Vec<_>>(), all.map(|args| args.join(" ")));
     // A failure of the TS command is the exit code.
-    write_script(&sandbox.path("opencode-ts"), "#!/bin/sh\necho tunnel failed >&2\nexit 4\n");
-    let failed = sandbox.run(&["service", "set", "remote", "true"], &[]);
+    write_script(&sandbox.path("openrho-ts"), "#!/bin/sh\necho sign in first >&2\nexit 4\n");
+    let failed = sandbox.run(&["pair", "--remote"], &[]);
     assert_eq!(failed.status.code(), Some(4));
-    assert_eq!(text(&failed.stderr), "tunnel failed\n");
-}
-
-#[test]
-fn pair_remote_enables_remote_access_and_waits_for_the_tunnel() {
-    let Some(sandbox) = Sandbox::new() else { return };
-    let pair = sandbox.run(&["pair", "--remote", "--yes"], &[("FAKE_URLS", "https://r0ute.t1.tunnel.test")]);
-    assert!(pair.status.success(), "{}", text(&pair.stderr));
-    let stdout = text(&pair.stdout);
-    // `--yes` still shows the warning, then the tunnel link with its QR code.
-    assert!(stdout.contains("This will expose your OpenRho server to the internet."), "{stdout}");
-    assert!(stdout.contains("expire in 5 minutes."), "{stdout}");
-    assert!(stdout.contains("  https://r0ute.t1.tunnel.test/auth/connect/CODE7\n\n  ██"), "{stdout}");
-    assert!(!stdout.contains("127.0.0.1"), "{stdout}");
-    assert_eq!(text(&pair.stderr), "");
-    assert_eq!(
-        // The fake binary's arguments; the service's request lines start with its pid.
-        sandbox.log().lines().filter(|line| !line.starts_with(|c: char| c.is_ascii_digit())).collect::<Vec<_>>(),
-        ["service set remote true", "serve --service"]
-    );
-    assert_eq!(sandbox.config(), serde_json::json!({ "remoteAccepted": true, "remote": { "route": "r0ute" } }));
-    // Accepted once: a second pair does not ask, and remote access is already on.
-    let again = sandbox.run(&["pair", "--remote"], &[("FAKE_URLS", "https://r0ute.t1.tunnel.test")]);
-    assert!(again.status.success(), "{}", text(&again.stderr));
-    assert!(!text(&again.stdout).contains("This will expose"));
-    assert_eq!(sandbox.log().matches("service set remote true").count(), 1);
+    assert_eq!(text(&failed.stderr), "sign in first\n");
 }
 
 #[test]
@@ -348,19 +321,19 @@ fn pair_prints_links_and_the_ssh_hint() {
 
 // Interop with the real TS CLI from source, in the same sandbox: a service TS started is seen, stopped, and
 // restarted by Rust, and the other way round. The TS CLI runs under `env -i` with only the sandbox's variables,
-// on a free port from its service config. Needs a TS checkout with `node_modules` (`OPENCODE_TS_ROOT`, else this
+// on a free port from its service config. Needs a TS checkout with `node_modules` (`OPENRHO_TS_ROOT`, else this
 // repository); without one the test passes with a note.
 #[test]
 fn interop_with_a_typescript_service() {
-    let root = std::env::var_os("OPENCODE_TS_ROOT")
+    let root = std::env::var_os("OPENRHO_TS_ROOT")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../..")));
     if !root.join("node_modules").is_dir() || !root.join("packages/cli/src/index.ts").is_file() {
         assert!(
-            std::env::var_os("OPENCODE_RS_REQUIRE_TS").is_none(),
-            "OPENCODE_RS_REQUIRE_TS is set, but skipped: no TypeScript checkout with node_modules; set OPENCODE_TS_ROOT"
+            std::env::var_os("OPENRHO_RS_REQUIRE_TS").is_none(),
+            "OPENRHO_RS_REQUIRE_TS is set, but skipped: no TypeScript checkout with node_modules; set OPENRHO_TS_ROOT"
         );
-        eprintln!("skipped: no TypeScript checkout with node_modules; set OPENCODE_TS_ROOT");
+        eprintln!("skipped: no TypeScript checkout with node_modules; set OPENRHO_TS_ROOT");
         return;
     }
     let Some(sandbox) = Sandbox::new() else { return };
@@ -370,20 +343,20 @@ fn interop_with_a_typescript_service() {
         ("XDG_CONFIG_HOME", "config"),
         ("XDG_DATA_HOME", "data"),
         ("XDG_CACHE_HOME", "cache"),
-        ("OPENCODE_CONFIG_DIR", "config/opencode"),
+        ("OPENRHO_CONFIG_DIR", "config/openrho"),
     ]
     .map(|(name, dir)| format!("{name}='{}'", sandbox.path(dir).display()))
     .join(" ");
-    let wrapper = sandbox.path("opencode-ts-source");
+    let wrapper = sandbox.path("openrho-ts-source");
     write_script(
         &wrapper,
         &format!(
-            "#!/bin/sh\ncd '{}/packages/cli' || exit 1\nexec env -i PATH=\"$PATH\" {vars} OPENCODE_DISABLE_MODELS_FETCH=1 OPENCODE_DISABLE_AUTOUPDATE=1 bun run --silent src/index.ts \"$@\"\n",
+            "#!/bin/sh\ncd '{}/packages/cli' || exit 1\nexec env -i PATH=\"$PATH\" {vars} OPENRHO_DISABLE_MODELS_FETCH=1 OPENRHO_DISABLE_AUTOUPDATE=1 bun run --silent src/index.ts \"$@\"\n",
             root.display()
         ),
     );
     let port = free_port();
-    std::fs::write(sandbox.path("config/opencode/service-local.json"), format!("{{\"port\":{port}}}\n")).unwrap();
+    std::fs::write(sandbox.path("config/openrho/service-local.json"), format!("{{\"port\":{port}}}\n")).unwrap();
     let ts = |args: &[&str]| {
         let output = Command::new(&wrapper).args(args).output().unwrap();
         assert!(output.status.success(), "ts {args:?}: {}", text(&output.stderr));
@@ -391,7 +364,7 @@ fn interop_with_a_typescript_service() {
     };
     let ts_bin = wrapper.to_str().unwrap();
     let rs = |args: &[&str]| {
-        let output = sandbox.run(args, &[("OPENCODE_TS_BIN", ts_bin)]);
+        let output = sandbox.run(args, &[("OPENRHO_TS_BIN", ts_bin)]);
         assert!(output.status.success(), "rs {args:?}: {}", text(&output.stderr));
         text(&output.stdout)
     };

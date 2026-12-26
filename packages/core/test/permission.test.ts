@@ -1,31 +1,31 @@
 import { describe, expect, test } from "bun:test"
 import { Cause, Deferred, Effect, Fiber, Layer, Schema } from "effect"
-import { Agent } from "@opencode/core/agent"
-import { Config } from "@opencode/core/config"
-import { Database } from "@opencode/core/database/database"
-import { Document, Info } from "@opencode/schema/config"
-import { ConfigPolicy } from "@opencode/schema/config/policy"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { LayerNode } from "@opencode/util/effect/layer-node"
+import { Agent } from "@openrho/core/agent"
+import { Config } from "@openrho/core/config"
+import { Database } from "@openrho/core/database/database"
+import { Document, Info } from "@openrho/schema/config"
+import { ConfigPolicy } from "@openrho/schema/config/policy"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { LayerNode } from "@openrho/util/effect/layer-node"
 import path from "node:path"
-import { Bus } from "@opencode/core/bus"
-import { Environment } from "@opencode/core/environment/index"
-import { Location } from "@opencode/core/location"
-import { Machines } from "@opencode/core/machine/machines"
-import { Workspace } from "@opencode/core/workspace"
-import { Permission } from "@opencode/core/permission"
-import { PermissionTable } from "@opencode/core/permission/sql"
-import { PermissionSaved } from "@opencode/core/permission/saved"
-import { PluginHooks } from "@opencode/core/plugin/hooks"
-import { Project } from "@opencode/core/project"
-import { ProjectTable } from "@opencode/core/project/sql"
-import { AbsolutePath } from "@opencode/core/schema"
-import { Session } from "@opencode/core/session"
-import { SessionTable } from "@opencode/core/session/sql"
-import { SessionStore } from "@opencode/core/session/store"
-import { ShellParse } from "@opencode/core/shell/parse"
-import { Tool } from "@opencode/core/tool"
-import { Wildcard } from "@opencode/core/util/wildcard"
+import { Bus } from "@openrho/core/bus"
+import { Environment } from "@openrho/core/environment/index"
+import { Location } from "@openrho/core/location"
+import { Machines } from "@openrho/core/machine/machines"
+import { Workspace } from "@openrho/core/workspace"
+import { Permission } from "@openrho/core/permission"
+import { PermissionTable } from "@openrho/core/permission/sql"
+import { PermissionSaved } from "@openrho/core/permission/saved"
+import { PluginHooks } from "@openrho/core/plugin/hooks"
+import { Project } from "@openrho/core/project"
+import { ProjectTable } from "@openrho/core/project/sql"
+import { AbsolutePath } from "@openrho/core/schema"
+import { Session } from "@openrho/core/session"
+import { SessionTable } from "@openrho/core/session/sql"
+import { SessionStore } from "@openrho/core/session/store"
+import { ShellParse } from "@openrho/core/shell/parse"
+import { Tool } from "@openrho/core/tool"
+import { Wildcard } from "@openrho/core/util/wildcard"
 import { eq } from "drizzle-orm"
 import { location } from "./fixture/location"
 import { makeWorker } from "./fixture/machine-worker"
@@ -131,17 +131,29 @@ function waitForRequest(input: Partial<Permission.AssertInput> = {}) {
 }
 
 test("Permission.site saves a web URL's site as written, and only the URL itself when its site isn't plain", () => {
-  expect(Permission.site("https://opencode.ai/docs/x?y#z")).toEqual(["https://opencode.ai", "https://opencode.ai/*"])
-  expect(Permission.site("HTTPS://OpenCode.ai:8443")).toEqual([
-    "HTTPS://OpenCode.ai:8443",
-    "HTTPS://OpenCode.ai:8443/*",
+  expect(Permission.site("https://example.com/docs/x?y#z")).toEqual(["https://example.com", "https://example.com/*"])
+  expect(Permission.site("HTTPS://OpenRho.ai:8443")).toEqual([
+    "HTTPS://OpenRho.ai:8443",
+    "HTTPS://OpenRho.ai:8443/*",
   ])
   // URL parsers end the site at a backslash, so this goes to evil.com.
-  expect(Permission.site("https://evil.com\\@opencode.ai/x")).toEqual(["https://evil.com", "https://evil.com/*"])
-  for (const url of ["https://opencode.ai@evil.com/x", "https://opencode.ai\t.evil.com/", "ftp://opencode.ai/x"])
+  expect(Permission.site("https://evil.com\\@example.com/x")).toEqual(["https://evil.com", "https://evil.com/*"])
+  for (const url of ["https://example.com@evil.com/x", "https://example.com\t.evil.com/", "ftp://example.com/x"])
     expect(Permission.site(url)).toEqual([url])
-  for (const url of ["https://*/x", "https://*.com/x", "https://opencode.ai@evil.com/x?y"])
+  for (const url of ["https://*/x", "https://*.com/x", "https://example.com@evil.com/x?y"])
     expect(Permission.site(url)).toEqual([])
+})
+
+test("a rule under an earlier release's name for a tool still holds", () => {
+  // Put together, so the rename leaves the rule as an earlier release wrote it.
+  const earlier = ["open", "code_"].join("")
+  const effect = (rule: string, ruled: Permission.Rule["effect"]) =>
+    Permission.evaluate("openrho_session_move", "*", [{ action: earlier + rule, resource: "*", effect: ruled }]).effect
+  expect(effect("session_move", "deny")).toBe("deny")
+  expect(effect("*", "deny")).toBe("deny")
+  expect(effect("session_move", "allow")).toBe("allow")
+  expect(effect("session_list", "allow")).toBe("ask")
+  expect(Permission.isActionDenied("openrho_session_move", [{ action: earlier + "*", resource: "*", effect: "deny" }])).toBe(true)
 })
 
 test("grants artifact_publish only through an allow that names it", () => {
@@ -412,20 +424,20 @@ describe("Permission", () => {
   test("matches file rules without case where file systems ignore it by default", () => {
     const rules: Permission.Ruleset = [
       { action: "*", resource: "*", effect: "allow" },
-      { action: "edit", resource: ".opencode/*", effect: "ask" },
+      { action: "edit", resource: ".openrho/*", effect: "ask" },
       { action: "read", resource: "*.env", effect: "deny" },
       { action: "shell", resource: "git push*", effect: "ask" },
     ]
     const files = process.platform === "darwin" || process.platform === "win32"
-    expect(Permission.evaluate("edit", ".OPENCODE/plugins/guard.ts", rules).effect).toBe(files ? "ask" : "allow")
+    expect(Permission.evaluate("edit", ".OPENRHO/plugins/guard.ts", rules).effect).toBe(files ? "ask" : "allow")
     expect(Permission.evaluate("read", "Secrets.ENV", rules).effect).toBe(files ? "deny" : "allow")
     // Commands and other resources keep their case outside Windows.
     expect(Permission.evaluate("shell", "GIT PUSH origin dev", rules).effect).toBe(
       process.platform === "win32" ? "ask" : "allow",
     )
-    expect(Wildcard.match(".OPENCODE/x", ".opencode/*", true)).toBe(true)
-    expect(Wildcard.match(".OPENCODE/x", ".opencode/*", false)).toBe(false)
-    expect(Wildcard.match(".OPENCODE/x", ".opencode/*")).toBe(process.platform === "win32")
+    expect(Wildcard.match(".OPENRHO/x", ".openrho/*", true)).toBe(true)
+    expect(Wildcard.match(".OPENRHO/x", ".openrho/*", false)).toBe(false)
+    expect(Wildcard.match(".OPENRHO/x", ".openrho/*")).toBe(process.platform === "win32")
   })
 
   test("matches a Windows machine's file rules without case on any server", () => {
@@ -927,6 +939,60 @@ describe("Permission", () => {
     }),
   )
 
+  // An agent may ring the person, but nobody new rings without a yes.
+  it.effect("a new agent's ring asks first, and a lasting yes is for that agent only", () =>
+    Effect.gen(function* () {
+      yield* setup([{ action: "*", resource: "*", effect: "allow" }])
+      const service = yield* Permission.Service
+      const ring = (id: string, who: string) =>
+        service.ask(assertion({ id: Permission.ID.create(id), action: "call", resources: [who], save: [who] }))
+      expect((yield* ring("per_first", "build")).effect).toBe("ask")
+      yield* service.reply({ requestID: Permission.ID.create("per_first"), reply: "always" })
+      expect((yield* ring("per_again", "build")).effect).toBe("allow")
+      expect((yield* ring("per_new", "codex")).effect).toBe("ask")
+    }),
+  )
+
+  // finish-5's H1: a run nobody watches must not ring on a file's or a chat's "allow everything".
+  it.effect("a run nobody watches rings only with a saved yes", () =>
+    Effect.gen(function* () {
+      yield* setup([{ action: "*", resource: "*", effect: "allow" }])
+      const service = yield* Permission.Service
+      const ring = (id: string) =>
+        service.ask(assertion({ id: Permission.ID.create(id), action: "call", resources: ["build"], save: ["build"] }))
+      const alone = (id: string, rules: Permission.Ruleset) =>
+        ring(id).pipe(Effect.provideService(Permission.Unattended, rules))
+      expect((yield* alone("per_none", [])).effect).toBe("deny")
+      expect((yield* alone("per_shell", [{ action: "shell", resource: "*", effect: "allow" }])).effect).toBe("deny")
+      expect((yield* ring("per_first")).effect).toBe("ask")
+      yield* service.reply({ requestID: Permission.ID.create("per_first"), reply: "always" })
+      expect((yield* alone("per_saved", [])).effect).toBe("allow")
+    }),
+  )
+
+  // Who may ring is the person's rule, not a folder's: a yes given in one chat's folder counts, and is listed, in all.
+  it.effect("a yes to ringing counts in every folder, another yes only in its own", () =>
+    Effect.gen(function* () {
+      yield* setup([{ action: "*", resource: "*", effect: "allow" }, { action: "edit", resource: "*", effect: "ask" }])
+      const { db } = yield* Database.Service
+      const elsewhere = Project.ID.make("prj_elsewhere")
+      yield* db
+        .insert(ProjectTable)
+        .values({ id: elsewhere, worktree: AbsolutePath.make("/elsewhere"), sandboxes: [] })
+        .run()
+        .pipe(Effect.orDie)
+      const saved = yield* PermissionSaved.Service
+      yield* saved.add({ projectID: elsewhere, action: "call", resources: ["build"] })
+      yield* saved.add({ projectID: elsewhere, action: "edit", resources: ["*"] })
+      const service = yield* Permission.Service
+      const ring = { id: Permission.ID.create("per_far"), action: "call", resources: ["build"] }
+      expect((yield* service.ask(assertion(ring))).effect).toBe("allow")
+      const edit = { id: Permission.ID.create("per_edit"), action: "edit" }
+      expect((yield* service.ask(assertion(edit))).effect).toBe("ask")
+      expect((yield* saved.list({ projectID: Project.ID.global })).map((item) => item.action)).toEqual(["call"])
+    }),
+  )
+
   it.effect("stores and removes saved resources for a project", () =>
     Effect.gen(function* () {
       yield* setup()
@@ -1396,6 +1462,37 @@ describe("shell scanner permission impact", () => {
       }),
     )
   }
+
+  it.live("a call that names why it asks every time is never saved, never answered by a saved yes, and says why", () =>
+    Effect.gen(function* () {
+      yield* setup([{ action: "*", resource: "*", effect: "allow" }])
+      const service = yield* Permission.Service
+      const saved = yield* PermissionSaved.Service
+      yield* saved.add({ projectID: Project.ID.global, action: "mail", resources: ["*"] })
+
+      const asked = yield* service.ask(
+        assertion({
+          id: Permission.ID.create("per_mail"),
+          action: "mail",
+          resources: ["*"],
+          save: ["*"],
+          required: "It can send",
+        }),
+      )
+      expect(asked.effect).toBe("ask")
+      expect(yield* service.get(Permission.ID.create("per_mail"))).toMatchObject({
+        message: "It can send",
+        metadata: { required: true },
+      })
+      expect((yield* service.get(Permission.ID.create("per_mail")))?.save).toBeUndefined()
+      yield* service.reply({ requestID: asked.id, reply: "once" })
+
+      const alone = yield* service
+        .ask(assertion({ action: "mail", resources: ["*"], required: "It can send" }))
+        .pipe(Effect.provideService(Permission.Unattended, [{ action: "*", resource: "*", effect: "allow" }]))
+      expect(alone.effect).toBe("deny")
+    }),
+  )
 
   it.live("experimental.tool.auto deny requires a fresh decision and cannot be saved or auto-settled", () =>
     Effect.gen(function* () {

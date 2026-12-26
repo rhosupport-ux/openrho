@@ -10,34 +10,34 @@ import "@/shell/titlebar/pinned-area.css"
 import "@/settings/workspaces/project.css"
 import "@/shell/palette-menu.css"
 import "@/shell/search-list.css"
-import "@opencode/session-ui/sources/panel"
+import "@openrho/session-ui/sources/panel"
 import "../../../gui-plugins/src/browser/bar.css"
 import treeFocusCss from "../../../gui-plugins/src/file/tree-focus.css?inline"
 
-import { SessionFilePanelV2 } from "@opencode/session-ui/v2/session-file-panel-v2"
-import { SessionReviewV2Sidebar, SessionReviewV2SidebarToggle } from "@opencode/session-ui/v2/session-review-v2"
-import { Accordion } from "@opencode/ui/accordion"
-import { StickyAccordionHeader } from "@opencode/ui/sticky-accordion-header"
-import { Button } from "@opencode/ui/button"
-import { Checkbox } from "@opencode/ui/checkbox"
-import { Collapsible } from "@opencode/ui/collapsible"
-import { Icon } from "@opencode/ui/icon"
-import { IconButton } from "@opencode/ui/icon-button"
-import { ProjectAvatar } from "@opencode/ui/project-avatar"
-import { RadioGroup, RadioItem } from "@opencode/ui/radio"
-import { ScrollView } from "@opencode/ui/scroll-view"
-import { SegmentedControl, SegmentedControlItem } from "@opencode/ui/segmented-control"
-import { Select } from "@opencode/ui/select"
-import { Switch } from "@opencode/ui/switch"
-import { Tabs } from "@opencode/ui/tabs"
-import { TextInput } from "@opencode/ui/text-input"
+import { SessionFilePanelV2 } from "@openrho/session-ui/v2/session-file-panel-v2"
+import { SessionReviewV2Sidebar, SessionReviewV2SidebarToggle } from "@openrho/session-ui/v2/session-review-v2"
+import { Accordion } from "@openrho/ui/accordion"
+import { StickyAccordionHeader } from "@openrho/ui/sticky-accordion-header"
+import { Button } from "@openrho/ui/button"
+import { Checkbox } from "@openrho/ui/checkbox"
+import { Collapsible } from "@openrho/ui/collapsible"
+import { Icon } from "@openrho/ui/icon"
+import { IconButton } from "@openrho/ui/icon-button"
+import { ProjectAvatar } from "@openrho/ui/project-avatar"
+import { RadioGroup, RadioItem } from "@openrho/ui/radio"
+import { ScrollView } from "@openrho/ui/scroll-view"
+import { SegmentedControl, SegmentedControlItem } from "@openrho/ui/segmented-control"
+import { Select } from "@openrho/ui/select"
+import { Switch } from "@openrho/ui/switch"
+import { Tabs } from "@openrho/ui/tabs"
+import { TextInput } from "@openrho/ui/text-input"
 import { createEffect, createSignal, createUniqueId, For, onCleanup, onMount, Show, type JSX } from "solid-js"
 import { createTabStripScroll } from "@/runtime/plugin/tab-strip-scroll"
-import { createOverlayFocus } from "@opencode/ui/context/overlay-focus"
-import { installFocusRescue } from "@opencode/ui/context/focus-rescue"
-import { useDialog } from "@opencode/ui/context/dialog"
-import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitle } from "@opencode/ui/dialog"
-import { Menu } from "@opencode/ui/menu"
+import { createOverlayFocus } from "@openrho/ui/context/overlay-focus"
+import { installFocusRescue } from "@openrho/ui/context/focus-rescue"
+import { useDialog } from "@openrho/ui/context/dialog"
+import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitle } from "@openrho/ui/dialog"
+import { Menu } from "@openrho/ui/menu"
 import { Popover } from "@kobalte/core/popover"
 import { WaitingButton } from "@/providers/connect/step-actions"
 import { SessionHeaderActions } from "@/session/header/session-header-actions"
@@ -126,7 +126,12 @@ const surfaces: Surface[] = [
           >
             <div class="h-full flex-1 overflow-hidden flex flex-row items-center gap-1.5 px-2">
               <div class="-me-0.5 flex shrink-0 items-center gap-0.5">
-                <IconButton variant="ghost-muted" icon={<Icon name="sessions-stack" />} aria-label="Home" class="!w-9" />
+                <IconButton
+                  variant="ghost-muted"
+                  icon={<Icon name="sessions-stack" />}
+                  aria-label="Home"
+                  class="!w-9"
+                />
                 <IconButton
                   variant="ghost-muted"
                   icon={<Icon name="magnifying-glass" />}
@@ -194,7 +199,7 @@ const surfaces: Surface[] = [
             class="flex h-7 items-center gap-2 rounded-[6px] px-1.5 text-13-regular text-v2-text-text-muted hover:bg-v2-overlay-simple-overlay-hover"
           >
             <ProjectAvatar fallback="O" variant="blue" class="!size-4" />
-            opencode
+            openrho
           </button>
         ),
       },
@@ -209,7 +214,7 @@ const surfaces: Surface[] = [
         render: () => (
           <div class="flex items-center gap-2">
             <button type="button" class="h-7 rounded-[6px] px-1.5 text-13-regular">
-              opencode
+              openrho
             </button>
             <Icon name="chevron-right" />
             <h1 class="session-title-rename w-fit text-13-medium">
@@ -234,7 +239,7 @@ const surfaces: Surface[] = [
             <IconButton variant="ghost-muted" icon={<Icon name="layout-left" />} aria-label="Session details" />
             <SessionHeaderActions
               state={{
-                reviewLabel: "Toggle review",
+                reviewLabel: "Toggle side panel",
                 reviewKeybind: [],
                 reviewVisible: true,
                 reviewOpened: false,
@@ -628,7 +633,7 @@ const surfaces: Surface[] = [
           </ScrollView>
         ),
       },
-      ...(["Projects", "opencode"] as const).map(
+      ...(["Projects", "openrho"] as const).map(
         (label): Case => ({
           name: `Side tabs: ${label === "Projects" ? "Projects heading" : "project row"} has only a background change`,
           failure: "Inconsistent",
@@ -673,7 +678,7 @@ const surfaces: Surface[] = [
             >
               <ProjectAvatar fallback="O" variant="blue" class="!size-4" />
               <span>Test message</span>
-              <span class="text-13-regular text-v2-text-text-muted">opencode</span>
+              <span class="text-13-regular text-v2-text-text-muted">openrho</span>
             </button>
           </div>
         ),
@@ -696,7 +701,7 @@ const surfaces: Surface[] = [
                 class="flex h-7 w-full items-center gap-2 rounded-[6px] px-1.5 text-13-regular"
               >
                 <ProjectAvatar fallback="O" variant="blue" class="!size-4" />
-                opencode
+                openrho
               </button>
               <div data-slot="home-row-actions" class="absolute end-1 inset-y-0 flex items-center ps-2">
                 <IconButton
@@ -898,7 +903,7 @@ const surfaces: Surface[] = [
               <Tabs.Content value="mcps">
                 <div class="settings-extension-row">
                   <span>Available to all projects</span>
-                  <span class="text-v2-text-text-muted">Manage in opencode.json</span>
+                  <span class="text-v2-text-text-muted">Manage in openrho.jsonc</span>
                 </div>
               </Tabs.Content>
               <Tabs.Content value="plugins">Manage plugins</Tabs.Content>
@@ -921,7 +926,7 @@ const surfaces: Surface[] = [
                 Connect
               </button>
               <Icon name="chevron-right" class="text-v2-icon-icon-muted" />
-              <span class="text-13-medium">OpenCode Go</span>
+              <span class="text-13-medium">Upstream Go</span>
             </nav>
           </div>
         ),
@@ -989,7 +994,7 @@ const surfaces: Surface[] = [
       {
         name: "Worktrees: Delete ring cut at the top and right by its row",
         failure: "Clipped",
-        target: '[aria-label="Delete “opencode-dialogs”?"]',
+        target: '[aria-label="Delete “openrho-dialogs”?"]',
         keys: "Click the path, press Tab.",
         sizing: "Audited at 1280×800. Delete is the row's top-right control.",
         source: "app/src/settings/settings.css:1919–27 (row overflow: hidden), workspaces.tsx:543–553",
@@ -1002,15 +1007,15 @@ const surfaces: Surface[] = [
                   <div class="settings-workspaces-row">
                     <div class="settings-workspaces-row-header">
                       <div class="settings-workspaces-copy">
-                        <div class="settings-workspaces-main">/Users/alex/work/opencode-dialogs</div>
-                        <span class="settings-workspaces-meta">0 sessions in opencode</span>
+                        <div class="settings-workspaces-main">/Users/alex/work/openrho-dialogs</div>
+                        <span class="settings-workspaces-meta">0 sessions in openrho</span>
                       </div>
                       <div class="settings-workspaces-row-actions">
                         <IconButton
                           type="button"
                           variant="ghost-muted"
                           size="small"
-                          aria-label="Delete “opencode-dialogs”?"
+                          aria-label="Delete “openrho-dialogs”?"
                           icon={<Icon name="trash" size="small" />}
                         />
                       </div>
@@ -1141,7 +1146,7 @@ const surfaces: Surface[] = [
                 class="flex h-full min-w-0 flex-1 items-center gap-2 rounded-[4px] bg-transparent text-start focus-visible:outline-none"
               >
                 <ProjectAvatar fallback="O" variant="blue" class="!size-5" />
-                <span class="text-[13px] font-[530]">opencode</span>
+                <span class="text-[13px] font-[530]">openrho</span>
               </button>
             </div>
           </div>
@@ -1476,7 +1481,8 @@ const surfaces: Surface[] = [
         failure: "Lost",
         target: '[aria-label="Close Draft"]',
         keys: "Tab to a tab's close button and press Enter. Focus moves to the next tab, or the previous one after the last.",
-        sizing: "Titlebar and sidebar tab strips. The right panel's Kobalte tabs select themselves on focus, so rescue stays out of them.",
+        sizing:
+          "Titlebar and sidebar tab strips. The right panel's Kobalte tabs select themselves on focus, so rescue stays out of them.",
         source: "ui/src/context/focus-rescue.tsx, app/src/shell/titlebar/tab-strip.tsx",
         fix: "Chromium leaves focus on <body> when the focused element goes, with no event. focus-rescue watches what had focus and, inside a [data-focus-scope], moves it to the next item, or the previous one after the last. The tab strips, the sidebar, the titlebar and the right panel are scopes.",
         render: () => <RemovalTabs />,
@@ -1631,7 +1637,7 @@ const surfaces: Surface[] = [
         fix: "The rows picked their background on :focus, so a click drew it too, and drew no ring. They now take the shared ring inset (-2px) on :focus-visible; hover and the arrow-key highlight keep the background.",
         render: () => (
           <div class="flex w-[320px] flex-col gap-0.5 overflow-y-auto">
-            <For each={["OpenCode Zen", "Anthropic", "OpenAI"]}>
+            <For each={["Upstream Zen", "Anthropic", "OpenAI"]}>
               {(name) => (
                 <button
                   type="button"
@@ -1733,7 +1739,7 @@ const surfaces: Surface[] = [
               Big Pickle
             </button>
             <div class="grid w-full grid-cols-2 gap-x-2 gap-y-1.5">
-              <For each={["OpenCode Zen", "OpenCode Go"]}>
+              <For each={["Upstream Zen", "Upstream Go"]}>
                 {(name) => (
                   <button
                     type="button"

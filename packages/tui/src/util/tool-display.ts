@@ -47,7 +47,7 @@ export function executeCallSummary(call: ExecuteCall) {
 
 export function webSearchProviderName(provider: unknown) {
   if (typeof provider !== "string" || !provider) return ""
-  if (provider === "opencode") return "OpenCode"
+  if (provider === "openrho") return "OpenRho"
   return `${provider[0].toUpperCase()}${provider.slice(1)}`
 }
 
@@ -74,5 +74,5 @@ export function nonEmptyToolContent<T>(content: ReadonlyArray<T> | undefined): [
   const [first, ...rest] = content
   return first === undefined ? undefined : [first, ...rest]
 }
-import type { SessionMessageAssistantTool } from "@opencode/client/promise"
+import type { SessionMessageAssistantTool } from "@openrho/client/promise"
 import { isRecord } from "./record"

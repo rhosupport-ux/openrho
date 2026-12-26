@@ -1,7 +1,7 @@
-import { SegmentedControl, SegmentedControlItem } from "@opencode/ui/segmented-control"
+import { SegmentedControl, SegmentedControlItem } from "@openrho/ui/segmented-control"
 import { For, createEffect, createMemo, type JSX } from "solid-js"
 import { createStore } from "solid-js/store"
-import type { JsonValue, SessionMessageAssistant } from "@opencode/client/promise"
+import type { JsonValue, SessionMessageAssistant } from "@openrho/client/promise"
 import type { SessionDocument } from "../../document"
 import { CURRENT_SESSION_ID, LAB_MODEL, LAB_TIME } from "../../lab/current-session-fixtures"
 import { labTool } from "../../lab/current-session-scenarios"
@@ -12,7 +12,7 @@ import { NextSessionTimeline } from "./session-timeline"
 /**
  * Curated Code Mode scenarios for the New timeline:
  * - built-in tools (shell, read, edit, write, fetch, search)
- * - MCP / namespaced tools (figma, agent-canvas, anomaly_slack, browser, artifacts, opencode)
+ * - MCP / namespaced tools (figma, agent-canvas, anomaly_slack, browser, artifacts, openrho)
  * - polling loop (consecutive identical calls collapsing to ×N)
  * - fan-out loop (> 10 distinct calls) & 0-call pure-JS scripts staying Script rows + agent()/llm()
  */
@@ -100,14 +100,14 @@ function makeDoc(userText: string, content: SessionMessageAssistant["content"]):
 const builtinsDoc = makeDoc("Inspect the API client, fetch the OpenAPI spec, and update the timeout config.", [
   execPart(
     "exec_builtins_1",
-    `const hits = search({ namespace: "opencode" })
+    `const hits = search({ namespace: "openrho" })
 const [cfg, spec] = await Promise.all([
   tools.read({ path: "/repo/src/client/config.ts" }),
   fetch("https://api.example.com/openapi.json"),
 ])
 return { hits: hits.items.length, ok: spec.ok }`,
     [
-      { tool: "search", status: "completed", input: { namespace: "opencode" } },
+      { tool: "search", status: "completed", input: { namespace: "openrho" } },
       { tool: "read", status: "completed", input: { path: "/repo/src/client/config.ts" } },
       { tool: "fetch", status: "completed", input: { method: "GET", url: "https://api.example.com/openapi.json" } },
     ],

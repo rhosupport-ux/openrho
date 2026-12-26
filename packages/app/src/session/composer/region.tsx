@@ -1,14 +1,16 @@
-import type { SessionUserActions } from "@opencode/session-ui/message"
-import type { ShellOutputInput } from "@opencode/client/promise"
-import { getFilename, sameDirectory } from "@opencode/util/path"
-import { useDialog } from "@opencode/ui/context/dialog"
-import { isScrollKeyTarget, scrollKey, scrollKeyOwner } from "@opencode/ui/scroll-view"
+import type { SessionUserActions } from "@openrho/session-ui/message"
+import type { ShellOutputInput } from "@openrho/client/promise"
+import { getFilename, sameDirectory } from "@openrho/util/path"
+import { useDialog } from "@openrho/ui/context/dialog"
+import { isScrollKeyTarget, scrollKey, scrollKeyOwner } from "@openrho/ui/scroll-view"
 import { makeEventListener } from "@solid-primitives/event-listener"
 import { useNavigate } from "@solidjs/router"
 import { Match } from "effect"
 import { createEffect, createMemo, mapArray, on, onCleanup, onMount, Show, type Accessor } from "solid-js"
 import { Composer } from "@/composer/composer"
+import { KeepDock } from "@/openrho/keep-running/dock"
 import { VoiceComposer } from "@/voice/composer"
+import { TalkBesideCard } from "@/voice/wave-row"
 import { useComposerState } from "@/composer/persistence"
 import { createComposerControls } from "@/composer/selection"
 import { setCursorPosition } from "@/composer/editor/dom"
@@ -17,14 +19,15 @@ import { useCommand } from "@/shell/commands/command"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useData, useServer } from "@/runtime/server/current"
 import { useServerSDK } from "@/runtime/server/client"
+import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { showToast } from "@/shell/notifications/toast"
 import { errorMessage } from "@/shell/layout/helpers"
 import { useLocal } from "@/providers/models/selection"
 import { usePlatform } from "@/runtime/platform/platform"
-import { uuid } from "@opencode/util/uuid"
+import { uuid } from "@openrho/util/uuid"
 import { contextItemKey } from "@/composer/schema"
 import type { QuoteSource } from "@/composer/quote-source"
-import type { ComposerDelivery, ComposerQuoteAnchor } from "@opencode/plugin/gui"
+import type { ComposerDelivery, ComposerQuoteAnchor } from "@openrho/plugin/gui"
 import { useWorkspaceLocation } from "@/workspaces/location"
 import { requireServerKey, sessionHref } from "@/shell/routes/session"
 import { useComposerCommands } from "@/composer/commands"
@@ -59,7 +62,7 @@ import type { Region } from "@/runtime/plugin/panels"
 import { SessionLocationMissing } from "./location-missing"
 import { SessionPluginPills } from "./plugin-pills"
 import { createTimelineActions, type TimelineActionsView, type TimelinePendingActions } from "./timeline-actions"
-import type { MountedSession, SessionScreen } from "@opencode/plugin/gui"
+import type { MountedSession, SessionScreen } from "@openrho/plugin/gui"
 
 export function createActiveSessionRegion(input: {
   session: SessionModel
@@ -296,7 +299,17 @@ export function createActiveSessionRegion(input: {
     showToast({ title: language.t("common.requestFailed") })
   }
 
-  const handoffs = useServer().ctx.handoff
+  // The model is told in one line; the person's message is not said a second time.
+  const goOn = (sessionID: string, description?: string) =>
+    server.api.session.synthetic({
+      sessionID,
+      text: "The last answer failed before it was finished. Go on from there.",
+      description,
+    })
+
+  const { conn, ctx } = useServer()
+  const handoffs = ctx.handoff
+  const servers = useServers()
 
   const pendingSteer: TimelinePendingActions = {
     // A prompt held for its Location's agents and models shows as sending until it has a server row.
@@ -343,6 +356,7 @@ export function createActiveSessionRegion(input: {
   const dock = {
     state,
     parentID: input.session.data.parentID,
+    computer: () => (servers.local(conn) ? undefined : servers.label(conn)),
     centered: input.screen.centered,
     // A reader far enough up to see the jump-to-latest button stays put; anyone closer is taken to the new prompt.
     onResponseSubmit: () => {
@@ -423,6 +437,19 @@ export function createActiveSessionRegion(input: {
           fork: forkMessage,
           pending: pendingSteer,
           chooseModel: () => command.trigger("model.choose"),
+          interrupt: (sessionID) => server.api.session.interrupt({ sessionID, resume: true }).then(() => undefined),
+          retry: (sessionID) =>
+            goOn(sessionID, language.t("openrho.errors.triedAgain")).then(() => undefined, notifyFailed),
+          goOnWith: (sessionID, model) => {
+            // As the picker does it, so the box under the chat names the model that answers.
+            if (sessionID === input.session.identity.params.id) local.model.set(model, { recent: true })
+
+            // The chat says "Switched to ..." itself, so going on needs no line of its own.
+            return server.api.session
+              .switchModel({ sessionID, model: { providerID: model.providerID, id: model.modelID } })
+              .then(() => goOn(sessionID))
+              .then(() => undefined, notifyFailed)
+          },
           openAttachment,
         }),
     },
@@ -673,6 +700,9 @@ export function ActiveSessionComposerRegion(props: {
             <SessionPluginPills session={props.view()} screen={props.screen} alignment={alignment} />
           </SessionComposerLane>
           <SessionQueuePanel queue={props.model.queue} hidden={props.model.region.state.blocked()} />
+          <Show when={props.model.region.state.blocked()}>
+            <TalkBesideCard session={props.session.data.info()} />
+          </Show>
         </Show>
       }
       composer={
@@ -692,14 +722,19 @@ export function ActiveSessionComposerRegion(props: {
                   />
                 }
               >
-                <VoiceComposer session={props.session.data.info()}>
-                  <Composer
-                    model={props.model.composer}
-                    borderUnderlay
-                    readOnly={props.model.queue.undoing()}
-                    suggestionBoundary={props.suggestionBoundary}
-                  />
-                </VoiceComposer>
+                <KeepDock
+                  sessionID={props.session.identity.params.id}
+                  server={server.server ? ServerConnection.key(server.server) : ""}
+                >
+                  <VoiceComposer session={props.session.data.info()}>
+                    <Composer
+                      model={props.model.composer}
+                      borderUnderlay
+                      readOnly={props.model.queue.undoing()}
+                      suggestionBoundary={props.suggestionBoundary}
+                    />
+                  </VoiceComposer>
+                </KeepDock>
               </Show>
             </div>
           }

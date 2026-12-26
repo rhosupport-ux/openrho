@@ -1,11 +1,11 @@
 # Built-in GUI plugins
 
-Every feature of the desktop and web app that is not the core shell is a built-in GUI plugin: the terminal, review, files, the browser, SSH, WSL, the updater and more. Each one builds only on the GUI plugin SDK in [`packages/plugin/src/gui`](../plugin/src/gui), the same `@opencode/plugin/gui` that third-party plugins use. The SDK is typed so that the common bugs fail to compile or fail the lint, and every declaration has TSDoc, so editor hovers answer most questions. This guide shows how the parts fit, with code from the plugins that ship. [Build your first plugin](#build-your-first-plugin) walks through [`src/pairing`](src/pairing), a small built-in that uses both processes. `bun run lint` checks every code block marked with its source against that source.
+Every feature of the desktop and web app that is not the core shell is a built-in GUI plugin: the terminal, review, files, the browser, SSH, WSL, the updater and more. Each one builds only on the GUI plugin SDK in [`packages/plugin/src/gui`](../plugin/src/gui), the same `@openrho/plugin/gui` that third-party plugins use. The SDK is typed so that the common bugs fail to compile or fail the lint, and every declaration has TSDoc, so editor hovers answer most questions. This guide shows how the parts fit, with code from the plugins that ship. [Build your first plugin](#build-your-first-plugin) walks through [`src/pairing`](src/pairing), a small built-in that uses both processes. `bun run lint` checks every code block marked with its source against that source.
 
-- Window SDK: `@opencode/plugin/gui` ([`index.ts`](../plugin/src/gui/index.ts))
-- Main-process SDK: `@opencode/plugin/gui/main` ([`main.ts`](../plugin/src/gui/main.ts))
-- Host-only, never published: `@opencode/plugin/gui/host` ([`host.ts`](../plugin/src/gui/host.ts)): `compose`, the bridge protocol and the plugin bundle evaluator
-- Built-ins only, never published: `@opencode/plugin/gui/builtin` ([`builtin.ts`](../plugin/src/gui/builtin.ts)): `onIdle`, store migrations, lazily loaded locales (`builtinCatalog`), and the registry fields and host abilities no third-party plugin needs (see [Built-in only](#built-in-only))
+- Window SDK: `@openrho/plugin/gui` ([`index.ts`](../plugin/src/gui/index.ts))
+- Main-process SDK: `@openrho/plugin/gui/main` ([`main.ts`](../plugin/src/gui/main.ts))
+- Host-only, never published: `@openrho/plugin/gui/host` ([`host.ts`](../plugin/src/gui/host.ts)): `compose`, the bridge protocol and the plugin bundle evaluator
+- Built-ins only, never published: `@openrho/plugin/gui/builtin` ([`builtin.ts`](../plugin/src/gui/builtin.ts)): `onIdle`, store migrations, lazily loaded locales (`builtinCatalog`), and the registry fields and host abilities no third-party plugin needs (see [Built-in only](#built-in-only))
 - Rules for agents: [`AGENTS.md`](AGENTS.md)
 
 ```mermaid
@@ -47,7 +47,7 @@ Unit tests of logic that carries a contract sit beside the code as `*.test.ts`, 
 
 Contracts are not declared: a plugin provides its own with `ctx.provide` and reads others' with `ctx.use` at runtime.
 
-- [`src/renderer.ts`](src/renderer.ts) and [`src/main.ts`](src/main.ts) list the built-ins, each through `compose` from `@opencode/plugin/gui/host`. These are the only files that name built-ins. "Built-in" is the host's flag for what these lists load, as the TUI marks its built-ins; the definitions themselves are ordinary `Plugin.define` calls.
+- [`src/renderer.ts`](src/renderer.ts) and [`src/main.ts`](src/main.ts) list the built-ins, each through `compose` from `@openrho/plugin/gui/host`. These are the only files that name built-ins. "Built-in" is the host's flag for what these lists load, as the TUI marks its built-ins; the definitions themselves are ordinary `Plugin.define` calls.
 - Another plugin imports only your `contract.ts`.
 - A window entry loads with the app. Keep it small and put heavy UI behind `lazy()`.
 
@@ -211,7 +211,7 @@ It then falls back to the quote's composer tile without closing the editor or di
 // Forget a selection when the user goes Home and back.
 const [selected, setSelected] = createVisitState<string | undefined>(undefined)
 
-// Compile the settings page while the app idles, not when settings opens. Import `onIdle` from `@opencode/plugin/gui/builtin`.
+// Compile the settings page while the app idles, not when settings opens. Import `onIdle` from `@openrho/plugin/gui/builtin`.
 const Page = lazy(() => import("./page"))
 onCleanup(onIdle(() => void Page.preload()))
 ```
@@ -251,7 +251,7 @@ const runScreen = (effect: Extract<PairingEffect, { type: "read-screen" | "set-s
 
 Each line links to the file whose TSDoc covers every field.
 
-A plugin bundle cannot require `@opencode/ui`, so it renders the app's buttons, menus, menu rows, dialog frame, fields, selects, settings pages and rows, Markdown, code and icons with the `ctx.ui` components. Built-ins use them too where they need nothing more, such as the settings rows of pairing, updates and review.
+A plugin bundle cannot require `@openrho/ui`, so it renders the app's buttons, menus, menu rows, dialog frame, fields, selects, settings pages and rows, Markdown, code and icons with the `ctx.ui` components. Built-ins use them too where they need nothing more, such as the settings rows of pairing, updates and review.
 
 ### Icons
 
@@ -262,19 +262,19 @@ Every SDK icon field (`SettingsPage.icon`, `ComposerPillView.icon`, `ComposerNot
 | `AppIconName`    | One of the app's own icons, such as `"folder"`                          | The app's icon catalog                            |
 | `PluginIconName` | One of your plugin's own icons, stored and sent as `<plugin id>:<name>` | `ctx.icons.name`, for an icon the plugin declared |
 
-- **The app's icons.** `AppIconName` lists the names of the app's icon catalog (`@opencode/ui/icons/catalog`), which `bun run generate` in `packages/plugin` copies into `packages/plugin/src/gui/icon-name.ts`. `src/icon-name.typecheck.ts` fails the typecheck when the two drift.
+- **The app's icons.** `AppIconName` lists the names of the app's icon catalog (`@openrho/ui/icons/catalog`), which `bun run generate` in `packages/plugin` copies into `packages/plugin/src/gui/icon-name.ts`. `src/icon-name.typecheck.ts` fails the typecheck when the two drift.
 - **Your own icons.** Artwork that only your plugin shows stays out of the app's catalog. Keep each SVG file in the plugin's folder, declare it in `Plugin.define({ icons })` with a `?raw` import, and read its name from `ctx.icons`. The host registers the artwork before setup and withdraws it with the plugin. A value that is not an SVG document fails the plugin when it starts.
 - **Draw for the host.** The document's `viewBox` frames the drawing, and the host scales it to the place that shows it: draw on the app's 16px grid. Draw with `currentColor`, so the icon takes the color of that place, such as a pill's `tone` or a menu row's muted icon color.
 - **Motion.** A drawing may move with SVG animation elements (`animate`, `animateTransform`). Every place that shows the icon moves in step, and the animation goes on while the host renders that place again, for example when a pill's `show` runs again. Under the user's reduced motion setting the host holds every icon on its first frame, so make that frame the resting drawing. An icon that no place shows costs nothing.
 - **Stored names.** A name is a plain string. A composer note or quote keeps it with the draft and the sent message, and a closed tab keeps it in the session's layout. While the plugin that declared the icon is not active, the icon draws nothing and keeps its size.
-- **In the app.** `Icon` from `@opencode/ui/icon` draws a plugin's icon by the same name, so every part of the app that takes an icon name shows it. App code with artwork of its own registers it with `registerIcons` from `@opencode/ui/icons/registry`.
+- **In the app.** `Icon` from `@openrho/ui/icon` draws a plugin's icon by the same name, so every part of the app that takes an icon name shows it. App code with artwork of its own registers it with `registerIcons` from `@openrho/ui/icons/registry`.
 
 The goal plugin declares the glyphs of its composer pill, one for each goal status. The active one moves:
 
 <!-- source: src/goal/index.ts -->
 
 ```ts
-import { Plugin } from "@opencode/plugin/gui"
+import { Plugin } from "@openrho/plugin/gui"
 import en from "./i18n/en"
 import active from "./icons/active.svg?raw"
 import complete from "./icons/complete.svg?raw"
@@ -352,6 +352,7 @@ to the displayed repository or worktree instead of adding a second menu item.
 | `ctx.toast`                  | `Toasts`                                                                           | Toasts that close when the plugin goes away                      |
 | `ctx.tabs`                   | `Tabs`                                                                             | The shell's tab strip: list, open, show, move and close tabs     |
 | `ctx.attention`              | `Attention`                                                                        | System notifications and sounds, per the user's settings         |
+| `ctx.voice`                  | `Voice \| undefined`                                                               | The question box listens; reads answers aloud (desktop)          |
 | `ctx.commands`               | `Commands`                                                                         | Runs a published or app command, as the palette does             |
 | `ctx.links`                  | `Links`                                                                            | Opens a local link, or checks it exists, with the best handler   |
 | `ctx.embeds`                 | `Embeds`                                                                           | Shows a web page the main entry created                          |
@@ -371,13 +372,13 @@ to the displayed repository or worktree instead of adding a second menu item.
 | `ctx.serverEndpoints` (main) | `ServerEndpoints`                                                                  | URL and credentials of a server the windows use                  |
 | `ctx.windows` (main)         | `Windows`                                                                          | The app's main windows                                           |
 | `ctx.embeds` (main)          | `Embeds`                                                                           | `create(view, window)` places a web page                         |
-| `ctx.cli` (main)             | `Cli`                                                                              | The opencode CLI the app runs                                    |
+| `ctx.cli` (main)             | `Cli`                                                                              | The openrho CLI the app runs                                    |
 
 ### Contracts
 
-The contracts `file`, `review` and `browser` publish with the SDK as `@opencode/plugin/gui/<name>`. Read one with `ctx.use`.
+The contracts `file`, `review` and `browser` publish with the SDK as `@openrho/plugin/gui/<name>`. Read one with `ctx.use`.
 
-The desktop `Browser` contract (`@opencode/plugin/gui/browser`) can return a handle to a new tab in the session on screen:
+The desktop `Browser` contract (`@openrho/plugin/gui/browser`) can return a handle to a new tab in the session on screen:
 `const id = await browser.experimental.open(session, url)`, then `await browser.experimental.close(id)` from the same
 plugin instance. Experimental: may change without compatibility guarantees. `experimental.open` resolves once the tab
 exists, also while its page still loads or after its load failed, which the tab itself shows; it rejects, and leaves no
@@ -388,19 +389,19 @@ when the agent uses the tab. `close` returns true only for a tab closed now; a p
 
 ### Built-in only
 
-`@opencode/plugin/gui/builtin` holds what only the built-ins use. It is never published and is not in the modules a plugin bundle may require; a public SDK module never imports it.
+`@openrho/plugin/gui/builtin` holds what only the built-ins use. It is never published and is not in the modules a plugin bundle may require; a public SDK module never imports it.
 
-| Export                                                  | What it adds                                                                                   |
-| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `onIdle(fn)`                                            | Runs work while the main thread is idle, e.g. a lazy chunk's preload                           |
-| `BuiltinPanel`, `BuiltinPanelTab`                       | `legacy` stored keys of a panel; `first` and stable `dom` ids of a tab                         |
-| `BuiltinCommand`                                        | `follows`: share another command's shortcut inside `scope`                                     |
-| `BuiltinAppLink`                                        | Review a person's activation of an application link in the desktop conversation                |
-| `BuiltinPromptGate`                                     | Work the host waits for, for at most one second, before it sends a prompt or a command         |
-| `BuiltinStore`, `BuiltinStoreFrom`                      | Window stores imported from parts of the app's own keys                                        |
+| Export                                                  | What it adds                                                                                     |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `onIdle(fn)`                                            | Runs work while the main thread is idle, e.g. a lazy chunk's preload                             |
+| `BuiltinPanel`, `BuiltinPanelTab`                       | `legacy` stored keys of a panel; `first` and stable `dom` ids of a tab                           |
+| `BuiltinCommand`                                        | `follows`: share another command's shortcut inside `scope`                                       |
+| `BuiltinAppLink`                                        | Review a person's activation of an application link in the desktop conversation                  |
+| `BuiltinPromptGate`                                     | Work the host waits for, for at most one second, before it sends a prompt or a command           |
+| `BuiltinStore`, `BuiltinStoreFrom`                      | Window stores imported from parts of the app's own keys                                          |
 | `builtinContext(ctx)`                                   | `ctx.desktop.forceFocus`, `ctx.locale.setDirection`, `ctx.provideFor` for per-consumer contracts |
-| `builtinMainContext(ctx)`, `MainStoreFrom`, `Lifecycle` | Main stores imported from settings files or other namespaces, and `lifecycle.restart(handoff)` |
-| `builtinCatalog(catalog)`, `BuiltinCatalog`             | Locales other than English as loaders, loaded when the user picks the locale                   |
+| `builtinMainContext(ctx)`, `MainStoreFrom`, `Lifecycle` | Main stores imported from settings files or other namespaces, and `lifecycle.restart(handoff)`   |
+| `builtinCatalog(catalog)`, `BuiltinCatalog`             | Locales other than English as loaders, loaded when the user picks the locale                     |
 
 Each registry token has the same id as the public one, so the host reads every item through it. The host builds every context with the built-in members; `builtinContext` and `builtinMainContext` only type them. A plugin bundle's catalog holds every locale inline, and the host rejects a bundle whose catalog has a loader.
 
@@ -460,12 +461,12 @@ const act = (name: "check" | "install") =>
   dispatchWindow({ type: "action.requested", action: name, available: state() !== undefined })
 ```
 
-The pairing settings page waits for its main side only where it needs it. Pairing codes come from the local server's `ServerRef`, so they never wait for main; remote access and the display setting render only while main is active, so the page never offers a switch that cannot answer:
+The pairing settings page waits for its main side only where it needs it. Pairing codes come from the local server's `ServerRef`, so they never wait for main; Tailscale and the display setting render only while main is active, so the page never offers a switch that cannot answer:
 
 <!-- source: src/pairing/page.tsx#main -->
 
 ```tsx
-// Remote access and the display setting need pairing's main side; codes come from the server, so they never wait.
+// Tailscale and the display setting need pairing's main side; codes come from the server, so they never wait.
 const main = () => {
   const live = props.pairing()
 
@@ -484,7 +485,7 @@ Desktop windows load storage over IPC; the web reads it synchronously. A read be
 | `ctx.storage.store(key, options)`       | window `value`: undefined until loaded                          | When opened; for runtime keys |
 | main `ctx.storage.store(key, options)`  | `value`: always defined                                         | Synchronously                 |
 
-A public `from` names older keys of the same storage. Built-ins also import parts of the app's own keys, which they replaced: `BuiltinStore.global` and `BuiltinStore.session` from `@opencode/plugin/gui/builtin` take `{ key, sessions?, pick }`, and `builtinMainContext(ctx).storage` takes main's older homes.
+A public `from` names older keys of the same storage. Built-ins also import parts of the app's own keys, which they replaced: `BuiltinStore.global` and `BuiltinStore.session` from `@openrho/plugin/gui/builtin` take `{ key, sessions?, pick }`, and `builtinMainContext(ctx).storage` takes main's older homes.
 
 Review imports one session's slice of an app key that holds every session:
 
@@ -556,15 +557,15 @@ A built-in always runs, whatever setting is saved under its id, so Extensions â€
 
 ## Build your first plugin
 
-Pairing connects another device to this machine's server from anywhere, and keeps the display awake. It is small and uses both processes: a main entry that turns on remote access through the CLI and owns a power-save blocker, and a window entry that adds a settings page and a command. The window asks the local server for its remote address and pairing codes through `ctx.servers`: that server's `ServerRef` is already authenticated in the window, so its credentials never leave main. Each block below is its shipping source.
+Pairing connects another device to this machine's server over Tailscale or an address of the person's own, and keeps the display awake. (The way through the RHOBEAR account needs no plugin: the server dials out itself.) It is small and uses both processes: a main entry that runs Tailscale's commands and owns a power-save blocker, and a window entry that adds a settings page and a command. The window asks the local server for its addresses and pairing codes through `ctx.servers`: that server's `ServerRef` is already authenticated in the window, so its credentials never leave main. Each block below is its shipping source.
 
-1. **Define the contract.** `contract.ts` holds the tokens other code may import, here the Ipc between pairing's main and window entries. It carries only what needs the main process: remote access, a setting of the background service, and the display sleep blocker. The schemas type both sides and encode every value.
+1. **Define the contract.** `contract.ts` holds the tokens other code may import, here the Ipc between pairing's main and window entries. It carries only what needs the main process: Tailscale's own commands, a new password for the background service, and the display sleep blocker. The schemas type both sides and encode every value.
 
 <!-- source: src/pairing/contract.ts -->
 
 ```ts
 import { Schema } from "effect"
-import { Ipc } from "@opencode/plugin/gui"
+import { Ipc } from "@openrho/plugin/gui"
 
 /** What main learned about Tailscale on this machine, as the pairing dialog reads it. */
 export const TailscaleStep = Schema.Union([
@@ -577,20 +578,14 @@ export const TailscaleStep = Schema.Union([
 ])
 
 /**
- * Turns on remote access and keeps this machine's display awake while another device uses it. The window asks the
- * local server for its remote address and pairing codes through its own `ServerRef`; remote access, which changes
- * the background service's settings through the CLI, and the display sleep blocker need the main process.
+ * Keeps this machine's display awake, gives the background service a new password, and sets Tailscale up. The window
+ * asks the local server for pairing codes through its own `ServerRef`; these need the main process.
  */
 export const Pairing = Ipc.define({
   id: "pairing",
   methods: {
-    /** Whether remote access is on: the background service serves an OpenTunnel address. */
-    remote: { output: Schema.Boolean },
-    /**
-     * Turns remote access on or off, then starts the background service again. Turning it on the first time creates
-     * the tunnel, which can take a minute.
-     */
-    setRemote: { input: Schema.Boolean },
+    /** Gives the background service a new password and starts it again: whoever knew the old one is out. */
+    resetPassword: {},
     /** Whether main holds the display sleep blocker. */
     screenActive: { output: Schema.Boolean },
     /** Holds or releases the display sleep blocker, and remembers the choice. */
@@ -611,7 +606,7 @@ export const Pairing = Ipc.define({
 
 ```ts
 import { Schema } from "effect"
-import { Plugin, Store } from "@opencode/plugin/gui"
+import { Plugin, Store } from "@openrho/plugin/gui"
 import en from "./i18n/en"
 import pair from "./icons/pair.svg?raw"
 
@@ -625,7 +620,7 @@ export default Plugin.define({
 })
 ```
 
-3. **Provide it from main.** Whether main keeps the display awake is a main store, read synchronously and imported once from the key the desktop kept it under before; a built-in names that older home through `builtinMainContext`. Remote access runs `rho service` through `ctx.cli`, one command at a time through the machine in `main-machine.ts`, with the same `createDispatch` loop as the settings page: a read stops when its caller goes away, a change goes on when the window closes, and every command has a timeout, so a hung one never holds the queue. `ctx.onCleanup` disposes the machine, which releases the blocker.
+3. **Provide it from main.** Whether main keeps the display awake is a main store, read synchronously and imported once from the key the desktop kept it under before; a built-in names that older home through `builtinMainContext`. A new password runs `rho service` through `ctx.cli` and Tailscale its own binary, one command at a time through the machine in `main-machine.ts`, with the same `createDispatch` loop as the settings page: a read stops when its caller goes away, a change goes on when the window closes, and every command has a timeout, so a hung one never holds the queue. `ctx.onCleanup` disposes the machine, which releases the blocker.
 
 <!-- source: src/pairing/main.ts -->
 
@@ -633,8 +628,8 @@ export default Plugin.define({
 import { execFile } from "node:child_process"
 import { powerSaveBlocker } from "electron"
 import { Schema } from "effect"
-import { builtinMainContext } from "@opencode/plugin/gui/builtin"
-import type { Plugin } from "@opencode/plugin/gui/main"
+import { builtinMainContext } from "@openrho/plugin/gui/builtin"
+import type { Plugin } from "@openrho/plugin/gui/main"
 import { Pairing } from "./contract"
 import { createDispatch } from "./dispatch"
 import {
@@ -649,7 +644,7 @@ import { parseTailscaleCheck, parseTailscaleError, parseTailscaleLogin, parseTai
 import type { TailscaleStep } from "./machine"
 
 type Waiter = {
-  resolve: (value: boolean | TailscaleStep | undefined) => void
+  resolve: (value: TailscaleStep | undefined) => void
   reject: (error: Error) => void
 }
 
@@ -657,11 +652,12 @@ type Waiter = {
 const tailscaleCommand = process.platform === "win32" ? "tailscale.exe" : "tailscale"
 
 const setup: Plugin.MainSetup = (ctx) => {
+  const builtin = builtinMainContext(ctx)
   // Whether main keeps the display awake; stored before in the desktop's own settings namespace.
-  const stored = builtinMainContext(ctx).storage.store("keepScreenActive", {
+  const stored = builtin.storage.store("keepScreenActive", {
     schema: Schema.Boolean,
     initial: false,
-    from: { state: ["opencode.settings", "keepScreenActive"] },
+    from: { state: ["openrho.settings", "keepScreenActive"] },
   })
 
   const cli = ctx.cli
@@ -717,10 +713,9 @@ const setup: Plugin.MainSetup = (ctx) => {
       return waiter?.reject(new Error(effect.message))
     }
 
-    // Remote access is a setting of the background service, so it changes through the CLI the app runs, as with
-    // `opencode pair --remote`. The Tailscale commands run their own binary the same way, so no key of ours ever
-    // exists: the sign-up and the sign-in are Tailscale's. A hung command ends at its timeout, so the next one
-    // always runs.
+    // The password is a setting of the background service, so it changes through the CLI the app runs. The Tailscale
+    // commands run their own binary the same way, so no key of ours ever exists: the sign-up and the sign-in are
+    // Tailscale's. A hung command ends at its timeout, so the next one always runs.
     const attempt = effect.attempt
     const controller = new AbortController()
 
@@ -751,7 +746,7 @@ const setup: Plugin.MainSetup = (ctx) => {
 
     commands.set(attempt, controller)
     execFile(
-      cli.command[0] ?? "opencode",
+      cli.command[0] ?? "openrho",
       [...cli.command.slice(1), "service", ...effect.args],
       { signal: AbortSignal.any([ctx.signal, controller.signal]), timeout: effect.timeoutMs, windowsHide: true },
       (error, stdout, stderr) => {
@@ -764,13 +759,13 @@ const setup: Plugin.MainSetup = (ctx) => {
     )
   }
 
-  // Queues a command. A read stops when its caller goes away; a change goes on.
+  // Queues a command. A Tailscale one stops when its caller goes away; a new password goes on.
   const service = (request: ServiceRequest, signal?: AbortSignal) => {
     current.waiter += 1
     const waiter = current.waiter
     const cancel = () => dispatch({ type: "waiter.cancelled", waiter })
 
-    return new Promise<boolean | TailscaleStep | undefined>((resolve, reject) => {
+    return new Promise<TailscaleStep | undefined>((resolve, reject) => {
       waiters.set(waiter, { resolve, reject })
       signal?.addEventListener("abort", cancel, { once: true })
       dispatch({ type: "service.requested", waiter, request })
@@ -785,23 +780,17 @@ const setup: Plugin.MainSetup = (ctx) => {
     signal?: AbortSignal,
   ): Promise<TailscaleStep> =>
     service(request, signal).then((value) => {
-      // The machine answers service jobs with true or false and a closed main with undefined; a Tailscale command
-      // always answers with the state it parsed, so the other answers are failures the caller sees.
-      if (value === undefined || value === true || value === false)
-        throw new Error("Pairing tailscale command answered without a value")
+      // A Tailscale command always answers with the state it parsed, so no answer is a failure the caller sees.
+      if (value === undefined) throw new Error("Pairing tailscale command answered without a value")
 
       return value
     })
 
   if (stored.value) dispatch({ type: "screen.set", enabled: true, started: false })
   ctx.onCleanup(() => dispatch({ type: "disposed" }))
-
   ctx.provide(Pairing, {
-    remote: async (_, caller) => (await service({ kind: "get-remote" }, caller.signal)) === true,
-    // Changing the setting stops the service, and starting it again brings it back. A window that closes meanwhile
-    // does not cancel the change.
-    setRemote: async (enabled) => {
-      await service({ kind: "set-remote", enabled })
+    resetPassword: async () => {
+      await service({ kind: "reset-password" })
     },
     screenActive,
     setScreenActive: (enabled) => dispatch({ type: "screen.set", enabled, started: screenActive() }),
@@ -829,16 +818,22 @@ function tailscaleAnswer(command: string, error: Error | null, stdout: string): 
 export default setup
 ```
 
-4. **Write the window entry.** Pairing exists only on desktop, so setup returns at once on the web. The settings page is heavy, so it loads behind `lazy()` and compiles while the app idles; its search entries are indexed without mounting it. Its nav icon is pairing's own, by its name in `ctx.icons`. The page receives the desktop's own server, found through `ctx.servers` by `builtin`, `ctx.use(Pairing)`, and the stored pairing address. The search entries for remote access and the display setting, like the settings themselves, exist only while main answers (see `main` under [Live and failure handling](#live-and-failure-handling)).
+4. **Write the window entry.** Pairing exists only on desktop, so setup returns at once on the web. The settings page is heavy, so it loads behind `lazy()` and compiles while the app idles; its search entries are indexed without mounting it. Its nav icon is pairing's own, by its name in `ctx.icons`. The page receives the desktop's own server, found through `ctx.servers` by `builtin`, `ctx.use(Pairing)`, and the stored pairing address. The search entry for the display setting, like the setting itself, exist only while main answers (see `main` under [Live and failure handling](#live-and-failure-handling)).
 
 <!-- source: src/pairing/renderer.tsx -->
 
 ```tsx
 import { lazy, onCleanup, Suspense } from "solid-js"
-import { Command, SettingsPage, type Plugin } from "@opencode/plugin/gui"
-import { onIdle } from "@opencode/plugin/gui/builtin"
+import { Command, SettingsPage, type Plugin } from "@openrho/plugin/gui"
+import { onIdle } from "@openrho/plugin/gui/builtin"
 import { Pairing } from "./contract"
 import type definition from "./index"
+
+/** What the app's Pair a Phone place asks this page for. The way through the RHOBEAR account is the app's own. */
+const PLACES = {
+  "pair-tailscale": "tailscale",
+  "pair-address": "address",
+} as const
 
 const setup: Plugin.Setup<typeof definition> = (ctx) => {
   if (!ctx.desktop) return
@@ -874,17 +869,11 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     get entries() {
       const pairingEntry = { id: "pairing", title: ctx.t("title"), keywords: "pair device qr phone remote" }
 
-      // Remote access and the display setting exist only while pairing's main side answers.
+      // The display setting exists only while pairing's main side answers.
       if (pairing().status !== "active") return [pairingEntry]
 
       return [
         pairingEntry,
-        {
-          id: "settings-remote-access",
-          title: ctx.t("remote.title"),
-          description: ctx.t("remote.description"),
-          keywords: "internet tunnel opentunnel",
-        },
         {
           id: "settings-keep-screen-active",
           title: ctx.t("screenActive.title"),
@@ -893,9 +882,14 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
         },
       ]
     },
-    render: () => (
+    render: (view) => (
       <Suspense>
-        <Page server={local} pairing={pairing} address={address} />
+        <Page
+          server={local}
+          pairing={pairing}
+          address={address}
+          pair={view.target === "pair-tailscale" || view.target === "pair-address" ? PLACES[view.target] : undefined}
+        />
       </Suspense>
     ),
   })
@@ -904,7 +898,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     id: "open",
     title: ctx.t("command.title"),
     group: ctx.t("command.category.server"),
-    run: () => layout.settings("pairing"),
+    run: () => layout.settings("pair"),
   }))
 }
 
@@ -930,7 +924,10 @@ export const builtins = compose({
   updater: { ...updater, mainEntry: () => import("./updater/main") },
   ssh: { ...ssh, mainEntry: () => import("./ssh/main") },
   wsl: { ...wsl, mainEntry: () => import("./wsl/main") },
+  computers,
   "microsoft-office": microsoftOffice,
+  whiteboard,
+  "shape-it": modelEditor,
   sources,
   goal,
   "mcp-app": mcpApp,
@@ -956,7 +953,10 @@ export const builtins = compose({
   updater: { ...updater, windowEntry: eager(updaterRenderer) },
   ssh: { ...ssh, windowEntry: eager(sshRenderer) },
   wsl: { ...wsl, windowEntry: eager(wslRenderer) },
+  computers: { ...computers, windowEntry: eager(computersRenderer) },
   "microsoft-office": { ...microsoftOffice, windowEntry: eager(microsoftOfficeRenderer) },
+  whiteboard: { ...whiteboard, windowEntry: eager(whiteboardRenderer) },
+  "shape-it": { ...modelEditor, windowEntry: eager(modelEditorRenderer) },
   sources: { ...sources, windowEntry: eager(sourcesRenderer) },
   goal: { ...goal, windowEntry: eager(goalRenderer) },
   "mcp-app": { ...mcpApp, windowEntry: eager(mcpAppRenderer) },

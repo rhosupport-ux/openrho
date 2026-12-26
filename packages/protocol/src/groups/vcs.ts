@@ -1,11 +1,13 @@
-import { FileDiff } from "@opencode/schema/file-diff"
-import { Location } from "@opencode/schema/location"
-import { NonNegativeInt, PositiveInt, optional } from "@opencode/schema/schema"
-import { Vcs } from "@opencode/schema/vcs"
+import { FileDiff } from "@openrho/schema/file-diff"
+import { Location } from "@openrho/schema/location"
+import { NonNegativeInt, PositiveInt, optional } from "@openrho/schema/schema"
+import { Pushed } from "@openrho/schema/pushed"
+import { PullRequest } from "@openrho/schema/pull-request"
+import { Vcs } from "@openrho/schema/vcs"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 import { LocationQuery, locationQueryOpenApi } from "./location.js"
-import { ConflictError, InvalidRequestError, ServiceUnavailableError } from "../errors.js"
+import { ConflictError, ForbiddenError, InvalidRequestError, ServiceUnavailableError } from "../errors.js"
 
 const InitQuery = Schema.Struct({
   ...LocationQuery.fields,
@@ -24,6 +26,12 @@ const BranchesQuery = Schema.Struct({
   limit: Schema.NumberFromString.pipe(Schema.decodeTo(PositiveInt), Schema.optional),
 })
 
+const PullRequestQuery = Schema.Struct({
+  ...LocationQuery.fields,
+  state: Schema.optional(Schema.Literals(["open", "all"])).annotateKey({ description: "Defaults to open." }),
+  limit: Schema.NumberFromString.pipe(Schema.decodeTo(PositiveInt), Schema.optional),
+})
+
 const DiffQuery = Schema.Struct({
   ...LocationQuery.fields,
   mode: Vcs.Mode,
@@ -33,6 +41,37 @@ const DiffQuery = Schema.Struct({
 })
 
 export const VcsGroup = HttpApiGroup.make("server.vcs")
+  .add(
+    HttpApiEndpoint.get("vcs.pushed", "/api/vcs/pushed", {
+      query: Schema.Struct({
+        sessionID: Schema.optional(Schema.String).annotateKey({
+          description: "Only this chat, with what GitHub says of its pull requests now.",
+        }),
+      }),
+      success: Pushed.List,
+      error: ServiceUnavailableError,
+    }).annotateMerge(
+      OpenApi.annotations({
+        identifier: "vcs.pushed",
+        summary: "List pushed branches",
+        description:
+          "The branches agents pushed from their chats, as git wrote it down, with size and pull request. Without a session: every chat's, as last seen, without asking GitHub.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("vcs.openPullRequest", "/api/vcs/pushed", {
+      payload: Pushed.Open,
+      success: Pushed.Info,
+      error: [ForbiddenError, InvalidRequestError],
+    }).annotateMerge(
+      OpenApi.annotations({
+        identifier: "vcs.openPullRequest",
+        summary: "Open a pull request for a pushed branch",
+        description: "With the person's own gh, in their name. For the computer itself: no phone may call it.",
+      }),
+    ),
+  )
   .add(
     HttpApiEndpoint.post("vcs.init", "/api/vcs/init", {
       query: InitQuery,
@@ -120,6 +159,22 @@ export const VcsGroup = HttpApiGroup.make("server.vcs")
           summary: "VCS diff",
           description:
             "Diff HEAD to the working copy (working), the base merge-base to the working copy (branch), or the base merge-base to HEAD (committed). Omitting base preserves repository-default comparison; supplying it overrides the comparison without saving it.",
+        }),
+      ),
+  )
+  .add(
+    HttpApiEndpoint.get("vcs.pullRequest.list", "/api/vcs/pull-request", {
+      query: PullRequestQuery,
+      success: Location.response(PullRequest.List),
+      error: ServiceUnavailableError,
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "vcs.pullRequest.list",
+          summary: "List pull requests",
+          description:
+            "The pull requests of the location's GitHub repository, newest first, read with the person's own signed-in `gh`. `access` says why the list is empty when `gh` is missing or signed out, or the folder has no GitHub remote. 30 by default, 100 at most.",
         }),
       ),
   )

@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto"
+import { earlierName } from "../../shared/legacy-name"
+import { STATE_PREFIX } from "./keys"
 import { eq, sql } from "drizzle-orm"
 import type { Database } from "./database"
 import {
@@ -27,7 +29,7 @@ const referenced = (value: string) => sql`
 
 export function createDraftStore(
   db: Database,
-  input: { collectDelay?: number; onError?: (cause: unknown) => void } = {},
+  input: { collectDelay?: number; onError?: (cause: unknown) => void; prefix?: string } = {},
 ) {
   const gc = createDraftGc(db, input)
   const byKey = eq(document.key, sql.placeholder("key"))
@@ -49,6 +51,10 @@ export function createDraftStore(
         for (const [key, value] of batch) {
           if (value === null) {
             remove.run({ key })
+            // What a person removes does not live on under the earlier name.
+            const earlier = earlierName(key, input.prefix ?? STATE_PREFIX)
+
+            if (earlier) remove.run({ key: earlier })
             continue
           }
 

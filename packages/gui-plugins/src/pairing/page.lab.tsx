@@ -1,24 +1,44 @@
+import { Toast } from "@openrho/ui/toast"
 import { createMemo, Show } from "solid-js"
-import { PairingHost, pairingAddress, pairingRemote, pairingResponses } from "../../../lab/mocks/gui-plugins/pairing"
+import { PairingHost, pairingAddress, pairingFixture, pairingResponses } from "../../../lab/mocks/gui-plugins/pairing"
+import type { PairedDevices } from "./devices"
 import type { MainStatus } from "./machine"
 import PairingPage from "./page"
 
+const minute = 60_000
+
+/** Two phones and a browser, and phones from before the list. */
+const someDevices = (): PairedDevices => ({
+  devices: [
+    {
+      id: "pixel",
+      name: "Robin’s Pixel 9",
+      time: { paired: Date.now() - 40 * 24 * 60 * minute, used: Date.now() - 3 * minute },
+    },
+    {
+      id: "iphone",
+      name: "iPhone",
+      time: { paired: Date.now() - 2 * 24 * 60 * minute, used: Date.now() - 26 * 60 * minute },
+    },
+    { id: "edge", name: "Edge on Windows", time: { paired: Date.now() - 5 * minute } },
+  ],
+  older: { used: Date.now() - 5 * 60 * minute },
+})
+
 type Args = {
+  devices: boolean
   mainProcess: MainStatus["status"]
   localServer: boolean
-  remoteAccess: boolean
   keepScreenActive: boolean
   response: (typeof pairingResponses)[number]
-  codeLifetimeSeconds: number
 }
 
 function PairingLab(args: Args) {
   const fixture = createMemo(() =>
-    pairingRemote({
-      enabled: args.remoteAccess,
+    pairingFixture({
       screenActive: args.keepScreenActive,
       response: args.response,
-      expiresIn: args.codeLifetimeSeconds,
+      paired: args.devices ? someDevices() : undefined,
     }),
   )
 
@@ -37,6 +57,7 @@ function PairingLab(args: Args) {
             }}
             address={pairingAddress()}
           />
+          <Toast.Region />
         </PairingHost>
       )}
     </Show>
@@ -53,39 +74,57 @@ export default {
   title: "App/Plugins/Pairing",
   id: "plugins-pairing",
   args: {
+    devices: false,
     mainProcess: "active",
     localServer: true,
-    remoteAccess: true,
     keepScreenActive: false,
     response: "Normal",
-    codeLifetimeSeconds: 300,
   } satisfies Args,
   argTypes: {
     mainProcess: { control: "select", options: ["active", "pending", "inactive"] satisfies Args["mainProcess"][] },
     response: { control: "select", options: pairingResponses },
-    codeLifetimeSeconds: { control: { type: "range", min: 5, max: 300, step: 5 } },
   },
   parameters: {
     docs: {
       description: {
-        component:
-          "Desktop Pairing settings. Change a switch or open Pair device to exercise setup, refresh, copy and retry using local fixtures.",
+        component: "Desktop Pairing settings. The code itself stands in the app's Pair a Phone place.",
       },
     },
   },
 }
 
-/** Remote access is on, so Pair device shows the QR code at once. */
-export const RemoteOn = state()
+function PairPlaceLab(props: { way: "tailscale" | "address"; address?: string }) {
+  const mock = pairingFixture({})
 
-/** The first pairing turns remote access on, then shows the QR code once the tunnel connects. */
-export const FirstPairing = state({ remoteAccess: false })
+  return (
+    <PairingHost copy={mock.copy}>
+      <div class="or-pair">
+        <PairingPage
+          pair={props.way}
+          server={() => mock.server}
+          pairing={() => ({ status: "active", value: mock.client, generation: 1 })}
+          address={pairingAddress(props.address)}
+        />
+      </div>
+    </PairingHost>
+  )
+}
 
-/** Remote access cannot be turned on, so the dialog offers to try again. */
-export const SetupFails = state({ remoteAccess: false, response: "Remote change fails" })
+/** The app's Pair a Phone place through an address of one's own, before there is one. */
+export const PairAddress = { render: () => <PairPlaceLab way="address" /> }
 
-/** Pairing's main side is not running, so remote access cannot be turned on and pairing is unavailable. */
-export const WithoutMainProcess = state({ remoteAccess: false, mainProcess: "inactive" })
+/** With an address from an earlier pairing the place shows the code at once. */
+export const PairKnownAddress = {
+  render: () => <PairPlaceLab way="address" address="https://computer.example.com" />,
+}
+
+/** Tailscale is there and signed in, so its address and the code come without a word typed. */
+export const PairTailscale = { render: () => <PairPlaceLab way="tailscale" /> }
+
+export const Settings = state()
+
+/** Pairing's main side is not running, so pairing is unavailable. */
+export const WithoutMainProcess = state({ mainProcess: "inactive" })
 
 /** The display sleep setting cannot be read at first; after the retries, Try again reads it and the switch stays enabled. */
 export const ScreenSettingFails = state({ response: "Screen read fails" })
@@ -96,14 +135,10 @@ export const WithoutLocalServer = state({ localServer: false })
 
 export const ScreenAwake = state({ keepScreenActive: true })
 
-export const RemoteSettingFails = state({ remoteAccess: false, response: "Remote read fails" })
-
 export const ScreenChangeFails = state({ keepScreenActive: true, response: "Screen change fails" })
 
-export const TunnelConnecting = state({ response: "Tunnel connects slowly" })
+/** Remove opens a dialog that can change the password too. Older phones go together. */
+export const Devices = state({ devices: true })
 
-export const CodeRequestFails = state({ response: "Code request fails" })
-
-export const CopyFails = state({ response: "Copy fails" })
-
-export const ExpiringCode = state({ codeLifetimeSeconds: 5 })
+/** The first Remove fails and the device stays; trying again removes it. */
+export const RemoveFails = state({ devices: true, response: "Remove fails" })

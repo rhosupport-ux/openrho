@@ -65,7 +65,7 @@ export type Promotion = { readonly factor: number; readonly until: string }
 /** What a model is on offer at: free, or a share of its price off, until a day when that ends. */
 export type Offer = { readonly free: boolean; readonly off: number; readonly until?: string }
 
-/** A model's offer: free for good (OpenCode's free models), or a promotion models.dev lists for it. */
+/** A model's offer: free for good (OpenRho's free models), or a promotion models.dev lists for it. */
 export function offerOf(model: {
   readonly provider: { readonly id: string }
   readonly cost?: { readonly input: number }

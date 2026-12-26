@@ -9,30 +9,32 @@ import {
   type VideoAspectRatio,
   type VideoModel,
   type VideoStatus,
-} from "@opencode/ai/effect"
+} from "@openrho/ai/effect"
 import type {
   DecisionRequest,
   DecisionResult,
   ImageRequest,
   ImageResult,
+  ImageFile,
   VideoRequest,
-} from "@opencode/schema/generate"
-import { Money } from "@opencode/schema/money"
-import { SessionID } from "@opencode/schema/session-id"
+} from "@openrho/schema/generate"
+import { Money } from "@openrho/schema/money"
+import { SessionID } from "@openrho/schema/session-id"
 import { absurd, Context, Effect, Layer, Schema, Stream } from "effect"
 import { HttpClient } from "effect/http"
-import { makeLocationNode } from "@opencode/util/effect/app-node"
+import { makeLocationNode } from "@openrho/util/effect/app-node"
 import { AIHttpClient, aiClient, aiHttpClient } from "./effect/app-node-platform.js"
 import { Integration } from "./integration.js"
 import { ModelResolver } from "./model-resolver.js"
 import { Model } from "./model.js"
-import { Provider } from "@opencode/schema/provider"
+import { Provider } from "@openrho/schema/provider"
 import { ModelRetry } from "./model-retry.js"
 import { ProviderStanding } from "./provider-standing.js"
 
 export interface TextInput {
   readonly prompt: string
   readonly model?: Model.Ref
+  readonly images?: readonly ImageFile[]
 }
 
 export interface VideoInput {
@@ -134,7 +136,7 @@ export interface Interface {
   }
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/Generate") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/Generate") {}
 
 export const layer = Layer.effect(
   Service,
@@ -152,11 +154,31 @@ export const layer = Layer.effect(
       if (!resolved && input.model) return yield* missing(input.model, "chat")
       if (!resolved)
         return yield* new UnavailableError({ message: "No model specified and no supported model is available" })
+      if (input.images?.length && !resolved.capabilities.input.includes("image"))
+        return yield* new UnsupportedModelError({
+          providerID: resolved.ref.providerID,
+          modelID: resolved.ref.id,
+          capability: "image",
+          message: `${resolved.ref.providerID}/${resolved.ref.id} cannot see images`,
+        })
       const response = yield* llm
         .generate(
           ai.request({
             model: resolved.model,
-            prompt: input.prompt,
+            ...(input.images?.length
+              ? {
+                  messages: [
+                    Message.user([
+                      { type: "text" as const, text: input.prompt },
+                      ...input.images.map((image) => ({
+                        type: "media" as const,
+                        media: Media.base64(image.data, image.mime),
+                        ...(image.name ? { filename: image.name } : {}),
+                      })),
+                    ]),
+                  ],
+                }
+              : { prompt: input.prompt }),
             // Gateways require session attribution even for a stateless call; no Session is stored.
             http: { headers: { "x-openrho-session": SessionID.create() } },
           }),
@@ -346,7 +368,7 @@ function resolutionError(ref: Model.Ref | undefined, type: Model.Type, error: Mo
         providerID: ref.providerID,
         modelID: ref.id,
         capability: type,
-        message: `${ref.providerID}/${ref.id} has no ${type} API opencode can call (package ${error.package})`,
+        message: `${ref.providerID}/${ref.id} has no ${type} API openrho can call (package ${error.package})`,
       })
     case "SessionRunnerModel.ModelConfigurationError":
     case "SessionRunnerModel.ModelInitializationError":

@@ -1,7 +1,7 @@
 //! Terminal picker for the current session.
 
 use super::{Inner, Page, Row, RowState, Tab};
-use opencode_api::generated::PersistentPtyInfo;
+use openrho_api::generated::PersistentPtyInfo;
 
 use crate::prelude::*;
 

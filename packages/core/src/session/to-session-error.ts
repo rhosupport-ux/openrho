@@ -1,9 +1,10 @@
-import { AIError, ToolFailure } from "@opencode/ai/effect"
-import { Tool } from "@opencode/schema/tool"
-import { GoRefusal } from "@opencode/schema/go-refusal"
-import { SessionError } from "@opencode/schema/session-error"
+import { AIError, ToolFailure } from "@openrho/ai/effect"
+import { Tool } from "@openrho/schema/tool"
+import { GoRefusal } from "@openrho/schema/go-refusal"
+import { NotServed } from "@openrho/schema/not-served"
+import { SessionError } from "@openrho/schema/session-error"
 import { PlatformError } from "effect"
-import { AppProcess } from "@opencode/util/process"
+import { AppProcess } from "@openrho/util/process"
 import { Environment } from "../environment/index.js"
 import { EnvironmentPath } from "../environment/path.js"
 import { Machine } from "../machine/index.js"
@@ -13,6 +14,7 @@ import { Integration } from "../integration.js"
 import { AgentNotFoundError, StepFailedError } from "./error.js"
 import { ModelResolver } from "../model-resolver.js"
 import { ModelRetry } from "../model-retry.js"
+import { FreeChat } from "../rho/free-chat.js"
 import { Workspace } from "../workspace.js"
 import { SessionRunnerModel } from "./runner/model.js"
 
@@ -35,13 +37,15 @@ const tokenSharingMessages = {
     "This ChatGPT connection isn't authorized for this request. Reconnect to ChatGPT or choose another connection.",
 }
 
-const FREE_USAGE_LIMIT_MESSAGE =
-  "Free usage limit reached. Connect a provider or switch models to keep going."
+const FREE_USAGE_LIMIT_MESSAGE = "Free usage limit reached. Connect a provider or switch models to keep going."
 const BUDGET_LIMIT_MESSAGE = "Workspace usage limit reached. Model use is paused until the limit resets."
 const MODEL_BUDGET_LIMIT_MESSAGE = "You've reached the spend limit for this model. Switch models to keep going."
 
 export function toSessionError(cause: unknown): SessionError.Error {
   if (cause instanceof AIError) {
+    // RHOBEAR's answer for a model that cannot be served: its own words say more than any status.
+    const notServed = NotServed.decode(cause.reason.body)
+    if (notServed) return { ...providerError("provider.not-served", cause.reason), message: notServed.message }
     // ChatGPT's usage limit arrives in HTTP and stream errors alike, whatever their reason, so its code decides the type.
     if (cause.reason.body?.includes("subscription_sharing_usage_limit_exceeded"))
       return providerError("provider.chatgpt-limit", cause.reason)
@@ -51,15 +55,16 @@ export function toSessionError(cause: unknown): SessionError.Error {
       case "RateLimit":
         return providerError("provider.rate-limit", cause.reason)
       case "Authentication":
-        // OpenCode Console refuses a lapsed, paused or ended Go subscription with 403 and says why in its metadata,
+        // Upstream Console refuses a lapsed, paused or ended Go subscription with 403 and says why in its metadata,
         // so it reads as Go's standing, not as a credential to replace.
         if (cause.reason.http?.status === 403) {
           const refusal = GoRefusal.decode(cause.reason.body)
           if (refusal?.reason !== undefined && refusal.workspace !== undefined)
             return providerError("provider.go-access", cause.reason)
         }
-        return providerError("provider.auth", cause.reason)
+        return cause.reason.http?.status === 401 ? rejected(cause.reason) : providerError("provider.auth", cause.reason)
       case "QuotaExceeded":
+        if (FreeChat.refusedFree(cause.reason.body)) return providerError("provider.rho-free-chat", cause.reason)
         if (cause.reason.body?.includes("FreeUsageLimitError"))
           return { ...providerError("provider.free-limit", cause.reason), message: FREE_USAGE_LIMIT_MESSAGE }
         if (cause.reason.body?.includes("BudgetLimitError")) return budgetLimit(cause.reason)
@@ -75,6 +80,7 @@ export function toSessionError(cause: unknown): SessionError.Error {
       case "InvalidProviderOutput":
         return providerError("provider.invalid-output", cause.reason)
       case "InvalidRequest":
+        if (FreeChat.refusedFree(cause.reason.body)) return providerError("provider.rho-free-chat", cause.reason)
         return providerError("provider.invalid-request", cause.reason)
       case "UnsupportedOperation":
         return providerError("provider.unsupported-operation", cause.reason)
@@ -131,19 +137,31 @@ export function contentFilterError(summary: string, detail: string | undefined):
   return { type: "provider.content-filter", message: detail ? `${summary}: ${detail}` : summary }
 }
 
-// OpenCode Console names what a refusing budget covers, in its envelope's metadata or, for Google clients, ErrorInfo.
+// Upstream Console names what a refusing budget covers, in its envelope's metadata or, for Google clients, ErrorInfo.
 function budgetLimit(reason: AIError["reason"]): SessionError.Error {
   if (/"coverage"\s*:\s*"models"/.test(reason.body ?? ""))
     return { ...providerError("provider.model-budget-limit", reason), message: MODEL_BUDGET_LIMIT_MESSAGE }
   return { ...providerError("provider.budget-limit", reason), message: BUDGET_LIMIT_MESSAGE }
 }
 
-// OpenCode Console names the Go limit that refused the request (5 hour, weekly or monthly) in its envelope's metadata.
+// Upstream Console names the Go limit that refused the request (5 hour, weekly or monthly) in its envelope's metadata.
 function goLimit(reason: AIError["reason"]): SessionError.Error {
   const name = /"limitName"\s*:\s*"([^"]+)"/.exec(reason.body ?? "")?.[1]
   return {
     ...providerError("provider.go-limit", reason),
     message: `${name ? `${name} ` : ""}usage limit reached. Switch models or check your provider’s usage settings.`,
+  }
+}
+
+// Providers word a rejected key in ways that don't say so ("User is not authorized to access this resource"). ChatGPT's
+// own codes already have words that say what to do.
+function rejected(reason: AIError["reason"]): SessionError.Error {
+  const error = providerError("provider.auth", reason)
+  if (error.message !== reason.message) return error
+  const host = reason.http && URL.parse(reason.http.url)?.hostname
+  return {
+    ...error,
+    message: `${host || "The provider"} rejected the key or sign-in on this computer. Paste a new key, or pick another model.`,
   }
 }
 

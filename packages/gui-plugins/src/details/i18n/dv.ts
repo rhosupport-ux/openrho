@@ -55,9 +55,6 @@ export default {
   "mcp.error.status": "ކަނެކްޝަން ނާކާމިޔާބުވެއްޖެ",
   "mcp.error.actionLabel": "⁨{{name}}⁩ ގެ ތަފްޞީލު",
   "mcp.signIn.open": "⁨{{name}}⁩ އަށް ސައިން އިން ވާ",
-  "mcp.signIn.description":
-    "⁨{{name}}⁩ އަށް ސައިން އިން ވުމަށް ތިބާގެ ބްރައުޒަރ ހުޅުވޭނެއެވެ. OpenRho ހިނގާ މެޝިނަށް އެ ބްރައުޒަރ ނުގުޅެން ނަމަ، ރީޑައިރެކްޓް ކުރެވުނު URL ތިރީގައި ޕޭސްޓް ކުރާށެވެ.",
-  "mcp.signIn.waiting": "ހުއްދައަށް އިންތިޒާރުކުރަމުން…",
   "mcp.signIn.failed": "ހުއްދަ ދިނުން ނާކާމިޔާބު: ⁨{{error}}⁩",
   "mcp.signIn.expired": "އޮތޯރިޒޭޝަންގެ މުއްދަތު ހަމަވެއްޖެ",
   "mcp.signIn.openBrowser": "ބްރައުޒަރ ހުޅުވާ",

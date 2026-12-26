@@ -90,10 +90,10 @@ describe("Model.Info", () => {
     expect(() => Schema.decodeUnknownSync(Provider.Compaction)({ type: "automatic" })).toThrow()
   })
 
-  test("uses practical token limits for unknown models", () => {
+  test("an unknown model has unknown limits, not made-up ones", () => {
     const model = Model.Info.default(Provider.ID.make("custom"), Model.ID.make("gpt-5.6"))
 
-    expect(model.limit).toEqual({ context: 200_000, output: 32_000 })
+    expect(model.limit).toEqual({ context: 0, output: 0 })
   })
 })
 

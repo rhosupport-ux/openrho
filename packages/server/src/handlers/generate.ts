@@ -1,8 +1,8 @@
-import { Generate } from "@opencode/core/generate"
-import { VideoGeneration } from "@opencode/core/video-generation"
-import { Location } from "@opencode/core/location"
-import { LocationServiceMap } from "@opencode/core/location-service-map"
-import { AbsolutePath } from "@opencode/core/schema"
+import { Generate } from "@openrho/core/generate"
+import { VideoGeneration } from "@openrho/core/video-generation"
+import { Location } from "@openrho/core/location"
+import { LocationServiceMap } from "@openrho/core/location-service-map"
+import { AbsolutePath } from "@openrho/core/schema"
 import {
   VideoNotFoundError,
   InvalidRequestError,
@@ -10,10 +10,10 @@ import {
   ProviderRequestError,
   ServiceUnavailableError,
   UnsupportedModelError,
-} from "@opencode/protocol/errors"
-import type { DecisionRequest, VideoID, ImageRequest, VideoRequest } from "@opencode/schema/generate"
-import { Global } from "@opencode/util/global"
-import { Model } from "@opencode/schema/model"
+} from "@openrho/protocol/errors"
+import type { DecisionRequest, VideoID, ImageRequest, VideoRequest } from "@openrho/schema/generate"
+import { Global } from "@openrho/util/global"
+import { Model } from "@openrho/schema/model"
 import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import { Api } from "../api"

@@ -1,15 +1,15 @@
-import type { SessionMessageAssistant, SessionMessageAssistantTool, SessionMessageInfo } from "@opencode/client/promise"
-import { SourcesProvider } from "@opencode/session-ui/context/sources"
-import type { SessionDocument } from "@opencode/session-ui/document"
-import { turnMessages, turnSources } from "@opencode/session-ui/sources"
-import type { SiteIconMode } from "@opencode/session-ui/sources/experiment"
-import { SourcesPanel } from "@opencode/session-ui/sources/panel"
-import { SourcesTitle } from "@opencode/session-ui/sources/title"
-import { CURRENT_SESSION_ID, LAB_MODEL, LAB_TIME } from "@opencode/session-ui/lab"
-import { timelinePresets } from "@opencode/session-ui/timeline/detail"
-import { Icon } from "@opencode/ui/icon"
-import { IconButton } from "@opencode/ui/icon-button"
-import { Tabs } from "@opencode/ui/tabs"
+import type { SessionMessageAssistant, SessionMessageAssistantTool, SessionMessageInfo } from "@openrho/client/promise"
+import { SourcesProvider } from "@openrho/session-ui/context/sources"
+import type { SessionDocument } from "@openrho/session-ui/document"
+import { turnMessages, turnSources } from "@openrho/session-ui/sources"
+import type { SiteIconMode } from "@openrho/session-ui/sources/experiment"
+import { SourcesPanel } from "@openrho/session-ui/sources/panel"
+import { SourcesTitle } from "@openrho/session-ui/sources/title"
+import { CURRENT_SESSION_ID, LAB_MODEL, LAB_TIME } from "@openrho/session-ui/lab"
+import { timelinePresets } from "@openrho/session-ui/timeline/detail"
+import { Icon } from "@openrho/ui/icon"
+import { IconButton } from "@openrho/ui/icon-button"
+import { Tabs } from "@openrho/ui/tabs"
 import { createEffect, createMemo, on, onCleanup, Show, type ParentProps } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -247,7 +247,7 @@ function Sources(props: SourcesArgs) {
     <SourcesProvider enabled icons={props.icons} onOpen={() => setState("panel", true)}>
       <SessionPreview
         title="Who makes the 10,000 checkboxes thing?"
-        description="opencode · sources"
+        description="openrho · sources"
         document={value()}
         timelineDetail={timelineDetail}
         side={
@@ -319,7 +319,7 @@ function Side(props: ParentProps<{ turn: Turn; expand: boolean; count: number; o
 }
 
 export default {
-  title: "OpenCode/Session/Sources",
+  title: "OpenRho/Session/Sources",
   id: "session-sources",
   render: (args: SourcesArgs) => <Sources {...args} />,
   args: { turn: "three", icons: "letters", panel: false, expand: false },

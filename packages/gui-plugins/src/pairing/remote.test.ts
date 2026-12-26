@@ -1,27 +1,10 @@
 import { expect, test } from "bun:test"
-import { localPort, parseAddress, remoteAddress } from "./remote"
-
-test.each([
-  [
-    "the tunnel among the server's own addresses",
-    [
-      "http://127.0.0.1:49374",
-      "http://192.168.10.248:49374",
-      "http://100.87.251.43:49374",
-      "https://cbf8424f2044b16d.vcybm3xt4hhu.opentunnel.xyz",
-    ],
-    "https://cbf8424f2044b16d.vcybm3xt4hhu.opentunnel.xyz",
-  ],
-  ["nothing while the tunnel is off or still connecting", ["http://127.0.0.1:49374", "http://192.168.10.248:49374"], undefined],
-  ["nothing from a malformed address", ["not a url"], undefined],
-])("remote address: %s", (_, urls, expected) => {
-  expect(remoteAddress(urls)).toBe(expected)
-})
+import { localPort, parseAddress } from "./remote"
 
 test.each([
   ["the local HTTP port the server listens on", ["http://127.0.0.1:49374", "http://192.168.10.248:49374"], 49374],
   ["the plain HTTP default as 80", ["http://127.0.0.1"], 80],
-  ["nothing from a LAN or tunnel address alone", ["http://192.168.10.248:49374"], undefined],
+  ["nothing from a LAN address alone", ["http://192.168.10.248:49374"], undefined],
   ["nothing from a malformed address", ["not a url"], undefined],
 ])("local port: %s", (_, urls, expected) => {
   expect(localPort(urls)).toBe(expected)
@@ -30,8 +13,8 @@ test.each([
 test.each([
   ["an HTTPS origin", "https://computer.example.com", "https://computer.example.com"],
   ["without trailing slashes", "https://computer.example.com//", "https://computer.example.com"],
-  ["with its port and path", " https://proxy.example:8443/opencode/ ", "https://proxy.example:8443/opencode"],
-  ["an empty field as remote access", "  ", undefined],
+  ["with its port and path", " https://proxy.example:8443/openrho/ ", "https://proxy.example:8443/openrho"],
+  ["an empty field as none", "  ", undefined],
 ])("pairing address: %s", (_, value, expected) => {
   expect(parseAddress(value)).toEqual({ address: expected })
 })

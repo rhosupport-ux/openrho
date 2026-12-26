@@ -1,4 +1,4 @@
-import { motionTuning } from "@opencode/ui/motion-tuning"
+import { motionTuning } from "@openrho/ui/motion-tuning"
 import { createSignal } from "solid-js"
 import { createStore } from "solid-js/store"
 

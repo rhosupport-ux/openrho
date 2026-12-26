@@ -1,9 +1,9 @@
 import { Context, Layer, Schema } from "effect"
-import { makeGlobalNode } from "@opencode/util/effect/app-node"
+import { makeGlobalNode } from "@openrho/util/effect/app-node"
 import { randomUUID } from "node:crypto"
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { Profile, roles, work, type Fields } from "@opencode/schema/rho-profile"
+import { Profile, roles, work, type Fields } from "@openrho/schema/rho-profile"
 import { cloudBase, type Fetch } from "./device"
 import { readCloudCredential, readCloudSessionState, rhoHome } from "./session"
 import { systemVault } from "./credential-vault"
@@ -80,7 +80,7 @@ export function aboutPerson(profile: Profile | null) {
   return lines.length ? ["About this person", ...lines].join("\n") : ""
 }
 
-export class ProfileReader extends Context.Reference<() => Promise<Profile | null>>("@opencode/SessionProfile", {
+export class ProfileReader extends Context.Reference<() => Promise<Profile | null>>("@openrho/SessionProfile", {
   defaultValue: () => async () => null,
 }) {}
 

@@ -4,7 +4,7 @@ import { CliFlag } from "../framework/flag"
 import { Spec } from "../framework/spec"
 import { inferServerURL, parseServerURL } from "../services/service-urls"
 import { Updater } from "../services/updater"
-import { productName } from "@opencode/util/brand"
+import { productName } from "@openrho/util/brand"
 
 export const PrintLogs = GlobalFlag.Setting("print-logs")({
   flag: Flag.Boolean("print-logs").pipe(
@@ -30,7 +30,7 @@ export const Server = GlobalFlag.Setting("server")({
 
 const ServerFlags = [Standalone, Server] as const
 
-declare const OPENCODE_CLI_NAME: string | undefined
+declare const OPENRHO_CLI_NAME: string | undefined
 
 const ServerParams = {
   standalone: Standalone.flag,
@@ -49,7 +49,7 @@ const serverURLFlag = (description: string) =>
 
 const PermissionParams = {
   auto: Flag.Boolean("auto").pipe(
-    Flag.withDescription("Auto-approve permissions that are not explicitly denied"),
+    Flag.withDescription("Never ask: it may delete, send and spend. Only what is explicitly denied stays denied"),
     Flag.withDefault(false),
   ),
   yolo: Flag.Boolean("yolo").pipe(Flag.withDefault(false), Flag.withHidden),
@@ -71,7 +71,7 @@ const LoginParams = {
   ),
 }
 
-const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME : "opencode", {
+const Root = Spec.make(typeof OPENRHO_CLI_NAME === "string" ? OPENRHO_CLI_NAME : "openrho", {
   description: `${productName}, the RHOBEAR terminal agent`,
   params: {
     ...ServerParams,
@@ -298,6 +298,20 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
           globalFlags: ServerFlags,
           params: { name: Argument.String("name").pipe(Argument.withDescription("Name of the MCP server")) },
         }),
+        Spec.make("serve", {
+          description: "Run OpenRho as an MCP server on stdin and stdout, for another agent on this computer",
+          globalFlags: ServerFlags,
+        }),
+        Spec.make("sharing", {
+          description: "Let other agents on this computer use OpenRho through its MCP server, or stop them",
+          globalFlags: ServerFlags,
+          params: {
+            action: Argument.Literals("action", ["status", "on", "off"]).pipe(
+              Argument.withDescription("Check the setting or change it"),
+              Argument.withDefault("status"),
+            ),
+          },
+        }),
       ],
     }),
     Spec.make("plugin", {
@@ -350,6 +364,32 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
     Spec.make("models", {
       description: "List all available models",
       globalFlags: ServerFlags,
+    }),
+    Spec.make("terminal", {
+      description: "Open one of your own terminals by its short name, or list them. Ctrl+] leaves it running",
+      globalFlags: ServerFlags,
+      params: {
+        name: Argument.String("name").pipe(
+          Argument.withDescription("Short name, such as claude-a; without one, the list"),
+          Argument.optional,
+        ),
+        on: Flag.String("on").pipe(
+          Flag.withDescription("The other machine it is on, opened with ssh (me@my-server)"),
+          Flag.optional,
+        ),
+        tmux: Flag.String("tmux").pipe(
+          Flag.withDescription("Give this name to a tmux session or window (session:window)"),
+          Flag.optional,
+        ),
+        run: Flag.String("run").pipe(
+          Flag.withDescription("Give this name to a command, started in this folder when it is not running"),
+          Flag.optional,
+        ),
+        forget: Flag.Boolean("forget").pipe(
+          Flag.withDescription("Forget the name; the terminal goes on"),
+          Flag.withDefault(false),
+        ),
+      },
     }),
     Spec.make("stats", {
       description: "Show shareable usage statistics",
@@ -653,19 +693,28 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
     }),
     Spec.make("pair", {
       description: "Print one-time links to connect a browser or app",
+      commands: [
+        Spec.make("list", { description: "List paired devices" }),
+        Spec.make("remove", {
+          description: "Remove a paired device",
+          params: {
+            device: Argument.String("device").pipe(
+              Argument.withDescription("Name or ID of the device, or `older` for all paired before each had its own"),
+            ),
+          },
+        }),
+      ],
       params: {
         url: serverURLFlag("Use an external HTTP(S) server URL in pairing links"),
         remote: Flag.Boolean("remote").pipe(
           Flag.withDescription(
-            "Pair through the OpenTunnel remote address, enabling remote access if needed (exposes the server to the internet)",
+            "Let the phone of your RHOBEAR account in, without a code. It goes through RHOBEAR's own server; sign in first",
           ),
           Flag.withDefault(false),
         ),
         yes: Flag.Boolean("yes").pipe(
           Flag.withAlias("y"),
-          Flag.withDescription(
-            "Accept exposing the server to the internet when --remote enables remote access for the first time (required without an interactive terminal)",
-          ),
+          Flag.withDescription("Say yes to --remote without being asked (required without an interactive terminal)"),
           Flag.withDefault(false),
         ),
       },

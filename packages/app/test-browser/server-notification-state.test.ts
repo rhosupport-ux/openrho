@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, expect, mock, setSystemTime, test, vi } from "bun:test"
 import { createEffect, createRoot } from "solid-js"
 import { createStore } from "solid-js/store"
-import type { OpenCodeEvent } from "@opencode/client/promise"
+import type { OpenRhoEvent } from "@openrho/client/promise"
 import type { ServerConnection } from "@/runtime/server/registry"
 import { ServerScope } from "@/runtime/server/scope"
 import type { Tab } from "@/shell/tabs/tabs"
@@ -16,6 +16,10 @@ const server = "local\nhttp://localhost:4096" as ServerConnection.Key
 const session = { id: "session-1", title: "Test session", location: { directory: "/project" } }
 
 const alerts: string[] = []
+
+const bodies: string[] = []
+
+const details: Array<string | undefined> = []
 
 const sounds: string[] = []
 
@@ -39,17 +43,42 @@ const tabs = {
 
 let createServerNotificationState: typeof import("@/shell/notifications/notification").createServerNotificationState
 
-const preferences = {
+type NoticeSay = "words" | "waits"
+
+type NotificationPreferences = {
+  autoApprove: boolean
+  agent: boolean
+  permissions: boolean
+  questions: boolean
+  permissionsSound: boolean
+  questionsSound: boolean
+  agentSay: NoticeSay
+  permissionsSay: NoticeSay
+  questionsSay: NoticeSay
+  errorsSay: NoticeSay
+}
+
+const preferences: NotificationPreferences = {
   autoApprove: false,
   agent: true,
   permissions: true,
   questions: true,
   permissionsSound: true,
   questionsSound: true,
+  agentSay: "words",
+  permissionsSay: "words",
+  questionsSay: "words",
+  errorsSay: "words",
 }
 
 // Each test fakes only the parts of the SDK, data store and coordinator that the notification state reads.
-const createState = (input: { sdk: object; data: object; coordinator: object; muted?: (id: string) => boolean }) =>
+const createState = (input: {
+  sdk: object
+  data: object
+  coordinator: object
+  muted?: (id: string) => boolean
+  noticeRules?: () => object
+}) =>
   // SAFETY: the fakes cover every member the notification state reaches in that test.
   createServerNotificationState({ key: server, muted: () => false, ...input } as never)
 
@@ -69,8 +98,10 @@ beforeAll(async () => {
       platform: desktopStorage.has("desktop") ? "desktop" : "web",
       windowID: "notification-test",
       storage: () => desktopStorage.get("desktop"),
-      notify: async (title: string, _description?: string, onClick?: () => void) => {
+      notify: async (title: string, description?: string, onClick?: () => void, options?: { detail?: string }) => {
         alerts.push(title)
+        bodies.push(description ?? "")
+        details.push(options?.detail)
 
         if (onClick) clicks.push(onClick)
       },
@@ -96,6 +127,12 @@ beforeAll(async () => {
         errors: () => true,
         permissions: () => preferences.permissions,
         questions: () => preferences.questions,
+        say: {
+          agent: () => preferences.agentSay,
+          permissions: () => preferences.permissionsSay,
+          questions: () => preferences.questionsSay,
+          errors: () => preferences.errorsSay,
+        },
       },
       permissions: { autoApproves: () => preferences.autoApprove },
     }),
@@ -111,6 +148,8 @@ beforeAll(async () => {
 
 beforeEach(() => {
   alerts.length = 0
+  bodies.length = 0
+  details.length = 0
   sounds.length = 0
   clicks.length = 0
   selected.length = 0
@@ -122,6 +161,10 @@ beforeEach(() => {
     questions: true,
     permissionsSound: true,
     questionsSound: true,
+    agentSay: "words",
+    permissionsSay: "words",
+    questionsSay: "words",
+    errorsSay: "words",
   })
 })
 
@@ -163,7 +206,7 @@ test.each(
     options.scenario === "no tab"
       ? []
       : [{ type: "session", server, sessionId: options.scenario === "root tab" ? "root" : session.id }]
-  const listeners = new Array<(event: OpenCodeEvent) => void>()
+  const listeners = new Array<(event: OpenRhoEvent) => void>()
 
   const deliveries = new Array<NotificationDelivery>()
 
@@ -176,7 +219,7 @@ test.each(
         scope: ServerScope.local,
         connection: { status: () => "connected" },
         event: {
-          listen: (listener: (event: OpenCodeEvent) => void) => {
+          listen: (listener: (event: OpenRhoEvent) => void) => {
             listeners.push(listener)
 
             return () => {}
@@ -205,7 +248,7 @@ test.each(
   })
 
   try {
-    const event: OpenCodeEvent =
+    const event: OpenRhoEvent =
       options.kind === "permission"
         ? {
             id: "event-1",
@@ -255,13 +298,86 @@ test.each(
   }
 })
 
+test("a request set to only that something waits hands no chat name or command to the platform", async () => {
+  preferences.agent = false
+  preferences.permissions = true
+  preferences.permissionsSay = "waits"
+  tabs.store = [{ type: "session", server, sessionId: session.id }]
+  const listeners = new Array<(event: OpenRhoEvent) => void>()
+
+  const deliveries = new Array<NotificationDelivery>()
+
+  const dispose = createRoot((dispose) => {
+    createState({
+      sdk: {
+        scope: ServerScope.local,
+        connection: { status: () => "connected" },
+        event: {
+          listen: (listener: (event: OpenRhoEvent) => void) => {
+            listeners.push(listener)
+
+            return () => {}
+          },
+        },
+      },
+      data: {
+        session: {
+          get: () => ({ ...session, parentID: "root", projectID: "project-1" }),
+          root: () => "root",
+          permission: {
+            list: () => [
+              {
+                id: "request-1",
+                action: "shell",
+                resources: ["rm -rf /home/ada/project/build"],
+                metadata: {},
+              },
+            ],
+          },
+          form: { list: () => [] },
+        },
+      },
+      coordinator: {
+        sound: async () => {},
+        system: async (_key: string, run: NotificationDelivery) => {
+          deliveries.push(run)
+        },
+      },
+    })
+
+    return dispose
+  })
+
+  try {
+    listeners.forEach((listener) =>
+      listener({
+        id: "event-1",
+        created: 0,
+        location: session.location,
+        type: "permission.asked",
+        data: { sessionID: session.id, id: "request-1", action: "shell", resources: [], metadata: {} },
+      }),
+    )
+    await Promise.resolve()
+    await Promise.all(deliveries.map((run) => run()))
+
+    expect(alerts).toEqual(["openrho.name"])
+    expect(bodies).toEqual(["openrho.notification.waits.permissions"])
+    expect(details).toEqual([undefined])
+    expect(JSON.stringify({ alerts, bodies, details })).not.toContain(session.title)
+    expect(JSON.stringify({ alerts, bodies, details })).not.toContain("rm -rf")
+  } finally {
+    dispose()
+  }
+})
+
 test.each([
   ["session.execution.succeeded", "notification.session.responseReady.title"],
   ["session.execution.failed", "notification.session.error.title"],
 ] as const)("system alert for %s requires an open session tab", async (type, title) => {
   alerts.length = 0
   tabs.store = [{ type: "session", server, sessionId: "another-session" }]
-  const listeners = new Array<(event: OpenCodeEvent) => void>()
+  const listeners = new Array<(event: OpenRhoEvent) => void>()
 
   const emit = (id: string) =>
     listeners.forEach((listener) =>
@@ -275,7 +391,7 @@ test.each([
         scope: ServerScope.local,
         connection: { status: () => "connected" },
         event: {
-          listen: (listener: (event: OpenCodeEvent) => void) => {
+          listen: (listener: (event: OpenRhoEvent) => void) => {
             listeners.push(listener)
 
             return () => {}
@@ -351,7 +467,7 @@ test("manual unread edits wait for desktop storage to load", async () => {
 test("manual unread marks survive remounts and clear on read, reopen or deletion", () => {
   const views: { sessionID: string; idle: number }[] = []
 
-  const listeners = new Set<(event: OpenCodeEvent) => void>()
+  const listeners = new Set<(event: OpenRhoEvent) => void>()
 
   const [sessions, setSessions] = createStore({
     marked: { id: "manual-marked", time: { idle: 3, viewed: 3 }, location: { directory: "/manual" } },
@@ -366,7 +482,7 @@ test("manual unread marks survive remounts and clear on read, reopen or deletion
           scope: ServerScope.local,
           connection: { status: () => "connected" },
           event: {
-            listen: (listener: (event: OpenCodeEvent) => void) => {
+            listen: (listener: (event: OpenRhoEvent) => void) => {
               listeners.add(listener)
 
               return () => listeners.delete(listener)
@@ -547,7 +663,7 @@ test("unread state and viewing follow the server's idle and viewed watermarks", 
 })
 
 test("unread state honours the old local list until its viewed state is carried to the server, then deletes it", async () => {
-  const key = "opencode.global.dat:notification"
+  const key = "openrho.global.dat:notification"
   const lists: unknown[] = []
   const views: { sessionID: string; idle: number }[] = []
   const failures = { remaining: 1 }
@@ -659,4 +775,61 @@ test("unread state honours the old local list until its viewed state is carried 
   third.dispose()
   vi.useRealTimers()
   setSystemTime()
+})
+
+test.each([
+  { name: "rings", on: true, quiet: false, expected: { sounds: ["alert-05"], cards: ["ring-1"] } },
+  { name: "is held in the quiet hours", on: true, quiet: true, expected: { sounds: [], cards: [] } },
+  { name: "is held while calls are off", on: false, quiet: false, expected: { sounds: [], cards: [] } },
+])("a ring from any server $name", async (options) => {
+  const { ringGone, rings } = await import("@/voice/ring")
+  const listeners = new Array<(event: OpenRhoEvent) => void>()
+
+  const dispose = createRoot((dispose) => {
+    createState({
+      sdk: {
+        scope: ServerScope.local,
+        connection: { status: () => "connected" },
+        event: {
+          listen: (listener: (event: OpenRhoEvent) => void) => {
+            listeners.push(listener)
+
+            return () => {}
+          },
+        },
+      },
+      data: { session: { get: () => session, root: () => session.id } },
+      coordinator: {},
+      noticeRules: () => ({
+        agents: [],
+        kinds: { call: { on: options.on, sound: "alert-05" }, note: { on: true } },
+        quiet: { on: options.quiet, from: 0, to: 0 },
+      }),
+    })
+
+    return dispose
+  })
+
+  try {
+    listeners.forEach((listener) =>
+      listener({
+        id: "event-ring",
+        created: 1,
+        type: "form.created",
+        data: {
+          form: {
+            id: "ring-1",
+            sessionID: session.id,
+            title: "Red or blue?",
+            fields: [{ key: "answer", type: "string", title: "Red or blue?" }],
+            metadata: { kind: "ring", who: "build", why: "Red or blue?" },
+          },
+        },
+      }),
+    )
+    expect({ sounds, cards: rings().map((ring) => ring.id) }).toEqual(options.expected)
+  } finally {
+    ringGone("ring-1")
+    dispose()
+  }
 })

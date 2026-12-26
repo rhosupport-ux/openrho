@@ -1,11 +1,11 @@
 import path from "node:path"
-import type { EnsureOptions } from "@opencode/client/service"
-import { notOlderThan } from "@opencode/client/service-version"
+import type { EnsureOptions } from "@openrho/client/service"
+import { notOlderThan } from "@openrho/client/service-version"
 import { Option, Schema } from "effect"
 
 const Released = Schema.Struct({ released: Schema.Boolean })
 
-// rho: the CLI's app folder. Main does not bundle @opencode/util, so it repeats `cliName` from
+// rho: the CLI's app folder. Main does not bundle @openrho/util, so it repeats `cliName` from
 // packages/util/src/brand.ts, like packages/client/src/service-probe.ts; the test holds them together.
 const app = "rho"
 
@@ -16,15 +16,15 @@ export function localServiceFile(stateHome: string) {
 
 /** What Desktop adds to the environment of the service it starts. */
 export const serviceEnv: Readonly<Record<string, string>> = {
-  // Gateway only: no signed-out OpenCode free models; chats run on the RHOBEAR catalog once signed in.
-  OPENCODE_DISABLE_FREE_MODELS: "1",
+  // Gateway only: no signed-out OpenRho free models; chats run on the RHOBEAR catalog once signed in.
+  OPENRHO_DISABLE_FREE_MODELS: "1",
 }
 
 /** Where Desktop looks for the service registration: a reused dev service's file, the local channel's, or the default. */
 export function serviceFile(env: Readonly<Record<string, string | undefined>>, home: string, reuse: boolean) {
-  if (reuse) return env.OPENCODE_DESKTOP_REUSE_SERVICE_FILE || undefined
+  if (reuse) return env.OPENRHO_DESKTOP_REUSE_SERVICE_FILE || undefined
 
-  return env.OPENCODE_DESKTOP_SERVER_CHANNEL === "local"
+  return env.OPENRHO_DESKTOP_SERVER_CHANNEL === "local"
     ? localServiceFile(env.XDG_STATE_HOME ?? path.join(home, ".local", "state"))
     : undefined
 }
@@ -44,7 +44,7 @@ export function serviceStart(options: {
     // Another RHOBEAR program may have started a newer service: Desktop uses it rather than putting its older server on
     // that service's database, and replaces only an older one (the Rust client's rule).
     version: options.version === undefined ? undefined : notOlderThan(options.version),
-    env: options.releaseKey ? { ...serviceEnv, OPENCODE_SERVICE_RELEASE_KEY: options.releaseKey } : serviceEnv,
+    env: options.releaseKey ? { ...serviceEnv, OPENRHO_SERVICE_RELEASE_KEY: options.releaseKey } : serviceEnv,
     // A fixed port makes a second contender fail to bind and back off; port 0 never collides, so two
     // services could boot against the same database.
     command: [

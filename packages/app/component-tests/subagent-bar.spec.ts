@@ -14,7 +14,7 @@ test("a subagent session shows its model where the composer would be", async ({ 
   await expect(bar).toHaveCSS("border-top-left-radius", "0px")
   await expect(bar).toHaveCSS("height", "32px")
 
-  await bar.getByRole("button", { name: /main session/i }).click()
+  await bar.getByRole("button", { name: /main chat/i }).click()
   await expect(page.getByText("Opened the parent Session locally")).toBeVisible()
 })
 

@@ -1,4 +1,4 @@
-import { cliName } from "@opencode/util/brand"
+import { cliName } from "@openrho/util/brand"
 import { isRecord } from "./record"
 
 type ConfigIssue = { message: string; path: string[] }
@@ -26,7 +26,7 @@ export function cliErrorMessage(input: unknown): string | undefined {
       `Model not found: ${field(model, "providerID")}/${field(model, "modelID")}`,
       ...(suggestions.length ? ["Did you mean: " + suggestions.join(", ")] : []),
       `Try: \`${cliName} models\` to list available models`,
-      "Or check your config (opencode.json) provider/model names",
+      "Or check your config (openrho.jsonc) provider/model names",
     ].join("\n")
   }
 

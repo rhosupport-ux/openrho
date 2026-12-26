@@ -2,7 +2,7 @@ export * as SessionInbox from "./inbox.js"
 
 import { and, asc, eq, lte, or } from "drizzle-orm"
 import { absurd, Array, Context, DateTime, Effect, Layer, Schema } from "effect"
-import { makeGlobalNode } from "@opencode/util/effect/app-node"
+import { makeGlobalNode } from "@openrho/util/effect/app-node"
 import {
   Compaction,
   CompactionPayload,
@@ -18,12 +18,13 @@ import {
   SyntheticPayload,
   User,
   UserPayload,
-} from "@opencode/schema/session-inbox"
+} from "@openrho/schema/session-inbox"
 import { Database } from "../database/database.js"
 import { Bus } from "../bus.js"
 import { KeyedMutex } from "../effect/keyed-mutex.js"
 import { SessionEvent } from "./event.js"
 import { SessionBlob } from "./blob.js"
+import { SessionLetter } from "./letter.js"
 import { SessionMessage } from "./message.js"
 import { SessionSchema } from "./schema.js"
 import { SessionStored } from "./stored.js"
@@ -65,7 +66,7 @@ export {
 
 /**
  * Which pending input `promote` may consume: "steer" promotes steers only (a step
- * boundary mid-work), while "input" also allows one queued input when no steers are
+ * boundary mid-work), while "input" also allows the queued prompts in a row when no steers are
  * waiting (the idle boundary, where the Session picks up fresh work).
  */
 export type Promotable = "input" | "steer"
@@ -73,7 +74,7 @@ export type Promotable = "input" | "steer"
 /**
  * How far past steers a boundary may reach into the queue: "steer" takes steers only, "control"
  * also takes a control at the queue head while queued prompts stay parked, and "input" also takes
- * a queued prompt there.
+ * the queued prompts in a row there.
  */
 export type Reach = Promotable | "control"
 
@@ -157,7 +158,7 @@ const promotedFromMessage = Effect.fn("SessionInbox.promotedFromMessage")(functi
 
 export type Interface = Effect.Success<ReturnType<typeof make>>
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/SessionInbox") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/SessionInbox") {}
 
 export const make = Effect.fn("SessionInbox.make")(function* () {
   const database = yield* Database.Service
@@ -298,7 +299,7 @@ export const make = Effect.fn("SessionInbox.make")(function* () {
    * Promotes pending input into visible messages and returns the promoted count,
    * or undefined when the runner must first handle a pending control.
    * Steered compaction takes priority over pending prompts, without crossing a move.
-   * Only the "input" scope may fall through to one queued input.
+   * Only the "input" scope may fall through to queued input.
    */
   const promote = Effect.fn("SessionInbox.promote")((sessionID: SessionSchema.ID, scope: Promotable) =>
     serialized(sessionID, promoteUnlocked(db, bus, sessionID, scope)),
@@ -488,6 +489,8 @@ export type Prompt = {
   readonly id: SessionMessage.ID
   readonly type: "user" | "synthetic"
   readonly delivery: Delivery
+  /** The other chat that wrote it, when no person did. */
+  readonly from?: SessionSchema.ID
 }
 
 /** A pending control the runner handles itself; only a move's payload is read. */
@@ -516,8 +519,9 @@ export type Boundary =
 /**
  * Plans one boundary over the pending items in admission order. Steers go first: a steered
  * compaction ahead of every steered prompt before the first steered move, otherwise the steered
- * prompts up to the first steered control. With no steers, the queue head goes alone, if the
- * reach allows its kind.
+ * prompts up to the first steered control. With no steers, the queue head goes, if the
+ * reach allows its kind, and the prompts waiting right behind it go in with it. Another chat's words never share a
+ * turn with the person's: they hold the chat to stricter rules.
  */
 export function plan(pending: ReadonlyArray<Promotion>, reach: Reach): Boundary {
   const steers = pending.filter((item) => item.delivery === "steer")
@@ -530,7 +534,12 @@ export function plan(pending: ReadonlyArray<Promotion>, reach: Reach): Boundary 
   if (Array.isReadonlyArrayNonEmpty(prompts)) return { _tag: "Promote", items: prompts }
   const queued = pending.find((item) => item.delivery === "queue")
   if (!queued) return { _tag: "Empty" }
-  if (isPrompt(queued)) return reach === "input" ? { _tag: "Promote", items: [queued] } : { _tag: "Parked" }
+  if (isPrompt(queued)) {
+    if (reach !== "input") return { _tag: "Parked" }
+    // Without a steer the queue is all there is, so the head is the first of `pending`.
+    const behind = Array.takeWhile(pending.slice(1), isPrompt)
+    return { _tag: "Promote", items: [queued, ...Array.takeWhile(behind, (item) => item.from === queued.from)] }
+  }
   return reach === "steer" ? { _tag: "Parked" } : { _tag: "Control", item: queued }
 }
 
@@ -657,5 +666,7 @@ const promotion = (
 ): Promotion => {
   if (row.type === "move") return { id: row.id, type: "move", delivery: row.delivery, payload: decodeMove(row.payload) }
   if (row.type === "compaction") return { id: row.id, type: "compaction", delivery: row.delivery }
-  return { id: row.id, type: row.type, delivery: row.delivery }
+  const from =
+    row.type === "user" && "metadata" in row.payload ? SessionLetter.sender(row.payload.metadata)?.sessionID : undefined
+  return { id: row.id, type: row.type, delivery: row.delivery, ...(from ? { from } : {}) }
 }

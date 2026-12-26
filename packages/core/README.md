@@ -1,3 +1,3 @@
-# @opencode/core
+# @openrho/core
 
-Core runtime services for OpenCode.
+Core runtime services for OpenRho.

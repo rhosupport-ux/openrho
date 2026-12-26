@@ -3,7 +3,7 @@
 
 /* Messages share the thread ground; only the person's message has a bubble. */
 .rb-chat-thread { display: flex; flex-direction: column; gap: 14px; min-width: 0; overflow-wrap: anywhere; }
-.rb-message-user { align-self: flex-end; max-width: min(85%, 40rem); padding: 10px 14px; border-radius: var(--rb-radius-m); background: var(--rb-fill); color: var(--rb-on-accent); font-size: var(--rb-size-m); white-space: pre-wrap; }
+.rb-message-user { align-self: flex-end; max-width: min(85%, 40rem); padding: 10px 14px; border-radius: var(--rb-radius-m); background: var(--rb-own); color: var(--rb-own-ink); font-size: var(--rb-size-m); white-space: pre-wrap; }
 .rb-message-agent { align-self: stretch; min-width: 0; font-size: var(--rb-size-m); line-height: 1.5; overflow-wrap: anywhere; }
 .rb-app .rb-message-agent > * + * { margin-block-start: 10px; }
 .rb-message-agent h1, .rb-message-agent h2 { font-size: var(--rb-size-l); font-weight: var(--rb-weight-strong); line-height: 1.3; }
@@ -19,15 +19,17 @@
 /* Inline status words are always present, not encoded by colour alone. */
 .rb-chat-state { display: inline-flex; align-items: center; gap: 5px; flex: none; white-space: nowrap; color: var(--rb-muted); font-size: var(--rb-size-xs); font-weight: var(--rb-weight-strong); }
 .rb-chat-state::before { content: ""; display: block; flex: none; width: 7px; height: 7px; border-radius: var(--rb-radius-pill); background: var(--rb-dot); }
-.rb-chat-state:is([data-state="working"],[data-state="running"],[data-state="done"]) { color: var(--rb-green); }
-.rb-chat-state:is([data-state="working"],[data-state="running"],[data-state="done"])::before { background: var(--rb-dot-on); }
-.rb-chat-state[data-state="needs-you"] { color: var(--rb-blue); }
+.rb-chat-state:is([data-state="working"],[data-state="running"]) { color: var(--rb-work); }
+.rb-chat-state[data-state="done"] { color: var(--rb-green); }
+.rb-chat-state:is([data-state="working"],[data-state="running"])::before { background: var(--rb-work); }
+.rb-chat-state[data-state="done"]::before { background: var(--rb-dot-on); }
+.rb-chat-state[data-state="needs-you"] { color: var(--rb-amber); }
 .rb-chat-state[data-state="needs-you"]::before { background: var(--rb-dot-ask); }
-.rb-chat-state[data-state="new"] { color: var(--rb-accent); }
-.rb-chat-state[data-state="new"]::before { background: var(--rb-accent); }
+.rb-chat-state[data-state="new"] { color: var(--rb-blue); }
+.rb-chat-state[data-state="new"]::before { background: var(--rb-blue); }
 .rb-chat-state:is([data-state="failed"],[data-state="error"],[data-state="unavailable"]) { color: var(--rb-red); }
 .rb-chat-state:is([data-state="failed"],[data-state="error"],[data-state="unavailable"])::before { background: var(--rb-dot-off); }
-.rb-streaming::after { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: var(--rb-radius-pill); background: var(--rb-accent); margin-inline-start: 6px; vertical-align: middle; animation: rb-arriving 1.4s ease-in-out infinite alternate; }
+.rb-streaming::after { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: var(--rb-radius-pill); background: var(--rb-work); margin-inline-start: 6px; vertical-align: middle; animation: rb-arriving 1.4s ease-in-out infinite alternate; }
 @keyframes rb-arriving { from { opacity: 1; } to { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .rb-streaming::after { animation: none; } }
 .rb-reply-state { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

@@ -1,13 +1,13 @@
-import { withAlpha } from "@opencode/ui/theme/color"
-import { useTheme } from "@opencode/ui/theme/context"
-import { resolveThemeVariant } from "@opencode/ui/theme/resolve"
-import { resolveThemeVariantV2 } from "@opencode/ui/theme/v2/resolve"
-import type { HexColor, ResolvedV2Theme } from "@opencode/ui/theme/types"
-import { createPersistentPtyClient } from "@opencode/client/solid"
+import { withAlpha } from "@openrho/ui/theme/color"
+import { useTheme } from "@openrho/ui/theme/context"
+import { resolveThemeVariant } from "@openrho/ui/theme/resolve"
+import { resolveThemeVariantV2 } from "@openrho/ui/theme/v2/resolve"
+import type { HexColor, ResolvedV2Theme } from "@openrho/ui/theme/types"
+import { createPersistentPtyClient } from "@openrho/client/solid"
 import type { FitAddon, Terminal as Term } from "ghostty-web"
 import { createMemo, createSignal, onCleanup, onMount, Show, untrack } from "solid-js"
-import { createKeyed, usePlugin } from "@opencode/plugin/gui"
-import { uuid } from "@opencode/util/uuid"
+import { createKeyed, usePlugin } from "@openrho/plugin/gui"
+import { uuid } from "@openrho/util/uuid"
 import { terminalConnection } from "./connection"
 import {
   createPaneDispatch,
@@ -46,6 +46,13 @@ const DEFAULT_TERMINAL_COLORS = {
     selectionBackground: withAlpha("#d4d4d4", 0.25),
   },
 } as const satisfies Record<"light" | "dark", TerminalColors>
+
+const BLACK: TerminalColors = {
+  background: "#000000",
+  foreground: "#f5f5f7",
+  cursor: "#f5f5f7",
+  selectionBackground: withAlpha("#f5f5f7", 0.25),
+}
 
 type Loaded = Awaited<ReturnType<TerminalProps["ghostty"]>>
 
@@ -219,7 +226,10 @@ export const Terminal = (props: TerminalProps) => {
     if (current === "outdated") return plugin.t("serverOutdated")
   }
 
+  const dark = () => props.black === true || theme.mode() === "dark"
+
   const getTerminalColors = (): TerminalColors => {
+    if (props.black) return BLACK
     const mode = theme.mode() === "dark" ? "dark" : "light"
     const fallback = DEFAULT_TERMINAL_COLORS[mode]
     const currentTheme = theme.themes()[theme.themeId()]
@@ -250,7 +260,7 @@ export const Terminal = (props: TerminalProps) => {
 
   // The terminal follows the theme and font; it is created with the current ones, so changes before then wait.
   createKeyed(
-    () => ({ colors: terminalColors(), mode: theme.mode() === "dark" ? "dark" : "light" }),
+    () => ({ colors: terminalColors(), mode: dark() ? "dark" : "light" }),
     (current) => {
       const term = paneTerm(untrack(paneState))
 
@@ -463,7 +473,7 @@ export const Terminal = (props: TerminalProps) => {
     })
 
     handles.cleanups.push(() => t.dispose())
-    setOptionIfSupported(t, "colorScheme", theme.mode() === "dark" ? "dark" : "light")
+    setOptionIfSupported(t, "colorScheme", dark() ? "dark" : "light")
 
     t.attachCustomKeyEventHandler((event) => {
       const key = event.key.toLowerCase()
@@ -643,11 +653,13 @@ export const Terminal = (props: TerminalProps) => {
         }}
         classList={{
           "select-text": true,
-          "size-full px-6 py-3 relative overflow-hidden outline-none": true,
+          "size-full relative overflow-hidden outline-none": true,
+          "px-6 py-3": !props.black,
+          "p-1": props.black,
           [props.class ?? ""]: !!props.class,
         }}
       />
-      <Show when={failureText()}>
+      <Show when={!props.black && failureText()}>
         {(text) => (
           <div
             class="absolute inset-x-0 top-0 px-6 py-3 text-12-regular text-text-danger-base pointer-events-none"

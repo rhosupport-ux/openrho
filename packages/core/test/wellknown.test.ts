@@ -1,12 +1,12 @@
 import { expect } from "bun:test"
 import { Effect, Fiber, Stream } from "effect"
 import { FetchHttpClient } from "effect/http"
-import { KV } from "@opencode/core/kv"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { Bus } from "@opencode/core/bus"
-import { Location } from "@opencode/core/location"
-import { AbsolutePath } from "@opencode/core/schema"
-import { WellKnown } from "@opencode/core/wellknown"
+import { KV } from "@openrho/core/kv"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { Bus } from "@openrho/core/bus"
+import { Location } from "@openrho/core/location"
+import { AbsolutePath } from "@openrho/core/schema"
+import { WellKnown } from "@openrho/core/wellknown"
 import { location } from "./fixture/location"
 import { testEffect } from "./lib/effect"
 
@@ -20,7 +20,7 @@ it.live("loads embedded and remote configuration", () =>
         port: 0,
         fetch(request) {
           const url = new URL(request.url)
-          if (url.pathname === "/.well-known/opencode") {
+          if (url.pathname === "/.well-known/openrho") {
             return Response.json({
               auth: { command: ["login"], env: "TOKEN" },
               config: { model: "embedded/model" },
@@ -52,6 +52,26 @@ it.live("loads embedded and remote configuration", () =>
           { model: "embedded/model" },
           { model: "remote/model" },
         ])
+      }),
+    (server) => Effect.promise(() => server.stop(true)),
+  ),
+)
+
+it.live("reads the manifest where an earlier release asked for it", () =>
+  Effect.acquireUseRelease(
+    Effect.sync(() =>
+      Bun.serve({
+        port: 0,
+        // Put together, so the rename leaves the address as an earlier release asked it.
+        fetch: (request) =>
+          new URL(request.url).pathname === ["/.well-known/open", "code"].join("")
+            ? Response.json({ auth: { command: ["login"], env: "TOKEN" } })
+            : new Response("Not found", { status: 404 }),
+      }),
+    ),
+    (server) =>
+      Effect.gen(function* () {
+        expect(yield* WellKnown.inspect(server.url.origin)).toEqual({ auth: { command: ["login"], env: "TOKEN" } })
       }),
     (server) => Effect.promise(() => server.stop(true)),
   ),

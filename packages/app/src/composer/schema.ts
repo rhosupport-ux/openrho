@@ -1,8 +1,8 @@
 import { Schema, SchemaGetter, Struct } from "effect"
-import { checksum } from "@opencode/util/encode"
-import { SessionMessage } from "@opencode/schema/session-message"
-import { Skill } from "@opencode/schema/skill"
-import { Session } from "@opencode/schema/session"
+import { checksum } from "@openrho/util/encode"
+import { SessionMessage } from "@openrho/schema/session-message"
+import { Skill } from "@openrho/schema/skill"
+import { Session } from "@openrho/schema/session"
 import { Persistence } from "@/runtime/persistence/schema"
 import { FileSelection, SelectedLineRange } from "@/workspaces/files/types"
 
@@ -67,6 +67,15 @@ export const SessionPart = Persistence.struct({
 })
 
 export type SessionPart = typeof SessionPart.Type
+
+// A key the person pasted, standing in the text as its name. The value is never a part: it goes to the key store.
+export const SecretPart = Persistence.struct({
+  type: Schema.Literal("secret"),
+  ...PartBase,
+  name: Schema.String,
+})
+
+export type SecretPart = typeof SecretPart.Type
 
 export const AttachmentMentionPart = Persistence.struct({
   type: Schema.Literal("attachment"),
@@ -141,6 +150,7 @@ export const ContentPart = Schema.Union([
   AgentPart,
   SkillPart,
   SessionPart,
+  SecretPart,
   AttachmentMentionPart,
   ImageAttachmentPart,
   PathAttachmentPart,
@@ -156,6 +166,8 @@ export const PromptModel = Persistence.struct({
   providerID: Schema.String,
   modelID: Schema.String,
   variant: Persistence.optional(Schema.NullOr(Schema.String)),
+  // In Chat, the agent of the person's own it was picked for. With another one the draft does not run on it.
+  agent: Persistence.optional(Schema.String),
 })
 
 export type PromptModel = typeof PromptModel.Type

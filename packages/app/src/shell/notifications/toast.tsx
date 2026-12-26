@@ -1,5 +1,5 @@
-import { Icon, type IconProps } from "@opencode/ui/icon"
-import { Toast, showToast, type ToastOptions } from "@opencode/ui/toast"
+import { Icon, type IconProps } from "@openrho/ui/icon"
+import { Toast, showToast, type ToastOptions } from "@openrho/ui/toast"
 import { createEffect, type JSX } from "solid-js"
 import { Predicate } from "effect"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -9,7 +9,8 @@ type AppToastOptions = Omit<ToastOptions, "icon"> & {
   icon?: IconProps["name"]
 }
 
-export function ToastRegion() {
+/** `overBox` lifts the notices over the message box, whose Send button stands where they would come. */
+export function ToastRegion(props: { overBox?: boolean } = {}) {
   const language = useLanguage()
 
   // A write can fail before this region mounts, so the notice waits in storage state until shown once.
@@ -23,7 +24,7 @@ export function ToastRegion() {
     })
   })
 
-  return <Toast.Region />
+  return <Toast.Region offset={props.overBox ? { bottom: 172, right: 24 } : undefined} />
 }
 
 function showAppToast(options: AppToastOptions | string) {
@@ -34,7 +35,7 @@ function showAppToast(options: AppToastOptions | string) {
     icon: resolveIcon(options.icon, options.variant),
     actions: options.actions?.map((action) => ({
       ...action,
-      variant: action.onClick === "dismiss" ? "secondary" : "primary",
+      variant: action.variant ?? (action.onClick === "dismiss" ? "secondary" : "primary"),
     })),
   })
 }

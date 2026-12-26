@@ -1,0 +1,123 @@
+/* The places: Marketplace and the button in the side bar, and the list they open. Black and white; silver is the hover. */
+.rb-app {
+  --openrho-silver: linear-gradient(180deg, #eceef1, #cfd3da);
+  --openrho-silver-ink: #1d1d1f;
+  --openrho-menu-ground: var(--rb-ground);
+}
+.rb-app[data-theme="night"] {
+  --openrho-silver: linear-gradient(180deg, #5d626b, #34373d);
+  --openrho-silver-ink: #f5f5f7;
+  --openrho-menu-ground: var(--rb-card);
+}
+
+.openrho-front {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 var(--rb-space-3);
+  flex: none;
+}
+.openrho-front .rb-nv {
+  min-height: 34px;
+}
+.openrho-front .rb-nv > span:not(.rb-ic) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Over the house's flat tint, whose long selector would win. */
+.openrho-front .rb-nv[data-open] {
+  background-image: var(--openrho-silver) !important;
+  color: var(--openrho-silver-ink);
+}
+@media (hover: hover) {
+  .openrho-front .rb-nv:hover {
+    background-image: var(--openrho-silver) !important;
+    color: var(--openrho-silver-ink);
+  }
+}
+.openrho-front :is(.rb-ic, .or-g),
+.openrho-places-menu .rb-ic {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.openrho-places-count,
+.openrho-places-menu small {
+  font-size: var(--rb-size-xs);
+  color: var(--rb-muted);
+  font-variant-numeric: tabular-nums;
+}
+.openrho-front .rb-nv:is(:hover, [data-open]) small {
+  color: inherit;
+}
+
+.openrho-places-menu {
+  z-index: calc(var(--rb-z-toast) + var(--rb-z-head));
+  display: flex;
+  flex-direction: column;
+  width: min(286px, calc(100vw - 2 * var(--rb-space-3)));
+  max-height: min(580px, var(--kb-popper-content-available-height, 100vh));
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--openrho-menu-ground);
+  color: var(--rb-ink);
+  box-shadow:
+    0 0 0 1px var(--rb-line),
+    var(--rb-shadow);
+  font-size: var(--rb-size-s);
+  outline: 0;
+}
+.openrho-places-menu [data-component="search-list"] {
+  --search-list-surface: var(--openrho-menu-ground);
+
+  [data-slot="search-list-search"] {
+    padding: 10px 10px 0;
+  }
+  [data-slot="search-list-search"] [data-component="text-input-v2"] {
+    border-radius: 10px;
+    background: var(--rb-press);
+  }
+
+  [data-slot="search-list-section"] {
+    gap: 0;
+  }
+  [data-slot="search-list-section"]:not(:last-child) {
+    padding-bottom: 6px;
+    margin-bottom: 6px;
+    border-bottom: 1px solid var(--rb-line);
+  }
+  [data-slot="search-list-row"] {
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 0 10px;
+    border-radius: 10px;
+    color: var(--rb-ink);
+  }
+  [data-slot="search-list-row"][data-active] {
+    background: var(--openrho-silver);
+    color: var(--openrho-silver-ink);
+  }
+  [data-slot="search-list-row"][data-active] small {
+    color: inherit;
+  }
+  [data-slot="search-list-row"][aria-current="page"] {
+    font-weight: var(--rb-weight-strong);
+  }
+}
+.openrho-places-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (forced-colors: active) {
+  .openrho-front .rb-nv:is(:hover, [data-open]),
+  .openrho-places-menu [data-component="search-list"] [data-slot="search-list-row"][data-active] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

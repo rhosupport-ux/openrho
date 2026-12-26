@@ -238,6 +238,7 @@ export const dict = {
   "ui.tool.shell.timeout": "Waktu perintah habis",
   "ui.tool.shell.cancelled": "Perintah dibatalkan",
   "ui.message.thought": "Pemikiran",
+  "ui.message.thoughtFor": "Pemikiran · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "Beralih ke {{model}}",
   "ui.sessionTurn.retry.attemptLabel": "Percobaan {{attempt}}",
   "ui.sessionTurn.retry.attemptRetrying": "Percobaan {{attempt}} - {{line}}",

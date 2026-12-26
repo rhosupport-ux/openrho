@@ -1,15 +1,22 @@
 export * as DesktopCli from "./desktop-cli"
 
 import { execFile } from "node:child_process"
-import { existsSync, readFileSync } from "node:fs"
+import { readFileSync } from "node:fs"
+import { homedir } from "node:os"
+import nodePath from "node:path"
 import { promisify } from "node:util"
 import { app } from "electron"
 import { Context, Effect, FileSystem, Layer, Option, Path, Schema } from "effect"
+import { APP_ID } from "../constants"
 import { DesktopPaths } from "../paths"
 import { BUNDLED_CLI_VERSION_KEY } from "../storage/keys"
 import { getStore } from "../storage/store"
+import { placeCli, placeSecretTool } from "./cli-place"
 import { parseCliVersion, stageName } from "./cli-version"
 import { DesktopCliState } from "./desktop-cli-state"
+import { chooseEngine, enginePlace, noteOwn, type Engine } from "./engine-place"
+import { signedByUs } from "./engine-signature"
+import { warmExecutable } from "./warm-executable"
 
 const execFileAsync = promisify(execFile)
 
@@ -26,12 +33,11 @@ export interface Interface {
   readonly resolve: Effect.Effect<Resolved>
 }
 
-export class Service extends Context.Service<Service, Interface>()("opencode/desktop/DesktopCli") {}
+export class Service extends Context.Service<Service, Interface>()("openrho/desktop/DesktopCli") {}
 
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
-
     // A failed lookup (for example a stage copy that antivirus held open) runs again on the next use.
     const resolve = yield* DesktopCliState.make(
       make().pipe(Effect.provide(yield* Effect.context<FileSystem.FileSystem | Path.Path>()), Effect.orDie),
@@ -42,8 +48,8 @@ export const layer = Layer.effect(
 )
 
 const make = Effect.fn("DesktopCli.resolve")(function* () {
-  const development = !app.isPackaged && process.env.OPENCODE_DESKTOP_CLI_DEV
-  const version = process.env.OPENCODE_VERSION ?? "local"
+  const development = !app.isPackaged && process.env.OPENRHO_DESKTOP_CLI_DEV
+  const version = process.env.OPENRHO_VERSION ?? "local"
 
   const cli = development
     ? {
@@ -55,12 +61,12 @@ const make = Effect.fn("DesktopCli.resolve")(function* () {
           "run",
           "--cwd",
           development,
-          "--define=OPENCODE_VERSION=process.env.OPENCODE_VERSION",
+          "--define=OPENRHO_VERSION=process.env.OPENRHO_VERSION",
           "src/index.ts",
         ],
         binary: undefined,
       }
-    : yield* resolveBundledCli(!app.isPackaged && process.env.OPENCODE_DESKTOP_ISOLATED_SERVER === "1")
+    : yield* resolveBundledCli(!app.isPackaged && process.env.OPENRHO_DESKTOP_ISOLATED_SERVER === "1")
 
   return cli satisfies Resolved
 })
@@ -75,9 +81,9 @@ const resolveBundledCli = Effect.fn("DesktopCli.resolveBundled")(function* (isol
 
   yield* Effect.logInfo("v2 CLI executable resolved", { bundled, packaged: app.isPackaged })
   const version = yield* bundledVersion(bundled)
-  const binary = app.isPackaged || isolated ? yield* installCli(bundled, version) : bundled
+  const engine = app.isPackaged || isolated ? yield* installCli(bundled, version) : { version, path: bundled }
 
-  return { version, binary, command: [binary] }
+  return { version: engine.version, binary: engine.path, command: [engine.path] }
 })
 
 // Spawning the bundled executable for `--version` costs ~400 ms of startup on a 200 MB binary (and
@@ -128,31 +134,78 @@ const VersionCache = Schema.Struct({ path: Schema.String, identity: Schema.Strin
 const ExecFailure = Schema.Struct({ stdout: Schema.optional(Schema.String), stderr: Schema.optional(Schema.String) })
 
 const installCli = Effect.fn("DesktopCli.install")(function* (source: string, version: string) {
-  const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
-  // x64 and ARM64 installers share userData on Windows ARM64, so a same-version switch must not reuse the other copy.
+  // x64 and ARM64 installers share these folders on Windows ARM64, so a same-version switch must not reuse the other copy.
   const stage = stageName(version)
-  const directory = path.join(app.getPath("userData"), "cli", stage)
-  const destination = path.join(directory, executableName())
+  const shared = sharedEngines()
+  const own = path.join(ownCopies(), stage, executableName())
+  const common = shared && path.join(shared.root, stage, executableName())
 
-  if (existsSync(destination)) {
-    yield* Effect.logInfo("v2 CLI staged executable reused", { path: destination, version })
+  if (shared?.moves)
+    yield* noteOwn(shared.root, {
+      app: APP_ID,
+      needs: version,
+      program: process.execPath,
+      bundled: source,
+      stage,
+    }).pipe(Effect.catch((error) => Effect.logWarning("could not note the app's own engine", { error })))
 
-    return destination
+  // Without the bundled file (an installer that leaves it out) another program's engine may still do.
+  const placed = yield* placeCli({
+    bundled: source,
+    moved: shared?.moves ? common : undefined,
+    copied: (!shared?.moves && common) || own,
+  }).pipe(
+    Effect.tapError((error) => Effect.logWarning("v2 CLI executable not staged", { source, error })),
+    Effect.option,
+    Effect.map(Option.getOrUndefined),
+  )
+
+  if (placed) yield* Effect.logInfo(`v2 CLI staged executable ${placed.how}`, { source, path: placed.path, version })
+
+  if (placed && process.platform === "linux")
+    yield* placeSecretTool(path.dirname(source), path.dirname(placed.path)).pipe(
+      Effect.catch((error) => Effect.logWarning("the app's secret-tool was not laid beside the engine", { error })),
+    )
+
+  if (placed && placed.how !== "reused" && process.platform === "win32") {
+    const problem = yield* Effect.promise(() => warmExecutable(placed.path))
+    yield* Effect.logInfo("v2 CLI executable scanned", { problem })
   }
 
-  const temp = destination + `.${process.pid}.tmp`
-  yield* fs.makeDirectory(directory, { recursive: true })
-  yield* fs.copyFile(source, temp)
+  // A copy in the app's own data belongs to the app alone.
+  const engine: Engine | undefined =
+    shared && placed?.path !== own
+      ? yield* chooseEngine({
+          root: shared.root,
+          app: APP_ID,
+          program: process.execPath,
+          version,
+          own: placed && { path: placed.path, trusted: placed.how !== "reused" },
+          executable: executableName(),
+          signed: signedByUs,
+        })
+      : placed && { version, path: placed.path }
 
-  if (process.platform !== "win32") yield* fs.chmod(temp, 0o755)
-  yield* fs
-    .rename(temp, destination)
-    .pipe(Effect.catch((error) => fs.remove(temp, { force: true }).pipe(Effect.andThen(Effect.fail(error)))))
-  yield* Effect.logInfo("v2 CLI executable staged", { source, path: destination, version })
+  if (!engine) return yield* Effect.fail(new Error(`No engine to start: ${source} is missing and none other is good`))
 
-  return destination
+  if (engine.version !== version) yield* Effect.logInfo("engine of another program used", engine)
+
+  return engine
 })
+
+/** Copies in the app's own data: where up to 2.5.10 kept them, and still the way out when the shared folder fails. */
+export const ownCopies = () => nodePath.join(app.getPath("userData"), "cli")
+
+/** The folder every program of ours takes the engine from (engine-place.ts). */
+export const sharedEngines = () =>
+  enginePlace({
+    platform: process.platform,
+    packaged: app.isPackaged,
+    executable: process.execPath,
+    appID: APP_ID,
+    home: homedir(),
+  })
 
 const run = Effect.fn("DesktopCli.run")(function* (binary: string, args: string[]) {
   yield* Effect.logInfo("v2 CLI command started", { binary, args })

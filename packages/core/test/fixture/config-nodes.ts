@@ -1,13 +1,14 @@
 import { Effect, Layer } from "effect"
-import { makeGlobalNode } from "@opencode/util/effect/app-node"
-import { Credential } from "@opencode/core/credential"
-import { WellKnown } from "@opencode/core/wellknown"
+import { makeGlobalNode } from "@openrho/util/effect/app-node"
+import { Credential } from "@openrho/core/credential"
+import { WellKnown } from "@openrho/core/wellknown"
 
 export const emptyCredentialNode = makeGlobalNode({
   service: Credential.Service,
   layer: Layer.succeed(
     Credential.Service,
     Credential.Service.of({
+      locked: () => Effect.succeed(false),
       refresh: () => Effect.die("unused Credential.refresh"),
       all: () => Effect.succeed([]),
       list: () => Effect.succeed([]),

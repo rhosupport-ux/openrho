@@ -3,8 +3,8 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use opencode_local::jsonl::{self, empty_prompt};
-use opencode_local::serial::Serial;
+use openrho_local::jsonl::{self, empty_prompt};
+use openrho_local::serial::Serial;
 use opentui::native::EditorQuery;
 use opentui::prelude::*;
 use serde_json::Value;

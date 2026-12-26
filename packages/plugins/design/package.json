@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "design",
+  "version": "0.1.0",
+  "description": "Slides, invoices and price lists that look finished.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rhobear75/rho.git",
+    "directory": "packages/plugins/design"
+  },
+  "exports": {
+    "./server": "./dist/server.js",
+    "./gui-experimental": "./dist/gui-experimental.cjs"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "bun build.ts",
+    "test": "bun test --conditions=browser --only-failures",
+    "typecheck": "bun check --no-script"
+  },
+  "devDependencies": {
+    "@fontsource-variable/archivo": "5.3.1",
+    "@fontsource-variable/big-shoulders-display": "5.3.1",
+    "@fontsource-variable/bricolage-grotesque": "5.3.2",
+    "@fontsource-variable/cormorant-garamond": "5.3.1",
+    "@fontsource-variable/dm-sans": "5.3.1",
+    "@fontsource-variable/inter": "5.3.2",
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "@fontsource-variable/quicksand": "5.3.1",
+    "@fontsource-variable/source-serif-4": "5.3.2",
+    "@fontsource-variable/space-grotesk": "5.3.1",
+    "@fontsource-variable/work-sans": "5.3.1",
+    "@fontsource/alfa-slab-one": "5.3.1",
+    "@fontsource/caveat-brush": "5.3.1",
+    "@fontsource/fredoka-one": "5.3.1",
+    "@fontsource/instrument-serif": "5.3.1",
+    "@openrho/core": "workspace:*",
+    "@openrho/plugin": "workspace:*",
+    "@tsconfig/bun": "1.0.9",
+    "@types/bun": "1.4.3",
+    "@typescript/native": "npm:typescript@7.1.0-beta",
+    "effect": "catalog:",
+    "electron": "44.9.1",
+    "solid-js": "catalog:",
+    "vite": "catalog:",
+    "vite-plugin-solid": "catalog:"
+  }
+}

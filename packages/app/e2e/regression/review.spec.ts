@@ -1,10 +1,18 @@
-import type { OpenCodeEvent, SessionMessageInfo } from "@opencode/client/promise"
+import type { OpenRhoEvent, SessionMessageInfo } from "@openrho/client/promise"
 import { expect, test, type Locator, type Page } from "@playwright/test"
-import { base64Encode } from "@opencode/util/encode"
+import { base64Encode } from "@openrho/util/encode"
 import { SERVER, holdRoute, project, provider, session } from "../utils/app"
 import { openChat, skipWhatTheFrameReplaces } from "../utils/openrho-frame"
-import { browseFiles, openFileLauncher, openReviewLauncher, reviewTabs, toggleReview } from "../utils/side-panel"
-import { mockOpenCodeServer } from "../utils/mock-server"
+import {
+  browseFiles,
+  COUNTED,
+  openContext,
+  openFileLauncher,
+  openReviewLauncher,
+  reviewTabs,
+  toggleReview,
+} from "../utils/side-panel"
+import { mockOpenRhoServer } from "../utils/mock-server"
 import { fileDiff, fileNode, openSession } from "../utils/workspace"
 import { expectSessionTitle } from "../utils/waits"
 import { readFile } from "node:fs/promises"
@@ -18,8 +26,8 @@ test("review toggle shows its tooltip with the side panel open or closed", async
     name: "ReviewTooltip",
     seed: { panes: { ses_reviewtooltip: { review: true } } },
   })
-  const toggle = page.getByRole("button", { name: "Toggle review", exact: true })
-  const tooltip = page.getByRole("tooltip", { name: /Toggle review/ })
+  const toggle = page.getByRole("button", { name: "Toggle side panel", exact: true })
+  const tooltip = page.getByRole("tooltip", { name: /Toggle side panel/ })
   await expect(toggle).toHaveAttribute("aria-expanded", "true")
   await expect(page.locator("#review-panel")).toHaveAttribute("aria-hidden", "false")
   await toggle.hover()
@@ -105,7 +113,7 @@ for (const view of ["desktop", "mobile"] as const) {
     })
 
     if (view === "desktop") await toggleReview(page)
-    else await page.getByRole("tablist", { name: "Session view" }).getByRole("tab", { name: "Changes" }).click()
+    else await page.getByRole("tablist", { name: "Chat view" }).getByRole("tab", { name: "Changes" }).click()
 
     const panel = view === "desktop" ? page.locator("#review-panel") : page.locator('[data-component="session-review"]')
 
@@ -141,7 +149,7 @@ test("Git initialization belongs to its session and refreshes after a session sw
     ],
     seed: {
       panes: { ses_init_a: { review: true }, ses_init_b: { review: true } },
-      storage: reviewTabs("C:/OpenCode/ReviewInitSwitch", "ses_init_a", "ses_init_b"),
+      storage: reviewTabs("C:/OpenRho/ReviewInitSwitch", "ses_init_a", "ses_init_b"),
     },
   })
 
@@ -196,7 +204,7 @@ test("a rejected Git init releases its session's button without showing an error
     ],
     seed: {
       panes: { ses_init_failure_a: { review: true }, ses_init_failure_b: { review: true } },
-      storage: reviewTabs("C:/OpenCode/ReviewInitFailure", "ses_init_failure_a", "ses_init_failure_b"),
+      storage: reviewTabs("C:/OpenRho/ReviewInitFailure", "ses_init_failure_a", "ses_init_failure_b"),
     },
   })
   const request = await holdRoute(page, (url) => url.pathname === "/api/vcs/init", { method: "POST" })
@@ -225,7 +233,7 @@ test("a created Git repository whose project refresh fails still refreshes the s
     sessions: [{ id: "ses_init_refresh", title: "Initialize Refresh" }],
     seed: {
       panes: { ses_init_refresh: { review: true } },
-      storage: reviewTabs("C:/OpenCode/ReviewInitRefresh", "ses_init_refresh"),
+      storage: reviewTabs("C:/OpenRho/ReviewInitRefresh", "ses_init_refresh"),
     },
   })
   const panel = page.locator("#review-panel")
@@ -270,11 +278,13 @@ test("opens file picker launchers when randomUUID is unavailable on insecure HTT
 
 test("open file tab browses, searches, and tracks missing files", async ({ page }) => {
   const searches: { query: string; dirs?: string; limit?: number; directory: string }[] = []
-  const directory = "C:/OpenCode/ReviewOpenFile"
+  const directory = "C:/OpenRho/ReviewOpenFile"
   const files = Array.from({ length: 80 }, (_, index) => `file-${String(index).padStart(2, "0")}.ts`)
 
   const workspace = await openSession(page, {
     name: "ReviewOpenFile",
+    sessions: [{ id: "ses_reviewopenfile", title: "ReviewOpenFile", cost: 1.25 }],
+    pageMessages: () => ({ items: COUNTED }),
     vcsDiff: [fileDiff("src/changed.ts")],
     fileList: (path) =>
       path
@@ -293,8 +303,8 @@ test("open file tab browses, searches, and tracks missing files", async ({ page 
     seed: {
       panes: { ses_reviewopenfile: { review: true } },
       storage: {
-        ...reviewTabs("C:/OpenCode/ReviewOpenFile", "ses_reviewopenfile"),
-        "opencode.global.dat:review-panel-v2": { sidebarOpened: false },
+        ...reviewTabs("C:/OpenRho/ReviewOpenFile", "ses_reviewopenfile"),
+        "openrho.global.dat:review-panel-v2": { sidebarOpened: false },
       },
     },
   })
@@ -302,9 +312,8 @@ test("open file tab browses, searches, and tracks missing files", async ({ page 
   const panel = page.locator("#review-panel")
   const sidebar = panel.locator('[data-slot="session-review-v2-sidebar"]')
   const sidebarToggle = panel.getByRole("button", { name: "Toggle file tree" })
-  const contextButton = page.getByRole("button", { name: "Toggle session context" })
   const tab = (name: string) => panel.getByRole("tab", { name, exact: true })
-  await contextButton.click()
+  await openContext(page)
   await expect(tab("Context")).toHaveAttribute("aria-selected", "true")
   await openFileLauncher(panel)
   const filter = panel.getByRole("combobox", { name: "Filter files" })
@@ -312,7 +321,7 @@ test("open file tab browses, searches, and tracks missing files", async ({ page 
   await expect(tab("Open file")).toHaveAttribute("aria-selected", "true")
   await expect(sidebarToggle).toBeDisabled()
   await expect(sidebar).toBeVisible()
-  await contextButton.click()
+  await openContext(page)
   await expect(tab("Context")).toHaveAttribute("aria-selected", "true")
   await expect(tab("Open file")).toHaveAttribute("aria-selected", "false")
   await expect(sidebar).toBeHidden()
@@ -421,22 +430,23 @@ test("open file tab browses, searches, and tracks missing files", async ({ page 
   await expect(tab("file-78.ts")).toHaveAttribute("aria-selected", "true")
   await expectSidebarKept()
 
-  // Context opens in front and keeps the preview tab, so closing it selects the first remaining tab.
+  // Context opens in front and keeps the preview tab, so closing it leaves the others with one selected.
   await tab("Context").click({ button: "middle" })
   await expect(tab("Context")).toHaveCount(0)
-  await contextButton.click()
+  await openContext(page)
   await expect(tab("Context")).toHaveAttribute("aria-selected", "true")
   await expect(tab("file-79.ts")).toHaveCount(1)
-  await contextButton.click()
+  await panel.locator('div[data-value^="context:"]').getByRole("button", { name: "Close tab" }).click()
   await expect(tab("Context")).toHaveCount(0)
-  await expect(panel.locator("#session-side-panel-review-tab")).toHaveAttribute("aria-selected", "true")
+  await expect(tab("file-79.ts")).toHaveCount(1)
+  await expect(panel.locator('[role="tab"][aria-selected="true"]')).toHaveCount(1)
 })
 
 for (const listed of [false, true]) {
   test(`the open file heading names a subfolder session ${listed ? "after its sidebar project" : "after its folder"}`, async ({
     page,
   }) => {
-    const root = "C:/OpenCode/BrowserRepo"
+    const root = "C:/OpenRho/BrowserRepo"
     const directory = `${root}/packages/app`
     await openSession(page, {
       name: "BrowserRepo",
@@ -464,11 +474,12 @@ test("context closes the side region only when its button opened it", async ({ p
   // A /btw tab saved before plugins must not linger as a hidden tab that keeps the region open.
   await openSession(page, {
     name: "ReviewContextOpener",
+    sessions: [{ id: "ses_reviewcontextopener", title: "ReviewContextOpener", cost: 1.25 }],
     seed: {
       storage: {
-        "opencode.global.dat:layout": {
+        "openrho.global.dat:layout": {
           sessionTabs: {
-            [`local\u0000${base64Encode("C:/OpenCode/ReviewContextOpener")}/ses_reviewcontextopener`]: {
+            [`local\u0000${base64Encode("C:/OpenRho/ReviewContextOpener")}/ses_reviewcontextopener`]: {
               all: ["btw"],
               active: "btw",
             },
@@ -481,7 +492,7 @@ test("context closes the side region only when its button opened it", async ({ p
   // OpenRho's frame has no review button to read the side region's state from, so its presence says it.
   const presence = page.locator('[data-slot="session-side-panel-presence"]')
   const regionOpen = (open: boolean) => expect(presence).toHaveCSS("content-visibility", open ? "visible" : "hidden")
-  const contextButton = page.getByRole("button", { name: "Toggle session context" })
+  const contextButton = page.getByRole("button", { name: "Toggle chat context" })
   const context = panel.getByRole("tab", { name: "Context", exact: true })
 
   await contextButton.click()
@@ -524,15 +535,15 @@ test("context closes the side region only when its button opened it", async ({ p
   await expect(panel.locator("#session-side-panel-review-tab")).toHaveAttribute("aria-selected", "true")
 })
 
-test("context hides zero cost for Go and free models but keeps paid-model cost", async ({ page }) => {
+test("context says what was counted and spent, and is not there before anything was", async ({ page }) => {
   const cases = [
-    { id: "ses_context_free", title: "Free model", model: "free", cost: 0, usage: false, text: "0" },
-    { id: "ses_context_paid", title: "Paid model", model: "paid", cost: 0, usage: false, text: "0·$0.00" },
+    { id: "ses_context_free", title: "Free model", model: "free", cost: 0, usage: false, text: "" },
+    { id: "ses_context_paid", title: "Paid model", model: "paid", cost: 0, usage: false, text: "" },
     { id: "ses_context_used", title: "Paid usage", model: "paid", cost: 1.25, usage: true, text: "2k·$1.25" },
     { id: "ses_context_free_used", title: "Free usage", model: "free", cost: 0, usage: true, text: "2k" },
     { id: "ses_context_mixed", title: "Previously paid", model: "free", cost: 1.25, usage: true, text: "2k·$1.25" },
-    { id: "ses_context_unknown", title: "Unknown pricing", model: "missing", cost: 0, usage: false, text: "0·$0.00" },
-    { id: "ses_context_output", title: "Output pricing", model: "output", cost: 0, usage: false, text: "0·$0.00" },
+    { id: "ses_context_unknown", title: "Unknown pricing", model: "missing", cost: 0, usage: false, text: "" },
+    { id: "ses_context_output", title: "Output pricing", model: "output", cost: 0, usage: false, text: "" },
     {
       id: "ses_context_go",
       title: "Covered by Go",
@@ -567,7 +578,7 @@ test("context hides zero cost for Go and free models but keeps paid-model cost",
     name: "ContextPricing",
     provider: {
       ...catalog,
-      all: [...catalog.all, { ...catalog.all[0], id: "opencode-go", name: "OpenCode Go" }],
+      all: [...catalog.all, { ...catalog.all[0], id: "opencode-go", name: "Upstream Go" }],
       connected: [...catalog.connected, "opencode-go"],
     },
     sessions: [
@@ -616,18 +627,24 @@ test("context hides zero cost for Go and free models but keeps paid-model cost",
       ),
     }),
   })
-  const button = page.getByRole("button", { name: "Toggle session context", exact: true })
+  const button = page.getByRole("button", { name: "Toggle chat context", exact: true })
 
   for (const item of cases) {
     await openChat(page, item.title)
     await expectSessionTitle(page, item.title)
+
+    if (!item.text) {
+      await expect(button).toHaveCount(0)
+      continue
+    }
+
     await expect(button).toHaveText(item.text)
 
     if (item.providerID === "opencode-go") {
       await button.click()
       const panel = page.locator('[data-slot="session-usage-content"]')
 
-      await expect(panel.getByText("OpenCode Go", { exact: true })).toBeVisible()
+      await expect(panel.getByText("Upstream Go", { exact: true })).toBeVisible()
       await expect(panel.getByText("Total Cost", { exact: true })).toBeVisible({ visible: item.cost > 0 })
       await button.click()
     }
@@ -635,7 +652,7 @@ test("context hides zero cost for Go and free models but keeps paid-model cost",
 })
 
 test("file tree expands Windows paths and scrolls long names in both directions", async ({ page }) => {
-  const directory = "C:/OpenCode/OpenFileExpand"
+  const directory = "C:/OpenRho/OpenFileExpand"
   const longFilename = "a-very-long-file-name-that-must-overflow-the-file-sidebar-instead-of-being-truncated.ts"
   const longPath = `frontend/${longFilename}`
   await openSession(page, {
@@ -677,7 +694,7 @@ test("file tree expands Windows paths and scrolls long names in both directions"
     fileContent: (path) => ({ type: "text", content: `contents:${path}` }),
     seed: {
       panes: { ses_openfileexpand: { review: true } },
-      storage: { "opencode.global.dat:review-panel-v2": { sidebarOpened: true } },
+      storage: { "openrho.global.dat:review-panel-v2": { sidebarOpened: true } },
     },
   })
 
@@ -742,7 +759,7 @@ test("file tree expands Windows paths and scrolls long names in both directions"
     .toBeGreaterThan(0)
   await expect(status).toHaveText("A")
   await expect.poll(() => statusInset(status, "right")).toBeLessThanOrEqual(24)
-  const treeScroll = panel.locator(".opencode-pierre-file-tree")
+  const treeScroll = panel.locator(".openrho-pierre-file-tree")
 
   const scrollTree = (position: { left?: number; top?: number }) =>
     treeScroll.evaluate((element, position) => {
@@ -803,7 +820,7 @@ test("file tree expands Windows paths and scrolls long names in both directions"
 })
 
 test("the file tree follows a folder the review closes and lists a recreated folder's files", async ({ page }) => {
-  const directory = "C:/OpenCode/TreeFollow"
+  const directory = "C:/OpenRho/TreeFollow"
   const disk = { src: true }
 
   const workspace = await openSession(page, {
@@ -819,7 +836,7 @@ test("the file tree follows a folder the review closes and lists a recreated fol
     fileContent: (path) => ({ type: "text", content: `contents:${path}` }),
     seed: {
       panes: { ses_treefollow: { review: true } },
-      storage: { "opencode.global.dat:review-panel-v2": { sidebarOpened: true } },
+      storage: { "openrho.global.dat:review-panel-v2": { sidebarOpened: true } },
     },
   })
 
@@ -873,12 +890,14 @@ test("rereads a file each time an artifact link opens it", async ({ page }) => {
       agent: "build",
       model: { id: "test", providerID: "opencode" },
       content: [{ type: "text", text: "Updated [shopping.txt](shopping.txt)." }],
+      tokens: { input: 40_000, output: 500, reasoning: 0, cache: { read: 0, write: 0 } },
       time: { created: 2, completed: 3 },
     },
   ] satisfies SessionMessageInfo[]
 
   await openSession(page, {
     name: "ArtifactReopen",
+    sessions: [{ id: "ses_artifactreopen", title: "ArtifactReopen", cost: 1.25 }],
     fileList: () => [],
     fileContent: (path) => (path === "shopping.txt" ? file : ""),
     pageMessages: () => ({ items: messages }),
@@ -944,7 +963,7 @@ test("rereads a file each time an artifact link opens it", async ({ page }) => {
   await expect(page.getByText("Failed to load file", { exact: true })).toHaveCount(0)
 
   // Behind another tab, the deleted file's tab is what its link selects: the click never does nothing.
-  await page.getByRole("button", { name: "Toggle session context" }).click()
+  await openContext(page)
   await expect(missingTab).toHaveAttribute("aria-selected", "false")
   await link.click()
   await expect(missingTab).toHaveAttribute("aria-selected", "true")
@@ -1031,7 +1050,7 @@ test("artifact actions copy and download content, switch source, and follow the 
     "---",
     "description: Release checklist",
     "mode: primary",
-    "model: opencode/test",
+    "model: openrho/test",
     "temperature: 0.2",
     "steps: 12",
     "color: accent",
@@ -1120,7 +1139,7 @@ test("artifact actions copy and download content, switch source, and follow the 
   await page.getByRole("link", { name: "Table", exact: true }).click()
   await expect(panel.getByRole("columnheader", { name: /^name(?:\s|$)/ })).toHaveCSS(
     "background-color",
-    "rgb(242, 242, 242)",
+    "rgb(245, 245, 247)",
   )
   const nameCell = panel.getByRole("cell", { name: /^Jensen, Oliver(?:\s|$)/ })
   await expect(nameCell).toBeVisible()
@@ -1177,7 +1196,7 @@ test("artifact actions copy and download content, switch source, and follow the 
   await expect(paper.getByRole("definition")).toHaveText([
     "Release checklist",
     "primary",
-    "opencode/test",
+    "openrho/test",
     "0.2",
     "12",
     "accent",
@@ -1227,11 +1246,58 @@ test("artifact actions copy and download content, switch source, and follow the 
   await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText(["Download", "Copy path"])
 })
 
-test("Markdown and DOCX sheets stay aligned when switching at wide and narrow preview widths", async ({ page }) => {
-  // Minimal DOCX containing one paragraph, "Document spacing", and a letter-sized page.
-  const docx =
-    "UEsDBBQAAAAIAI51W13mdcR+0gAAAIsBAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbH2QvVLDMAzHX8XnlasVGBh6SToAKzD0BXSOkvjw11luad++Sls6cIVR+n/8ZLebQ/BqT4Vdip1+NI3e9O32mImVKJE7Pdea1wBsZwrIJmWKooypBKwylgky2i+cCJ6a5hlsipViXdWlQ/ftK42481W9HWR9oRTyrNXLxbiwOo05e2exig77OPyirK4EI8mzh2eX+UEMGu4SFuVvwDX3Ic8ubiD1iaW+YxAXfKcywJDsLkjS/F9z5840js7SLb+05ZIsMbs4BW9uSkAXf+6H83f3J1BLAwQUAAAACACOdVtdXzOVUpUAAAAHAQAACwAAAF9yZWxzLy5yZWxzjc87DsIwDAbgq0Q+QJ0yMKCmXVi6Ii4QJW5T0TzkhNftycBAEQOjf//6LHfDw6/iRpyXGBS0jYSh70606lKD7JaURW2ErMCVkg6I2TjyOjcxUaibKbLXpY48Y9LmomfCnZR75E8DtqYYrQIebQvi/Ez0jx2naTF0jObqKZQfJ74aVdY8U1Fwj2zRvuOmsoB9h5sX+xdQSwMEFAAAAAgAjnVbXUye0X++AAAAMQEAABEAAAB3b3JkL2RvY3VtZW50LnhtbEVQ0Q6CMAz8FbIPsEjUGILw4quJiV8wxwQSti5dFfXr7TCEl9v1ru01q5q3G7OXpTigP6ntJldNXU1li+bprOdMbB/L6aR65lACRNNbp+MGg/XiPZCcZimpgwmpDYTGxjj4zo1Q5PkBnB68Sivv2H7SGxJQAq7PS0wM2shQBUlNSDPOvdEavs4Dobt9syldsy2KXa6E98L3R+Hwb7hoEpUxiL77t9DQ9byWd2RGt9ajfSwuzKFLHiw3w/of9Q9QSwECFAMUAAAACACOdVtd5nXEftIAAACLAQAAEwAAAAAAAAAAAAAAgAEAAAAAW0NvbnRlbnRfVHlwZXNdLnhtbFBLAQIUAxQAAAAIAI51W11fM5VSlQAAAAcBAAALAAAAAAAAAAAAAACAAQMBAABfcmVscy8ucmVsc1BLAQIUAxQAAAAIAI51W11MntF/vgAAADEBAAARAAAAAAAAAAAAAACAAcEBAAB3b3JkL2RvY3VtZW50LnhtbFBLBQYAAAAAAwADALkAAACuAgAAAAA="
+/** A minimal DOCX: one paragraph, "Document spacing", on a letter-sized page. */
+const docx =
+  "UEsDBBQAAAAIAI51W13mdcR+0gAAAIsBAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbH2QvVLDMAzHX8XnlasVGBh6SToAKzD0BXSOkvjw11luad++Sls6cIVR+n/8ZLebQ/BqT4Vdip1+NI3e9O32mImVKJE7Pdea1wBsZwrIJmWKooypBKwylgky2i+cCJ6a5hlsipViXdWlQ/ftK42481W9HWR9oRTyrNXLxbiwOo05e2exig77OPyirK4EI8mzh2eX+UEMGu4SFuVvwDX3Ic8ubiD1iaW+YxAXfKcywJDsLkjS/F9z5840js7SLb+05ZIsMbs4BW9uSkAXf+6H83f3J1BLAwQUAAAACACOdVtdXzOVUpUAAAAHAQAACwAAAF9yZWxzLy5yZWxzjc87DsIwDAbgq0Q+QJ0yMKCmXVi6Ii4QJW5T0TzkhNftycBAEQOjf//6LHfDw6/iRpyXGBS0jYSh70606lKD7JaURW2ErMCVkg6I2TjyOjcxUaibKbLXpY48Y9LmomfCnZR75E8DtqYYrQIebQvi/Ez0jx2naTF0jObqKZQfJ74aVdY8U1Fwj2zRvuOmsoB9h5sX+xdQSwMEFAAAAAgAjnVbXUye0X++AAAAMQEAABEAAAB3b3JkL2RvY3VtZW50LnhtbEVQ0Q6CMAz8FbIPsEjUGILw4quJiV8wxwQSti5dFfXr7TCEl9v1ru01q5q3G7OXpTigP6ntJldNXU1li+bprOdMbB/L6aR65lACRNNbp+MGg/XiPZCcZimpgwmpDYTGxjj4zo1Q5PkBnB68Sivv2H7SGxJQAq7PS0wM2shQBUlNSDPOvdEavs4Dobt9syldsy2KXa6E98L3R+Hwb7hoEpUxiL77t9DQ9byWd2RGt9ajfSwuzKFLHiw3w/of9Q9QSwECFAMUAAAACACOdVtd5nXEftIAAACLAQAAEwAAAAAAAAAAAAAAgAEAAAAAW0NvbnRlbnRfVHlwZXNdLnhtbFBLAQIUAxQAAAAIAI51W11fM5VSlQAAAAcBAAALAAAAAAAAAAAAAACAAQMBAABfcmVscy8ucmVsc1BLAQIUAxQAAAAIAI51W11MntF/vgAAADEBAAARAAAAAAAAAAAAAACAAcEBAAB3b3JkL2RvY3VtZW50LnhtbFBLBQYAAAAAAwADALkAAACuAgAAAAA="
 
+test("a Word page opens with letters readable at once, and as the document's own page where that fits", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await openSession(page, {
+    name: "WordWidth",
+    fileList: () => [],
+    fileContent: () => ({
+      type: "binary",
+      content: docx,
+      encoding: "base64",
+      mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    }),
+    pageMessages: () => ({
+      items: [
+        {
+          id: "msg_word_width",
+          type: "assistant",
+          agent: "build",
+          model: { id: "test", providerID: "opencode" },
+          content: [{ type: "text", text: "[Word](sample.docx)" }],
+          time: { created: 1, completed: 2 },
+        },
+      ],
+    }),
+    seed: { storage: { "openrho.global.dat:review-panel-v2": { sidebarOpened: false } } },
+  })
+  await page.getByRole("link", { name: "Word", exact: true }).click()
+  const word = page.locator("#review-panel").getByRole("group", { name: "Page 1", exact: true })
+  const words = word.getByText("Document spacing", { exact: true })
+
+  await expect(words).toBeVisible({ timeout: 30_000 })
+  expect(await words.evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize))).toBeGreaterThan(12)
+  await page.screenshot({ path: info.outputPath("word-narrow.png") })
+
+  const shape = async () => {
+    const box = (await word.boundingBox())!
+
+    return box.height / box.width
+  }
+
+  await page.setViewportSize({ width: 2200, height: 900 })
+  await expect.poll(shape).toBeCloseTo(11 / 8.5, 1)
+  await expect(words).toBeVisible()
+  await page.screenshot({ path: info.outputPath("word-wide.png") })
+})
+
+test("Markdown and DOCX sheets stay aligned when switching at wide and narrow preview widths", async ({ page }) => {
   await page.setViewportSize({ width: 1728, height: 900 })
   await openSession(page, {
     name: "DocumentAlignment",
@@ -1257,7 +1323,7 @@ test("Markdown and DOCX sheets stay aligned when switching at wide and narrow pr
         },
       ],
     }),
-    seed: { storage: { "opencode.global.dat:review-panel-v2": { sidebarOpened: false } } },
+    seed: { storage: { "openrho.global.dat:review-panel-v2": { sidebarOpened: false } } },
   })
 
   const panel = page.locator("#review-panel")
@@ -1541,7 +1607,7 @@ test("image gestures anchor zoom, pan, and reset independently of the pane", asy
 
 test("image files load into the review panel and keep it painted while loading", async ({ page }) => {
   await page.setViewportSize({ width: 960, height: 900 })
-  const directory = "C:/OpenCode/ReviewImage"
+  const directory = "C:/OpenRho/ReviewImage"
   const image = "assets/preview.png"
   const read = Promise.withResolvers<void>()
   const release = Promise.withResolvers<void>()
@@ -1636,7 +1702,7 @@ test("image files load into the review panel and keep it painted while loading",
 test("video files stream into the viewer behind a loading state, open into the preview, and come back on Escape without remounting", async ({
   page,
 }) => {
-  const directory = "C:/OpenCode/ReviewVideo"
+  const directory = "C:/OpenRho/ReviewVideo"
   const file = "arcade-update-draft.mp4"
 
   const head = Buffer.from(
@@ -1749,8 +1815,8 @@ test("review file navigation focuses the arrow for the keyboard direction", asyn
     seed: {
       panes: { ses_reviewarrowfocus: { review: true } },
       storage: {
-        ...reviewTabs("C:/OpenCode/ReviewArrowFocus", "ses_reviewarrowfocus"),
-        "opencode.global.dat:review-panel-v2": { sidebarOpened: false },
+        ...reviewTabs("C:/OpenRho/ReviewArrowFocus", "ses_reviewarrowfocus"),
+        "openrho.global.dat:review-panel-v2": { sidebarOpened: false },
       },
     },
   })
@@ -1775,7 +1841,7 @@ test("review file navigation focuses the arrow for the keyboard direction", asyn
   await expect(file).toHaveText("beta.ts")
   await expect(next).toBeFocused()
 
-  // A control outside the review: OpenRho's New chat, where OpenCode's titlebar had Home.
+  // A control outside the review: OpenRho's New chat, where upstream's titlebar had Home.
   const home = page.getByRole("button", { name: "New chat", exact: true })
   await home.focus()
   await page.keyboard.press("ArrowRight")
@@ -1789,11 +1855,11 @@ test("review file navigation focuses the arrow for the keyboard direction", asyn
 test("restores review state and the side-panel tab per session", async ({ page }) => {
   const sessions = [
     { id: "ses_review_state_a", title: "Alpha review state" },
-    { id: "ses_review_state_b", title: "Beta review state" },
+    { id: "ses_review_state_b", title: "Beta review state", cost: 1.25 },
     { id: "ses_review_state_c", title: "Gamma review state" },
   ]
 
-  const directory = "C:/OpenCode/ReviewState"
+  const directory = "C:/OpenRho/ReviewState"
   await openSession(page, {
     name: "ReviewState",
     sessions,
@@ -1802,6 +1868,7 @@ test("restores review state and the side-panel tab per session", async ({ page }
       mode === "branch"
         ? [fileDiff("src/alpha.ts"), fileDiff("src/beta.ts")]
         : [fileDiff("src/alpha.ts"), fileDiff("src/gamma.ts")],
+    pageMessages: () => ({ items: COUNTED }),
     fileList: () => [fileNode(directory, "README.md")],
     fileContent: (path) => ({ type: "text", content: `contents:${path}` }),
   })
@@ -1836,7 +1903,7 @@ test("restores review state and the side-panel tab per session", async ({ page }
   await page.getByRole("option", { name: "Branch changes" }).click()
   await page.getByRole("treeitem", { name: "beta.ts" }).click()
   await selectedFile("beta.ts")
-  await page.getByRole("button", { name: "Toggle session context" }).click()
+  await openContext(page)
   await selectedTab("Context")
 
   await switchSession("Gamma review state")
@@ -1917,7 +1984,7 @@ test("shows and restores last turn changes from the session diff", async ({ page
 })
 
 test("keeps the review state a session stored before plugins", async ({ page }) => {
-  const directory = "C:/OpenCode/ReviewLegacy"
+  const directory = "C:/OpenRho/ReviewLegacy"
   await openSession(page, {
     name: "ReviewLegacy",
     vcs: { current: "feature", default: "dev" },
@@ -1925,7 +1992,7 @@ test("keeps the review state a session stored before plugins", async ({ page }) 
       mode === "branch" ? [fileDiff("alpha.ts"), fileDiff("beta.ts")] : [fileDiff("alpha.ts"), fileDiff("gamma.ts")],
     seed: {
       storage: {
-        "opencode.global.dat:layout": {
+        "openrho.global.dat:layout": {
           sessionView: {
             [`local\u0000${base64Encode(directory)}/ses_reviewlegacy`]: {
               scroll: {},
@@ -1939,7 +2006,7 @@ test("keeps the review state a session stored before plugins", async ({ page }) 
     },
   })
   const mode = (name: string) => page.getByRole("button", { name, exact: true })
-  const changes = page.getByRole("tablist", { name: "Session view", exact: true }).getByRole("tab", { name: "Changes" })
+  const changes = page.getByRole("tablist", { name: "Chat view", exact: true }).getByRole("tab", { name: "Changes" })
 
   const trigger = (file: string) =>
     page
@@ -1967,10 +2034,10 @@ test("keeps the review state a session stored before plugins", async ({ page }) 
 })
 
 test("desktop review waits for the session's stored mode before it loads changes", async ({ page }) => {
-  const directory = "C:/OpenCode/ReviewDesktop"
+  const directory = "C:/OpenRho/ReviewDesktop"
   const id = "ses_review_desktop"
   const title = "Desktop review"
-  await mockOpenCodeServer(page, {
+  await mockOpenRhoServer(page, {
     directory,
     project: project({ id: "proj_review_desktop", directory }),
     provider: provider(),
@@ -2081,7 +2148,7 @@ test("a large file whose full diff fails to load says so, and loads on Try again
 
 // A failed search used to read "No results found", as if the workspace had no such file.
 test("a failed file search offers a retry instead of no results", async ({ page }) => {
-  const directory = "C:/OpenCode/ReviewSearchFailure"
+  const directory = "C:/OpenRho/ReviewSearchFailure"
   await openSession(page, {
     name: "ReviewSearchFailure",
     fileList: () => [fileNode(directory, "README.md")],
@@ -2235,14 +2302,14 @@ test("names a single change source and keeps the review header rows at 48px", as
 })
 
 test("Review from a new tab keeps the file browser and preview open", async ({ page }) => {
-  const directory = "C:/OpenCode/ReviewNewTabFile"
+  const directory = "C:/OpenRho/ReviewNewTabFile"
   await openSession(page, {
     name: "ReviewNewTabFile",
     fileList: (path) => (path ? [] : [fileNode(directory, "README.md")]),
     fileContent: (path) => ({ type: "text", content: `contents:${path}` }),
     seed: {
       panes: { ses_reviewnewtabfile: { review: true } },
-      storage: { "opencode.global.dat:review-panel-v2": { sidebarOpened: false } },
+      storage: { "openrho.global.dat:review-panel-v2": { sidebarOpened: false } },
     },
   })
   const panel = page.locator("#review-panel")
@@ -2276,11 +2343,11 @@ for (const direction of ["ltr", "rtl"] as const) {
     await openSession(page, { name: "ReviewToggle" })
     await page.locator("html").evaluate((element, dir) => element.setAttribute("dir", dir), direction)
 
-    const toggle = page.getByRole("button", { name: "Toggle review", exact: true })
+    const toggle = page.getByRole("button", { name: "Toggle side panel", exact: true })
     const panel = page.locator("#review-panel")
     // Once the panel settles open, its strip shows its own copy of the toggle in place of the header's. Actions wait
     // for that copy: one that starts on the header's copy as they swap keeps waiting for it to show again.
-    const settled = panel.getByRole("button", { name: "Toggle review", exact: true })
+    const settled = panel.getByRole("button", { name: "Toggle side panel", exact: true })
     await expect(toggle).toHaveAttribute("aria-expanded", "false")
     const closed = (await toggle.boundingBox())!
     const header = (await page.locator("[data-session-title]").boundingBox())!
@@ -2352,7 +2419,7 @@ async function statusInset(status: Locator, side: "left" | "right") {
   }, side)
 }
 
-function filesystemEvent(directory: string, file: string, event: "add" | "change" | "unlink"): OpenCodeEvent {
+function filesystemEvent(directory: string, file: string, event: "add" | "change" | "unlink"): OpenRhoEvent {
   return {
     id: `evt_${file}_${event}`,
     created: 1,

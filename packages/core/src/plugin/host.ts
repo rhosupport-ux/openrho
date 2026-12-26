@@ -1,10 +1,11 @@
 export * as PluginHost from "./host.js"
 
-import { Plugin } from "@opencode/plugin/effect"
-import type { IntegrationMethodRegistration } from "@opencode/plugin/effect/integration"
-import { EventManifest } from "@opencode/schema/event-manifest"
-import type { Event } from "@opencode/schema/event"
-import { ServerConfig } from "@opencode/schema/mcp"
+import { Plugin } from "@openrho/plugin/effect"
+import type { IntegrationMethodRegistration } from "@openrho/plugin/effect/integration"
+import { EventManifest } from "@openrho/schema/event-manifest"
+import type { Event } from "@openrho/schema/event"
+import { ServerConfig } from "@openrho/schema/mcp"
+import { earlierId } from "@openrho/util/legacy-name"
 import { App } from "../app.js"
 import { Clock, Effect, Schema, Stream } from "effect"
 import { Agent } from "../agent.js"
@@ -43,7 +44,7 @@ import { Generate } from "../generate.js"
 import { Permission } from "../permission.js"
 import { PluginHooks } from "./hooks.js"
 import type { Interface } from "../plugin.js"
-import { LayerNode } from "@opencode/util/effect/layer-node"
+import { LayerNode } from "@openrho/util/effect/layer-node"
 
 const mutable = <T>(value: T) => value as DeepMutable<T>
 type RpcEvent = Event.Payload & {
@@ -67,6 +68,8 @@ export const makeFactory = Effect.fn("PluginHost.makeFactory")(function* (plugin
   const bus = yield* Bus.Service
   const integration = yield* Integration.Service
   const kv = yield* KV.Service
+  // Before any plugin reads what it saved.
+  yield* carryStorage(kv, "openrho.")
   const mcp = yield* Mcp.Service
   const environment = yield* Environment.Service
   const forms = yield* Form.Service
@@ -348,7 +351,7 @@ export const makeFactory = Effect.fn("PluginHost.makeFactory")(function* (plugin
           }
           const event = yield* hooks.trigger("push", "send", { ...notification, skip: false })
           if (event.skip) return
-          // Only these fields are the hook's to change, as for OpenCode's own notifications.
+          // Only these fields are the hook's to change, as for OpenRho's own notifications.
           yield* pushSender.send({
             ...notification,
             title: event.title,
@@ -574,6 +577,8 @@ export const makeFactory = Effect.fn("PluginHost.makeFactory")(function* (plugin
               editor.add({
                 id: WebSearch.ID.make(definition.id),
                 name: definition.name,
+                named: definition.named,
+                first: definition.first,
                 execute: definition.execute,
               }),
             default: {
@@ -764,11 +769,36 @@ export const requirements = LayerNode.group([
   PushSender.node,
 ])
 
-export function storage(kv: KV.Interface, pluginID: string): Plugin.Context["storage"] {
-  const namespace = `plugin:${pluginID
+// A plugin's id as its storage keys spell it. It appends, so the start of an id is the start of its keys.
+const namespaceStart = (pluginID: string) =>
+  `plugin:${pluginID
     .split("")
     .map((value) => value.charCodeAt(0).toString(16).padStart(4, "0"))
-    .join("")}:`
+    .join("")}`
+
+const STORAGE_CARRIED = "plugin-storage-carried"
+
+/**
+ * What the built-in plugins saved is filed under their ids, which began otherwise in earlier releases. Once, it is
+ * copied to the ids that begin with `ours`. The earlier rows stay, so going back still finds them.
+ */
+export const carryStorage = Effect.fn("PluginHost.carryStorage")(function* (kv: KV.Interface, ours: string) {
+  const theirs = earlierId(ours, ours)
+
+  if (!theirs || (yield* kv.get(STORAGE_CARRIED))) return
+
+  for (const entry of yield* KV.scanAll(kv, namespaceStart(theirs), 1000)) {
+    const key = namespaceStart(ours) + entry.key.slice(namespaceStart(theirs).length)
+
+    // What was saved since under our id is newer.
+    if ((yield* kv.get(key)) === undefined) yield* kv.set(key, entry.value)
+  }
+
+  yield* kv.set(STORAGE_CARRIED, true)
+})
+
+export function storage(kv: KV.Interface, pluginID: string): Plugin.Context["storage"] {
+  const namespace = `${namespaceStart(pluginID)}:`
   return {
     get: (key) => kv.get(namespace + key),
     set: (key, value) => kv.set(namespace + key, value),
@@ -817,8 +847,10 @@ function methodImplementation(input: IntegrationMethodRegistration): Integration
       ...(refresh ? { refresh: (value: Credential.OAuth) => refresh(value).pipe(Effect.map(credential)) } : {}),
       ...(input.revoke ? { revoke: input.revoke } : {}),
       ...(input.revokeRequired ? { revokeRequired: true } : {}),
+      ...(input.retired ? { retired: true } : {}),
       ...(input.persist ? { persist: input.persist } : {}),
       ...(input.retires ? { retires: input.retires } : {}),
+      ...(input.same ? { same: input.same } : {}),
       ...(input.label ? { label: input.label } : {}),
     }
   }

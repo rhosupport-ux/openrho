@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url"
 import { measureEditText, type WidthMethod } from "@opentui/core"
 import { onMount, useContext } from "solid-js"
 import { createStore, produce, unwrap } from "solid-js/store"
-import type { PromptInput } from "@opencode/schema"
+import type { PromptInput } from "@openrho/schema"
 import type { Types } from "effect"
 import { ClientContext } from "../context/client"
 import { createSimpleContext } from "../context/helper"
@@ -49,8 +49,13 @@ export type ChipData = {
 export const emptyPrompt = (): PromptInfo => ({ text: "", files: [], agents: [], skills: [], pasted: [] })
 
 // Part ranges are textarea offsets, so shift by the measured offset rather than string length.
-export function appendPrompt(prompt: PromptInfo, following: PromptInfo, widthMethod: WidthMethod): PromptInfo {
-  const text = prompt.text ? `${prompt.text}\n\n` : ""
+export function appendPrompt(
+  prompt: PromptInfo,
+  following: PromptInfo,
+  widthMethod: WidthMethod,
+  between = "\n\n",
+): PromptInfo {
+  const text = prompt.text ? `${prompt.text}${between}` : ""
   const offset = measureEditText(text, { widthMethod })
   const shift = <T extends { start: number; end: number }>(range: T, by: number) => ({
     ...range,

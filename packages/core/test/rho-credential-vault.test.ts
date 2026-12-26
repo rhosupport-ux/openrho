@@ -6,10 +6,10 @@
  */
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { VaultUnavailable, systemVault, type RunCommand } from "../src/rho/credential-vault.js";
+import { VaultUnavailable, systemVault, vaultProblem, type RunCommand } from "../src/rho/credential-vault.js";
 
 const root = mkdtempSync(join(tmpdir(), "rho-vault-"));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -309,5 +309,156 @@ test("a backend's own diagnostics are never part of what the store reports: a be
       assert.ok(!error.message.includes(BEARER), `${platform}: the backend's stderr reached the message: ${error.message}`);
       assert.ok(!JSON.stringify({ message: error.message }).includes(BEARER));
     }
+  }
+});
+
+/** A Windows store whose PowerShell really writes and reads the protected files, and counts how often it is started. */
+function windowsStore(home: string, options: { fail?: () => boolean } = {}) {
+  let reads = 0;
+  const run: RunCommand = async (_command, args, stdin = "") => {
+    const script = args.join(" ");
+    const file = /'([^']*cloud-[^']*\.dpapi)'/.exec(script)![1]!;
+    if (script.includes("::Protect")) {
+      writeFileSync(file, `${Math.random()}:${Buffer.from(stdin).toString("base64")}`);
+      return { code: 0, stdout: "", stderr: "" };
+    }
+    if (script.includes("Unprotect")) {
+      reads++;
+      if (options.fail?.()) throw new VaultUnavailable("powershell.exe did not answer");
+      if (!existsSync(file)) return { code: 3, stdout: "", stderr: "" };
+      return { code: 0, stdout: Buffer.from(readFileSync(file, "utf8").split(":")[1]!, "base64").toString(), stderr: "" };
+    }
+    rmSync(file, { force: true });
+    return { code: 0, stdout: "", stderr: "" };
+  };
+  return { vault: systemVault({ platform: "win32", run, home }), other: systemVault({ platform: "win32", run, home }), reads: () => reads };
+}
+
+test("windows: available() starts PowerShell once: five starts in a row outlasted the minute a sign-in has", async () => {
+  const home = join(root, "win-available", "new");
+  let code = 0;
+  const { run, calls } = recorder(() => ({ code, stderr: "refused" }));
+  const vault = systemVault({ platform: "win32", run, home });
+  assert.equal(await vault.available(), null);
+  assert.equal(calls.length, 1);
+  const script = calls[0]!.args.join(" ");
+  assert.ok(script.includes("::Protect") && script.includes("::Unprotect") && script.includes("Remove-Item"), "it writes, reads back and removes");
+  assert.ok(calls[0]!.stdin.length > 0 && !script.includes(calls[0]!.stdin), "the throwaway secret is on stdin");
+  assert.ok(existsSync(home), "the folder is there before the first sign-in writes to it");
+  code = 4;
+  assert.equal(await vault.available(), "other");
+  assert.equal(await systemVault({ platform: "win32", run: recorder(() => "missing").run, home }).available(), "missing-tool");
+});
+
+test("windows: an unchanged secret is opened by PowerShell once, however many screens ask for it", async () => {
+  const home = mkdtempSync(join(root, "win-once-"));
+  const store = windowsStore(home);
+  await store.vault.set(ACCOUNT, SECRET);
+  const afterSet = store.reads();
+  assert.deepEqual(await Promise.all([store.vault.get(ACCOUNT), store.vault.get(ACCOUNT), store.vault.probe(ACCOUNT)]), [SECRET, SECRET, SECRET]);
+  assert.equal(store.reads(), afterSet, "the read-back after storing it already opened it");
+  assert.equal(await store.other.get(ACCOUNT), SECRET);
+  assert.equal(store.reads(), afterSet + 1, "another process opens it once itself");
+});
+
+test("windows: a secret another process replaced or removed is never answered from memory", async () => {
+  const home = mkdtempSync(join(root, "win-other-"));
+  const store = windowsStore(home);
+  await store.vault.set(ACCOUNT, SECRET);
+  await store.other.set(ACCOUNT, `${SECRET}-new`);
+  assert.equal(await store.vault.get(ACCOUNT), `${SECRET}-new`);
+  await store.other.delete(ACCOUNT);
+  assert.equal(await store.vault.get(ACCOUNT), null);
+});
+
+test("windows: a read that did not answer is tried again by the next caller", async () => {
+  const home = mkdtempSync(join(root, "win-slow-"));
+  let slow = false;
+  const store = windowsStore(home, { fail: () => slow });
+  await store.vault.set(ACCOUNT, SECRET);
+  slow = true;
+  await assert.rejects(store.other.get(ACCOUNT), VaultUnavailable);
+  slow = false;
+  assert.equal(await store.other.get(ACCOUNT), SECRET);
+});
+
+/** Stands in for Windows' own protection: reversible, and not the secret itself. */
+const flip = (bytes: Uint8Array) => bytes.map((byte) => byte ^ 0x5a);
+
+test("windows: with the direct call no other program is started, and nothing readable is written", async () => {
+  const home = join(root, "win-direct", "new");
+  const { run, calls } = recorder(() => "missing");
+  const vault = systemVault({ platform: "win32", run, home, dpapi: { protect: flip, unprotect: flip } });
+  assert.equal(await vault.available(), null);
+  assert.deepEqual(readdirSync(home), [], "the throwaway secret is gone again");
+  await vault.set(ACCOUNT, SECRET);
+  assert.equal(await vault.get(ACCOUNT), SECRET);
+  const [name] = readdirSync(home);
+  const blob = readFileSync(join(home, name!), "utf8");
+  assert.ok(!blob.includes(SECRET) && !Buffer.from(blob, "base64").toString("utf8").includes(SECRET));
+  assert.equal(await vault.get("https://elsewhere.example"), null, "a missing file is a confirmed absence");
+  await vault.delete(ACCOUNT);
+  assert.equal(await vault.probe(ACCOUNT), null);
+  assert.equal(calls.length, 0);
+});
+
+test("windows: a refusal of the direct call is reported and leaves nothing behind", async () => {
+  const home = join(root, "win-direct", "refused");
+  const refuse = () => { throw new Error(`refused ${SECRET}`); };
+  const vault = systemVault({ platform: "win32", home, dpapi: { protect: refuse, unprotect: refuse } });
+  assert.equal(await vault.available(), "other");
+  const error = await vault.set(ACCOUNT, SECRET).then(() => null, (e: unknown) => e as Error);
+  assert.ok(error instanceof VaultUnavailable && !error.message.includes(SECRET));
+  assert.deepEqual(readdirSync(home), []);
+});
+
+test("a computer that cannot keep a sign-in says what to do about it", () => {
+  assert.match(vaultProblem("missing-tool", "linux"), /Install libsecret-tools/);
+  assert.match(vaultProblem("no-bus", "linux"), /GNOME Keyring or KWallet/);
+  assert.match(vaultProblem("other", "linux"), /GNOME Keyring or KWallet/);
+  assert.match(vaultProblem("locked", "linux"), /Unlock it/);
+  for (const platform of ["win32", "darwin"] as const) assert.doesNotMatch(vaultProblem("other", platform), /Install/);
+})
+
+test("linux: with no secret-tool on the computer, the one beside the engine is used with its own library", async () => {
+  const beside = join(root, "engine");
+  mkdirSync(join(beside, "linux-secret"), { recursive: true });
+  writeFileSync(join(beside, "linux-secret", "secret-tool"), "");
+  const own = join(beside, "linux-secret", "secret-tool");
+  const stored = new Map<string, string>();
+  const { run, calls } = recorder((call) => {
+    if (call.command !== own) return "missing";
+    const account = call.args[call.args.indexOf("account") + 1]!;
+    if (call.args[0] === "store") { stored.set(account, call.stdin); return { code: 0 }; }
+    return { code: 0, stdout: stored.get(account)! };
+  });
+  const vault = systemVault({ platform: "linux", run, home: root, program: join(beside, "openrho-cli") });
+  await vault.set(ACCOUNT, SECRET);
+  assert.equal(await vault.get(ACCOUNT), SECRET);
+  assert.equal(calls.at(-1)!.env!.LD_LIBRARY_PATH, join(beside, "linux-secret", "lib"));
+  noSecretInArguments(calls);
+});
+
+test("linux: the computer's own secret-tool comes first, and with neither it says what to install", async () => {
+  const present = recorder(() => ({ code: 0, stdout: SECRET }));
+  await systemVault({ platform: "linux", run: present.run, home: root, program: join(root, "engine", "openrho-cli") }).get(ACCOUNT);
+  assert.deepEqual([...new Set(present.calls.map((call) => call.command))], ["secret-tool"]);
+  const none = recorder(() => "missing");
+  const vault = systemVault({ platform: "linux", run: none.run, home: root, program: join(root, "nowhere", "openrho-cli") });
+  await assert.rejects(vault.get(ACCOUNT), (error: unknown) => error instanceof VaultUnavailable && error.reason === "missing-tool");
+});
+
+test("linux: the app's own process finds the tool in its resources, not beside its program", async () => {
+  const resources = join(root, "app", "resources");
+  mkdirSync(join(resources, "linux-secret"), { recursive: true });
+  writeFileSync(join(resources, "linux-secret", "secret-tool"), "");
+  const own = join(resources, "linux-secret", "secret-tool");
+  const { run } = recorder((call) => (call.command === own ? { code: 0, stdout: SECRET } : "missing"));
+  // What Electron sets in the app's main process; the voice and feedback code there open the vault with no options.
+  Object.assign(process, { resourcesPath: resources });
+  try {
+    assert.equal(await systemVault({ platform: "linux", run, home: root }).get(ACCOUNT), SECRET);
+  } finally {
+    delete (process as { resourcesPath?: string }).resourcesPath;
   }
 });

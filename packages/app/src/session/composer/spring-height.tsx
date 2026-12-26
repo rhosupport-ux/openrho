@@ -16,8 +16,8 @@ import {
   prefersReducedMotion,
   Spring,
   type DurationOptions,
-} from "@opencode/ui/motion"
-import { motionTuning } from "@opencode/ui/motion-tuning"
+} from "@openrho/ui/motion"
+import { motionTuning } from "@openrho/ui/motion-tuning"
 import {
   createGrowState,
   createMorphState,
@@ -224,6 +224,8 @@ export function ComposerMorph<T extends { key: string }>(props: {
     })
   }
 
+  // Runs for the first face too: a question or a guard card that arrives between the first draw and this effect's first
+  // run would otherwise never show, and the chat would wait for an answer nobody was asked for.
   createEffect(
     on(
       () => props.face,
@@ -255,7 +257,6 @@ export function ComposerMorph<T extends { key: string }>(props: {
           curves: { morph: morph(), fadeIn: fadeIn() },
         })
       },
-      { defer: true },
     ),
   )
 

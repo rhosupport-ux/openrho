@@ -1,15 +1,15 @@
-import type { SessionInfo } from "@opencode/client/promise"
-import type { MountedSession, SessionScreen } from "@opencode/plugin/gui"
-import { Icon } from "@opencode/ui/icon"
-import { Menu } from "@opencode/ui/menu"
-import { Tooltip } from "@opencode/ui/tooltip"
+import type { SessionInfo } from "@openrho/client/promise"
+import type { MountedSession, SessionScreen } from "@openrho/plugin/gui"
+import { Icon } from "@openrho/ui/icon"
+import { Menu } from "@openrho/ui/menu"
+import { Tooltip } from "@openrho/ui/tooltip"
 import {
   displayName,
   getProjectAvatarGenerated,
   getProjectAvatarSource,
   getProjectAvatarVariant,
   ProjectAvatar,
-} from "@opencode/ui/project-avatar"
+} from "@openrho/ui/project-avatar"
 import { useNavigate } from "@solidjs/router"
 import {
   createContext,
@@ -23,14 +23,16 @@ import {
 } from "solid-js"
 import { createStore } from "solid-js/store"
 import { PluginSlot } from "@/runtime/plugin/render"
-import { containsDirectory, getFilename, sameDirectory } from "@opencode/util/path"
+import { containsDirectory, getFilename, sameDirectory } from "@openrho/util/path"
 import { useServer } from "@/runtime/server/current"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
+import { reach } from "@/runtime/server/reach"
 import { ServerLabel } from "@/servers/registry/label"
 import { fileManagerApp } from "@/home/projects/file-manager"
 import { useProjectBrowser } from "@/home/projects/browse"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
+import { ALL_CHATS } from "@/openrho/home-start"
 import { errorMessage } from "@/shell/layout/helpers"
 import { useLayout, type LocalProject } from "@/shell/state/layout"
 import { useProjectNavigation } from "@/shell/project-navigation"
@@ -142,13 +144,13 @@ export function SessionLocation(props: {
     const current = project()
     const directory = props.directory
 
-    if (!current || !directory) return
+    if (!reach(server.key).worktrees || !current || !directory) return
     const root = workspaceDirectories(current).find((item) => containsDirectory(item, directory))
 
     return root ? getFilename(root) : undefined
   })
 
-  const git = () => !!project()?.vcs
+  const git = () => !!project()?.vcs && reach(server.key).changes
 
   const label = createMemo(() => [projectName(), worktree()].filter(Boolean).join(" / "))
 
@@ -216,7 +218,7 @@ export function SessionLocation(props: {
 
     server.ctx.projects.touch(current.worktree)
     layout.home.setSelection({ server: server.key, directory: current.worktree })
-    navigate("/")
+    navigate(ALL_CHATS)
   }
 
   const openProjectSettings = () => {
@@ -459,11 +461,13 @@ export function SessionLocation(props: {
                 </Menu.Sub>
               )}
             </Show>
-            <Menu.Separator />
-            <Menu.Item disabled={!project()} onSelect={openProjectSettings}>
-              <Icon name="settings-gear" class="text-v2-icon-icon-muted" />
-              {language.t("project.settings.title")}
-            </Menu.Item>
+            <Show when={reach(server.key).settings}>
+              <Menu.Separator />
+              <Menu.Item disabled={!project()} onSelect={openProjectSettings}>
+                <Icon name="settings-gear" class="text-v2-icon-icon-muted" />
+                {language.t("project.settings.title")}
+              </Menu.Item>
+            </Show>
           </Menu.Content>
         </Menu.Portal>
       </Menu>

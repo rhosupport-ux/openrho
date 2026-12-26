@@ -1,4 +1,5 @@
-import type { OpenCodeEvent } from "@opencode/client/promise"
+import { ALL_CHATS } from "../../src/openrho/home-start"
+import type { OpenRhoEvent } from "@openrho/client/promise"
 import { expect, test } from "@playwright/test"
 import {
   captureConsoleWarnings,
@@ -8,7 +9,7 @@ import {
 } from "../utils/command-palette"
 import { REMOTE_SERVER, SERVER } from "../utils/app"
 import { mockRemoteServer, mockWorkspace } from "../utils/workspace"
-import { skipWhatTheFrameReplaces } from "../utils/openrho-frame"
+import { openChat, skipWhatTheFrameReplaces } from "../utils/openrho-frame"
 
 skipWhatTheFrameReplaces()
 
@@ -22,8 +23,8 @@ test("copies the session ID while file and session searches are still pending", 
     await release.promise
     await route.fallback()
   })
-  await input.pressSequentially("copy session")
-  const copy = dialog.getByRole("option", { name: "Copy Session ID", exact: true })
+  await input.pressSequentially("copy chat")
+  const copy = dialog.getByRole("option", { name: "Copy Chat ID", exact: true })
   await expect(copy).toHaveAttribute("aria-selected", "true")
   await input.press("Enter")
   await expect(dialog).toHaveCount(0)
@@ -109,7 +110,7 @@ test("opens from the Settings page and finds another setting", async ({ page }) 
 test("lists recent sessions before a query is entered", async ({ page }) => {
   const { dialog } = await openCommandPalette(page, true)
   const session = dialog.getByRole("option", { name: /Palette fixture session/ })
-  await expect(dialog.getByText("Recent sessions", { exact: true })).toBeVisible()
+  await expect(dialog.getByText("Recent chats", { exact: true })).toBeVisible()
   await expect(session).toHaveAttribute("aria-selected", "false")
   await session.click()
   await expect(dialog).toHaveCount(0)
@@ -118,12 +119,12 @@ test("lists recent sessions before a query is entered", async ({ page }) => {
 
 test("titlebar search lists recent sessions and opens the typed match", async ({ page }) => {
   await openPaletteWorkspace(page, true)
-  await page.getByRole("banner").getByRole("button", { name: "Search sessions", exact: true }).click()
+  await page.getByRole("banner").getByRole("button", { name: "Search chats", exact: true }).click()
   const dialog = page.getByRole("dialog")
   const input = dialog.getByRole("combobox")
   await expect(input).toBeFocused()
-  await expect(input).toHaveAttribute("placeholder", "Search sessions")
-  await expect(dialog.getByText("Recent sessions", { exact: true })).toBeHidden()
+  await expect(input).toHaveAttribute("placeholder", "Search chats")
+  await expect(dialog.getByText("Recent chats", { exact: true })).toBeHidden()
   await expect(dialog.getByRole("option", { name: /Palette fixture session/ })).toHaveAttribute("aria-selected", "true")
   // Session search lists sessions only, never commands.
   await input.fill("settings")
@@ -144,7 +145,7 @@ test("titlebar search finds archived sessions dimmed but keeps them out of recen
   }
 
   await openPaletteWorkspace(page, true, [paletteSession, archived])
-  await page.getByRole("banner").getByRole("button", { name: "Search sessions", exact: true }).click()
+  await page.getByRole("banner").getByRole("button", { name: "Search chats", exact: true }).click()
   const dialog = page.getByRole("dialog")
   const input = dialog.getByRole("combobox")
   const row = dialog.getByRole("option", { name: /Palette archived session/ })
@@ -175,7 +176,7 @@ test("titlebar search asks for one bounded active and one bounded archived resul
 
     searches.push(url)
   })
-  await page.getByRole("banner").getByRole("button", { name: "Search sessions", exact: true }).click()
+  await page.getByRole("banner").getByRole("button", { name: "Search chats", exact: true }).click()
   const dialog = page.getByRole("dialog")
   const input = dialog.getByRole("combobox")
   await expect(dialog.getByRole("option", { name: /Palette fixture session/ })).toHaveAttribute("aria-selected", "true")
@@ -245,7 +246,7 @@ test("titlebar search shows one server's matches while another server's search f
       },
     }),
   )
-  await page.getByRole("banner").getByRole("button", { name: "Search sessions", exact: true }).click()
+  await page.getByRole("banner").getByRole("button", { name: "Search chats", exact: true }).click()
   const dialog = page.getByRole("dialog")
   await dialog.getByRole("combobox").fill("needle")
   await expect(dialog.getByRole("option")).toHaveText([/Matched on the server/])
@@ -262,8 +263,8 @@ test("a working session keeps its project avatar in Search sessions and shows it
     sessions: [working, idle],
     sessionStatus: { [working.id]: { type: "running" } },
   })
-  await page.goto("/")
-  await page.getByRole("banner").getByRole("button", { name: "Search sessions", exact: true }).click()
+  await page.goto(ALL_CHATS)
+  await page.getByRole("banner").getByRole("button", { name: "Search chats", exact: true }).click()
   const dialog = page.getByRole("dialog")
   const workingRow = dialog.getByRole("option", { name: /Working session/ })
   const idleRow = dialog.getByRole("option", { name: /Idle session/ })
@@ -282,7 +283,12 @@ test("Search commands lists only commands and runs the chosen one", async ({ pag
   const search = page.getByRole("dialog").getByRole("combobox")
   await expect(search).toHaveAttribute("placeholder", "Search commands")
   await expect(search).toBeFocused()
-  await expect(page.getByRole("dialog").getByRole("option", { name: /^Open settings/ }).first()).toBeVisible()
+  await expect(
+    page
+      .getByRole("dialog")
+      .getByRole("option", { name: /^Open settings/ })
+      .first(),
+  ).toBeVisible()
   await search.fill("Palette fixture")
   await expect(page.getByRole("dialog").getByText("No results found", { exact: true })).toBeVisible()
   await search.fill("open settings")
@@ -319,9 +325,9 @@ test("Search projects opens the full location picker from a session, draft, and 
   await expect(projects.filter({ hasText: "Add project" })).toBeVisible()
   await picker.press("Escape")
 
-  await page.goto("/")
+  await page.goto(ALL_CHATS)
   await expect(
-    page.getByRole("region", { name: "Recent sessions" }).getByRole("button", { name: /Palette fixture session/ }),
+    page.getByRole("region", { name: "Recent chats" }).getByRole("button", { name: /Palette fixture session/ }),
   ).toBeEnabled()
   await page.keyboard.press(shortcut)
   await expect(page).toHaveURL(/\/new-session\?draftId=.+$/)
@@ -363,9 +369,9 @@ test("titlebar search keeps recent order stable across agent steps", async ({ pa
         model: { providerID: "test", id: "test" },
         started: busy.time.updated,
       },
-    } as OpenCodeEvent,
+    } as OpenRhoEvent,
   ])
-  const home = page.getByRole("region", { name: "Recent sessions" }).getByRole("button", { name: /fixture session/ })
+  const home = page.getByRole("region", { name: "Recent chats" }).getByRole("button", { name: /fixture session/ })
   await expect(home).toHaveText([/Fresh fixture session/, /Palette fixture session/])
 
   await page.evaluate(() => {
@@ -385,7 +391,7 @@ test("titlebar search keeps recent order stable across agent steps", async ({ pa
 
   const openAndClose = async () => {
     const listed = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/session")
-    await page.getByRole("banner").getByRole("button", { name: "Search sessions", exact: true }).click()
+    await page.getByRole("banner").getByRole("button", { name: "Search chats", exact: true }).click()
     await listed
     await expect(dialog.getByRole("option")).toHaveText([/Fresh fixture session/, /Palette fixture session/])
     await dialog.getByRole("combobox").press("Escape")
@@ -407,7 +413,7 @@ const olderSession = {
 
 test("titlebar search drops a recent session deleted while it is open", async ({ page }) => {
   const mock = await openPaletteWorkspace(page, true, [paletteSession, olderSession])
-  await page.getByRole("banner").getByRole("button", { name: "Search sessions", exact: true }).click()
+  await page.getByRole("banner").getByRole("button", { name: "Search chats", exact: true }).click()
   const options = page.getByRole("dialog").getByRole("option")
   await expect(options).toHaveText([/Palette fixture session/, /Older fixture session/])
   await mock.push([
@@ -442,7 +448,7 @@ test("appends search results without resetting the selected command", async ({ p
   })
   await page.route("**/api/session?*", async (route) => {
     await sessions.promise
-    // Like the server, only a matching title answers, so the session leaves the results for "copy session".
+    // Like the server, only a matching title answers, so the session leaves the results for "copy chat".
     const search = new URL(route.request().url()).searchParams.get("search") ?? ""
     await route.fulfill({
       json: {
@@ -465,8 +471,8 @@ test("appends search results without resetting the selected command", async ({ p
   sessions.resolve()
   await expect(dialog.getByRole("option", { name: /Copy fixture/ })).toBeVisible()
   await expect(project).toHaveAttribute("aria-selected", "true")
-  await input.fill("copy session")
-  await expect(dialog.getByRole("option", { name: "Copy Session ID", exact: true })).toHaveAttribute(
+  await input.fill("copy chat")
+  await expect(dialog.getByRole("option", { name: "Copy Chat ID", exact: true })).toHaveAttribute(
     "aria-selected",
     "true",
   )
@@ -597,7 +603,7 @@ test("navigation replaces commands without retaining disposed owners", async ({ 
   await palette.input.press("Escape")
   await expect(palette.dialog).toHaveCount(0)
   await page
-    .getByRole("region", { name: "Recent sessions" })
+    .getByRole("region", { name: "Recent chats" })
     .getByRole("button", { name: /Palette fixture session/ })
     .click()
   const editor = page.locator('[data-component="composer-editor"]')
@@ -611,42 +617,31 @@ test("navigation replaces commands without retaining disposed owners", async ({ 
   await page.keyboard.press("ControlOrMeta+Shift+P")
   const dialog = page.getByRole("dialog")
   await expect(dialog.getByRole("combobox")).toBeFocused()
-  await expect(dialog.getByRole("combobox")).toHaveAttribute("placeholder", "Search files, commands, and sessions")
-  await dialog.getByRole("combobox").fill("copy session")
-  await expect(dialog.getByRole("option", { name: "Copy Session ID", exact: true })).toHaveCount(0)
+  await expect(dialog.getByRole("combobox")).toHaveAttribute("placeholder", "Search files, commands, and chats")
+  await dialog.getByRole("combobox").fill("copy chat")
+  await expect(dialog.getByRole("option", { name: "Copy Chat ID", exact: true })).toHaveCount(0)
   await dialog.getByRole("combobox").press("Escape")
   await expect(dialog).toHaveCount(0)
-  const tabs = page.locator("[data-titlebar-tab-link]")
-  await tabs.filter({ hasText: paletteSession.title }).click()
+  await openChat(page, paletteSession.title)
   await expect(page.getByRole("heading", { name: paletteSession.title, exact: true })).toBeVisible()
 
-  for (const count of [3, 4]) {
-    await page.getByRole("button", { name: "New session", exact: true }).click()
-    await expect(tabs).toHaveCount(count)
+  for (let visit = 0; visit < 2; visit++) {
+    await page.getByRole("button", { name: "New chat", exact: true }).click()
+    await expect(page).toHaveURL(/\/new-session/)
     await expect(editor).toBeEditable()
+    await openChat(page, paletteSession.title)
+    await expect(page.getByRole("heading", { name: paletteSession.title, exact: true })).toBeVisible()
   }
 
-  await page.setViewportSize({ width: 600, height: 800 })
-  await page.locator('[data-slot="mobile-tabs-trigger"]').click()
-  await expect(page.locator('[data-slot="mobile-tabs-drawer"] [data-titlebar-tab-link]')).toHaveCount(4)
-  await page.setViewportSize({ width: 1280, height: 800 })
-  await expect(page.locator('[data-slot="titlebar-tabs"] [data-titlebar-tab-link]')).toHaveCount(4)
-  const active = new URL(page.url())
-  const closing = page.locator(`[data-titlebar-tab-link][href="${active.pathname}${active.search}"]`)
-  await expect(closing).toHaveCount(1)
-  await page.keyboard.press("ControlOrMeta+w")
-  await expect(tabs).toHaveCount(3)
-  await expect(closing).toHaveCount(0)
-  await expect(tabs.filter({ hasText: paletteSession.title })).toHaveCount(1)
-  await tabs.filter({ hasText: paletteSession.title }).click()
-  await expect(page.getByRole("heading", { name: paletteSession.title, exact: true })).toBeVisible()
   await page.keyboard.press("ControlOrMeta+Shift+P")
   await expect(dialog.getByRole("combobox")).toBeFocused()
-  await dialog.getByRole("combobox").fill("copy session")
-  await expect(dialog.getByRole("option", { name: "Copy Session ID", exact: true })).toHaveAttribute(
+  await dialog.getByRole("combobox").fill("copy chat")
+  await expect(dialog.getByRole("option", { name: "Copy Chat ID", exact: true })).toHaveAttribute(
     "aria-selected",
     "true",
   )
+  // A new chat the person left again at once did come: nothing in the log says otherwise.
+  await page.waitForTimeout(1_600)
   expect(warnings).toEqual([])
 })
 
@@ -780,7 +775,7 @@ test("titlebar session search shrinks with results while its field stays anchore
       time: { created: 1700000000000 - index - 1, updated: 1700000000000 - index - 1 },
     })),
   ])
-  await page.getByRole("banner").getByRole("button", { name: "Search sessions", exact: true }).click()
+  await page.getByRole("banner").getByRole("button", { name: "Search chats", exact: true }).click()
   const dialog = page.getByRole("dialog")
   const input = dialog.getByRole("combobox")
   const options = dialog.getByRole("option")
@@ -851,7 +846,7 @@ test("command palette finds and opens a session by ID across servers from Home a
   const dialog = page.getByRole("dialog")
   const input = dialog.getByRole("combobox")
   await expect(input).toBeFocused()
-  await expect(input).toHaveAttribute("placeholder", "Search commands and sessions")
+  await expect(input).toHaveAttribute("placeholder", "Search commands and chats")
 
   await input.fill(remoteID)
   const remoteOption = dialog.getByRole("option", { name: /Remote server session/ })
@@ -864,7 +859,7 @@ test("command palette finds and opens a session by ID across servers from Home a
 
   await page.keyboard.press(shortcut)
   await expect(input).toBeFocused()
-  await expect(input).toHaveAttribute("placeholder", "Search files, commands, and sessions")
+  await expect(input).toHaveAttribute("placeholder", "Search files, commands, and chats")
   await input.fill(paletteSession.id)
   const localOption = dialog.getByRole("option", { name: /Palette fixture session/ })
   await expect(localOption).toHaveAttribute("aria-selected", "true")

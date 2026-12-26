@@ -1,4 +1,5 @@
 import { Effect, FileSystem, Option, Path, Schema } from "effect"
+import { oldStatePrefix } from "../../shared/legacy-name"
 import type { Database } from "./database"
 import { state } from "./schema"
 
@@ -89,9 +90,13 @@ export const importLegacyStores = Effect.fn("DesktopStorage.importLegacyStores")
 })
 
 function isStoreFile(name: string) {
-  return name === "default.dat" || /^opencode\..+\.dat$/.test(name)
+  return (
+    name === "default.dat" ||
+    /^openrho\..+\.dat$/.test(name) ||
+    (name.startsWith(oldStatePrefix) && name.endsWith(".dat"))
+  )
 }
 
 function isDraft(name: string) {
-  return name.startsWith("opencode.draft.")
+  return name.startsWith("openrho.draft.") || name.startsWith(`${oldStatePrefix}draft.`)
 }

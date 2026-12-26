@@ -1,5 +1,6 @@
-import type { SessionMessageAssistant, SessionMessageAssistantTool, SessionMessageInfo } from "@opencode/client/promise"
+import type { SessionMessageAssistant, SessionMessageAssistantTool, SessionMessageInfo } from "@openrho/client/promise"
 import { currentToolInput } from "../message/current-tool-state"
+import { thoughtShows } from "../message/thought-time"
 import { toolName } from "../timeline/facts"
 import type { TimelineDetail } from "../timeline/detail"
 import { Predicate } from "effect"
@@ -54,16 +55,12 @@ export function toolRule(tool: SessionMessageAssistantTool): ToolRule & { name: 
 export function textShows(content: Exclude<Content, { type: "tool" }>) {
   if (content.text.trim()) return true
 
-  return content.type === "reasoning" && content.time?.completed === undefined
+  return content.type === "reasoning" && (content.time?.completed === undefined || thoughtShows(content))
 }
 
-/**
- * Whether a thought starts open. Expanded details stream the thought the model is writing in view and close it once
- * it is finished, when the next step follows; collapsed ones keep it to one line throughout. Opening it shows the
- * thought.
- */
-export function thoughtOpens(detail: TimelineDetail, streaming: boolean) {
-  return streaming && detail.thinking.details === "expanded"
+/** Whether a thought starts open: while the model writes it and afterwards, or folded to one line throughout. */
+export function thoughtOpens(detail: TimelineDetail) {
+  return detail.thinking.details === "expanded"
 }
 
 /** Whether a thought the model is writing shows, at the end of its turn, in place of the status line. */

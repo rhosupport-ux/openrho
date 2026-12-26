@@ -1,5 +1,5 @@
-import type { SessionMessageInfo } from "@opencode/client/promise"
-import type { MotionKnob } from "@opencode/ui/motion-tuning"
+import type { SessionMessageInfo } from "@openrho/client/promise"
+import type { MotionKnob } from "@openrho/ui/motion-tuning"
 import { expect, sourceURL, test } from "../../lab/playwright/test"
 
 const source = (path: string) => sourceURL(new URL(path, import.meta.url))

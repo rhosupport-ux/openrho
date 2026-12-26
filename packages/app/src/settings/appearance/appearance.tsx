@@ -1,8 +1,9 @@
 import { Component, Show } from "solid-js"
-import { Select } from "@opencode/ui/select"
-import { TextInput } from "@opencode/ui/text-input"
+import { Select } from "@openrho/ui/select"
+import { TextInput } from "@openrho/ui/text-input"
 import { useLanguage } from "@/runtime/i18n/language"
 import { ExternalLink } from "@/runtime/platform/external-link"
+import { LookPage } from "@/settings/look/look"
 import { SettingsList } from "@/settings/list"
 import { SettingsRow } from "@/settings/row"
 import { createAppearanceSettingsController, type AppearanceSettingsController } from "@/settings/general/controllers"
@@ -80,14 +81,16 @@ export const SettingsAppearance: Component = () => {
       <div class="settings-tab-header">
         <div class="settings-tab-header-row">
           <div class="flex flex-col gap-1">
-            <h2 class="settings-tab-title">{language.t("settings.general.section.appearance")}</h2>
-            <span class="text-11-regular text-v2-text-text-muted">{language.t("settings.appearance.description")}</span>
+            <h2 class="settings-tab-title">{language.t("openrho.look")}</h2>
+            <span class="text-11-regular text-v2-text-text-muted">{language.t("openrho.look.text")}</span>
           </div>
         </div>
       </div>
 
-      <div class="settings-tab-body">
+      <div class="settings-tab-body settings-tab-body--sectioned">
+        <LookPage />
         <div class="settings-section">
+          <h3 class="settings-section-title">{language.t("openrho.look.letters")}</h3>
           <SettingsList>
             <SettingsRow
               title={language.t("settings.general.row.colorScheme.title")}

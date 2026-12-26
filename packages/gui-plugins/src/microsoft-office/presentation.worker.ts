@@ -24,6 +24,7 @@ import {
   type VectorBitmap,
   type VectorRequest,
 } from "./slide-protocol"
+import { slideLines } from "./slide-lines"
 import { deckText } from "./slide-text"
 import { serveWorker, Transfer } from "./worker-rpc"
 
@@ -102,6 +103,7 @@ serveWorker<SlideMethods>({
     return painted.kind === "painted" ? new Transfer(painted, [painted.bitmap]) : painted
   },
   vectors: (input) => required().vectors(input),
+  lines: (input) => required().lines(input.index),
 })
 
 function required() {
@@ -163,6 +165,7 @@ function createDeck(handle: PresentationHandle, layout: (index: number) => Promi
   }
 
   return {
+    lines: async (index: number) => slideLines((await frame(index))?.primitives ?? []),
     paint: async (index: number, density: number, signal: AbortSignal): Promise<SlidePainted> => {
       const laid = await frame(index)
 

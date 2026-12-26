@@ -1,32 +1,32 @@
 import { Option, Schema } from "effect"
 
-declare const OPENCODE_VERSION: string
-declare const OPENCODE_CHANNEL: string
-declare const OPENCODE_ARTIFACT: string
-declare const OPENCODE_RELEASE_HIGHLIGHTS: string
-declare const OPENCODE_RELEASE_FEED: boolean
+declare const OPENRHO_VERSION: string
+declare const OPENRHO_CHANNEL: string
+declare const OPENRHO_ARTIFACT: string
+declare const OPENRHO_RELEASE_HIGHLIGHTS: string
+declare const OPENRHO_RELEASE_FEED: boolean
 
-const version = typeof OPENCODE_VERSION === "string" ? OPENCODE_VERSION : "local"
-const channel = typeof OPENCODE_CHANNEL === "string" ? OPENCODE_CHANNEL : "local"
-const artifact = typeof OPENCODE_ARTIFACT === "string" ? OPENCODE_ARTIFACT : "cli"
+const version = typeof OPENRHO_VERSION === "string" ? OPENRHO_VERSION : "local"
+const channel = typeof OPENRHO_CHANNEL === "string" ? OPENRHO_CHANNEL : "local"
+const artifact = typeof OPENRHO_ARTIFACT === "string" ? OPENRHO_ARTIFACT : "cli"
 // rho: false in rho builds until rho publishes its own releases; source runs and tests keep the feed.
-const releaseFeed = typeof OPENCODE_RELEASE_FEED === "boolean" ? OPENCODE_RELEASE_FEED : true
+const releaseFeed = typeof OPENRHO_RELEASE_FEED === "boolean" ? OPENRHO_RELEASE_FEED : true
 // Stable release builds embed the release notes' Highlights; every other build has none.
 const highlights =
-  typeof OPENCODE_RELEASE_HIGHLIGHTS === "string"
+  typeof OPENRHO_RELEASE_HIGHLIGHTS === "string"
     ? Option.getOrElse(
         Schema.decodeUnknownOption(
           Schema.fromJsonString(Schema.Array(Schema.Struct({ title: Schema.String, body: Schema.String }))),
-        )(OPENCODE_RELEASE_HIGHLIGHTS),
+        )(OPENRHO_RELEASE_HIGHLIGHTS),
         () => [],
       )
     : []
 
 export {
-  version as OPENCODE_VERSION,
-  channel as OPENCODE_CHANNEL,
-  artifact as OPENCODE_ARTIFACT,
-  highlights as OPENCODE_HIGHLIGHTS,
-  releaseFeed as OPENCODE_RELEASE_FEED,
+  version as OPENRHO_VERSION,
+  channel as OPENRHO_CHANNEL,
+  artifact as OPENRHO_ARTIFACT,
+  highlights as OPENRHO_HIGHLIGHTS,
+  releaseFeed as OPENRHO_RELEASE_FEED,
 }
-export const OPENCODE_LOCAL = channel === "local"
+export const OPENRHO_LOCAL = channel === "local"

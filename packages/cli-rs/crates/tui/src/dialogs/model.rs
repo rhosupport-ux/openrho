@@ -2,12 +2,12 @@
 
 use std::collections::{HashMap, HashSet};
 
-use opencode_api::generated::{ModelInfo, ModelInfoStatus, ProviderInfo};
-use opencode_api::js::locale_compare;
-use opencode_local::model_pref::Model;
-use opencode_ui::fuzzy;
-use opencode_ui::keymap::Slash;
-use opencode_ui::select::{ActionRun, SelectAction};
+use openrho_api::generated::{ModelInfo, ModelInfoStatus, ProviderInfo};
+use openrho_api::js::locale_compare;
+use openrho_local::model_pref::Model;
+use openrho_ui::fuzzy;
+use openrho_ui::keymap::Slash;
+use openrho_ui::select::{ActionRun, SelectAction};
 
 use crate::local::{Local, ModelIndex};
 use crate::prelude::*;
@@ -71,7 +71,7 @@ struct Catalog {
 /// (`packages/app/src/providers/catalog/order.ts`); other providers follow by name.
 const POPULAR_PROVIDERS: &[&str] = &[
     "opencode-go",
-    "opencode",
+    "openrho",
     "google-ai-plan",
     "openai",
     "anthropic",
@@ -127,7 +127,7 @@ fn open(local: &Rc<Local>, integration: Option<String>, filter: String) {
     );
 }
 
-fn build(cx: &Rc<opencode_ui::dialog::DialogCx>, local: &Rc<Local>, integration: Option<String>, filter: &str) -> View {
+fn build(cx: &Rc<openrho_ui::dialog::DialogCx>, local: &Rc<Local>, integration: Option<String>, filter: &str) -> View {
     // Favoriting does not reorder the list until the dialog is reopened, which a build in a new theme is not.
     let favorites = Rc::new(local.favorite());
     let saved = favorites.clone();
@@ -287,9 +287,9 @@ impl Catalog {
             recents.iter().filter(|item| !favorites_set.contains(&key(item))).cloned().collect();
         let recent_options = section(&recent_items, "Recent");
 
-        // OpenCode's own free models get their own group at the end of the list instead of joining "OpenCode".
+        // OpenRho's own free models get their own group at the end of the list instead of joining "OpenRho".
         let free_group =
-            |model: &ModelInfo| integration.is_none() && model.provider_id.0 == "opencode" && is_free(model);
+            |model: &ModelInfo| integration.is_none() && model.provider_id.0 == "openrho" && is_free(model);
         let mut rows: Vec<Row> = index
             .map(ModelIndex::models)
             .unwrap_or_default()
@@ -564,8 +564,8 @@ fn facts(model: &ModelInfo) -> String {
     // Release dates are days, so the month is read in UTC.
     let released = model.time.released as i64;
     let month = (released > 0).then(|| {
-        let date = opencode_util::time::Date::from_days(released.div_euclid(86_400_000));
-        format!("{} {}", opencode_util::time::MONTHS[date.month as usize - 1], date.year)
+        let date = openrho_util::time::Date::from_days(released.div_euclid(86_400_000));
+        format!("{} {}", openrho_util::time::MONTHS[date.month as usize - 1], date.year)
     });
     let tag = match model.status {
         ModelInfoStatus::Beta => Some("beta".to_owned()),

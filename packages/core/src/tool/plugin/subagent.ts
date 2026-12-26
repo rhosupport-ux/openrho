@@ -1,18 +1,23 @@
 export * as SubagentTool from "./subagent.js"
 
-import { ToolFailure } from "@opencode/ai/effect"
-import type { Context } from "@opencode/plugin/effect/plugin"
-import type { SessionHooks } from "@opencode/plugin/effect/session"
-import { Effect, Predicate, Schema } from "effect"
+import { ToolFailure } from "@openrho/ai/effect"
+import type { Context } from "@openrho/plugin/effect/plugin"
+import type { SessionHooks } from "@openrho/plugin/effect/session"
+import { Effect, Option, Predicate, Schema, Semaphore } from "effect"
 import { Agent } from "../../agent.js"
+import { CodeModeExecution } from "../../codemode/execution.js"
 import { Config } from "../../config.js"
+import { GuardBig } from "../../guard/big.js"
 import { Job } from "../../job.js"
+import { MemoryLevel } from "../../rho/memory-level.js"
 import { Model } from "../../model.js"
 import { Permission } from "../../permission.js"
 import { Session } from "../../session.js"
 import { SessionSchema } from "../../session/schema.js"
 import { SubagentDepth } from "../../session/subagent-depth.js"
 import { SubagentJob } from "../../session/subagent-job.js"
+import { Tool } from "../../tool.js"
+import { Wildcard } from "../../util/wildcard.js"
 
 export const name = "subagent"
 
@@ -38,6 +43,10 @@ export const Input = Schema.Struct({
     description:
       'NEVER set this unless the user explicitly asks for a particular model or variant. It must be a chat model; image and decision models can\'t run subagents. The value is written as "providerID/modelID", or "providerID/modelID#variant" to include a variant. Do not guess the ID: look the model up with the models tool, filtering to your own provider first.',
   }),
+  tools: Schema.optionalKey(Schema.Array(Schema.String)).annotate({
+    description:
+      'The only tools the subagent gets, by name, with * for a whole family: ["read", "grep", "glob"] to look something up, ["read", "edit", "shell"] to change code, ["github_*"] for one connector. Pick what the task needs. Leave it out only when the task may need anything its agent can use. It never gives a subagent more than its agent has.',
+  }),
   sessionID: Schema.optionalKey(SessionSchema.ID).annotate({
     description: "Send a follow-up to an existing subagent, running or finished. Omit to start a new one.",
   }),
@@ -57,7 +66,7 @@ export const description = [
 ].join("\n")
 
 export const Plugin = {
-  id: "opencode.tool.subagent",
+  id: "openrho.tool.subagent",
   effect: Effect.fn("SubagentTool.Plugin")(function* (ctx: Context) {
     const sessions = yield* Session.Service
     const jobs = yield* Job.Service
@@ -66,6 +75,91 @@ export const Plugin = {
     const permission = yield* Permission.Service
     const models = yield* Model.Service
     const subagents = yield* SubagentJob.Service
+    const registry = yield* Tool.Service
+    // Helpers a chat starts one by one are one big job once enough are at work together: the one that makes it so asks,
+    // counting those already going, and the calls behind it wait for that one answer.
+    const crowds = new Map<
+      SessionSchema.ID,
+      { readonly lock: Semaphore.Semaphore; starting: number; refused?: { message: string; failure: ToolFailure } }
+    >()
+    const crowdOf = (sessionID: SessionSchema.ID) => {
+      const crowd = crowds.get(sessionID) ?? { lock: Semaphore.makeUnsafe(1), starting: 0 }
+      crowds.set(sessionID, crowd)
+      return crowd
+    }
+    const together = (context: Tool.Context, model: Model.Ref | undefined) => {
+      const crowd = crowdOf(context.sessionID)
+      return crowd.lock.withPermit(
+        Effect.gen(function* () {
+          // A "no, and do this instead" answers for the calls the model made with it, too.
+          if (crowd.refused?.message === context.messageID) return yield* Effect.fail(crowd.refused.failure)
+          const working = (yield* jobs.runningBackground).filter(
+            (one) => one.kind === "subagent" && one.parentSessionID === context.sessionID,
+          ).length
+          const size = working + crowd.starting + 1
+          const refuse = (failure: ToolFailure) => {
+            crowd.refused = { message: context.messageID, failure }
+          }
+          if (size >= GuardBig.MANY)
+            yield* permission
+              .hold({
+                action: name,
+                resources: [],
+                ...Permission.invocation(context),
+                facts: {
+                  big: {
+                    job: {
+                      helpers: {
+                        size,
+                        ...(model === undefined
+                          ? {}
+                          : {
+                              model: {
+                                id: `${model.providerID}/${model.id}`,
+                                local: GuardBig.local(model.providerID),
+                              },
+                            }),
+                      },
+                    },
+                    key: `helpers:${context.messageID}`,
+                    direct: true,
+                  },
+                },
+              })
+              .pipe(
+                Effect.mapError((error) => new ToolFailure({ message: error.message, error })),
+                Effect.tapError((failure) => Effect.sync(() => refuse(failure))),
+                // A plain "no" arrives as a defect that ends the turn; the calls still waiting must not ask again.
+                Effect.tapDefect(() =>
+                  Effect.sync(() => refuse(new ToolFailure({ message: "These helpers were not started" }))),
+                ),
+              )
+          crowd.starting++
+        }),
+      )
+    }
+
+    /** Takes away every tool that was not picked. Only ever takes away, so nothing its agent may not do comes back. */
+    const only = Effect.fnUntraced(function* (picked: readonly string[]) {
+      const tools = (yield* registry.list()).map((tool) => ({
+        name: tool.id,
+        action: tool.options?.permission ?? tool.id,
+      }))
+      const picks = (tool: { name: string; action: string }) =>
+        picked.some((pick) => Wildcard.match(tool.name, pick) || Wildcard.match(tool.action, pick))
+      const unknown = picked.filter(
+        (pick) => !tools.some((tool) => Wildcard.match(tool.name, pick) || Wildcard.match(tool.action, pick)),
+      )
+      if (unknown.length > 0)
+        return yield* new ToolFailure({
+          message: `No tool is called ${unknown.join(", ")}. There are: ${[...new Set(tools.map((tool) => tool.name))].toSorted().join(", ")}`,
+        })
+      // One permission may stand for several tools: it stays while one of them was picked.
+      const kept = new Set(tools.filter(picks).map((tool) => tool.action))
+      return [...new Set(tools.map((tool) => tool.action))]
+        .filter((action) => !kept.has(action))
+        .map((action) => ({ action, resource: "*", effect: "deny" as const }))
+    })
 
     const resolveModel = (input: string) => resolveModelRef(models, input)
 
@@ -77,8 +171,10 @@ export const Plugin = {
           description,
           input: Input,
           output: Output,
-          execute: (input, context) =>
-            Effect.gen(function* () {
+          execute: (input, context) => {
+            // Set once this call is among the helpers about to start, until its helper is at work.
+            let counted = false
+            return Effect.gen(function* () {
               const parent = yield* sessions
                 .get(context.sessionID)
                 .pipe(
@@ -124,6 +220,16 @@ export const Plugin = {
                   message: `Session ${existing.id} is not a child of the current session`,
                 })
               const override = input.model === undefined ? undefined : yield* resolveModel(input.model)
+              const permissions =
+                input.tools === undefined ? undefined : [...(parent.permissions ?? []), ...(yield* only(input.tools))]
+              if (existing !== undefined && permissions !== undefined)
+                yield* sessions
+                  .setPermissions({ sessionID: existing.id, permissions })
+                  .pipe(
+                    Effect.mapError(
+                      (error) => new ToolFailure({ message: `Subagent session not found: ${existing.id}`, error }),
+                    ),
+                  )
               // Continuing with a different agent switches the child, mirroring create semantics
               // where an explicit model wins over the agent's configured model, which wins over the inherited one.
               if (existing !== undefined) {
@@ -140,6 +246,18 @@ export const Plugin = {
               }
 
               const model = override ?? agent.model ?? parent.model
+              // A follow-up to a helper at work adds none, and a script's helpers were counted on the script's card.
+              const inScript = Option.isSome(yield* Effect.serviceOption(CodeModeExecution.Service))
+              const starts = existing === undefined || (yield* jobs.get(existing.id))?.status !== "running"
+              const memory = starts ? yield* MemoryLevel.full : undefined
+              if (memory)
+                return yield* new ToolFailure({
+                  message: `This computer has ${(memory.available / 1024 ** 3).toFixed(1)} GB of memory left, so no new helper starts now. Do this part yourself, one step at a time, or start the helper later.`,
+                })
+              if (!inScript && starts) {
+                yield* together(context, model)
+                counted = true
+              }
               const child =
                 existing ??
                 (yield* sessions
@@ -148,6 +266,7 @@ export const Plugin = {
                     title: input.description,
                     agent: agent.id,
                     model,
+                    ...(permissions === undefined ? {} : { permissions }),
                   })
                   .pipe(
                     Effect.mapError(
@@ -187,12 +306,20 @@ export const Plugin = {
               yield* subagents.start(recovery)
               return backgroundResult(child.id)
             }).pipe(
+              Effect.ensuring(
+                Effect.sync(() => {
+                  if (!counted) return
+                  counted = false
+                  crowdOf(context.sessionID).starting--
+                }),
+              ),
               Effect.map((output) => ({
                 output,
                 content: output.output,
                 metadata: { sessionID: output.sessionID, status: output.status },
               })),
-            ),
+            )
+          },
         }),
       )
       .pipe(Effect.orDie)

@@ -1,8 +1,8 @@
-import { Button } from "@opencode/ui/button"
-import { useI18n } from "@opencode/ui/context/i18n"
-import { Icon } from "@opencode/ui/icon"
+import { Button } from "@openrho/ui/button"
+import { useI18n } from "@openrho/ui/context/i18n"
+import { Icon } from "@openrho/ui/icon"
 import { Option, Schema } from "effect"
-import { createMemo, onCleanup, onMount, Show } from "solid-js"
+import { createMemo, onCleanup, Show } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useData } from "../context"
 import type { ToolProps } from "./tool-renderer"
@@ -24,8 +24,6 @@ const SecretMetaSchema = Schema.Struct({
 const decodeInput = Schema.decodeUnknownOption(SecretInputSchema)
 
 const decodeMeta = Schema.decodeUnknownOption(SecretMetaSchema)
-
-const focusedForms = new Set<string>()
 
 export function isCancelledSecretError(metadata: ToolProps["metadata"], error?: string) {
   const parsed = Option.getOrUndefined(decodeMeta(metadata))
@@ -101,9 +99,7 @@ export function SecretRequestTool(props: ToolProps & { id?: string }) {
                 )}
               </Show>
             </div>
-            <Show when={scopeLabel()}>
-              {(label) => <span data-slot="transcript-secret-scope">{label()}</span>}
-            </Show>
+            <Show when={scopeLabel()}>{(label) => <span data-slot="transcript-secret-scope">{label()}</span>}</Show>
           </div>
 
           <div data-slot="transcript-secret-row">
@@ -152,12 +148,8 @@ function PendingSecretCard(props: {
 
   let inputRef: HTMLInputElement | undefined
 
-  onMount(() => {
-    if (focusedForms.has(props.request.formID)) return
-    focusedForms.add(props.request.formID)
-    queueMicrotask(() => inputRef?.focus({ preventScroll: true }))
-  })
-
+  // The field never takes the focus by itself: what someone is writing in the message box would land in it, and Enter
+  // would save that as the secret.
   onCleanup(() => {
     setState("value", "")
   })

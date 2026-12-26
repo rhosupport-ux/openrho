@@ -5,44 +5,44 @@ import { readdir, stat } from "node:fs/promises"
 import path from "path"
 import { Context, Deferred, Effect, Exit, Layer, Option, Schema, Scope, Stream } from "effect"
 import type { ChildProcess } from "effect/process"
-import { AI, LanguageModel, StreamEvent, type LLMRequest } from "@opencode/ai/effect"
-import { ChatCompletions } from "@opencode/ai/apis"
-import { TestLLM } from "@opencode/ai/testing"
-import { Agent } from "@opencode/core/agent"
-import { App } from "@opencode/core/app"
-import { CodeModeAgents } from "@opencode/core/codemode/agents"
-import { CodeModeSnapshotFile } from "@opencode/core/codemode/snapshot-file"
-import { CodeModeSnapshots } from "@opencode/core/codemode/snapshots"
-import { CodeModeTool } from "@opencode/core/codemode/tool"
-import { Database } from "@opencode/core/database/database"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { LayerNodePlatform } from "@opencode/core/effect/app-node-platform"
-import { Watcher } from "@opencode/core/filesystem/watcher"
-import { ServerHandoff } from "@opencode/core/codemode/handoff-signal"
-import { Job } from "@opencode/core/job"
-import { LocationServiceMap } from "@opencode/core/location-service-map"
-import { Model } from "@opencode/core/model"
-import { Permission } from "@opencode/core/permission"
-import { PersistentPty } from "@opencode/core/persistent-pty"
-import { Plugin } from "@opencode/core/plugin"
-import { PluginHooks } from "@opencode/core/plugin/hooks"
-import { Provider } from "@opencode/core/provider"
-import { AbsolutePath } from "@opencode/core/schema"
-import { Session } from "@opencode/core/session"
-import { SessionRestart } from "@opencode/core/session/execution/restart"
-import { SessionMessage } from "@opencode/core/session/message"
-import { SessionRunnerModel } from "@opencode/core/session/runner/model"
-import { Shell } from "@opencode/core/shell"
-import { Snapshot } from "@opencode/core/snapshot"
-import { Tool } from "@opencode/core/tool"
-import { durable, idempotent } from "@opencode/schema/tool"
-import { Environment } from "@opencode/core/environment/index"
-import { Flag } from "@opencode/core/flag"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { Global } from "@opencode/util/global"
+import { AI, LanguageModel, StreamEvent, type LLMRequest } from "@openrho/ai/effect"
+import { ChatCompletions } from "@openrho/ai/apis"
+import { TestLLM } from "@openrho/ai/testing"
+import { Agent } from "@openrho/core/agent"
+import { App } from "@openrho/core/app"
+import { CodeModeAgents } from "@openrho/core/codemode/agents"
+import { CodeModeSnapshotFile } from "@openrho/core/codemode/snapshot-file"
+import { CodeModeSnapshots } from "@openrho/core/codemode/snapshots"
+import { CodeModeTool } from "@openrho/core/codemode/tool"
+import { Database } from "@openrho/core/database/database"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { LayerNodePlatform } from "@openrho/core/effect/app-node-platform"
+import { Watcher } from "@openrho/core/filesystem/watcher"
+import { ServerHandoff } from "@openrho/core/codemode/handoff-signal"
+import { Job } from "@openrho/core/job"
+import { LocationServiceMap } from "@openrho/core/location-service-map"
+import { Model } from "@openrho/core/model"
+import { Permission } from "@openrho/core/permission"
+import { PersistentPty } from "@openrho/core/persistent-pty"
+import { Plugin } from "@openrho/core/plugin"
+import { PluginHooks } from "@openrho/core/plugin/hooks"
+import { Provider } from "@openrho/core/provider"
+import { AbsolutePath } from "@openrho/core/schema"
+import { Session } from "@openrho/core/session"
+import { SessionRestart } from "@openrho/core/session/execution/restart"
+import { SessionMessage } from "@openrho/core/session/message"
+import { SessionRunnerModel } from "@openrho/core/session/runner/model"
+import { Shell } from "@openrho/core/shell"
+import { Snapshot } from "@openrho/core/snapshot"
+import { Tool } from "@openrho/core/tool"
+import { durable, idempotent } from "@openrho/schema/tool"
+import { Environment } from "@openrho/core/environment/index"
+import { Flag } from "@openrho/core/flag"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { Global } from "@openrho/util/global"
 import { eq } from "drizzle-orm"
-import { JobTable } from "@opencode/core/job/sql"
-import { SessionInboxTable, SessionPartTable, SessionTable } from "@opencode/core/session/sql"
+import { JobTable } from "@openrho/core/job/sql"
+import { SessionInboxTable, SessionPartTable, SessionTable } from "@openrho/core/session/sql"
 import { fakeDaemon } from "./fixture/persistent-pty-daemon"
 import { recordingEnvironmentLayer } from "./fixture/environment"
 import { tempGlobalLayer } from "./fixture/global"
@@ -922,11 +922,16 @@ describe("Code Mode scripts across a graceful restart", () => {
             .every((script) => parts.some((part) => part.id === script.callID && part.state.status === "completed")),
         ),
       )
-      const calls = (yield* toolParts(sessions, session.id)).flatMap((part) => {
-        if (part.name !== "execute" || part.state.status !== "running") return []
-        const data = part.state.data as { runID?: string } | undefined
-        return typeof data?.runID === "string" ? [{ callID: part.id, runID: data.runID }] : []
-      })
+      const runningCalls = Effect.map(toolParts(sessions, session.id), (parts) =>
+        parts.flatMap((part) => {
+          if (part.name !== "execute" || part.state.status !== "running") return []
+          const data = part.state.data as { runID?: string } | undefined
+          return typeof data?.runID === "string" ? [{ callID: part.id, runID: data.runID }] : []
+        }),
+      )
+      // The script reaches its wait before the call's run ID is saved, so wait for the saved IDs too.
+      yield* waitFor(() => Effect.map(runningCalls, (running) => running.length === slow.length))
+      const calls = yield* runningCalls
       expect(calls).toHaveLength(slow.length)
       // With full Code Mode the run is the job, so its snapshot is found again by the job's ID.
       for (const call of calls) expect(call.runID).toStartWith("cm_")
@@ -1736,6 +1741,9 @@ describe("Code Mode scripts across a graceful restart", () => {
         yield* Plugin.Service.use((plugins) => plugins.awaitActivation).pipe(Effect.provide(located))
         yield* sessions.prompt({ sessionID: session.id, text: "run both" })
         yield* waitFor(() => sessions.list({ parentID: session.id }).pipe(Effect.map((list) => list.data.length === 2)))
+        // A child's session exists before it asks its model. The model hangs on each child's first request, so both must
+        // have asked before the restart: one that had not would ask for the first time after it, and hang there.
+        yield* until(() => childTurns.get("A") === 1 && childTurns.get("B") === 1)
         const parentRuns = runs(yield* toolParts(sessions, session.id))
         const runA = parentRuns.find((run) => run.code?.includes("Check A"))
         const runB = parentRuns.find((run) => run.code?.includes("Check B"))

@@ -55,9 +55,6 @@ export default {
   "mcp.error.status": "Połączenie nie powiodło się",
   "mcp.error.actionLabel": "Szczegóły dla {{name}}",
   "mcp.signIn.open": "Zaloguj się do {{name}}",
-  "mcp.signIn.description":
-    "Otworzy się przeglądarka, w której zalogujesz się do {{name}}. Jeśli nie może połączyć się z maszyną, na której działa OpenRho, wklej poniżej adres URL, na który została przekierowana.",
-  "mcp.signIn.waiting": "Oczekiwanie na autoryzację…",
   "mcp.signIn.failed": "Autoryzacja nie powiodła się: {{error}}",
   "mcp.signIn.expired": "Autoryzacja wygasła",
   "mcp.signIn.openBrowser": "Otwórz przeglądarkę",

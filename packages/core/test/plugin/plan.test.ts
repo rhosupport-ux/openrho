@@ -1,15 +1,15 @@
 import { describe, expect } from "bun:test"
-import { ToolFailure } from "@opencode/ai/effect"
+import { ToolFailure } from "@openrho/ai/effect"
 import { Effect, Option, Types } from "effect"
-import type { ToolHooks } from "@opencode/plugin/effect/tool"
-import { Agent } from "@opencode/core/agent"
-import { Environment } from "@opencode/core/environment/index"
-import { PlanPlugin } from "@opencode/core/plugin/plan"
-import { Permission } from "@opencode/core/permission"
-import { Session } from "@opencode/core/session"
-import { SessionMessage } from "@opencode/core/session/message"
-import { Tool } from "@opencode/schema/tool"
-import { Global } from "@opencode/util/global"
+import type { ToolHooks } from "@openrho/plugin/effect/tool"
+import { Agent } from "@openrho/core/agent"
+import { Environment } from "@openrho/core/environment/index"
+import { PlanPlugin } from "@openrho/core/plugin/plan"
+import { Permission } from "@openrho/core/permission"
+import { Session } from "@openrho/core/session"
+import { SessionMessage } from "@openrho/core/session/message"
+import { Tool } from "@openrho/schema/tool"
+import { Global } from "@openrho/util/global"
 import path from "path"
 import { it } from "../lib/effect"
 import { host } from "./host"
@@ -17,7 +17,7 @@ import { host } from "./host"
 const sessionID = Session.ID.make("ses_plan_test")
 const plan = Agent.ID.make("plan")
 const home = "/home/plan-test"
-const planDirectory = path.join(home, ".opencode", "plan")
+const planDirectory = path.join(home, ".openrho", "plan")
 
 /** Runs the plan plugin against stubbed domains, capturing the plan agent and the tool hook. */
 const run = Effect.fnUntraced(function* () {
@@ -91,7 +91,9 @@ describe("plan plugin instructions", () => {
       const instructions = planAgent.instructions
       if (typeof instructions !== "object") return yield* Effect.die("expected selected and unselected instructions")
       expect(instructions.selected).toContain("You are in Plan mode")
-      expect(instructions.selected).toContain("Do not create or update plan files unless the user explicitly asks you to")
+      expect(instructions.selected).toContain(
+        "Do not create or update plan files unless the user explicitly asks you to",
+      )
       expect(instructions.selected).toContain(planDirectory)
       expect(instructions.selected).toContain("Do not modify any other files")
       expect(instructions.unselected).toContain("You are no longer the Plan agent, so you are NO LONGER in Plan mode")
@@ -113,6 +115,8 @@ describe("plan plugin mutations", () => {
       expect(Permission.evaluate("edit", path.join(planDirectory, "work.md"), planAgent.permissions).effect).toBe(
         "allow",
       )
+      const older = path.join(home, ".openrho", "plan", "work.md")
+      expect(Permission.evaluate("edit", older, planAgent.permissions).effect).toBe("allow")
       expect(Permission.evaluate("edit", "/workspace/source.ts", planAgent.permissions).effect).toBe("deny")
       expect(Permission.evaluate("edit", "source.ts", planAgent.permissions).effect).toBe("deny")
     }),

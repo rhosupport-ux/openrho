@@ -1,8 +1,8 @@
-import type { EnvSecretScope, ExperimentalSecretSetInput } from "@opencode/client/promise"
-import { Button } from "@opencode/ui/button"
-import { Icon } from "@opencode/ui/icon"
-import { Select } from "@opencode/ui/select"
-import { Tooltip } from "@opencode/ui/tooltip"
+import type { EnvSecretScope, ExperimentalSecretSetInput } from "@openrho/client/promise"
+import { Button } from "@openrho/ui/button"
+import { Icon } from "@openrho/ui/icon"
+import { Select } from "@openrho/ui/select"
+import { Tooltip } from "@openrho/ui/tooltip"
 import { createEffect, createMemo, on, onCleanup, onMount, Show, type Component } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -135,8 +135,7 @@ export const InlineSecretBar: Component<{
         ? state.scope
         : "global"
 
-    const chosenProject =
-      chosenScope === "project" ? (rotate() ? props.projectID : selectedProject()?.id) : undefined
+    const chosenProject = chosenScope === "project" ? (rotate() ? props.projectID : selectedProject()?.id) : undefined
 
     if (chosenScope === "project" && !chosenProject) {
       setState("error", language.t("settings.secrets.error.missingProject"))

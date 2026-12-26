@@ -126,6 +126,8 @@ function world() {
   // The app machine around the lifecycle, as the host wires it: stopping and resuming go through the real lifecycle.
   const stops: Promise<void>[] = []
 
+  const settings = { closed: false }
+
   const app = createDriver({
     stop: () => {
       const stopped = lifecycle.stop()
@@ -150,7 +152,12 @@ function world() {
           return revision(id, current.name, current.plan)
         })
     },
-    enabled: (id) => enabled.get(id) ?? true,
+    enabled: (id) => {
+      // The settings close with the app: nothing may ask them from then on.
+      if (settings.closed) throw new Error("database is not open")
+
+      return enabled.get(id) ?? true
+    },
     changed: () => void notices.changed++,
     state: app.state,
     restart: app.restart,
@@ -172,6 +179,7 @@ function world() {
     /** Electron's `will-quit`: settles once every stop it started has. */
     quit() {
       app.dispatch({ type: "will.quit" })
+      settings.closed = true
 
       return Promise.all(stops)
     },

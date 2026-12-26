@@ -217,6 +217,7 @@ export const dict = {
   "ui.tool.shell.timeout": "བརྡ་བཀོད་ཀྱི་དུས་ཚོད་རྫོགས་ཡོདཔ།",
   "ui.tool.shell.cancelled": "བརྡ་བཀོད་ཆ་མེད་བཏང་ཡོདཔ།",
   "ui.message.thought": "བསམ་བློ།",
+  "ui.message.thoughtFor": "བསམ་བློ། · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "{{model}} དཔེ་ཚད་ལུ་སོར་ཡོདཔ།",
   "ui.sessionTurn.retry.attemptLabel": "འབད་བརྩོན་ {{attempt}} .",
   "ui.sessionTurn.retry.attemptRetrying": "འབད་རྩོལ་ {{attempt}} - {{line}}",

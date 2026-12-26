@@ -11,6 +11,10 @@ const Record = Schema.Struct({
   interrupted: Schema.optional(Schema.Boolean),
 })
 export type Record = typeof Record.Type
+// The tool names in the saved Claude transcript. 2.5.9 sent OpenRho's; a chat saved then is not resumed, so it starts
+// a new Claude session from our own history and those names never go to Anthropic again.
+const NAMES = "openrho"
+const Stored = Schema.Struct({ ...Record.fields, names: Schema.Literal(NAMES) })
 
 export interface Storage {
   readonly get: (key: string) => Effect.Effect<unknown>
@@ -24,10 +28,15 @@ export interface Storage {
 export function make(storage: Storage) {
   return {
     get: Effect.fn("SessionRecord.get")(function* (sessionID: string, configDir?: string) {
-      const saved = Schema.decodeUnknownOption(Record)(yield* storage.get(key(sessionID, configDir)))
-      return Option.getOrUndefined(saved)
+      const saved = Schema.decodeUnknownOption(Stored)(yield* storage.get(key(sessionID, configDir)))
+      if (Option.isNone(saved)) return undefined
+      const { names: _, ...record } = saved.value
+      return record
     }),
-    set: (sessionID: string, record: Record, configDir?: string) => storage.set(key(sessionID, configDir), record),
+    set: (sessionID: string, record: Record, configDir?: string) => {
+      const stored = { ...record, names: NAMES } as const
+      return storage.set(key(sessionID, configDir), stored)
+    },
     remove: Effect.fn("SessionRecord.remove")(function* (sessionID: string) {
       yield* storage.remove(key(sessionID))
       const folders = yield* storage.scan({ prefix: `${key(sessionID)}:` })

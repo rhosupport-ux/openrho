@@ -1,9 +1,15 @@
+import { prefersReducedMotion } from "@openrho/ui/motion"
+import { isModelFile } from "@openrho/session-ui/turning-model"
+import { pressSend } from "@/openrho/box/send-press"
+import { hasSecret, type SecretPaste } from "@/secrets/paste"
+import type { PrivateHold, PrivateMarks } from "@/secrets/private-hold"
 import { Predicate } from "effect"
 import { createEffect, createMemo, createSignal, on, onCleanup, untrack, type Accessor } from "solid-js"
 import { unwrap } from "solid-js/store"
-import { useFilteredList } from "@opencode/ui/hooks"
-import { abort } from "@opencode/util/abort"
-import { createComposerAttachments, type ComposerAttachmentConfig } from "../attachments/attachments"
+import { useFilteredList } from "@openrho/ui/hooks"
+import { abort } from "@openrho/util/abort"
+import { createComposerAttachments, type ComposerAttachmentConfig, largePaste } from "../attachments/attachments"
+import { picturesOfWords } from "../attachments/clipboard"
 import type { Upload } from "../attachments/uploads"
 import { resolveBlobUrl } from "@/runtime/persistence/drafts"
 import { createComposerEditorActions, type ComposerStateStoreInput } from "./actions"
@@ -31,7 +37,11 @@ import { getCursorPosition, setCursorPosition, setSelectionRange } from "./dom"
 import { clonePrompt, insertAttachmentMention, isAttachment, promptLength } from "../prompt-parts"
 import type { ComposerDelivery, ComposerQueue } from "../adapter"
 import { isCommentItem } from "../state"
-import { createQuoteCommentController, type QuoteCommentController } from "../quote-comment-machine"
+import {
+  createQuoteCommentController,
+  type CommentSendResult,
+  type QuoteCommentController,
+} from "../quote-comment-machine"
 import {
   INITIAL_MENTION_SEARCH_STATE,
   isMentionFileStale,
@@ -63,6 +73,8 @@ export type ComposerEditorView = {
   submit: {
     available?: Accessor<boolean>
     stopping: Accessor<boolean>
+    /** Something runs that Stop would end, whatever stands in the box. */
+    stoppable?: Accessor<boolean>
     /** A send pressed while agents and models load, which goes through once they do. */
     held?: Accessor<boolean>
     /** A send is held, or is preparing and handing off its draft; the submit button shows progress. */
@@ -88,7 +100,7 @@ export type ComposerEditorView = {
 export type ComposerCommentSend = {
   available: Accessor<boolean>
   delivery: Accessor<ComposerDelivery | undefined>
-  onSubmit: (key: string, comment: string) => Promise<boolean>
+  onSubmit: (key: string, comment: string) => Promise<CommentSendResult>
 }
 
 const DRAFT_EDITED: ComposerInteractionEvent = Object.freeze({ type: "draft.edited" })
@@ -116,6 +128,10 @@ export function createComposerEditor(input: {
   quoteComment?: QuoteCommentController
   onEditor?: (element: HTMLElement) => void
   onSuggestionSelect?: (item: ComposerSuggestion) => (() => void) | void
+  /** Covers a pasted key, and holds a message that would carry one. Undefined while the key store is off. */
+  secretPaste?: Accessor<SecretPaste | undefined>
+  /** The one card before a message with private things goes, asked after the keys are covered. */
+  privateHold?: Accessor<PrivateHold | undefined>
   view: ComposerEditorView
   attachments?: ComposerAttachmentConfig
 }) {
@@ -357,7 +373,7 @@ export function createComposerEditor(input: {
       return "file"
     },
     sortGroupsBy: (a, b) => {
-      const order = ["attachment", "skill", "agent", "session", "reference", "resource", "recent", "file"]
+      const order = ["attachment", "recent", "file", "session", "agent", "skill", "reference", "resource"]
 
       return order.indexOf(a.category) - order.indexOf(b.category)
     },
@@ -721,9 +737,9 @@ export function createComposerEditor(input: {
       dispatch(DRAFT_EDITED)
       restoreFocus(inserted.cursor)
     },
-    /** The image an attachment shows, whether its bytes are in the draft store or in a file at its path. */
+    /** The image or 3D file an attachment shows, whether its bytes are in the draft store or in a file at its path. */
     previewAttachment(attachment: ComposerAttachment): Promise<string | undefined> {
-      if (!attachment.mime.startsWith("image/")) return Promise.resolve(undefined)
+      if (!attachment.mime.startsWith("image/") && !isModelFile(attachment.filename)) return Promise.resolve(undefined)
 
       if (attachment.type === "image") return resolveBlobUrl(attachment.blob)
 
@@ -762,6 +778,28 @@ export function createComposerEditor(input: {
     },
     restoreFocus,
     focusDraft,
+    /** Puts words in the box in place of its text, with the caret at their end, and sends nothing. */
+    fill(content: string) {
+      draft.setText(content)
+      dispatch(DRAFT_EDITED)
+      restoreFocus(content.length)
+    },
+    /** The draft as dictation writes in it. */
+    dictation: {
+      /** A box behind another screen (signing in) or in a tab out of sight takes no dictation. */
+      visible: () => !!editor?.checkVisibility(),
+      text: () => draft.state.prompt.map((part) => ("content" in part ? part.content : "")).join(""),
+      cursor: () => draft.state.cursor ?? promptLength(draft.state.prompt),
+      attached: () =>
+        draft.state.prompt.filter(isAttachment).length + draft.state.context.items.filter(isCommentItem).length,
+      replace(start: number, end: number, content: string) {
+        draft.replaceText(start, end, content)
+        dispatch(DRAFT_EDITED)
+
+        // Rewriting the text drops the caret, so it goes back only when the person was typing here.
+        if (editor && document.activeElement === editor) restoreFocus()
+      },
+    },
     onInput(value: string, prompt?: ComposerPersistedState["prompt"], cursor?: number) {
       cancelFocus()
 
@@ -776,6 +814,12 @@ export function createComposerEditor(input: {
     openCommands() {
       dispatch({ type: "commands.open" })
     },
+    /** Puts a command before what stands in the box, or alone, with the caret after it. */
+    begin(name: string) {
+      draft.replaceText(0, 0, `/${name} `)
+      dispatch(DRAFT_EDITED)
+      restoreFocus()
+    },
     openContext() {
       dispatch({ type: "context.open" })
     },
@@ -788,8 +832,38 @@ export function createComposerEditor(input: {
       if (input.view.draftOnly) return
 
       if (attachments?.pending().length) return
-      input.view.submit.onSubmit(options)
-      dispatch({ type: "popover.close" })
+
+      const send = () => {
+        const go = () => {
+          pressSend(
+            editor
+              ?.closest("form")
+              ?.querySelector<HTMLElement>('[data-action="composer-submit"][data-does="send"]:not(:disabled)'),
+            { reduced: prefersReducedMotion() },
+          )
+          input.view.submit.onSubmit(options)
+          dispatch({ type: "popover.close" })
+          keys?.done()
+        }
+
+        const card = input.privateHold?.()
+
+        // After the keys are covered, so there is never a second card for one thing. A held message keeps the box
+        // exactly as it is, its covered keys and their Undo included.
+        if (card) return void card.submit({ mode: mode(), send: go })
+        go()
+      }
+
+      // In shell mode the text is a command of the person's own, which has to run as it stands.
+      const keys = mode() === "normal" ? input.secretPaste?.() : undefined
+      const ready = keys?.beforeSend() ?? true
+
+      if (ready === true) return send()
+
+      if (ready)
+        void ready.then((later) => {
+          if (later && input.view.submit.available?.() !== false) send()
+        })
     },
     stop() {
       input.view.submit.onStop()
@@ -804,7 +878,25 @@ export function createComposerEditor(input: {
       const clipboard = event.clipboardData
       const text = clipboard?.getData("text/plain")
 
-      if (attachments && shouldHandlePasteAsAttachment(clipboard, !!input.attachments?.readClipboardImage)) {
+      const attached = shouldHandlePasteAsAttachment(clipboard, !!input.attachments?.readClipboardImage)
+      const keys = mode() === "normal" ? input.secretPaste?.() : undefined
+      // Excel and others put a picture of the words beside them: the words are what is pasted.
+      const files = Array.from(clipboard?.items ?? []).filter((item) => item.kind === "file")
+      const drawn = files.length > 0 && picturesOfWords(files, text ?? "")
+
+      // The key never enters the editor, nor a file made of a long text: its name comes in once the store has it.
+      if (keys && editor && text && (!attached || drawn) && hasSecret(text)) {
+        event.preventDefault()
+
+        if (!window.getSelection()?.isCollapsed) document.execCommand?.("delete")
+        void keys.coverPaste(text.replace(/\r\n?/g, "\n"))
+
+        return
+      }
+
+      const long = mode() === "normal" && !!input.attachments?.onLongPaste && largePaste(text ?? "")
+
+      if (attachments && (long || attached)) {
         void attachments.handlePaste(event)
 
         return
@@ -877,7 +969,10 @@ export function createComposerEditor(input: {
   }
 }
 
-export type ComposerEditorModel = ReturnType<typeof createComposerEditor>
+export type ComposerEditorModel = ReturnType<typeof createComposerEditor> & {
+  /** The files the person marked private, for the box's own file menu. */
+  readonly privateMarks?: PrivateMarks
+}
 
 function sameInlineParts(a: ComposerPersistedState["prompt"], b: ComposerPersistedState["prompt"]) {
   const inlineA = a.filter((part) => !isAttachment(part))

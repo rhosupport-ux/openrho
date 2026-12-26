@@ -1,27 +1,10 @@
-/** How long one read of the remote access setting may take. */
-export const REMOTE_READ_TIMEOUT_MS = 15_000
-
-/** How many times a failed read of either setting is tried again, as a query's default retries did. */
-export const REMOTE_READ_RETRIES = 3
+/** How many times a failed read of the display sleep setting is tried again, as a query's default retries did. */
+export const SCREEN_READ_RETRIES = 3
 
 /** The wait before read retry `failures`: 1, 2, then 4 seconds, a query's default backoff. */
-export function remoteReadDelay(failures: number) {
+export function screenReadDelay(failures: number) {
   return Math.min(1_000 * 2 ** failures, 30_000)
 }
-
-/** How long turning remote access on or off may take: the first time creates the tunnel, which can take a minute. */
-export const REMOTE_CHANGE_TIMEOUT_MS = 180_000
-
-/**
- * The service attaches the tunnel in the background after it starts, so the dialog asks again this many times, a
- * second apart, about three minutes, as `opencode pair --remote` waits.
- */
-export const TUNNEL_RETRIES = 180
-
-export const TUNNEL_RETRY_DELAY_MS = 1_000
-
-/** How long one request for the server's addresses may take before it counts as one more try. */
-export const TUNNEL_TIMEOUT_MS = 10_000
 
 /** How long one request for a pairing code may take. */
 export const CODE_TIMEOUT_MS = 15_000
@@ -62,39 +45,13 @@ export type TailscaleStep =
   | { readonly status: "served"; readonly address: string }
   | { readonly status: "https-off"; readonly url: string }
 
-/** Pairing's main side as the page reads it: remote access changes only through it. */
+/** Pairing's main side as the page reads it: Tailscale and the display sleep setting go through it. */
 export type MainStatus =
   | { readonly status: "active"; readonly generation: number }
   /** The main side is starting or restarting. */
   | { readonly status: "pending" }
   /** The main side is disabled or failed, or this is the web. */
   | { readonly status: "inactive" }
-
-/** The remote access setting, read and changed through one generation of pairing's main side. */
-export type RemoteState =
-  | { readonly status: "pending" }
-  | { readonly status: "inactive" }
-  | {
-      readonly status: "loading"
-      readonly generation: number
-      readonly attempt: number
-      /** A read runs, or the wait before the next read after a failure. */
-      readonly step: "reading" | "waiting"
-      readonly failures: number
-    }
-  | { readonly status: "ready"; readonly generation: number; readonly enabled: boolean }
-  | {
-      readonly status: "changing"
-      readonly generation: number
-      readonly attempt: number
-      readonly enabled: boolean
-      /** Restarts the service even when the setting already matches, as a tunnel that never connected needs. */
-      readonly restart: boolean
-      /** The setting before the change, when it was known. */
-      readonly previous: boolean | undefined
-    }
-  | { readonly status: "failed"; readonly generation: number; readonly previous: boolean | undefined }
-  | { readonly status: "disposed" }
 
 /** Whether main keeps the display awake, read and changed through one generation of pairing's main side. */
 export type ScreenState =
@@ -123,18 +80,11 @@ export type ScreenState =
 /** The "Pair a device" dialog. Exactly one variant owns its body. */
 export type DialogState =
   | { readonly status: "closed" }
-  /** Neither the local server nor pairing's main side can set up pairing. */
+  /** There is no local server to make a code. */
   | { readonly status: "unavailable" }
-  /** Remote access is being read or turned on. */
-  | { readonly status: "turning-on" }
-  /** Remote access is on; the dialog asks the server for its tunnel address until it advertises one. */
-  | {
-      readonly status: "tunnel"
-      readonly attempt: number
-      readonly step: "polling" | "waiting"
-      readonly retries: number
-    }
-  /** `address` is the origin the link and QR code carry: the tunnel's, or the one the user chose. */
+  /** No address of the person's own is known yet: they type one, or set one up through Tailscale. */
+  | { readonly status: "choose" }
+  /** `address` is the origin the link and QR code carry: the one the person chose, or Tailscale Serve's. */
   | { readonly status: "code"; readonly attempt: number; readonly address: string }
   | {
       readonly status: "ready"
@@ -147,7 +97,7 @@ export type DialogState =
       readonly refreshing: number | undefined
     }
   | { readonly status: "code-error"; readonly address: string }
-  /** The dialog is setting pairing up through Tailscale instead of remote access. */
+  /** The dialog is setting pairing up through Tailscale. */
   | {
       readonly status: "tailscale"
       readonly attempt: number
@@ -160,23 +110,21 @@ export type DialogState =
       readonly url: string | undefined
       readonly retries: number
     }
-  | { readonly status: "failed"; readonly reason: "remote" | "tunnel" | "tailscale" }
+  /** Tailscale could not set pairing up. */
+  | { readonly status: "failed" }
 
 /**
- * The pairing page: the remote access setting, the dialog that turns it on, and the display sleep setting. One
- * transition owns them, so the dialog follows every change of remote access in the same event, and both settings
- * follow main's generations together. `issued` is the last attempt handed out.
+ * The pairing page: the code that pairs through an address of the person's own, and the display sleep setting. (The
+ * way through the RHOBEAR account needs no code; the app's Pair a Phone place shows it.) `issued` is the last attempt
+ * handed out.
  */
 export type PairingState = {
   readonly issued: number
   /** Whether the local server is listed. Codes come from it, so they never wait for main. */
   readonly server: boolean
-  /**
-   * The HTTPS address the user chose for pairing, such as Tailscale Serve's, as `opencode pair --url` takes it. While
-   * it is set, the dialog pairs through it and never reads or changes remote access.
-   */
+  /** The HTTPS address the user chose for pairing, such as Tailscale Serve's, as `rho pair --url` takes it. */
   readonly address: string | undefined
-  readonly remote: RemoteState
+  readonly main: MainStatus | { readonly status: "disposed" }
   readonly screen: ScreenState
   readonly dialog: DialogState
 }
@@ -184,14 +132,6 @@ export type PairingState = {
 export type PairingEvent =
   | { readonly type: "main.changed"; readonly main: MainStatus }
   | { readonly type: "server.changed"; readonly available: boolean }
-  | { readonly type: "read.succeeded"; readonly attempt: number; readonly enabled: boolean }
-  /** The read failed or timed out. */
-  | { readonly type: "read.failed"; readonly attempt: number }
-  /** The user flipped the remote access switch. */
-  | { readonly type: "toggled"; readonly enabled: boolean }
-  | { readonly type: "change.succeeded"; readonly attempt: number }
-  /** The change failed or timed out. */
-  | { readonly type: "change.failed"; readonly attempt: number }
   | { readonly type: "screen.read.succeeded"; readonly attempt: number; readonly enabled: boolean }
   /** The display sleep setting's read failed or timed out. */
   | { readonly type: "screen.read.failed"; readonly attempt: number }
@@ -205,11 +145,8 @@ export type PairingEvent =
   /** The user clicked "Pair device". */
   | { readonly type: "dialog.opened" }
   | { readonly type: "dialog.closed" }
-  | { readonly type: "tunnel.found"; readonly attempt: number; readonly tunnel: string }
-  /** The server advertises no tunnel yet, or the request failed or timed out. */
-  | { readonly type: "tunnel.missing"; readonly attempt: number }
   /** A `wait` effect's delay ended; `for` names the phase it belongs to, as the effect did. */
-  | { readonly type: "wait.ended"; readonly for: "read" | "screen" | "tunnel" | "tailscale"; readonly attempt: number }
+  | { readonly type: "wait.ended"; readonly for: "screen" | "tailscale"; readonly attempt: number }
   | {
       readonly type: "code.loaded"
       readonly attempt: number
@@ -220,7 +157,7 @@ export type PairingEvent =
   /** The code request failed or timed out. */
   | { readonly type: "code.failed"; readonly attempt: number }
   | { readonly type: "code.refresh" }
-  /** The user saved the dialog's address field; undefined, from an empty field, returns to remote access. */
+  /** The user saved the dialog's address field; undefined, from an empty field, forgets it. */
   | { readonly type: "address.saved"; readonly address: string | undefined }
   /** The user pressed "Use Tailscale". */
   | { readonly type: "tailscale.requested" }
@@ -234,15 +171,6 @@ export type PairingEvent =
   | { readonly type: "disposed" }
 
 export type PairingEffect =
-  | { readonly type: "read-remote"; readonly generation: number; readonly attempt: number; readonly timeoutMs: number }
-  | {
-      readonly type: "set-remote"
-      readonly generation: number
-      readonly attempt: number
-      readonly enabled: boolean
-      readonly restart: boolean
-      readonly timeoutMs: number
-    }
   | { readonly type: "read-screen"; readonly generation: number; readonly attempt: number; readonly timeoutMs: number }
   | {
       readonly type: "set-screen"
@@ -251,14 +179,10 @@ export type PairingEffect =
       readonly enabled: boolean
       readonly timeoutMs: number
     }
-  | { readonly type: "poll-tunnel"; readonly attempt: number; readonly timeoutMs: number }
-  /**
-   * Waits before the next read of a setting or the next ask for the tunnel; ends with `wait.ended` for the same
-   * phase, so retries that wait at once never take each other's event.
-   */
+  /** Waits before the next read of the setting or the next look at Tailscale; ends with `wait.ended` for the same phase. */
   | {
       readonly type: "wait"
-      readonly for: "read" | "screen" | "tunnel" | "tailscale"
+      readonly for: "screen" | "tailscale"
       readonly attempt: number
       readonly delayMs: number
     }
@@ -287,25 +211,24 @@ export function createPairingState(address?: string): PairingState {
     issued: 0,
     server: false,
     address,
-    remote: { status: "pending" },
+    main: { status: "pending" },
     screen: { status: "pending" },
     dialog: { status: "closed" },
   }
 }
 
 export function transitionPairing(state: PairingState, event: PairingEvent): PairingTransition {
-  const remote = state.remote
   const screen = state.screen
   const dialog = state.dialog
 
-  if (remote.status === "disposed") return { state, effects: NONE }
+  if (state.main.status === "disposed") return { state, effects: NONE }
 
   if (event.type === "disposed") {
     const close: readonly PairingEffect[] = dialog.status === "closed" ? [] : [{ type: "close-dialog" }]
 
     return {
-      state: { ...state, remote: { status: "disposed" }, screen: { status: "disposed" }, dialog: { status: "closed" } },
-      effects: [...abortRemote(remote), ...abortScreen(screen), ...abortDialog(dialog), ...close],
+      state: { ...state, main: { status: "disposed" }, screen: { status: "disposed" }, dialog: { status: "closed" } },
+      effects: [...abortScreen(screen), ...abortDialog(dialog), ...close],
     }
   }
 
@@ -313,46 +236,34 @@ export function transitionPairing(state: PairingState, event: PairingEvent): Pai
     const main = event.main
 
     if (main.status !== "active") {
-      if (remote.status === main.status && screen.status === main.status) return { state, effects: NONE }
+      if (state.main.status === main.status && screen.status === main.status) return { state, effects: NONE }
 
-      return settle({ ...state, remote: { status: main.status }, screen: { status: main.status } }, [
-        ...abortRemote(remote),
-        ...abortScreen(screen),
-      ])
+      return { state: { ...state, main, screen: { status: main.status } }, effects: abortScreen(screen) }
     }
 
     if (
-      "generation" in remote &&
-      remote.generation === main.generation &&
+      state.main.status === "active" &&
+      state.main.generation === main.generation &&
       "generation" in screen &&
       screen.generation === main.generation
     )
       return { state, effects: NONE }
 
     const attempt = state.issued + 1
-    // Both settings are read again through the new generation, so neither keeps an answer or error from the last one.
-    const screenAttempt = attempt + 1
 
-    return settle(
-      {
+    // The setting is read again through the new generation, so it keeps no answer or error from the last one.
+    return {
+      state: {
         ...state,
-        issued: screenAttempt,
-        remote: { status: "loading", generation: main.generation, attempt, step: "reading", failures: 0 },
-        screen: {
-          status: "loading",
-          generation: main.generation,
-          attempt: screenAttempt,
-          step: "reading",
-          failures: 0,
-        },
+        issued: attempt,
+        main,
+        screen: { status: "loading", generation: main.generation, attempt, step: "reading", failures: 0 },
       },
-      [
-        ...abortRemote(remote),
+      effects: [
         ...abortScreen(screen),
-        { type: "read-remote", generation: main.generation, attempt, timeoutMs: REMOTE_READ_TIMEOUT_MS },
-        { type: "read-screen", generation: main.generation, attempt: screenAttempt, timeoutMs: SCREEN_TIMEOUT_MS },
+        { type: "read-screen", generation: main.generation, attempt, timeoutMs: SCREEN_TIMEOUT_MS },
       ],
-    )
+    }
   }
 
   if (
@@ -372,87 +283,10 @@ export function transitionPairing(state: PairingState, event: PairingEvent): Pai
     return settle({ ...state, server: event.available }, NONE)
   }
 
-  if (event.type === "read.succeeded" || event.type === "read.failed") {
-    if (remote.status !== "loading" || remote.step !== "reading" || remote.attempt !== event.attempt)
-      return { state, effects: NONE }
-
-    const effects: readonly PairingEffect[] = [{ type: "abort", attempt: event.attempt }]
-
-    if (event.type === "read.succeeded")
-      return settle(
-        { ...state, remote: { status: "ready", generation: remote.generation, enabled: event.enabled } },
-        effects,
-      )
-
-    if (remote.failures >= REMOTE_READ_RETRIES)
-      return settle(
-        { ...state, remote: { status: "failed", generation: remote.generation, previous: undefined } },
-        effects,
-      )
-
-    const attempt = state.issued + 1
-
-    return {
-      state: {
-        ...state,
-        issued: attempt,
-        remote: { ...remote, attempt, step: "waiting", failures: remote.failures + 1 },
-      },
-      effects: [...effects, { type: "wait", for: "read", attempt, delayMs: remoteReadDelay(remote.failures) }],
-    }
-  }
-
-  if (event.type === "wait.ended" && event.for === "read") {
-    if (remote.status !== "loading" || remote.step !== "waiting" || remote.attempt !== event.attempt)
-      return { state, effects: NONE }
-
-    const attempt = state.issued + 1
-
-    return {
-      state: { ...state, issued: attempt, remote: { ...remote, attempt, step: "reading" } },
-      effects: [
-        { type: "abort", attempt: event.attempt },
-        { type: "read-remote", generation: remote.generation, attempt, timeoutMs: REMOTE_READ_TIMEOUT_MS },
-      ],
-    }
-  }
-
-  if (event.type === "toggled") {
-    if (remote.status === "ready" && remote.enabled !== event.enabled)
-      return settle(...change(state, NONE, event.enabled, false))
-
-    // A change reads the setting before it writes, so the switch also works after a read that never answered.
-    if (remote.status === "failed") return settle(...change(state, NONE, event.enabled, false))
-
-    return { state, effects: NONE }
-  }
-
-  if (event.type === "change.succeeded" || event.type === "change.failed") {
-    if (remote.status !== "changing" || remote.attempt !== event.attempt) return { state, effects: NONE }
-
-    return settle(
-      {
-        ...state,
-        remote:
-          event.type === "change.succeeded"
-            ? { status: "ready", generation: remote.generation, enabled: remote.enabled }
-            : { status: "failed", generation: remote.generation, previous: remote.previous },
-      },
-      [{ type: "abort", attempt: event.attempt }],
-    )
-  }
-
   if (event.type === "dialog.opened") {
     if (dialog.status !== "closed") return { state, effects: NONE }
 
-    const opened: PairingState = { ...state, dialog: { status: "turning-on" } }
-    const effects: readonly PairingEffect[] = [{ type: "open-dialog" }]
-
-    // Pairing through remote access tries it again after a failure; a chosen address never touches it.
-    if (remote.status === "failed" && state.address === undefined)
-      return settle(...change(opened, effects, true, false))
-
-    return settle(opened, effects)
+    return settle({ ...state, dialog: { status: "choose" } }, [{ type: "open-dialog" }])
   }
 
   if (event.type === "dialog.closed") return toDialog(state, NONE, { status: "closed" })
@@ -464,8 +298,8 @@ export function transitionPairing(state: PairingState, event: PairingEvent): Pai
 
     if (pairing && event.address === state.address) return { state, effects: NONE }
 
-    // The dialog starts again from the top, through the new address or through remote access.
-    return settle({ ...state, address: event.address, dialog: { status: "turning-on" } }, [
+    // The dialog starts again from the top, through the new address or without one.
+    return settle({ ...state, address: event.address, dialog: { status: "choose" } }, [
       ...abortDialog(dialog),
       { type: "store-address", address: event.address },
     ])
@@ -489,34 +323,24 @@ export function transitionPairing(state: PairingState, event: PairingEvent): Pai
   if (event.type === "retry") {
     if (dialog.status !== "failed") return { state, effects: NONE }
 
-    // A failed Tailscale flow checks again from the top.
-    if (dialog.reason === "tailscale") {
-      const attempt = state.issued + 1
+    // The Tailscale flow checks again from the top.
+    const attempt = state.issued + 1
 
-      return {
-        state: {
-          ...state,
-          issued: attempt,
-          dialog: { status: "tailscale", attempt, step: "checking", url: undefined, retries: 0 },
-        },
-        effects: [{ type: "tailscale-check", attempt, timeoutMs: TAILSCALE_CHECK_TIMEOUT_MS }],
-      }
+    return {
+      state: {
+        ...state,
+        issued: attempt,
+        dialog: { status: "tailscale", attempt, step: "checking", url: undefined, retries: 0 },
+      },
+      effects: [{ type: "tailscale-check", attempt, timeoutMs: TAILSCALE_CHECK_TIMEOUT_MS }],
     }
-
-    const retrying: PairingState = { ...state, dialog: { status: "turning-on" } }
-
-    // A tunnel that never connected comes back when the service starts it again.
-    if (remote.status === "ready" || remote.status === "failed")
-      return settle(...change(retrying, NONE, true, dialog.reason === "tunnel"))
-
-    return settle(retrying, NONE)
   }
 
   return transitionCode(state, event)
 }
 
 /**
- * The display sleep setting. It reads and retries as remote access does. After a failure, "Try again" reads it
+ * The display sleep setting. A read that fails is tried again. After the last failure, "Try again" reads it
  * afresh, and the switch stays enabled, so flipping it sets the value outright. Nothing else depends on it.
  */
 function transitionScreen(
@@ -563,7 +387,7 @@ function transitionScreen(
         effects,
       }
 
-    if (screen.failures >= REMOTE_READ_RETRIES)
+    if (screen.failures >= SCREEN_READ_RETRIES)
       return {
         state: { ...state, screen: { status: "failed", generation: screen.generation, previous: undefined } },
         effects,
@@ -575,7 +399,7 @@ function transitionScreen(
         issued: attempt,
         screen: { ...screen, attempt, step: "waiting", failures: screen.failures + 1 },
       },
-      effects: [...effects, { type: "wait", for: "screen", attempt, delayMs: remoteReadDelay(screen.failures) }],
+      effects: [...effects, { type: "wait", for: "screen", attempt, delayMs: screenReadDelay(screen.failures) }],
     }
   }
 
@@ -635,60 +459,10 @@ function transitionScreen(
   }
 }
 
-/** The dialog's own requests: the tunnel address, then the code and its replacements. */
+/** The dialog's own requests: Tailscale, then the code and its replacements. */
 function transitionCode(state: PairingState, event: PairingEvent): PairingTransition {
   const dialog = state.dialog
   const attempt = state.issued + 1
-
-  if (event.type === "tunnel.found") {
-    if (dialog.status !== "tunnel" || dialog.step !== "polling" || dialog.attempt !== event.attempt)
-      return { state, effects: NONE }
-
-    return {
-      state: { ...state, issued: attempt, dialog: { status: "code", attempt, address: event.tunnel } },
-      effects: [
-        { type: "abort", attempt: event.attempt },
-        { type: "fetch-code", attempt, timeoutMs: CODE_TIMEOUT_MS },
-      ],
-    }
-  }
-
-  if (event.type === "tunnel.missing") {
-    if (dialog.status !== "tunnel" || dialog.step !== "polling" || dialog.attempt !== event.attempt)
-      return { state, effects: NONE }
-
-    if (dialog.retries >= TUNNEL_RETRIES)
-      return { state: { ...state, dialog: { status: "failed", reason: "tunnel" } }, effects: abortDialog(dialog) }
-
-    return {
-      state: {
-        ...state,
-        issued: attempt,
-        dialog: { status: "tunnel", attempt, step: "waiting", retries: dialog.retries + 1 },
-      },
-      effects: [
-        { type: "abort", attempt: event.attempt },
-        { type: "wait", for: "tunnel", attempt, delayMs: TUNNEL_RETRY_DELAY_MS },
-      ],
-    }
-  }
-
-  if (event.type === "wait.ended" && event.for === "tunnel") {
-    if (dialog.status !== "tunnel" || dialog.step !== "waiting" || dialog.attempt !== event.attempt)
-      return { state, effects: NONE }
-
-    return {
-      state: {
-        ...state,
-        issued: attempt,
-        dialog: { status: "tunnel", attempt, step: "polling", retries: dialog.retries },
-      },
-      effects: [
-        { type: "abort", attempt: event.attempt },
-        { type: "poll-tunnel", attempt, timeoutMs: TUNNEL_TIMEOUT_MS },
-      ],
-    }
-  }
 
   if (event.type === "tailscale.result") {
     if (dialog.status !== "tailscale" || dialog.attempt !== event.attempt) return { state, effects: NONE }
@@ -699,7 +473,7 @@ function transitionCode(state: PairingState, event: PairingEvent): PairingTransi
   if (event.type === "tailscale.failed") {
     if (dialog.status !== "tailscale" || dialog.attempt !== event.attempt) return { state, effects: NONE }
 
-    return { state: { ...state, dialog: { status: "failed", reason: "tailscale" as const } }, effects: abortDialog(dialog) }
+    return { state: { ...state, dialog: { status: "failed" } }, effects: abortDialog(dialog) }
   }
 
   if (event.type === "wait.ended" && event.for === "tailscale") {
@@ -800,8 +574,7 @@ function transitionTailscale(
     const same = dialog.url === result.url
     const retries = same ? dialog.retries + 1 : dialog.retries
 
-    if (retries >= TAILSCALE_RETRIES)
-      return { state: { ...state, dialog: { status: "failed", reason: "tailscale" as const } }, effects: abort }
+    if (retries >= TAILSCALE_RETRIES) return { state: { ...state, dialog: { status: "failed" } }, effects: abort }
 
     const open: readonly PairingEffect[] = same ? [] : [{ type: "open-external", url: result.url }]
 
@@ -826,8 +599,17 @@ function transitionTailscale(
     const next = state.issued + 1
 
     return {
-      state: { ...state, address: result.address, issued: next, dialog: { status: "code", attempt: next, address: result.address } },
-      effects: [...abort, { type: "store-address", address: result.address }, { type: "fetch-code", attempt: next, timeoutMs: CODE_TIMEOUT_MS }],
+      state: {
+        ...state,
+        address: result.address,
+        issued: next,
+        dialog: { status: "code", attempt: next, address: result.address },
+      },
+      effects: [
+        ...abort,
+        { type: "store-address", address: result.address },
+        { type: "fetch-code", attempt: next, timeoutMs: CODE_TIMEOUT_MS },
+      ],
     }
   }
 
@@ -844,145 +626,37 @@ function refreshCode(state: PairingState, dialog: Extract<DialogState, { status:
   }
 }
 
-/** Turns remote access on or off; the caller checked that no read or change is in flight. */
-function change(
-  state: PairingState,
-  effects: readonly PairingEffect[],
-  enabled: boolean,
-  restart: boolean,
-): [PairingState, readonly PairingEffect[]] {
-  const remote = state.remote
-
-  if (remote.status !== "ready" && remote.status !== "failed") return [state, effects]
-
-  const attempt = state.issued + 1
-
-  return [
-    {
-      ...state,
-      issued: attempt,
-      remote: {
-        status: "changing",
-        generation: remote.generation,
-        attempt,
-        enabled,
-        restart,
-        previous: remote.status === "ready" ? remote.enabled : remote.previous,
-      },
-    },
-    [
-      ...effects,
-      {
-        type: "set-remote",
-        generation: remote.generation,
-        attempt,
-        enabled,
-        restart,
-        timeoutMs: REMOTE_CHANGE_TIMEOUT_MS,
-      },
-    ],
-  ]
-}
-
-/** Moves an open dialog to the phase that follows from remote access and the server, after either changed. */
+/** Moves an open dialog to the phase that follows from the server and the address, after either changed. */
 function settle(state: PairingState, effects: readonly PairingEffect[]): PairingTransition {
   const dialog = state.dialog
-  const remote = state.remote
 
   if (dialog.status === "closed") return { state, effects }
 
-  // Codes and the tunnel address come from the local server.
+  // Codes come from the local server.
   if (!state.server) return toDialog(state, effects, { status: "unavailable" })
 
-  if (
-    dialog.status === "tunnel" ||
-    dialog.status === "code" ||
-    dialog.status === "ready" ||
-    dialog.status === "code-error"
-  ) {
-    // A chosen address needs only the server.
-    if (state.address !== undefined) return { state, effects }
+  if (dialog.status !== "choose" && dialog.status !== "unavailable") return { state, effects }
 
-    if (remote.status === "failed") return toDialog(state, effects, { status: "failed", reason: "remote" })
+  if (state.address === undefined) return toDialog(state, effects, { status: "choose" })
 
-    // Main going away or restarting is a suspension: the code needs only the server.
-    if (remote.status !== "changing" && !(remote.status === "ready" && !remote.enabled)) return { state, effects }
-
-    return setUp(state, effects)
-  }
-
-  // The Tailscale flow runs while remote access settles; it moves again when its own answer arrives.
-  if (dialog.status === "tailscale") return { state, effects }
-
-  if (dialog.status === "failed") {
-    if (remote.status === "inactive") return toDialog(state, effects, { status: "unavailable" })
-
-    if (remote.status === "changing") return toDialog(state, effects, { status: "turning-on" })
-
-    if (remote.status === "failed") return toDialog(state, effects, { status: "failed", reason: "remote" })
-
-    // A tunnel that never connected waits for "Try again", which restarts the service.
-    if (dialog.reason === "remote" && remote.status === "ready" && remote.enabled) return startTunnel(state, effects)
-
-    return { state, effects }
-  }
-
-  if (state.address !== undefined) return fetchAddressCode(state, effects, state.address)
-
-  return setUp(state, effects)
-}
-
-function fetchAddressCode(state: PairingState, effects: readonly PairingEffect[], address: string): PairingTransition {
   const attempt = state.issued + 1
 
   return {
-    state: { ...state, issued: attempt, dialog: { status: "code", attempt, address } },
-    effects: [...effects, ...abortDialog(state.dialog), { type: "fetch-code", attempt, timeoutMs: CODE_TIMEOUT_MS }],
-  }
-}
-
-function setUp(state: PairingState, effects: readonly PairingEffect[]): PairingTransition {
-  const remote = state.remote
-
-  if (remote.status === "inactive") return toDialog(state, effects, { status: "unavailable" })
-
-  if (remote.status === "failed") return toDialog(state, effects, { status: "failed", reason: "remote" })
-
-  if (remote.status === "ready" && remote.enabled) return startTunnel(state, effects)
-
-  if (remote.status === "ready") return toDialog(...change(state, effects, true, false), { status: "turning-on" })
-
-  return toDialog(state, effects, { status: "turning-on" })
-}
-
-function startTunnel(state: PairingState, effects: readonly PairingEffect[]): PairingTransition {
-  const attempt = state.issued + 1
-
-  return {
-    state: { ...state, issued: attempt, dialog: { status: "tunnel", attempt, step: "polling", retries: 0 } },
-    effects: [...effects, ...abortDialog(state.dialog), { type: "poll-tunnel", attempt, timeoutMs: TUNNEL_TIMEOUT_MS }],
+    state: { ...state, issued: attempt, dialog: { status: "code", attempt, address: state.address } },
+    effects: [...effects, { type: "fetch-code", attempt, timeoutMs: CODE_TIMEOUT_MS }],
   }
 }
 
 function toDialog(
   state: PairingState,
   effects: readonly PairingEffect[],
-  next: Extract<DialogState, { status: "closed" | "unavailable" | "turning-on" | "failed" }>,
+  next: Extract<DialogState, { status: "closed" | "unavailable" | "choose" }>,
 ): PairingTransition {
   const dialog = state.dialog
 
-  const same =
-    dialog.status === "failed"
-      ? next.status === "failed" && dialog.reason === next.reason
-      : dialog.status === next.status
-
-  if (same) return { state, effects }
+  if (dialog.status === next.status) return { state, effects }
 
   return { state: { ...state, dialog: next }, effects: [...effects, ...abortDialog(dialog)] }
-}
-
-function abortRemote(remote: RemoteState): readonly PairingEffect[] {
-  return remote.status === "loading" || remote.status === "changing" ? [{ type: "abort", attempt: remote.attempt }] : []
 }
 
 function abortScreen(screen: ScreenState): readonly PairingEffect[] {
@@ -990,8 +664,7 @@ function abortScreen(screen: ScreenState): readonly PairingEffect[] {
 }
 
 function abortDialog(dialog: DialogState): readonly PairingEffect[] {
-  if (dialog.status === "tunnel" || dialog.status === "code" || dialog.status === "tailscale")
-    return [{ type: "abort", attempt: dialog.attempt }]
+  if (dialog.status === "code" || dialog.status === "tailscale") return [{ type: "abort", attempt: dialog.attempt }]
 
   if (dialog.status === "ready" && dialog.refreshing !== undefined)
     return [{ type: "abort", attempt: dialog.refreshing }]
@@ -1001,15 +674,9 @@ function abortDialog(dialog: DialogState): readonly PairingEffect[] {
 
 /** The event that reports an effect that threw before it could answer, so its phase still ends. */
 export function pairingEffectFailed(effect: PairingEffect): PairingEvent | undefined {
-  if (effect.type === "read-remote") return { type: "read.failed", attempt: effect.attempt }
-
-  if (effect.type === "set-remote") return { type: "change.failed", attempt: effect.attempt }
-
   if (effect.type === "read-screen") return { type: "screen.read.failed", attempt: effect.attempt }
 
   if (effect.type === "set-screen") return { type: "screen.change.failed", attempt: effect.attempt }
-
-  if (effect.type === "poll-tunnel") return { type: "tunnel.missing", attempt: effect.attempt }
 
   if (effect.type === "wait") return { type: "wait.ended", for: effect.for, attempt: effect.attempt }
 
@@ -1025,19 +692,13 @@ export function pairingEffectFailed(effect: PairingEffect): PairingEvent | undef
 
 /** What the pairing settings page shows. */
 export function viewPairingPage(state: PairingState) {
-  const remote = state.remote
   const screen = state.screen
-  const mainActive = remote.status !== "pending" && remote.status !== "inactive" && remote.status !== "disposed"
+  const mainActive = state.main.status === "active"
 
   return {
     mainActive,
-    pairDisabled: !mainActive || !state.server || (remote.status === "changing" && !remote.enabled),
+    pairDisabled: !mainActive || !state.server,
     // A change shows its target; a failed one shows the setting it left.
-    remoteChecked:
-      ((remote.status === "changing" || remote.status === "ready") && remote.enabled) ||
-      (remote.status === "failed" && remote.previous === true),
-    remoteDisabled: remote.status !== "ready" && remote.status !== "failed",
-    remoteError: remote.status === "failed",
     screenChecked:
       ((screen.status === "changing" || screen.status === "ready") && screen.enabled) ||
       (screen.status === "failed" && screen.previous === true),
@@ -1046,23 +707,23 @@ export function viewPairingPage(state: PairingState) {
     // The error shows with "Try again", which reads the setting again.
     screenError: screen.status === "failed",
     // Pending main is still starting; anything else that leaves it inactive keeps pairing from turning on.
-    unavailable: remote.status === "inactive" || !state.server,
+    unavailable: state.main.status === "inactive" || !state.server,
   }
 }
 
 export type DialogView =
   | { readonly kind: "unavailable" }
-  /** `setup` says remote access is still being set up, rather than a code loading. */
-  | { readonly kind: "loading"; readonly setup: boolean }
+  | { readonly kind: "choose" }
+  | { readonly kind: "loading" }
   | {
       readonly kind: "ready"
       readonly url: string
-      /** The QR code's content, as `opencode pair --remote` prints it: {"code","urls"} JSON the app's scanner reads. */
+      /** The QR code's content, as `rho pair` prints it: {"code","urls"} JSON the app's scanner reads. */
       readonly qr: string
       readonly refreshing: boolean
     }
   | { readonly kind: "code-error" }
-  | { readonly kind: "failed"; readonly reason: "remote" | "tunnel" | "tailscale" }
+  | { readonly kind: "failed" }
   /** The dialog is setting pairing up through Tailscale. */
   | { readonly kind: "tailscale-checking" }
   | { readonly kind: "tailscale-serving" }
@@ -1073,9 +734,9 @@ export type DialogView =
   | { readonly kind: "tailscale-https"; readonly url: string }
 
 export function viewDialog(dialog: DialogState): DialogView {
-  if (dialog.status === "turning-on" || dialog.status === "tunnel") return { kind: "loading", setup: true }
+  if (dialog.status === "choose") return { kind: "choose" }
 
-  if (dialog.status === "code") return { kind: "loading", setup: false }
+  if (dialog.status === "code") return { kind: "loading" }
 
   if (dialog.status === "tailscale") {
     if (dialog.step === "install") return { kind: "tailscale-install" }
@@ -1099,7 +760,7 @@ export function viewDialog(dialog: DialogState): DialogView {
 
   if (dialog.status === "code-error") return { kind: "code-error" }
 
-  if (dialog.status === "failed") return { kind: "failed", reason: dialog.reason }
+  if (dialog.status === "failed") return { kind: "failed" }
 
   return { kind: "unavailable" }
 }

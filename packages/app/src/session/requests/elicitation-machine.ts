@@ -1,4 +1,4 @@
-import type { FormAnswer, FormInfo, FormValue } from "@opencode/client/promise"
+import type { FormAnswer, FormInfo, FormValue } from "@openrho/client/promise"
 
 // A reply or dismissal that never settles gives the dock back after this long, so it cannot stay disabled forever.
 export const ELICITATION_REQUEST_TIMEOUT_MS = 30_000
@@ -65,7 +65,8 @@ export function elicitationFields(fields: readonly ElicitationField[]) {
   return fields.filter((field) => !("hidden" in field && field.hidden))
 }
 
-// Field defaults, overlaid by the draft a previous mount of the dock left behind.
+// Words and numbers a connector fills in stand in their fields, overlaid by the draft a previous mount of the dock left
+// behind. A yes, a choice or a tick it presets does not: only the person chooses, so those start on No and on nothing.
 export function createElicitationDockState(
   fields: readonly ElicitationField[],
   cached?: ElicitationDraft,
@@ -76,7 +77,9 @@ export function createElicitationDockState(
     draft: {
       text: {
         ...Object.fromEntries(
-          fields.flatMap((field) => (field.type === "string" ? [[field.key, field.default ?? ""]] : [])),
+          fields.flatMap((field) =>
+            field.type === "string" ? [[field.key, field.options?.length ? "" : (field.default ?? "")]] : [],
+          ),
         ),
         ...cached?.text,
       },
@@ -91,15 +94,11 @@ export function createElicitationDockState(
         ...cached?.number,
       },
       flag: {
-        ...Object.fromEntries(
-          fields.flatMap((field) => (field.type === "boolean" ? [[field.key, field.default ?? false]] : [])),
-        ),
+        ...Object.fromEntries(fields.flatMap((field) => (field.type === "boolean" ? [[field.key, false]] : []))),
         ...cached?.flag,
       },
       list: {
-        ...Object.fromEntries(
-          fields.flatMap((field) => (field.type === "multiselect" ? [[field.key, [...(field.default ?? [])]]] : [])),
-        ),
+        ...Object.fromEntries(fields.flatMap((field) => (field.type === "multiselect" ? [[field.key, []]] : []))),
         ...cached?.list,
       },
     },

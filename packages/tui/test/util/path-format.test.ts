@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { formatPath } from "../../src/util/path-format"
+import { formatPath, placeLine } from "../../src/util/path-format"
 
 test("formats relative, home, and foreign paths", () => {
   expect(formatPath(".", { base: "/work/project" })).toBe(".")
@@ -12,4 +12,10 @@ test("formats relative, home, and foreign paths", () => {
     "C:/work/shared/a.ts",
   )
   expect(formatPath("C:\\Users\\test\\project", { base: "C:\\work", home: "C:\\Users\\test" })).toBe("~/project")
+})
+
+test("the line under the logo says where the next chat runs, and names the home folder", () => {
+  expect(placeLine("/home/ann/site", "/home/ann", "main")).toBe("~/site · main")
+  expect(placeLine("/home/ann", "/home/ann")).toBe("Your home folder · /home/ann")
+  expect(placeLine("/srv/app", "/home/ann", "dev")).toBe("/srv/app · dev")
 })

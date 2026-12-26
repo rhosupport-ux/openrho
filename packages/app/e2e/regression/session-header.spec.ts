@@ -1,4 +1,5 @@
-import type { SessionMessageInfo } from "@opencode/client/promise"
+import { ALL_CHATS } from "../../src/openrho/home-start"
+import type { SessionMessageInfo } from "@openrho/client/promise"
 import { expect, test, type Page } from "@playwright/test"
 import { REMOTE_SERVER, seed, sessionHref } from "../utils/app"
 import { fixture, mockStressTimeline } from "../utils/session-fixture"
@@ -33,8 +34,8 @@ for (const direction of ["ltr", "rtl"] as const) {
     await page.goto(sessionHref(fixture.targetID))
     const header = page.locator("[data-session-title]")
     const project = header.locator('[data-slot="session-location-trigger"]')
-    const review = page.getByRole("button", { name: "Toggle review", exact: true })
-    const details = header.getByRole("button", { name: "Session details", exact: true })
+    const review = page.getByRole("button", { name: "Toggle side panel", exact: true })
+    const details = header.getByRole("button", { name: "Chat details", exact: true })
     await expect(header.getByRole("heading")).toHaveText(fixture.expected.targetTitle)
     await page.evaluate((direction) => document.documentElement.setAttribute("dir", direction), direction)
     await expect(review).toBeVisible()
@@ -46,7 +47,7 @@ for (const direction of ["ltr", "rtl"] as const) {
     expect(titleBounds).not.toBeNull()
 
     // Every control in the header highlights the same 28px band on hover.
-    const usage = header.getByRole("button", { name: "Toggle session context", exact: true })
+    const usage = header.getByRole("button", { name: "Toggle chat context", exact: true })
 
     const heights = await Promise.all(
       [project, header.getByRole("heading"), options, usage, details, review].map(
@@ -132,27 +133,33 @@ for (const direction of ["ltr", "rtl"] as const) {
     await expect(page.locator("#review-panel")).toBeVisible()
     // A settled panel shows its own copy of the toggle; a click that starts on the header's copy as they swap misses.
     await expect(
-      page.locator("#review-panel").getByRole("button", { name: "Toggle review", exact: true }),
+      page.locator("#review-panel").getByRole("button", { name: "Toggle side panel", exact: true }),
     ).toBeVisible()
     await review.click()
     await expect(review).toHaveAttribute("aria-expanded", "false")
 
     await options.click()
     const actions = page.getByRole("menu").filter({ has: page.getByRole("menuitem", { name: "Rename", exact: true }) })
-    await expect(actions.getByRole("menuitem")).toHaveText(["Rename", "Regenerate title", "Export…", "Delete…"])
+    await expect(actions.getByRole("menuitem")).toHaveText([
+      "Rename",
+      "Regenerate title",
+      "Copy chat",
+      "Export…",
+      "Delete…",
+    ])
     await expect(actions.locator("svg")).toHaveCount(0)
     await actions.getByRole("menuitem", { name: "Rename", exact: true }).click()
     await expect(header.getByRole("textbox")).toBeFocused()
     await header.getByRole("textbox").press("Escape")
 
     await details.click()
-    const menu = page.getByRole("dialog", { name: "Session details", exact: true })
+    const menu = page.getByRole("dialog", { name: "Chat details", exact: true })
     await expect(menu.getByRole("heading", { name: "Extensions", exact: true })).toBeVisible()
     await expect(menu.getByRole("button", { name: "MCP", exact: true })).toBeVisible()
     await expect(menu.getByRole("button", { name: "Plugins", exact: true })).toBeVisible()
     await expect(menu).not.toContainText(fixture.project.name)
     await expect(menu.getByText("No changes", { exact: true })).toHaveCount(0)
-    await expect(details.locator('use[href="#opencode-v2-icon-window-analytics"]')).toHaveCount(1)
+    await expect(details.locator('use[href="#openrho-v2-icon-window-analytics"]')).toHaveCount(1)
 
     await page.keyboard.press("Escape")
     await expect(menu).toBeHidden()
@@ -259,7 +266,7 @@ test("the header keeps its controls while the transcript changes", async ({ page
   })
 
   const scroller = page.locator(".scroll-view__viewport", { has: page.locator("[data-timeline-row]") })
-  const review = page.getByRole("button", { name: "Toggle review", exact: true })
+  const review = page.getByRole("button", { name: "Toggle side panel", exact: true })
   await expect(scroller.getByText("Checking the route", { exact: true })).toBeInViewport()
   await expect(review).toBeVisible()
 
@@ -341,15 +348,15 @@ async function commandListBuilds(page: Page) {
 }
 
 test.describe("location", () => {
-  const root = "C:/OpenCode/Location"
-  const worktree = "C:/OpenCode/Worktrees/location/quiet-falcon"
+  const root = "C:/OpenRho/Location"
+  const worktree = "C:/OpenRho/Worktrees/location/quiet-falcon"
   const trigger = (page: Page) => page.locator('[data-slot="session-location-trigger"]')
 
   const workspace = {
     name: "Location",
     directory: root,
     project: { sandboxes: [worktree] },
-    sessions: [{ id: "ses_location", title: "Location session", directory: worktree }],
+    sessions: [{ id: "ses_location", title: "Location session", directory: worktree, cost: 1.25 }],
   }
 
   test("collapses the worktree name, then the project, then the usage details, and only then truncates the title", async ({
@@ -359,16 +366,16 @@ test.describe("location", () => {
     await page.clock.install()
     await openSession(page, {
       ...workspace,
-      sessions: [{ id: "ses_location", title: "Investigate session header layout regression", directory: worktree }],
+      sessions: [{ id: "ses_location", title: "Investigate session header layout regression", directory: worktree, cost: 1.25 }],
     })
     const header = page.locator("[data-session-title]")
     const project = header.locator('[data-slot="session-location-project"]')
     const worktreeName = header.locator('[data-slot="session-location-worktree"]')
     const location = header.locator('[data-slot="session-location-trigger"]')
     const row = header.locator(".session-header-layout")
-    const review = page.getByRole("button", { name: "Toggle review", exact: true })
+    const review = page.getByRole("button", { name: "Toggle side panel", exact: true })
     const tooltip = page.getByRole("tooltip")
-    const usage = header.getByRole("button", { name: "Toggle session context", exact: true })
+    const usage = header.getByRole("button", { name: "Toggle chat context", exact: true })
     const usageMenu = header.getByRole("button", { name: "View context usage", exact: true })
     await expect(header.getByRole("button", { name: "More options", exact: true })).toBeVisible()
     await expect(project).toHaveText("Location")
@@ -516,7 +523,7 @@ test.describe("location", () => {
     await expect(trigger(page).locator('[data-slot="session-location-project"]')).toHaveText("Location")
     await expect(trigger(page).locator('[data-slot="session-location-worktree"]')).toHaveText("quiet-falcon")
     await expect(trigger(page)).not.toContainText("/")
-    await expect(trigger(page).locator('svg:has(use[href="#opencode-v2-icon-outline-worktree"])')).toBeVisible()
+    await expect(trigger(page).locator('svg:has(use[href="#openrho-v2-icon-outline-worktree"])')).toBeVisible()
     await trigger(page).click()
     const card = page.locator('[data-slot="session-location-card"]')
     const path = card.getByRole("menuitem", { name: worktree, exact: true })
@@ -616,7 +623,7 @@ test.describe("location", () => {
         seed: {
           storage: {
             ...reviewTabs(worktree, "ses_location"),
-            "opencode.global.dat:plugin.file.app": { app: app.id },
+            "openrho.global.dat:plugin.file.app": { app: app.id },
           },
         },
       })
@@ -630,7 +637,7 @@ test.describe("location", () => {
         })}`,
       )
       await expectSessionTitle(page, "Location session")
-      await page.getByRole("button", { name: "Toggle review", exact: true }).click()
+      await page.getByRole("button", { name: "Toggle side panel", exact: true }).click()
       // Opening review hands focus to the panel after its motion; let that finish before opening another menu.
       await expect(page.getByRole("complementary", { name: "Review and files", exact: true })).toBeFocused()
       await expect(page.getByRole("button", { name: `Open in ${app.label}`, exact: true })).toBeVisible()
@@ -658,7 +665,7 @@ test.describe("location", () => {
     const mock = await mockWorkspace(page, {
       ...workspace,
       seed: {
-        storage: { ...reviewTabs(worktree, "ses_location"), "opencode.global.dat:plugin.file.app": { app: "vscode" } },
+        storage: { ...reviewTabs(worktree, "ses_location"), "openrho.global.dat:plugin.file.app": { app: "vscode" } },
       },
     })
 
@@ -673,7 +680,7 @@ test.describe("location", () => {
       })}`,
     )
     await expectSessionTitle(page, "Location session")
-    await page.getByRole("button", { name: "Toggle review", exact: true }).click()
+    await page.getByRole("button", { name: "Toggle side panel", exact: true }).click()
     await expect(page.getByRole("complementary", { name: "Review and files", exact: true })).toBeFocused()
     // Control the launch timeout, not the page's initial focus and panel animation.
     await page.clock.install()
@@ -734,7 +741,7 @@ test.describe("rename", () => {
       if (request.method() === "PATCH" && match) renames.push({ sessionID: match[1]!, body: request.postDataJSON() })
     })
     await mockStressTimeline(page)
-    await page.goto("/")
+    await page.goto(ALL_CHATS)
     await page.locator('[data-component="home-session-row"]').filter({ hasText: fixture.expected.targetTitle }).click()
     await expect(heading(page, fixture.expected.targetTitle)).toBeVisible()
   })

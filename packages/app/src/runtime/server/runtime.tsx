@@ -1,4 +1,4 @@
-import { createSimpleContext } from "@opencode/ui/context"
+import { createSimpleContext } from "@openrho/ui/context"
 import {
   Accessor,
   batch,
@@ -22,16 +22,19 @@ import {
   type ServerControllersEvent,
 } from "./machine"
 import { pathKey } from "@/workspaces/path-key"
+import { ownFolder } from "@/workspaces/own-folder"
+import { isChatFolder } from "@/openrho/chat-side-model"
 import { useServerHealth } from "@/runtime/server/health"
 import { selectServerHostname } from "@/runtime/server/health-machine"
 import { createServerSdkContext } from "./client"
 import { createServerSyncContext } from "./sync"
-import { createData, createSessionRetention } from "@opencode/client/solid"
+import { createData, createSessionRetention } from "@openrho/client/solid"
 import type { ServerScope } from "@/runtime/server/scope"
 import { createPermissionAutoApprover } from "@/session/requests/auto-approve"
 import { createSessionMessageHandoffs } from "@/session/handoff"
 import { createServerNotificationState } from "@/shell/notifications/notification"
 import { createNotificationCoordinator } from "@/shell/notifications/coordinator"
+import { createNoticeRules } from "@/shell/notifications/rules"
 import { useCurrentRoute } from "@/shell/state/layout"
 import { createSessionPreferences } from "@/shell/state/session-preferences"
 import { useTabs } from "@/shell/tabs/tabs"
@@ -42,8 +45,9 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { showToast } from "@/shell/notifications/toast"
 import { formatServerError } from "./errors"
 import { useSettings } from "@/settings/model"
-import { timelinePreset } from "@opencode/session-ui/timeline/detail"
-import type { SessionInfo } from "@opencode/client/promise"
+import { timelinePreset } from "@openrho/session-ui/timeline/detail"
+import type { SessionInfo } from "@openrho/client/promise"
+import type { NoticeRules } from "@openrho/schema/notice-rules"
 import { projectForSession } from "@/shell/layout/helpers"
 import { isProjectDirectory } from "@/workspaces/paths"
 import type { Project } from "@/runtime/server/types"
@@ -54,7 +58,7 @@ export const { use: useGlobal, provider: GlobalProvider } = createSimpleContext(
     const server = useServers()
     const models = createGlobalModels()
     const sessionPreferences = createSessionPreferences()
-    const notificationCoordinator = createNotificationCoordinator()
+    const notificationCoordinator = createNotificationCoordinator(() => noticeRules.quiet())
     const owner = getOwner()
 
     if (!owner) throw new Error("Global provider requires a Solid owner")
@@ -82,6 +86,7 @@ export const { use: useGlobal, provider: GlobalProvider } = createSimpleContext(
                 server.projects.forServer(effect.key),
                 notificationCoordinator,
                 sessionPreferences,
+                noticeRules.rules,
               ),
               dispose,
             }),
@@ -91,6 +96,13 @@ export const { use: useGlobal, provider: GlobalProvider } = createSimpleContext(
           dispatch({ type: "controller.created", key: effect.key, attempt: effect.attempt, ...created })
         })
       })
+
+    // The person sits at this computer, so its own engine keeps how they are reached, whichever server is on screen.
+    const noticeRules = createNoticeRules(() => {
+      const conn = server.list.find(ServerConnection.builtin) ?? server.list[0]
+
+      return conn && selectServerCtx(controllers(), ServerConnection.key(conn))?.sdk
+    })
 
     const serverHealth = useServerHealth(
       () => server.list,
@@ -130,6 +142,8 @@ export const { use: useGlobal, provider: GlobalProvider } = createSimpleContext(
       sessionPreferences,
       /** Runs each keyed sound and system notification once across windows; notifications only while none has focus. */
       notifications: notificationCoordinator,
+      /** How agents may reach the person, and the quiet hours. */
+      noticeRules,
       /** The live controller of a server, or undefined while it is unlisted or rejects our credentials. Reactive. */
       serverCtx(key: ServerConnection.Key) {
         return selectServerCtx(controllers(), key)
@@ -203,6 +217,7 @@ function createServerController(
   projects: ReturnType<typeof createServerProjects>,
   notificationCoordinator: ReturnType<typeof createNotificationCoordinator>,
   sessionPreferences: ReturnType<typeof createSessionPreferences>,
+  noticeRules: () => NoticeRules.Rules | undefined,
 ) {
   const language = useLanguage()
   const settings = useSettings()
@@ -267,6 +282,7 @@ function createServerController(
     data,
     key: connKey,
     coordinator: notificationCoordinator,
+    noticeRules,
     muted: (id) => sessionPreferences.muted(connKey, id),
     hidden: () => servers.isHidden(connKey),
     preferencesLoaded: sessionPreferences.ready.promise,
@@ -283,17 +299,21 @@ function createServerController(
     return { ...project, ...sync.child(project.worktree)[0].projectMeta }
   }
 
-  const list = createMemo(() => sync.data.project.map(withLocalMeta))
+  // An engine names the folder of every chat a project; a chat's own folder is none a person can pick.
+  const list = createMemo(() =>
+    sync.data.project.filter((project) => !isChatFolder(project.worktree)).map(withLocalMeta),
+  )
 
   // One directory can belong to several project IDs, for example a folder resolved before `.git` existed and again
   // after a remote was added. The list is most recent first, so the first project per path is the current one.
   const unique = createMemo(() => {
     const seen = new Set<string>()
+    const chosen = new Set(projects.used())
 
     return list().filter((project) => {
       const key = pathKey(project.worktree)
 
-      if (seen.has(key)) return false
+      if (seen.has(key) || (!chosen.has(project.id) && ownFolder(project.worktree))) return false
       seen.add(key)
 
       return true
@@ -331,24 +351,24 @@ function createServerController(
 
   // Resolving a directory registers its project on the server; the list then reloads to include it, and the
   // project becomes this client's last used one.
+  async function register(directory: string) {
+    const location = await sdk.api.location.get({ location: { directory } })
+    await sync.project.refresh()
+    projects.touch(location.project.id)
+
+    return list().find((project) => project.id === location.project.id)
+  }
+
   function add(directory: string) {
-    return sdk.api.location
-      .get({ location: { directory } })
-      .then(async (location) => {
-        await sync.project.refresh()
-        projects.touch(location.project.id)
-
-        return list().find((project) => project.id === location.project.id)
+    return register(directory).catch((error) => {
+      showToast({
+        variant: "error",
+        title: language.t("common.requestFailed"),
+        description: formatServerError(error, language.t),
       })
-      .catch((error) => {
-        showToast({
-          variant: "error",
-          title: language.t("common.requestFailed"),
-          description: formatServerError(error, language.t),
-        })
 
-        return undefined
-      })
+      return undefined
+    })
   }
 
   return {
@@ -363,6 +383,8 @@ function createServerController(
       unique,
       used,
       add,
+      // As `add`, for a caller that handles the failure itself.
+      register,
       forDirectory,
       forSession: (session: SessionInfo): Project | undefined => projectForSession(session, list()),
       last: () => list().find((project) => project.id === projects.last()),

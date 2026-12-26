@@ -144,6 +144,30 @@ describe("session rename dialog machine", () => {
     })
   })
 
+  test("a name that may be given back saves empty when the caller allows it", () => {
+    const clearable = createSessionRenameDialogState("Deploy watch", true)
+    const cleared = run(clearable, { type: "input.changed", value: "  " })
+
+    expect(selectSessionRenameDialogView(cleared).canSubmit).toBe(true)
+    expect(transitionSessionRenameDialog(cleared, { type: "submitted" }).effects).toEqual([
+      { type: "save.start", attempt: 1, title: "", timeoutMs: SESSION_RENAME_SAVE_TIMEOUT_MS },
+    ])
+
+    // A chat's title still cannot be saved empty.
+    const chat = run(createSessionRenameDialogState("Old"), { type: "input.changed", value: " " })
+
+    expect(transitionSessionRenameDialog(chat, { type: "submitted" }).effects).toEqual([])
+  })
+
+  test("a suggested name stands in the box and saving it as it is gives that name", () => {
+    const offered = createSessionRenameDialogState("npm run dev", true, "Deploy watch")
+
+    expect(selectSessionRenameDialogView(offered).draft).toBe("Deploy watch")
+    expect(transitionSessionRenameDialog(offered, { type: "submitted" }).effects).toEqual([
+      { type: "save.start", attempt: 1, title: "Deploy watch", timeoutMs: SESSION_RENAME_SAVE_TIMEOUT_MS },
+    ])
+  })
+
   test("while saving, typing and submitting again are ignored", () => {
     expect(transitionSessionRenameDialog(saving.state, { type: "submitted" }).state).toBe(saving.state)
     expect(transitionSessionRenameDialog(saving.state, { type: "input.changed", value: "x" }).state).toBe(saving.state)

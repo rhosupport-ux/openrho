@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import type { SessionMessageAssistantTool, SessionMessageInfo } from "@opencode/client/promise"
+import type { SessionMessageAssistantTool, SessionMessageInfo } from "@openrho/client/promise"
 import { timelinePresets, type TimelineDetail } from "../timeline/detail"
 import { toolEvent } from "./events"
 import { placeContent, placeNotice } from "../timeline/place"
@@ -178,10 +178,9 @@ describe("details", () => {
     expect(contentOpens(preset("compact"), tool("execute"))).toBe(false)
   })
 
-  test("thinking details stream the live thought in view, and every finished thought starts closed", () => {
-    expect(thoughtOpens(preset("everything"), true)).toBe(true)
-    expect(thoughtOpens(preset("compact"), true)).toBe(false)
-    expect(thoughtOpens(preset("everything"), false)).toBe(false)
+  test("thinking details stream the live thought in view, and keep a finished one open", () => {
+    expect(thoughtOpens(preset("everything"))).toBe(true)
+    expect(thoughtOpens(preset("compact"))).toBe(false)
   })
 })
 

@@ -1,7 +1,8 @@
 import { createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js"
-import { Button } from "@opencode/ui/button"
-import { Loader } from "@opencode/ui/loader"
-import { createLatest, usePlugin } from "@opencode/plugin/gui"
+import { Button } from "@openrho/ui/button"
+import { Loader } from "@openrho/ui/loader"
+import { createResizeObserver } from "@solid-primitives/resize-observer"
+import { createKeyed, createLatest, usePlugin } from "@openrho/plugin/gui"
 import { createOfficeWorker, type WorkerClient } from "./office-worker"
 import {
   createWordPaintState,
@@ -13,6 +14,7 @@ import {
 } from "./word-paint-machine"
 import { SupersededError, WorkerClosedError } from "./worker-rpc"
 import { OfficePages, type PaintPage, type ScrollToPage } from "./pages"
+import { PointPages } from "./point-bar"
 import {
   createWordLayoutState,
   transitionWordLayout,
@@ -26,20 +28,28 @@ import {
 import {
   layerFont,
   lineHeight,
+  type WordFirstPages,
   type WordLink,
   type WordMethods,
   type WordPageSize,
   type WordSpan,
 } from "./word-protocol"
-import type { FileViewerProps } from "@opencode/plugin/gui/file"
+import { createRefit } from "./word-refit"
+import type { FileViewerProps } from "@openrho/plugin/gui/file"
 
 type Client = WorkerClient<WordMethods>
 
 /** An opened document: its worker, and the first pages it laid out with whether more follow. */
 type Opened = {
   readonly client: Client
-  readonly first: { readonly pages: readonly WordPageSize[]; readonly loading: boolean }
+  readonly first: WordFirstPages
 }
+
+/** How long opening waits for the pane's width before it opens the document's own pages, in milliseconds. */
+const PANE_WAIT_MS = 500
+
+/** How long a resize goes on before the words are laid out for the new width, in milliseconds. */
+const REFIT_MS = 300
 
 /** Scrolls the page column; set once the column mounts. */
 type Scroll = { to: ScrollToPage | undefined }
@@ -57,18 +67,33 @@ type Step = { current: AbortController | undefined }
  */
 export default function OfficeDocument(props: FileViewerProps) {
   const ctx = usePlugin()
+  const [pane, setPane] = createSignal<number>()
+  const measured = Promise.withResolvers<void>()
+  let frame: HTMLDivElement | undefined
+
+  createResizeObserver(
+    () => frame,
+    (rect) => {
+      // A hidden pane has no width; the pages stay laid out for the last one.
+      if (rect.width === 0) return
+
+      setPane(rect.width - (rect.width <= 600 ? 24 : 40))
+      measured.resolve()
+    },
+  )
 
   // A worker that dies after the pages showed takes them with it.
   const viewer = createOfficeWorker<WordMethods, Opened>({
     bytes: () => props.bytes,
     createWorker: () => new Worker(new URL("./document.worker.ts", import.meta.url), { type: "module" }),
     open: async (client, buffer, signal) => {
-      const first = await client.call("open", { bytes: buffer }, { transfer: [buffer], signal })
+      await Promise.race([measured.promise, new Promise((resolve) => setTimeout(resolve, PANE_WAIT_MS))])
+      const first = await client.call("open", { bytes: buffer, width: untrack(pane) }, { transfer: [buffer], signal })
 
       // A longer document reports its page count once the rest is laid out.
       return {
         value: { client, first },
-        details: first.loading ? undefined : [ctx.plural("pages", first.pages.length)],
+        details: first.loading ? undefined : first.narrow ? [] : [ctx.plural("pages", first.pages.length)],
       }
     },
     onDetails: (details) => props.onDetails(details),
@@ -76,19 +101,45 @@ export default function OfficeDocument(props: FileViewerProps) {
   })
 
   return (
-    <Show
-      when={viewer.opened()}
-      keyed
-      fallback={
-        <Show when={viewer.loading()}>
-          <div class="flex min-h-0 flex-1 items-center justify-center">
-            <Loader />
-          </div>
-        </Show>
-      }
-    >
-      {(opened) => <DocumentContent opened={opened.value} onDetails={(details) => props.onDetails(details)} />}
-    </Show>
+    <div ref={frame} class="flex min-h-0 min-w-0 flex-1 flex-col">
+      <Show
+        when={viewer.opened()}
+        keyed
+        fallback={
+          <Show when={viewer.loading()}>
+            <div class="flex min-h-0 flex-1 items-center justify-center">
+              <Loader />
+            </div>
+          </Show>
+        }
+      >
+        {(opened) => (
+          <DocumentPages path={props.path} opened={opened.value} pane={pane()} onDetails={props.onDetails} />
+        )}
+      </Show>
+    </div>
+  )
+}
+
+/** One opened document, with the words on its pages to point at. */
+function DocumentPages(props: {
+  path: string
+  opened: Opened
+  pane: number | undefined
+  onDetails: (details: readonly string[]) => void
+}) {
+  const [narrow, setNarrow] = createSignal(props.opened.first.narrow)
+
+  return (
+    <PointPages path={props.path} slides={false} unnumbered={narrow()}>
+      <DocumentContent
+        opened={props.opened}
+        pane={props.pane}
+        narrow={narrow()}
+        onNarrow={setNarrow}
+        onDetails={(details) => props.onDetails(details)}
+      />
+    </PointPages>
   )
 }
 
@@ -96,7 +147,15 @@ export default function OfficeDocument(props: FileViewerProps) {
  * One opened document's pages. A long document lays out the rest of its pages a step at a time once its first pages
  * asked for their paints, which the worker then runs first; a bookmark past the pages laid out starts it sooner.
  */
-function DocumentContent(props: { opened: Opened; onDetails: (details: readonly string[]) => void }) {
+function DocumentContent(props: {
+  opened: Opened
+  /** The width the pane has for a page. */
+  pane: number | undefined
+  /** The pages are laid out for the pane, so their count and numbers are not the document's. */
+  narrow: boolean
+  onNarrow: (narrow: boolean) => void
+  onDetails: (details: readonly string[]) => void
+}) {
   const ctx = usePlugin()
   const client = props.opened.client
   const scroll: Scroll = { to: undefined }
@@ -125,7 +184,8 @@ function DocumentContent(props: { opened: Opened; onDetails: (details: readonly 
 
     if (effect.type === "end-step") return step.current?.abort()
 
-    if (effect.type === "report-details") return props.onDetails([ctx.plural("pages", effect.pageCount)])
+    if (effect.type === "report-details")
+      return props.onDetails(props.narrow ? [] : [ctx.plural("pages", effect.pageCount)])
 
     waiters.splice(0).forEach((resolve) => resolve(effect.completed))
   }
@@ -152,6 +212,23 @@ function DocumentContent(props: { opened: Opened; onDetails: (details: readonly 
   }
 
   onCleanup(() => dispatch({ type: "disposed" }))
+
+  // The words are laid out again once the pane settles at a width they no longer read well at, after the whole
+  // document is laid out: a step under way would go on with the layout it began.
+  const refit = createRefit({
+    wait: REFIT_MS,
+    fit: (width) => client.call("fit", { width }),
+    show: (first) => {
+      props.onNarrow(first.narrow)
+      dispatch({ type: "refitted", pages: first.pages, loading: first.loading })
+    },
+  })
+
+  createKeyed(
+    () => (loading() ? undefined : props.pane),
+    (width) => refit.pane(width),
+  )
+  onCleanup(refit.dispose)
 
   // Each page's paint, at most one per page; a page that left has none.
   const [paintState, setPaintState] = createSignal(createWordPaintState())

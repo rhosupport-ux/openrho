@@ -170,3 +170,13 @@ describe("transitionFindHostRegistry", () => {
     expect(selectShortcutHost(idle, "f", () => undefined)).toBe("a")
   })
 })
+
+test("Ctrl+F does not open the find of a view that is not on screen", () => {
+  const state = { hosts: new Set(["tab-behind", "chat-file"]), active: undefined, preferred: "tab-behind" }
+  const shown = (host: string) => host !== "tab-behind"
+
+  expect(selectShortcutHost(state, "f", () => undefined, shown)).toBe("chat-file")
+  expect(selectShortcutHost({ ...state, active: "tab-behind" }, "f", () => undefined, shown)).toBe("chat-file")
+  // With nothing of ours on screen the key is left to whoever else wants it.
+  expect(selectShortcutHost(state, "f", () => undefined, () => false)).toBeUndefined()
+})

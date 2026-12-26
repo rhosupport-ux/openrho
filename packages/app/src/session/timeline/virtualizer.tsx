@@ -1,3 +1,4 @@
+import { useOpenRhoFrame } from "@/openrho/frame"
 import {
   createVirtualizer,
   defaultRangeExtractor,
@@ -6,9 +7,9 @@ import {
   type Range,
   type VirtualItem,
 } from "@tanstack/solid-virtual"
-import { isScrollKeyTarget, scrollKey, scrollKeyOwner, ScrollView } from "@opencode/ui/scroll-view"
+import { isScrollKeyTarget, scrollKey, scrollKeyOwner, ScrollView } from "@openrho/ui/scroll-view"
 import { Predicate } from "effect"
-import { Timeline, TimelineRow } from "@opencode/session-ui/timeline/projection"
+import { Timeline, TimelineRow } from "@openrho/session-ui/timeline/projection"
 import { useLanguage } from "@/runtime/i18n/language"
 import {
   batch,
@@ -46,7 +47,7 @@ import {
   type ColdMountEvent,
   type ColdMountSample,
 } from "./cold-mount"
-import { prefersReducedMotion } from "@opencode/ui/motion"
+import { prefersReducedMotion } from "@openrho/ui/motion"
 import { holdLandingWidth } from "@/shell/panel-motion"
 import type { TimelineFollow } from "./follow"
 import {
@@ -148,11 +149,17 @@ type ViewProps = {
   renderRow: (row: Accessor<TimelineRow.TimelineRow>, onSizeChange?: () => void) => JSX.Element
 }
 
+/** A row that did not change for this long is done changing. */
+const STILL_MS = 150
+
 export function createTimelineVirtualizer(input: Input) {
   const language = useLanguage()
   const active = () => input.active?.() !== false
   const isDesktop = createMediaQuery("(min-width: 768px)")
-  const topOffset = () => (input.showHeader() ? 64 : isDesktop() ? 0 : 16)
+  const openrho = useOpenRhoFrame()
+  // Under OpenRho's frame the first thing asked stands clear of the header line. The room belongs to the list, not to
+  // its first row: another row is first once an older page lands, and the one being read would jump.
+  const topOffset = () => (input.showHeader() ? 64 : openrho() ? 20 : isDesktop() ? 0 : 16)
   // Reserved below the last row: a 36px lane for the live status row and its background hint, a 14px gap, then the
   // activity pill and its 10px composer gap. Without hover the pill grows from 32px to its 44px touch size
   // (composer-lane.css), and the tail grows with it. Both come and go inside it, so neither moves the rows above.
@@ -741,6 +748,21 @@ export function createTimelineVirtualizer(input: Input) {
     ),
   )
 
+  // The live status below the last row can grow under a reader at the end, who then still sees all of it.
+  createEffect(
+    on(
+      tailSize,
+      () => {
+        const root = listRoot()
+
+        if (!active() || !root?.isConnected || untrack(coldHidden) || !input.follow.following()) return
+
+        if (!atReachableEnd(root)) virtualizer.scrollToEnd()
+      },
+      { defer: true },
+    ),
+  )
+
   // The content is as tall as the rows the virtualizer sizes, so it reports that height rather than the session
   // observing the element. A ResizeObserver there sees the height a row's own observer commits during its delivery, and
   // Chrome reports every such frame as "ResizeObserver loop completed with undelivered notifications."
@@ -1107,7 +1129,33 @@ export function createTimelineVirtualizer(input: Input) {
       const [ready, setReady] = createSignal(initial.item.size <= fallbackItemSize || !props.deferred(initial.row))
       let contentMeasureFrame: number | undefined
 
-      onMount(() => virtualizer.measureElement(element))
+      onMount(() => {
+        virtualizer.measureElement(element)
+
+        // TanStack stops watching a row whose size arrives while a new chat's screen is being put in place, and the
+        // row then keeps the height it had, over the rows below. This looks again once the row and the list are still:
+        // measured during a scroll, it would push the rows under the reader's hand.
+        let look: ReturnType<typeof setTimeout> | undefined
+
+        const later = () => {
+          clearTimeout(look)
+          look = setTimeout(() => {
+            if (!element.isConnected || !active()) return
+
+            if (virtualizer.isScrolling) return later()
+
+            if (element.offsetHeight !== item().size)
+              virtualizer.resizeItem(virtualizer.indexFromElement(element), element.offsetHeight)
+          }, STILL_MS)
+        }
+
+        const watch = new ResizeObserver(later)
+        watch.observe(element)
+        onCleanup(() => {
+          clearTimeout(look)
+          watch.disconnect()
+        })
+      })
       // Prepending history changes data-index, not the keyed element's identity.
       // Its observer reads the current index and delivers any actual size change.
       onCleanup(() => {
@@ -1235,7 +1283,10 @@ export function createTimelineVirtualizer(input: Input) {
           class="relative min-w-0 w-full h-full"
           style={{ "--sticky-accordion-top": input.showHeader() ? "var(--session-header-height, 48px)" : "0px" }}
         >
-          <Show when={input.showHeader()} fallback={<div aria-hidden="true" class="h-4 md:hidden" />}>
+          <Show
+            when={input.showHeader()}
+            fallback={<div aria-hidden="true" class={openrho() ? "h-5" : "h-4 md:hidden"} />}
+          >
             {props.headerInset}
           </Show>
           <div

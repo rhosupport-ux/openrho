@@ -38,13 +38,13 @@ import type {
   ToolContent,
   UsageLimitsInfo,
   VcsInfo,
-  OpenCodeEvent,
-  OpenCodeClient,
+  OpenRhoEvent,
+  OpenRhoClient,
   WebSearchProvider,
 } from "../promise"
-import { Worktree } from "@opencode/schema/worktree"
-import { SessionID } from "@opencode/schema/session-id"
-import { SessionMessage } from "@opencode/schema/session-message"
+import { Worktree } from "@openrho/schema/worktree"
+import { SessionID } from "@openrho/schema/session-id"
+import { SessionMessage } from "@openrho/schema/session-message"
 import {
   ClientError,
   isFormAlreadySettledError,
@@ -55,7 +55,7 @@ import {
   type SessionPromptInput,
 } from "../promise"
 import { createStore, produce, reconcile } from "solid-js/store"
-import type { SessionInbox } from "@opencode/schema/session-inbox"
+import type { SessionInbox } from "@openrho/schema/session-inbox"
 import { batch, createEffect, createMemo, createSignal, onCleanup } from "solid-js"
 
 export type DataSessionStatus = "idle" | "running"
@@ -65,19 +65,19 @@ export type DataSessionStatus = "idle" | "running"
  * execution that ended without delivering it, and `queued` waits for every steer to drain.
  */
 export type DataPendingStatus = "starting" | "steering" | "stranded" | "queued"
-type OpenCodeEventMap = { [Type in OpenCodeEvent["type"]]: Extract<OpenCodeEvent, { type: Type }> }
+type OpenRhoEventMap = { [Type in OpenRhoEvent["type"]]: Extract<OpenRhoEvent, { type: Type }> }
 
 export type CreateDataInput = {
-  readonly api: () => OpenCodeClient
+  readonly api: () => OpenRhoClient
   readonly directory: string
   /** Raw-message window used for an initial transcript read. Older pages retain their normal size. */
   readonly initialMessageLimit?: () => number
   readonly event: {
-    readonly on: <Type extends OpenCodeEvent["type"]>(
+    readonly on: <Type extends OpenRhoEvent["type"]>(
       type: Type,
-      handler: (event: OpenCodeEventMap[Type]) => void,
+      handler: (event: OpenRhoEventMap[Type]) => void,
     ) => () => void
-    readonly listen: (handler: (event: { name: OpenCodeEvent["type"]; details: OpenCodeEvent }) => void) => () => void
+    readonly listen: (handler: (event: { name: OpenRhoEvent["type"]; details: OpenRhoEvent }) => void) => () => void
   }
   readonly connection?: {
     readonly status: () => "connected" | "connecting" | "reconnecting"
@@ -118,7 +118,7 @@ type LocationData = {
   provider?: ProviderInfo[]
   reference?: ReferenceInfo[]
   websearch?: WebSearchProvider[]
-  // The Go allowance and Console budgets of the OpenCode Console workspace the location is signed in to; null when it
+  // The Go allowance and Console budgets of the Upstream Console workspace the location is signed in to; null when it
   // isn't signed in.
   usageLimits?: UsageLimitsInfo | null
   // Currently running shell commands for this location, keyed by shell id. Entries are removed
@@ -138,6 +138,8 @@ type Store = {
     // session ID in that family, including the key itself once its info arrives.
     family: Record<string, string[]>
     active: Record<string, DataSessionStatus>
+    // When the engine last said which sessions run, in its own time: what waited then and was not running is not work.
+    activeAt: number
     message: Record<string, SessionMessageInfo[]>
     messageCursor: Record<string, string | undefined>
     messageLoading: Record<string, boolean>
@@ -406,6 +408,7 @@ export function createData(config: CreateDataInput) {
       missing: {},
       family: {},
       active: {},
+      activeAt: 0,
       message: {},
       messageCursor: {},
       messageLoading: {},
@@ -613,15 +616,6 @@ export function createData(config: CreateDataInput) {
     })
   }
 
-  // Text and reasoning parts whose start this client saw. A part already open when its message was
-  // read comes back empty and missed its earlier deltas, so it waits for its ended event's full text.
-  // A part that arrives with text already has its prefix, so later deltas still extend it.
-  const streaming = new Set<string>()
-  const streamKey = (kind: string, data: { assistantMessageID: string; ordinal: number }) =>
-    `${data.assistantMessageID}:${kind}:${data.ordinal}`
-  const clearStreaming = (messageIDs: ReadonlySet<string>) => {
-    for (const key of streaming) if (messageIDs.has(key.slice(0, key.indexOf(":")))) streaming.delete(key)
-  }
   const message = {
     update(sessionID: string, fn: (messages: SessionMessageInfo[], index: Map<string, number>) => void) {
       setStore(
@@ -846,7 +840,7 @@ export function createData(config: CreateDataInput) {
     )
   }
 
-  function handleEvent(event: OpenCodeEvent) {
+  function handleEvent(event: OpenRhoEvent) {
     switch (event.type) {
       case "server.connected": {
         const updates = new Map<string, DataSessionStatus | undefined>()
@@ -864,6 +858,7 @@ export function createData(config: CreateDataInput) {
               })
               activeUpdates = undefined
               setStore("session", "active", reconcile(Object.fromEntries(snapshot)))
+              setStore("session", "activeAt", event.data.now ?? Date.now())
               // Sessions created before this connection (while disconnected, or before the client started)
               // never delivered `session.created`; without their info a running child never joins its root's family.
               snapshot.forEach((status, id) => {
@@ -924,7 +919,8 @@ export function createData(config: CreateDataInput) {
       case "project.updated":
         setStore("project", "info", event.data.id, reconcile(event.data))
         return
-      case "session.created":
+      case "session.created": {
+        const shown = !!store.session.missing[event.data.sessionID] || !!store.session.message[event.data.sessionID]
         clearDeleted(event.data.sessionID)
         sessionOutbox.delete(event.data.sessionID)
         result.session.invalidate(event.data.sessionID)
@@ -934,9 +930,16 @@ export function createData(config: CreateDataInput) {
         // causing both requests to miss it and overwrite event-built state. Skip those racy initial reads until
         // hydration can load pending and projected messages atomically.
         sync.complete(`session.pending:${event.data.sessionID}`)
+        if (event.data.history) {
+          // It came from elsewhere with what was said there. One that stood here before may be on the screen.
+          sync.invalidate(`session.message:${event.data.sessionID}`)
+          if (shown) refresh(() => result.session.message.sync(event.data.sessionID))
+          return
+        }
         sync.complete(`session.message:${event.data.sessionID}`)
         anchored.add(event.data.sessionID)
         return
+      }
       case "session.deleted":
         markDeleted(event.data.sessionID)
         return
@@ -1007,6 +1010,11 @@ export function createData(config: CreateDataInput) {
         // The event carries the whole record, so keys it drops must go too.
         if (store.session.info[event.data.sessionID])
           setStore("session", "info", event.data.sessionID, "metadata", reconcile(event.data.metadata))
+        if (event.data.history) {
+          sync.invalidate(`session.message:${event.data.sessionID}`)
+          if (store.session.message[event.data.sessionID])
+            refresh(() => result.session.message.sync(event.data.sessionID))
+        }
         return
       case "session.archived":
         if (store.session.info[event.data.sessionID])
@@ -1231,18 +1239,16 @@ export function createData(config: CreateDataInput) {
         return
       case "session.text.started":
         message.editAssistant(event.data.sessionID, event.data.assistantMessageID, (assistant) => {
-          streaming.add(streamKey("text", event.data))
           assistant.content.push({ type: "text", text: "" })
         })
         return
+      // A part already open when its message was read came with what was written so far, so deltas extend it.
       case "session.text.delta":
         message.editText(event.data.sessionID, event.data.assistantMessageID, (text) => {
-          if (!streaming.has(streamKey("text", event.data)) && text.text === "") return
           text.text += event.data.delta
         })
         return
       case "session.text.ended":
-        streaming.delete(streamKey("text", event.data))
         message.editText(event.data.sessionID, event.data.assistantMessageID, (text) => {
           text.text = event.data.text
         })
@@ -1312,7 +1318,6 @@ export function createData(config: CreateDataInput) {
         return
       case "session.reasoning.started":
         message.editAssistant(event.data.sessionID, event.data.assistantMessageID, (assistant) => {
-          streaming.add(streamKey("reasoning", event.data))
           assistant.content.push({
             type: "reasoning",
             text: "",
@@ -1323,12 +1328,10 @@ export function createData(config: CreateDataInput) {
         return
       case "session.reasoning.delta":
         message.editReasoning(event.data.sessionID, event.data.assistantMessageID, (reasoning) => {
-          if (!streaming.has(streamKey("reasoning", event.data)) && reasoning.text === "") return
           reasoning.text += event.data.delta
         })
         return
       case "session.reasoning.ended":
-        streaming.delete(streamKey("reasoning", event.data))
         message.editReasoning(event.data.sessionID, event.data.assistantMessageID, (reasoning) => {
           reasoning.text = event.data.text
           reasoning.time = { created: reasoning.time?.created ?? event.created, completed: event.created }
@@ -1467,6 +1470,8 @@ export function createData(config: CreateDataInput) {
           if (current?.type === "compaction") {
             Object.assign(current, {
               status: "completed",
+              // What the server adds at the end, such as the mark of a picture clean-up; a sync would bring it later.
+              metadata: event.metadata ? { ...current.metadata, ...event.metadata } : current.metadata,
               reason: event.data.reason,
               model: event.data.model,
               native: event.data.native,
@@ -1480,6 +1485,7 @@ export function createData(config: CreateDataInput) {
             id: SessionMessage.ID.fromEvent(event.id),
             type: "compaction",
             status: "completed",
+            metadata: event.metadata,
             reason: event.data.reason,
             model: event.data.model,
             native: event.data.native,
@@ -1687,7 +1693,7 @@ export function createData(config: CreateDataInput) {
   // A cached per-location catalog. `sync` loads once per invalidation, keyed by the
   // effective location, and publishes under the server's canonical location; `alias`
   // also publishes under the requested key when the two differ.
-  // Reloads usage limits only where something has read them, since each load asks OpenCode Console.
+  // Reloads usage limits only where something has read them, since each load asks Upstream Console.
   function refreshUsageLimits(location: LocationRef) {
     const loaded =
       store.location[locationKey(location)]?.usageLimits !== undefined ||
@@ -1699,7 +1705,7 @@ export function createData(config: CreateDataInput) {
   function locationResource<Field extends keyof LocationData>(
     field: Field,
     load: (location: ReturnType<typeof locationQuery>) => Promise<{ location: LocationRef; data: LocationData[Field] }>,
-    options?: { alias?: boolean },
+    options?: { alias?: boolean; refused?: () => LocationData[Field] },
   ) {
     const publish = (key: string, value: LocationData[Field]) => setStore("location", key, { [field]: value })
     return {
@@ -1708,7 +1714,13 @@ export function createData(config: CreateDataInput) {
         const location = ref ?? defaultLocation()
         const id = locationKey(location)
         return sync.run(`location.${field}:${id}`, async () => {
-          const response = await load(locationQuery(location))
+          // A computer opened through the account's door refuses what lives on it with 403 machine_scope. That reads
+          // as "not there", so one refused catalog never takes the chat's other reads with it.
+          const response = await load(locationQuery(location)).catch((error: unknown) => {
+            if (!options?.refused || !machineScope(error)) throw error
+
+            return { location, data: options.refused() }
+          })
           const key = locationKey(response.location)
           publish(key, response.data)
           if (options?.alias && key !== id) publish(id, response.data)
@@ -1718,8 +1730,10 @@ export function createData(config: CreateDataInput) {
     }
   }
 
-  const vcs = locationResource("vcs", (location) => api().vcs.get({ location }))
-  const usageLimits = locationResource("usageLimits", (location) => api().experimental.usage.limits({ location }))
+  const vcs = locationResource("vcs", (location) => api().vcs.get({ location }), { refused: () => undefined })
+  const usageLimits = locationResource("usageLimits", (location) => api().experimental.usage.limits({ location }), {
+    refused: () => null,
+  })
   // Locations whose flags were invalidated by location.shutdown; reconnects skip them until something syncs them again.
   const dormantFlags = new Set<string>()
   const [canonicalDirectory, setCanonicalDirectory] = createStore<Record<string, string>>({})
@@ -1732,6 +1746,8 @@ export function createData(config: CreateDataInput) {
     api()
       .experimental.flag.get({ location })
       .catch((error) => {
+        // A computer opened through the account's door refuses its flags: every flag is off there, as on an old server.
+        if (machineScope(error)) return { location: { directory: location.directory }, data: {} }
         if (!missingEndpoint(error)) throw error
         return { location: { directory: location.directory }, data: {} }
       }),
@@ -1748,14 +1764,18 @@ export function createData(config: CreateDataInput) {
     },
     invalidate: (ref?: LocationRef) => flagResource.invalidate(canonicalRef(ref ?? defaultLocation())),
   }
-  const shells = locationResource("shell", async (location) => {
-    const response = await api().shell.list({ location })
-    const ref = { directory: response.location.directory }
-    return {
-      location: response.location,
-      data: Object.fromEntries(response.data.map((info) => [info.id, { ...info, location: ref }])),
-    }
-  })
+  const shells = locationResource(
+    "shell",
+    async (location) => {
+      const response = await api().shell.list({ location })
+      const ref = { directory: response.location.directory }
+      return {
+        location: response.location,
+        data: Object.fromEntries(response.data.map((info) => [info.id, { ...info, location: ref }])),
+      }
+    },
+    { refused: () => ({}) },
+  )
 
   // Whether a session is the ancestor or one of its descendants, by the parents in loaded session info.
   function withinTree(sessionID: string, ancestorID: string) {
@@ -1843,6 +1863,9 @@ export function createData(config: CreateDataInput) {
       },
       status(sessionID: string) {
         return store.session.active[sessionID] ?? "idle"
+      },
+      activeAt() {
+        return store.session.activeAt
       },
       active() {
         return Object.entries(store.session.active).flatMap(([sessionID, status]) =>
@@ -2232,8 +2255,6 @@ export function createData(config: CreateDataInput) {
               })
               anchored.add(sessionID)
               stranded.delete(sessionID)
-              // A reload can replace a part whose stream this client was following with the server's empty read.
-              clearStreaming(new Set(messages.map((message) => message.id)))
               messageIndex.set(sessionID, new Map(messages.map((message, index) => [message.id, index])))
               setStore("session", "message", sessionID, reconcile(messages))
               // Kept pages keep the cursor to the page before them.
@@ -2554,21 +2575,31 @@ export function createData(config: CreateDataInput) {
       usage: { limits: usageLimits.list, sync: usageLimits.sync, invalidate: usageLimits.invalidate },
       agent: locationResource("agent", (location) => api().agent.list({ location })),
       command: locationResource("command", (location) => api().command.list({ location })),
-      config: locationResource("config", async (location) => ({
-        location: { directory: location.directory },
-        data: await api().config.get({ location }),
-      })),
-      integration: locationResource("integration", (location) => api().integration.list({ location })),
-      mcp: {
-        server: locationResource("mcpServer", (location) => api().mcp.list({ location })),
-        resource: locationResource("mcpResource", async (location) => {
-          const response = await api().mcp.resource.catalog({ location })
-          return { location: response.location, data: response.data.resources }
+      config: locationResource(
+        "config",
+        async (location) => ({
+          location: { directory: location.directory },
+          data: await api().config.get({ location }),
         }),
+        { refused: () => [] },
+      ),
+      integration: locationResource("integration", (location) => api().integration.list({ location }), {
+        refused: () => [],
+      }),
+      mcp: {
+        server: locationResource("mcpServer", (location) => api().mcp.list({ location }), { refused: () => [] }),
+        resource: locationResource(
+          "mcpResource",
+          async (location) => {
+            const response = await api().mcp.resource.catalog({ location })
+            return { location: response.location, data: response.data.resources }
+          },
+          { refused: () => [] },
+        ),
       },
       model: locationResource("model", (location) => api().model.list({ location }), { alias: true }),
       provider: locationResource("provider", (location) => api().provider.list({ location }), { alias: true }),
-      reference: locationResource("reference", (location) => api().reference.list({ location })),
+      reference: locationResource("reference", (location) => api().reference.list({ location }), { refused: () => [] }),
       websearch: {
         list(location?: LocationRef) {
           return store.location[locationKey(location ?? defaultLocation())]?.websearch
@@ -2580,7 +2611,7 @@ export function createData(config: CreateDataInput) {
           setStore("location", key, { websearch: providers.data })
         },
       },
-      skill: locationResource("skill", (location) => api().skill.list({ location })),
+      skill: locationResource("skill", (location) => api().skill.list({ location }), { refused: () => [] }),
     },
   }
 
@@ -2599,6 +2630,15 @@ export function createData(config: CreateDataInput) {
 }
 
 export type Data = ReturnType<typeof createData>
+
+// The account's door answers a route a computer does not open with 403 machine_scope. The generated client reports an
+// undeclared status by its number and drops the body, so these reads go by the status. A 403 on them is that refusal:
+// nothing else on the local engine answers these routes with one.
+function machineScope(error: unknown) {
+  if (!(error instanceof ClientError) || error.reason !== "UnexpectedStatus") return false
+
+  return (error.cause as { status?: number } | undefined)?.status === 403
+}
 
 // 404 is a declared status, so the client parses its body as a tagged error and fails on the old server's empty,
 // non-JSON body before it can report the status. Undeclared statuses such as 500 or 502 fail as UnexpectedStatus.

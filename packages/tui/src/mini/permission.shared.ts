@@ -1,7 +1,14 @@
 import type { MiniPermissionRequest, PermissionReply } from "./types"
-import { permissionAlwaysLines, permissionOptionLabel, permissionPresentation } from "../util/permission"
+import {
+  permissionAlways,
+  permissionAlwaysLines,
+  permissionGuarded,
+  permissionOptionLabel,
+  permissionPresentation,
+} from "../util/permission"
 import { toolPath } from "./tool"
 import { monoPrefix } from "./mono"
+import { walkAnswers } from "../util/answer-guard"
 
 export type PermissionStage = "permission" | "always" | "reject"
 export type PermissionOption = "once" | "always" | "reject" | "confirm" | "cancel"
@@ -10,7 +17,8 @@ export type PermissionBodyState = {
   requestID: string
   sessionID: string
   stage: PermissionStage
-  selected: PermissionOption
+  /** Nothing is chosen on the stop between No and the yes answers. */
+  selected: PermissionOption | undefined
   message: string
   submitting: boolean
 }
@@ -27,7 +35,7 @@ export function createPermissionBodyState(
     requestID: request.id,
     sessionID: request.sessionID,
     stage: "permission",
-    selected: "once",
+    selected: "reject",
     message: "",
     submitting: false,
   }
@@ -35,11 +43,11 @@ export function createPermissionBodyState(
 
 export function permissionOptions(stage: PermissionStage): PermissionOption[] {
   if (stage === "permission") {
-    return ["once", "always", "reject"]
+    return ["reject", "once", "always"]
   }
 
   if (stage === "always") {
-    return ["confirm", "cancel"]
+    return ["cancel", "confirm"]
   }
 
   return []
@@ -70,11 +78,11 @@ export function permissionInfo(request: MiniPermissionRequest, directory?: strin
   }
 }
 
-export function permissionLabel(option: PermissionOption): string {
-  return permissionOptionLabel(option)
+export function permissionLabel(option: PermissionOption, guarded = false): string {
+  return permissionOptionLabel(option, guarded)
 }
 
-export { permissionAlwaysLines }
+export { permissionAlways, permissionAlwaysLines, permissionGuarded }
 
 function permissionReply(
   sessionID: string,
@@ -99,19 +107,7 @@ export function permissionShift(
     return state
   }
 
-  const idx = Math.max(0, list.indexOf(state.selected))
-  const selected = list[(idx + dir + list.length) % list.length]
-  return {
-    ...state,
-    selected,
-  }
-}
-
-export function permissionHover(state: PermissionBodyState, option: PermissionOption): PermissionBodyState {
-  return {
-    ...state,
-    selected: option,
-  }
+  return { ...state, selected: walkAnswers(list, state.selected, dir) }
 }
 
 export function permissionRun(state: PermissionBodyState, requestID: string, option: PermissionOption): PermissionStep {
@@ -125,7 +121,7 @@ export function permissionRun(state: PermissionBodyState, requestID: string, opt
         state: {
           ...state,
           stage: "always",
-          selected: "confirm",
+          selected: "cancel",
         },
       }
     }

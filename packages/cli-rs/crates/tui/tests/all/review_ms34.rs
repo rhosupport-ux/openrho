@@ -3,10 +3,10 @@ use crate::support::{self, WAIT};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
-use opencode_api::memory::{Memory, Route as MemoryRoute};
-use opencode_api::transport::{BoxFuture, Request, Response, Transport};
-use opencode_local::model_pref::Model;
-use opencode_tui::{Args, Deps, Route, Tui};
+use openrho_api::memory::{Memory, Route as MemoryRoute};
+use openrho_api::transport::{BoxFuture, Request, Response, Transport};
+use openrho_local::model_pref::Model;
+use openrho_tui::{Args, Deps, Route, Tui};
 use opentui::testing::TestApp;
 use serde_json::{Value, json};
 
@@ -41,10 +41,10 @@ fn location_at(directory: &str) -> Value {
 
 fn limits(spent: f64) -> Value {
     json!({
-        "workspace": { "id": "wrk_1", "name": "Acme", "usageURL": "https://opencode.ai/console/wrk_1/usage" },
+        "workspace": { "id": "wrk_1", "name": "Acme", "usageURL": "https://example.com/console/wrk_1/usage" },
         "budgets": [{
             "id": "big", "limit": 10, "spent": 0, "scope": "each", "per": "model", "coverage": "models",
-            "models": [{ "providerID": "opencode", "modelID": "big", "name": "Big Pickle", "spent": spent }],
+            "models": [{ "providerID": "openrho", "modelID": "big", "name": "Big Pickle", "spent": spent }],
             "vendors": [], "picked": false, "shared": false, "resetsAt": 1894708800000_i64,
         }],
     })
@@ -129,13 +129,13 @@ fn routes() -> Vec<MemoryRoute> {
 
 fn catalogs(directory: &str, query: Option<&str>) -> Vec<MemoryRoute> {
     let list = |data: Value| json!({ "location": location_at(directory), "data": data });
-    let models = json!([model("opencode", "big", "Big Pickle", 10.0), model("demo", "other", "Other Model", 1.0)]);
+    let models = json!([model("openrho", "big", "Big Pickle", 10.0), model("demo", "other", "Other Model", 1.0)]);
     let providers = json!([
-        { "id": "opencode", "name": "OpenCode", "integrationID": "opencode", "activation": "auto", "package": "@ai-sdk/test" },
+        { "id": "openrho", "name": "OpenRho", "integrationID": "openrho", "activation": "auto", "package": "@ai-sdk/test" },
         { "id": "demo", "name": "Demo", "activation": "auto", "package": "@ai-sdk/test" },
     ]);
     let agents = json!([
-        agent("build", Some(json!({ "providerID": "opencode", "id": "big" }))),
+        agent("build", Some(json!({ "providerID": "openrho", "id": "big" }))),
         agent("plan", None),
         agent("code-review", None),
     ]);
@@ -189,7 +189,7 @@ fn sessions() -> Vec<MemoryRoute> {
     }
     let saved = support::merge(
         session("ses_m", DIRECTORY, "Saved model", None),
-        json!({ "model": { "providerID": "opencode", "id": "big" } }),
+        json!({ "model": { "providerID": "openrho", "id": "big" } }),
     );
     routes.push(MemoryRoute::json("GET", "/api/session/ses_m", 200, &json!({ "data": saved })));
     for list in ["inbox", "permission", "form"] {
@@ -249,7 +249,7 @@ impl Harness {
     fn writes(&self) -> Vec<String> {
         self.log()
             .into_iter()
-            .filter(|line| !line.starts_with("GET ") && !line.ends_with("/opencode.goal/get"))
+            .filter(|line| !line.starts_with("GET ") && !line.ends_with("/openrho.goal/get"))
             .collect()
     }
 
@@ -285,7 +285,7 @@ fn session_new_keeps_the_location_agent_and_model_and_closes_dialogs() {
     // The worktree's catalog loads after the session moves the location there: until then the agent and model are not
     // valid there, and the new session's home, in the worktree too, would drop them.
     h.wait("the worktree's catalog", || {
-        opencode_tui::features::location::current(&h.tui).is_some_and(|location| location.directory == WORKTREE)
+        openrho_tui::features::location::current(&h.tui).is_some_and(|location| location.directory == WORKTREE)
             && h.tui.local.catalog_ready()
             && !h.tui.local.agents().is_empty()
     });
@@ -299,7 +299,7 @@ fn session_new_keeps_the_location_agent_and_model_and_closes_dialogs() {
     h.wait("home", || *h.tui.route() == Route::Home);
     assert!(!h.tui.dialogs.is_open(), "the dialog stayed open");
     assert_eq!(
-        opencode_tui::features::location::current(&h.tui).map(|location| location.directory),
+        openrho_tui::features::location::current(&h.tui).map(|location| location.directory),
         Some(WORKTREE.to_owned()),
         "`inherit` keeps the session's location"
     );
@@ -350,11 +350,11 @@ fn startup_model_keeps_a_saved_session_model_and_leads_the_fallback() {
         mount(session_route("ses_m"), Args { model: Some("demo/other".into()), ..Args::default() }, animations_off());
     h.wait_for("Saved model");
     h.wait("the recent model", || h.tui.local.recent() == [Model::new("demo", "other")]);
-    assert_eq!(h.tui.local.current(), Some(Model::new("opencode", "big")));
+    assert_eq!(h.tui.local.current(), Some(Model::new("openrho", "big")));
 
     // On home, a recent model chosen later does not displace `--model` for an agent without its own.
     h.tui.navigate(Route::Home);
-    h.tui.local.set(&Model::new("opencode", "big"), true);
+    h.tui.local.set(&Model::new("openrho", "big"), true);
     h.tui.local.set_agent("plan");
     h.wait("the fallback", || h.tui.local.current() == Some(Model::new("demo", "other")));
 }

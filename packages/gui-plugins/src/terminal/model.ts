@@ -6,8 +6,8 @@ import {
   isPtyFeatureUnsupportedError,
   isPtyNotFoundError,
   isServiceUnavailableError,
-} from "@opencode/client"
-import type { Layout, Persisted, ServerRef, SessionRef, Storage, Toasts } from "@opencode/plugin/gui"
+} from "@openrho/client"
+import type { Layout, Persisted, ServerRef, SessionRef, Storage, Toasts } from "@openrho/plugin/gui"
 import { createDispatch } from "./dispatch"
 import { defaultTitle, titleNumber } from "./title"
 import {
@@ -404,6 +404,8 @@ export function createTerminalModel(input: {
   }
 
   const available = (server: ServerRef) => {
+    // A computer opened through the account's door has no terminals; do not offer one that would fail.
+    if (!server.reach.terminal) return false
     watch(server)
 
     return serverAvailable(serverState(server.id))

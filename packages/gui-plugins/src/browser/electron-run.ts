@@ -56,6 +56,8 @@ export async function runElectronFixture(input: {
   readonly env?: Readonly<Record<string, string>>
   /** Schemes the product registers as privileged before the app is ready (`src/schemes.ts`). */
   readonly schemes?: readonly CustomScheme[]
+  /** How long Electron may run: less than its test may. */
+  readonly timeout?: number
 }) {
   const out = await mkdtemp(path.join(tmpdir(), `${path.basename(input.fixture, ".fixture.ts")}-`))
 
@@ -99,6 +101,7 @@ export async function runElectronFixture(input: {
           ELECTRON_FIXTURE_ENTRY: path.join(out, "fixture.mjs"),
         ELECTRON_FIXTURE_SCHEMES: input.schemes ? JSON.stringify(input.schemes) : undefined,
         },
+        input.timeout,
       )
 
       const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
@@ -125,7 +128,7 @@ export async function runElectronFixture(input: {
  * time imports it, behind a lock directory next to the package. A lock left by a crashed run expires.
  */
 async function electronBinary() {
-  const lock = path.join(path.dirname(createRequire(import.meta.url).resolve("electron/package.json")), ".opencode-install.lock")
+  const lock = path.join(path.dirname(createRequire(import.meta.url).resolve("electron/package.json")), ".openrho-install.lock")
   const deadline = Date.now() + 180_000
 
   while (!(await mkdir(lock).then(() => true, () => false))) {
@@ -169,13 +172,13 @@ async function settled() {
 }
 
 /** Another suite's install may hold the binary open for writing for a moment after this one found it in place. */
-async function spawn(command: string[], env: Readonly<Record<string, string | undefined>>) {
+async function spawn(command: string[], env: Readonly<Record<string, string | undefined>>, timeout = 55_000) {
   const deadline = Date.now() + 10_000
 
   for (let wait = 50; ; wait = Math.min(wait * 2, 1_000)) {
     try {
       // Ended before the test's own 60 s timeout, so no Electron outlives its test.
-      return Bun.spawn(command, { env, stdout: "pipe", stderr: "pipe", timeout: 55_000 })
+      return Bun.spawn(command, { env, stdout: "pipe", stderr: "pipe", timeout })
     } catch (error) {
       if (!(error instanceof Error && error.message.includes("ETXTBSY")) || Date.now() + wait > deadline) throw error
       await Bun.sleep(wait)

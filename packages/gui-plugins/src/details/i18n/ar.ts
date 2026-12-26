@@ -54,9 +54,6 @@ export default {
   "mcp.error.status": "فشل الاتصال",
   "mcp.error.actionLabel": "تفاصيل {{name}}",
   "mcp.signIn.open": "تسجيل الدخول إلى {{name}}",
-  "mcp.signIn.description":
-    "سيُفتح المتصفح لتسجيل الدخول إلى {{name}}. إذا تعذر عليه الوصول إلى الجهاز الذي يشغّل OpenRho، فالصق أدناه عنوان URL الذي أُعيد توجيهه إليه.",
-  "mcp.signIn.waiting": "في انتظار التفويض…",
   "mcp.signIn.failed": "فشل التفويض: {{error}}",
   "mcp.signIn.expired": "انتهت صلاحية التفويض",
   "mcp.signIn.openBrowser": "فتح المتصفح",

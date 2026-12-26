@@ -1,5 +1,6 @@
 import { useLanguage } from "@/runtime/i18n/language"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
+import { reach } from "@/runtime/server/reach"
 import { useGlobal } from "@/runtime/server/runtime"
 import type { Project } from "@/runtime/server/types"
 import { canUseServer } from "@/runtime/server/health-machine"
@@ -51,7 +52,8 @@ export function useProjectStart() {
     if (!ctx || !ServerConnection.http(connection) || !canUseServer(global.servers.health[key]))
       return { type: "reconnect", connection }
 
-    const used = ctx.projects.used()
+    // A computer opened through the account's door offers its own projects, never a picker over its disk.
+    const used = reach(key).worktrees ? ctx.projects.used() : ctx.projects.unique()
 
     const directory = tab?.server === key ? tabProjectDirectory(ctx, tab, tabs.info[tabKey(tab)]?.directory) : undefined
 
@@ -96,6 +98,9 @@ export function useProjectStart() {
 
       return true
     }
+
+    // A computer opened through the account's door offers only the projects it knows; a picker would browse its disk.
+    if (!reach(server).worktrees) return false
 
     picker({
       server: conn,

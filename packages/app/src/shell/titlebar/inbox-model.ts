@@ -1,4 +1,5 @@
-import { isSessionNotFoundError, type SessionInfo } from "@opencode/client/promise"
+import { isSessionNotFoundError, type SessionInfo } from "@openrho/client/promise"
+import { retry } from "@openrho/util/retry"
 import { useQueries, useQueryClient } from "@tanstack/solid-query"
 import { createStore } from "solid-js/store"
 import { createComputed, createEffect, createMemo, createSignal, onCleanup, startTransition, untrack } from "solid-js"
@@ -23,8 +24,9 @@ import { notifySessionTabsRemoved } from "./session-events"
 import { errorMessage } from "@/shell/layout/helpers"
 import { showToast } from "@/shell/notifications/toast"
 import { createSessionRenamer } from "@/session/commands/rename-session"
-import { workingSince } from "./inbox-working"
+import { mayWait, workingSince } from "./inbox-working"
 import { moveInboxSession } from "./inbox-archive"
+import { updateInboxMetadata } from "./inbox-metadata"
 import {
   INITIAL_INBOX_BRANCH_STATE,
   selectBranchLoading,
@@ -156,6 +158,18 @@ export function createSessionInbox(options: { archived?: boolean } = {}) {
           }
         }),
       )
+      onCleanup(
+        item.ctx.data.on("session.metadata.updated", (event) => {
+          const { sessionID, metadata } = event.data
+          const key = ["inbox-sessions", item.conn]
+          const list = queryClient.getQueryData<SessionInfo[]>(key)
+          const next = updateInboxMetadata(list, sessionID, metadata)
+
+          if (next.list !== list) queryClient.setQueryData<SessionInfo[]>(key, next.list)
+
+          if (next.load) void item.ctx.data.session.sync(sessionID).catch(() => undefined)
+        }),
+      )
       const server = ServerConnection.key(item.conn)
 
       // Request snapshots have no timestamp; live events let newly waiting rows show their actual waiting age.
@@ -184,10 +198,15 @@ export function createSessionInbox(options: { archived?: boolean } = {}) {
     queries: connections().map((item) => ({
       queryKey: ["inbox-sessions", item.conn] as const,
       enabled: item.ctx.sdk.connection.status() === "connected",
+      // A network that changes while the app starts ends the calls on their way, so a dropped one is asked again.
       queryFn: ({ signal }: { signal: AbortSignal }) =>
-        item.ctx.sdk.api.session
-          .list({ limit: INDEX_LIMIT, order: "desc", parentID: null, archived: false }, { signal })
-          .then((response) => parseHomeSessionIndex(response.data)),
+        retry(
+          () =>
+            item.ctx.sdk.api.session
+              .list({ limit: INDEX_LIMIT, order: "desc", parentID: null, archived: false }, { signal })
+              .then((response) => parseHomeSessionIndex(response.data)),
+          { attempts: 5 },
+        ),
       retry: false,
       staleTime: 30_000,
       refetchOnMount: true,
@@ -350,7 +369,7 @@ export function createSessionInbox(options: { archived?: boolean } = {}) {
         return !!queries[index]?.isSuccess || !!queries[index]?.isError
       }),
       workingKeys: entries().flatMap((entry) =>
-        entry.status === "working" || workingSince(entry.session) !== undefined ? [entry.key] : [],
+        entry.status === "working" || mayWait(entry.session) ? [entry.key] : [],
       ),
     }),
   )
@@ -482,6 +501,8 @@ export function createSessionInbox(options: { archived?: boolean } = {}) {
     entries,
     /** The first load has not settled: lists would still move or claim nothing needs you. */
     loading: () => selectInboxLoading(settleState()),
+    /** Every server listed its chats. A list that failed or never came does not say that there are none. */
+    answered: () => connections().length > 0 && connections().every((_, index) => !!queries[index]?.isSuccess),
     byKey,
     selected,
     open,

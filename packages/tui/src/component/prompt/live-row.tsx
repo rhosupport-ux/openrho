@@ -1,12 +1,13 @@
 import { createMemo, createSignal, onCleanup, Show } from "solid-js"
 import { TextAttributes } from "@opentui/core"
-import type { SessionMessageAssistantTool } from "@opencode/client"
+import type { SessionMessageAssistantTool } from "@openrho/client"
 import { useData } from "../../context/data"
 import { useRhoLook } from "../rho-look"
 import { actionDuration, actionWords } from "../../routes/session/action-words"
 import { canonicalToolName } from "../../util/tool-display"
+import { stepMark } from "../../routes/session/step-mark"
 
-// What the agent is doing right now, above the box you type in, with Stop: "● Running npm test   12 s  Stop esc".
+// What the agent is doing right now, above the box you type in, with Stop: "$ Running npm test   12 s  Stop esc".
 export function LiveRow(props: { sessionID: string; armed: boolean; onStop: () => void }) {
   const data = useData()
   const look = useRhoLook()
@@ -32,6 +33,11 @@ export function LiveRow(props: { sessionID: string; armed: boolean; onStop: () =
     if (canonicalToolName(part.name) === "shell" && command) return `Running ${command}`
     return actionWords({ name: part.name, input, metadata: {}, state: "running" }).title
   })
+  const mark = createMemo(() => {
+    const part = running()
+    if (!part) return "…"
+    return stepMark(part.name, typeof part.state.input === "string" ? {} : part.state.input)
+  })
   const time = createMemo(() => {
     const part = running()
     const start = part ? (part.time.ran ?? part.time.created) : turnStart()
@@ -44,7 +50,7 @@ export function LiveRow(props: { sessionID: string; armed: boolean; onStop: () =
   return (
     <box flexDirection="row" gap={1} flexShrink={0} paddingBottom={1}>
       <text flexGrow={1} flexShrink={1} minWidth={0} wrapMode="none" truncate fg={look.ink}>
-        <span style={{ fg: look.accent }}>● </span>
+        <span style={{ fg: look.work }}>{mark()} </span>
         <Show when={running()} fallback={<span style={{ bold: true }}>{label()}</span>}>
           <span style={{ bold: true }}>Running</span> {label().replace(/^Running /, "")}
         </Show>

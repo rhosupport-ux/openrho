@@ -1,18 +1,18 @@
 import { describe, expect } from "bun:test"
 import { randomBytes } from "node:crypto"
 import { Effect, Layer, Option, Schema } from "effect"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { Database } from "@opencode/core/database/database"
-import { Environment, makeMemoryDriver } from "@opencode/core/environment/index"
-import { Flag } from "@opencode/core/flag"
-import { Instructions } from "@opencode/core/instructions/index"
-import { Location } from "@opencode/core/location"
-import { Join } from "@opencode/core/machine/join"
-import { MachineInstructions } from "@opencode/core/machine/instructions"
-import { Machines } from "@opencode/core/machine/machines"
-import { AbsolutePath } from "@opencode/core/schema"
-import { Workspace } from "@opencode/core/workspace"
-import { LayerNode } from "@opencode/util/effect/layer-node"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { Database } from "@openrho/core/database/database"
+import { Environment, makeMemoryDriver } from "@openrho/core/environment/index"
+import { Flag } from "@openrho/core/flag"
+import { Instructions } from "@openrho/core/instructions/index"
+import { Location } from "@openrho/core/location"
+import { Join } from "@openrho/core/machine/join"
+import { MachineInstructions } from "@openrho/core/machine/instructions"
+import { Machines } from "@openrho/core/machine/machines"
+import { AbsolutePath } from "@openrho/core/schema"
+import { Workspace } from "@openrho/core/workspace"
+import { LayerNode } from "@openrho/util/effect/layer-node"
 import { location } from "./fixture/location"
 import { makeWorker } from "./fixture/machine-worker"
 import { it } from "./lib/effect"
@@ -35,6 +35,7 @@ const layer = (overrides: string, list: () => Machines.Info[], environment?: Env
         list: () => Effect.succeed(list()),
         caseInsensitive: () => undefined,
         configureRelays: () => {},
+        linkable: () => false,
         transferPolicy: () => ({
           relayed: () => false,
           chunkBytes: () => Machines.relayPolicy(false, "public").chunkBytes,

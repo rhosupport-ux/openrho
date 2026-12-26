@@ -1,12 +1,13 @@
 import { createServer, type ServerResponse } from "node:http"
 import { connect, type Socket } from "node:net"
 import electron, { type Session } from "electron"
-import type { BuiltinMainStorage } from "@opencode/plugin/gui/builtin"
-import type { Embeds } from "@opencode/plugin/gui/main"
-import type { Browser } from "@opencode/plugin-browser/rpc"
+import type { BuiltinMainStorage } from "@openrho/plugin/gui/builtin"
+import type { Embeds } from "@openrho/plugin/gui/main"
+import type { Browser } from "@openrho/plugin-browser/rpc"
 import type { PaneEvent } from "./ipc"
 import type { Profile } from "./profile"
 import type { MirroredSession } from "./profile/link"
+import { createTestPasswords } from "./passwords/test-store"
 
 // The Electron main process of `electron-sign-in-copy.test.ts`, bundled and run by the pinned Electron. It attaches
 // the real pane to a stand-in for a remote server while the user shares sign-ins with remote servers, with the real
@@ -282,6 +283,7 @@ void electron.app.whenReady().then(async () => {
     refs: storage.store("refs", RefsStore),
     embeds,
     profile,
+    passwords: createTestPasswords().store,
     sites: createSitePermissions(storage, () => undefined),
     system: createSystemMedia(),
     verifier,

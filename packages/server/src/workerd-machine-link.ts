@@ -1,10 +1,10 @@
 export * as WorkerdMachineLink from "./workerd-machine-link"
 
-import type { Identity } from "@opencode/core/machine/identity"
-import { Link } from "@opencode/core/machine/link"
-import { Machines } from "@opencode/core/machine/machines"
-import { WorkerClient } from "@opencode/core/machine/worker-client"
-import { MACHINE_LINK_PATH } from "@opencode/protocol/groups/machine"
+import type { Identity } from "@openrho/core/machine/identity"
+import { Link } from "@openrho/core/machine/link"
+import { Machines } from "@openrho/core/machine/machines"
+import { WorkerClient } from "@openrho/core/machine/worker-client"
+import { MACHINE_LINK_PATH } from "@openrho/protocol/groups/machine"
 import { Effect, Option, Schema, Semaphore, Struct } from "effect"
 import { HttpServerRequest } from "effect/http"
 import type { CorsOptions } from "./cors"
@@ -41,7 +41,7 @@ const readAttachment = (socket: HibernatableSocket) => {
 const KEEPALIVE = 25_000
 
 /** The Durable Object WebSocket tag every hibernatable machine link is accepted with. */
-export const TAG = "opencode-machine-link"
+export const TAG = "openrho-machine-link"
 
 /** What every carrier uses of the server half of a workerd `WebSocketPair`. */
 export interface Sender {

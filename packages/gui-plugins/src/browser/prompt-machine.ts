@@ -3,8 +3,9 @@
 // Oldest first; the pane shows one at a time with a count of the rest. A request with the key of one that waits joins
 // it instead of queueing again. Every item ends with an answer: the user's, its deadline, or a navigation or close
 // that clears it, each settled exactly once.
-import type { Browser } from "@opencode/plugin-browser/rpc"
+import type { Browser } from "@openrho/plugin-browser/rpc"
 import { displayHost } from "./host-display"
+import type { PasswordAsk } from "./ipc"
 import { previewScheme } from "./scheme"
 import { originOf, type PermissionKind } from "./site-permissions"
 
@@ -37,6 +38,8 @@ export type Waiting =
     }
   | { readonly kind: "leave"; readonly id: number; readonly key: string }
   | { readonly kind: "system"; readonly id: number; readonly key: string; readonly device: "camera" | "microphone" }
+  /** About a saved password. No navigation clears it: whoever asked closes it when it no longer applies. */
+  | { readonly kind: "password"; readonly id: number; readonly key: string; readonly ask: PasswordAsk }
 
 /** Each item, with how many requests it holds (`asked`): a repeated request shows the same item again. */
 export type Asked = Waiting & { readonly asked: number }

@@ -1,6 +1,7 @@
 import type { BrowserWindow, Session } from "electron"
 import { SidecarCredentials } from "../service/sidecar-credentials"
 import { addRendererHeaders, hasHeader, upsertHeader } from "./headers"
+import { wirePanelNetwork } from "./panel-network"
 import { isRendererUrl } from "./scheme"
 
 const rendererPermissions = new Set(["clipboard-sanitized-write", "notifications"])
@@ -90,6 +91,12 @@ export function wireNavigationPolicy(win: BrowserWindow, openExternalURL: (url: 
     event.preventDefault()
     openExternalURL(url)
   })
+  // A connector's live panel is the one frame whose page stands in the app's own document (`srcdoc`,
+  // packages/session-ui/src/tools/mcp-app-view.tsx). It stays that page: another one would leave the panel's rules behind.
+  win.webContents.on("will-frame-navigate", (event) => {
+    if (!event.isMainFrame && event.frame?.url === "about:srcdoc" && event.url !== "about:srcdoc")
+      event.preventDefault()
+  })
 }
 
 export function wireRendererHeaders(win: BrowserWindow) {
@@ -97,6 +104,7 @@ export function wireRendererHeaders(win: BrowserWindow) {
 
   if (wiredHeaderSessions.has(session)) return
   wiredHeaderSessions.add(session)
+  wirePanelNetwork(session)
 
   // The renderer sends sidecar requests without credentials, so its GETs are CORS-simple and need no
   // preflight. Electron applies these listeners in Chromium's extraHeaders mode, after the CORS

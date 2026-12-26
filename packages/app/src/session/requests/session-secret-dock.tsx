@@ -1,7 +1,7 @@
-import type { EnvSecretScope, ExperimentalSecretSetInput, FormInfo, LocationRef } from "@opencode/client/promise"
-import { Button } from "@opencode/ui/button"
-import { Icon } from "@opencode/ui/icon"
-import { Tooltip } from "@opencode/ui/tooltip"
+import type { EnvSecretScope, ExperimentalSecretSetInput, FormInfo, LocationRef } from "@openrho/client/promise"
+import { Button } from "@openrho/ui/button"
+import { Icon } from "@openrho/ui/icon"
+import { Tooltip } from "@openrho/ui/tooltip"
 import { Option, Schema } from "effect"
 import { createMemo, onCleanup, onMount, Show } from "solid-js"
 import { createStore } from "solid-js/store"
@@ -10,6 +10,7 @@ import { useServerSDK } from "@/runtime/server/client"
 import { useData } from "@/runtime/server/current"
 import { formatServerError } from "@/runtime/server/errors"
 import { showToast } from "@/shell/notifications/toast"
+import { guardCard } from "./card-guard"
 import "@/secrets/inline-secret.css"
 
 const SecretFormMetadata = Schema.Struct({
@@ -21,10 +22,7 @@ const SecretFormMetadata = Schema.Struct({
 
 const decodeMetadata = Schema.decodeUnknownOption(SecretFormMetadata)
 
-export function SessionSecretDock(props: {
-  request: FormInfo & { location?: LocationRef }
-  onSubmit: () => void
-}) {
+export function SessionSecretDock(props: { request: FormInfo & { location?: LocationRef }; onSubmit: () => void }) {
   const language = useLanguage()
   const sdk = useServerSDK()
   const data = useData()
@@ -57,9 +55,10 @@ export function SessionSecretDock(props: {
   })
 
   let inputRef: HTMLInputElement | undefined
+  let box!: HTMLDivElement
 
   onMount(() => {
-    queueMicrotask(() => inputRef?.focus({ preventScroll: true }))
+    guardCard(box, inputRef)
   })
 
   onCleanup(() => {
@@ -151,6 +150,7 @@ export function SessionSecretDock(props: {
 
   return (
     <div
+      ref={box}
       data-component="session-secret-dock"
       data-secret-dock="true"
       onKeyDown={(event) => {

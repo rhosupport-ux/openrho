@@ -1,11 +1,10 @@
 import { expect, test } from "../../lab/playwright/test"
 import type { Page } from "@playwright/test"
+import standings from "../src/openrho/market/model-standings.json" with { type: "json" }
 
-const row = (page: Page, label: string) => page.locator(".openrho-panel-row").filter({ hasText: label })
+const row = (page: Page, label: string) => page.locator(".rb-li").filter({ hasText: label })
 
 const alert = (page: Page, text: string) => page.getByRole("alert").filter({ hasText: text })
-
-const kv = (page: Page, label: string) => page.locator(".rb-kv").filter({ hasText: label })
 
 // A notice that is replaced leaves with an animation, so its button stays a moment: click once only the live one is left.
 const revokeAgain = async (page: Page) => {
@@ -15,69 +14,42 @@ const revokeAgain = async (page: Page) => {
   await button.click()
 }
 
-// SAFETY: the lab's platform sets `openrhoOpened` to the last page the app opened outside itself.
-const opened = (page: Page) => page.evaluate(() => (window as Window & { openrhoOpened?: string }).openrhoOpened)
-
-const rhobearKeys = (page: Page) => page.getByRole("button", { name: "RHOBEAR keys", exact: true }).click()
-
 const reopen = async (page: Page) => {
   await page.getByRole("button", { name: "Open it again" }).click()
-  await rhobearKeys(page)
 }
 
-test.describe("API keys", () => {
+test.describe("RHOBEAR keys", () => {
   test.beforeEach(async ({ mount, page }) => {
-    await mount("app-openrho-panels--api-keys")
-    await rhobearKeys(page)
+    await mount("app-openrho-panels--credit")
     await expect(row(page, "CI runner")).toBeVisible()
   })
 
   test("a new key's secret shows once, with the key in the list", async ({ page }) => {
     await expect(page.getByText("rho-lab-secret-shown-once")).toHaveCount(0)
-    await page.getByRole("button", { name: "+ New key" }).click()
+    await page.getByRole("button", { name: /^New key/ }).click()
     await page.getByRole("textbox", { name: "Name it" }).fill("Studio PC")
     await page.getByRole("button", { name: "Make key" }).click()
     await expect(page.getByText("rho-lab-secret-shown-once")).toBeVisible()
     await expect(row(page, "Studio PC")).toBeVisible()
   })
 
-  test("a new key's secret stays while you look at another tab, until the panel closes", async ({ page }) => {
-    await page.getByRole("button", { name: "+ New key" }).click()
-    await page.getByRole("textbox", { name: "Name it" }).fill("Studio PC")
-    await page.getByRole("button", { name: "Make key" }).click()
-    await expect(page.getByText("rho-lab-secret-shown-once")).toBeVisible()
-    const tabs = page.getByRole("navigation", { name: "RHOBEAR API" })
-    await tabs.getByRole("button", { name: "Usage" }).click()
-    await tabs.getByRole("button", { name: "RHOBEAR keys" }).click()
-    await expect(page.getByText("rho-lab-secret-shown-once")).toBeVisible()
-    await page.getByRole("button", { name: "Back to chat" }).click()
-    await expect(page.getByRole("region", { name: "Marketplace" })).toHaveCount(0)
-    await reopen(page)
-    await expect(row(page, "Studio PC")).toBeVisible()
-    await expect(page.getByText("rho-lab-secret-shown-once")).toHaveCount(0)
-  })
-
-  // Every state a key made here can be in, and the test that holds it (the whole map):
-  //   made, Keys tab open .......................... shown: "a new key's secret shows once"
-  //   made, another tab open, back to Keys ......... shown: "...shows its secret when you come back"
-  //   shown, then Done or the panel closes ......... kept, secret forgotten: "...until the panel closes", "Done hides"
+  // Every state a key made here can be in, and the test that holds it:
+  //   made, the page open .......................... shown until Done: "a new key's secret shows once"
   //   not made (refused, signed out) ............... no key: "the cloud refuses to make", "turns out signed out"
-  //   made after the panel closed .................. unseen, revoked: "...after the panel closed is revoked"
-  //   made on another tab, closed before seen ...... unseen, revoked: "...closes before you see it"
+  //   made after the page was left ................. unseen, revoked: "...after the page was left is revoked"
   //   unseen, revoke fails, its account lists it ... kept, notice: "...whose revoke fails (unreachable|signed-out|refused)"
   //   unseen, revoke fails, list can't be read ..... kept: "...the list can't be read"
   //   unseen, revoke fails, list incomplete ........ kept: "...a list that is not the whole account"
   //   unseen, revoked but the answer lost .......... gone: "...whose answer was lost"
   //   unseen, revoked by hand since ................ gone on Revoke again: "...revoked by hand"
   //   unseen, other account signed in at retry ..... kept, sign back in: "...until its own account is signed in again"
-  //   unseen, account switched after the revoke ... kept, sign back in: "...switches between the revoke and the list"
-  //   unseen, account switched before the cloud made it: kept, sign back in: "...switches while the key is being made"
+  //   unseen, account switched after the revoke .... kept, sign back in: "...switches between the revoke and the list"
+  //   unseen, account switched before it was made .. kept, sign back in: "...switches while the key is being made"
   //   two unseen keys with one name ................ both kept, both end: "two unseen keys with the same name"
-  //   gone ......................................... the panel's list and the sidebar's count drop it
 
   // The lab's cloud makes "Slow laptop" only when the test says so.
   const makeSlowKey = async (page: Page) => {
-    await page.getByRole("button", { name: "+ New key" }).click()
+    await page.getByRole("button", { name: /^New key/ }).click()
     await page.getByRole("textbox", { name: "Name it" }).fill("Slow laptop")
     await page.getByRole("button", { name: "Make key" }).click()
     await expect(page.getByRole("button", { name: "Make key" })).toBeDisabled()
@@ -89,35 +61,10 @@ test.describe("API keys", () => {
       (window as Window & { openrhoMakeKey?: () => void }).openrhoMakeKey?.(),
     )
 
-  test("a key the cloud makes while you look at another tab shows its secret when you come back", async ({ page }) => {
-    await makeSlowKey(page)
-    const tabs = page.getByRole("navigation", { name: "RHOBEAR API" })
-    await tabs.getByRole("button", { name: "Usage" }).click()
-    await cloudMakesKey(page)
-    await tabs.getByRole("button", { name: "RHOBEAR keys" }).click()
-    await expect(page.getByText("rho-lab-secret-shown-once")).toBeVisible()
-    await expect(row(page, "Slow laptop")).toBeVisible()
-  })
-
-  test("a key the cloud makes after the panel closed is revoked, since nobody saw its secret", async ({ page }) => {
+  test("a key the cloud makes after the page was left is revoked, since nobody saw its secret", async ({ page }) => {
     await makeSlowKey(page)
     await page.getByRole("button", { name: "Back to chat" }).click()
     await cloudMakesKey(page)
-    await reopen(page)
-    await expect(row(page, "CI runner")).toBeVisible()
-    await expect(row(page, "Slow laptop")).toHaveCount(0)
-    await expect(page.getByText("rho-lab-secret-shown-once")).toHaveCount(0)
-  })
-
-  test("a key the cloud makes while you look at another tab is revoked if the panel closes before you see it", async ({
-    page,
-  }) => {
-    await makeSlowKey(page)
-    const tabs = page.getByRole("navigation", { name: "RHOBEAR API" })
-    await tabs.getByRole("button", { name: "Usage" }).click()
-    await cloudMakesKey(page)
-    await expect(page.getByText("Slow laptop")).toBeVisible()
-    await page.getByRole("button", { name: "Back to chat" }).click()
     await reopen(page)
     await expect(row(page, "CI runner")).toBeVisible()
     await expect(row(page, "Slow laptop")).toHaveCount(0)
@@ -287,27 +234,18 @@ test.describe("API keys", () => {
     await expect(row(page, "Slow laptop")).toHaveCount(0)
   })
 
-  test("no second key can be made while one is being made or its secret is on screen", async ({ page }) => {
-    await makeSlowKey(page)
-    await expect(page.getByRole("textbox", { name: "Name it" })).toBeDisabled()
-    await cloudMakesKey(page)
-    await expect(page.getByText("rho-lab-secret-shown-once")).toBeVisible()
-    await expect(page.getByRole("button", { name: "+ New key" })).toBeDisabled()
-    await page.getByRole("button", { name: "Done" }).click()
-    await expect(page.getByRole("button", { name: "+ New key" })).toBeEnabled()
-  })
-
-  test("a key the cloud refuses to make says so, shows no secret, and leaves the list as it was", async ({ page }) => {
-    const rows = page.locator(".openrho-panel-row")
-    const before = await rows.count()
-
-    await page.getByRole("button", { name: "+ New key" }).click()
-    await page.getByRole("textbox", { name: "Name it" }).fill("Broken laptop")
-    await page.getByRole("button", { name: "Make key" }).click()
-    await expect(page.getByText("Couldn't make the key. Try again.")).toBeVisible()
+  test("a key the cloud refuses to make says so where it was asked for, and leaves the list as it was", async ({
+    page,
+  }) => {
+    await page.getByRole("button", { name: /^New key/ }).click()
+    const sheet = page.getByRole("dialog", { name: "New key" })
+    await expect(sheet.getByRole("button", { name: "Make key" })).toBeDisabled()
+    await sheet.getByRole("textbox", { name: "Name it" }).fill("Broken laptop")
+    await sheet.getByRole("button", { name: "Make key" }).click()
+    await expect(sheet.getByRole("alert")).toHaveText("Couldn't make the key. Try again.")
     await expect(page.getByText("rho-lab-secret-shown-once")).toHaveCount(0)
+    await sheet.getByRole("button", { name: "Cancel" }).click()
     await expect(row(page, "Broken laptop")).toHaveCount(0)
-    await expect(rows).toHaveCount(before)
   })
 
   test("this app's own key is tagged and offers no revoke", async ({ page }) => {
@@ -336,34 +274,24 @@ test.describe("API keys", () => {
     await expect(untitled).toBeVisible()
   })
 
-  test("a key can't be made without a name, and Cancel puts the New key button back", async ({ page }) => {
-    await page.getByRole("button", { name: "+ New key" }).click()
-    const make = page.getByRole("button", { name: "Make key" })
-    await expect(make).toBeDisabled()
-    await page.getByRole("textbox", { name: "Name it" }).fill("   ")
-    await expect(make).toBeDisabled()
-    await page.getByRole("button", { name: "Cancel" }).click()
-    await expect(page.getByRole("button", { name: "+ New key" })).toBeVisible()
-    await expect(page.getByText("4 of 10 keys", { exact: false })).toBeVisible()
-  })
-
   test("making a key when the account turns out signed out says so and shows no secret", async ({ page }) => {
-    await page.getByRole("button", { name: "+ New key" }).click()
+    await page.getByRole("button", { name: /^New key/ }).click()
     await page.getByRole("textbox", { name: "Name it" }).fill("Signed-out laptop")
     await page.getByRole("button", { name: "Make key" }).click()
     await expect(alert(page, "You are signed out. Sign in and try again.")).toBeVisible()
     await expect(page.getByText("rho-lab-secret-shown-once")).toHaveCount(0)
   })
 
-  test("the new key's card: its first call names the catalog's first model; Done hides the secret", async ({
+  test("the new key's card has the address to use it at; only Done closes it, and then the secret is gone", async ({
     page,
   }) => {
-    await page.getByRole("button", { name: "+ New key" }).click()
+    await page.getByRole("button", { name: /^New key/ }).click()
     await page.getByRole("textbox", { name: "Name it" }).fill("Studio PC")
     await page.getByRole("button", { name: "Make key" }).click()
-    const card = page.getByRole("region", { name: "Your new key" })
-    await expect(card.locator(".openrho-curl")).toContainText("https://api.rhobear.ai/v1/chat/completions")
-    await expect(card.locator(".openrho-curl")).toContainText('"model": "deepseek-v4.1-flash"')
+    const card = page.getByRole("dialog", { name: "Your new key" })
+    await expect(card).toContainText("https://api.rhobear.ai/v1")
+    await page.keyboard.press("Escape")
+    await expect(card).toBeVisible()
     await card.getByRole("button", { name: "Done" }).click()
     await expect(page.getByText("rho-lab-secret-shown-once")).toHaveCount(0)
     await expect(row(page, "Studio PC")).toBeVisible()
@@ -371,7 +299,7 @@ test.describe("API keys", () => {
 
   test("copying the key says it copied, or that it couldn't", async ({ page, context }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"])
-    await page.getByRole("button", { name: "+ New key" }).click()
+    await page.getByRole("button", { name: /^New key/ }).click()
     await page.getByRole("textbox", { name: "Name it" }).fill("Studio PC")
     await page.getByRole("button", { name: "Make key" }).click()
     await page.getByRole("button", { name: "Copy key" }).click()
@@ -380,242 +308,117 @@ test.describe("API keys", () => {
     await page.evaluate(() => {
       navigator.clipboard.writeText = () => Promise.reject(new Error("denied"))
     })
-    await page.getByRole("button", { name: "Copy URL" }).click()
+    await page.getByRole("button", { name: "Copy key" }).click()
     await expect(page.getByRole("status").filter({ hasText: "Couldn't copy. Try again." })).toBeVisible()
   })
 })
 
-test.describe("API usage", () => {
-  test("the credit left, the keys of the limit, and when each key was last used", async ({ mount, page }) => {
-    await mount("app-openrho-panels--api-keys")
-    await rhobearKeys(page)
-    await expect(row(page, "CI runner")).toBeVisible()
-    await page.locator(".openrho-panel-actions").getByRole("button", { name: "Usage", exact: true }).click()
-    await expect(kv(page, "Credit left")).toContainText("$12.50")
-    await expect(kv(page, "Keys")).toContainText("4 of 10")
-    await expect(row(page, "CI runner")).toContainText("Dec 10")
-    await expect(row(page, "Old laptop")).toContainText("Never")
-    await expect(row(page, "Untitled key")).toContainText("Never")
+test.describe("your account", () => {
+  test("the credit left, and each key with when it was last used", async ({ mount, page }) => {
+    await mount("app-openrho-panels--credit")
+    await expect(page.locator(".or-body")).toContainText("$12.50")
+    await expect(row(page, "CI runner")).toContainText("used")
+    await expect(row(page, "Old laptop")).toContainText("never used")
   })
 
   test("a credit and a key list the cloud couldn't read say so, and each comes back on Try again", async ({
     mount,
     page,
   }) => {
-    await mount("app-openrho-panels--api-cloud-down")
-    await rhobearKeys(page)
+    await mount("app-openrho-panels--credit-cloud-down")
     const credit = alert(page, "Couldn't load your credit.")
-    await expect(credit).toBeVisible()
-    await expect(page.locator(".openrho-panel-group strong.rb-big")).toHaveCount(0)
     const keys = alert(page, "Couldn't load your keys.")
-    await expect(keys).toBeVisible()
-    await page.getByRole("navigation", { name: "RHOBEAR API" }).getByRole("button", { name: "Usage" }).click()
+    await expect(credit).toBeVisible()
     await expect(keys).toBeVisible()
     await keys.getByRole("button", { name: "Try again" }).click()
-    await expect(kv(page, "Credit left")).toHaveCount(0)
-    await expect(kv(page, "Keys")).toContainText("4 of 10")
+    await expect(row(page, "CI runner")).toBeVisible()
     await credit.getByRole("button", { name: "Try again" }).click()
     await expect(credit).toHaveCount(0)
-    await expect(page.locator(".openrho-panel-group strong.rb-big")).toHaveText("$12.50")
-    await expect(kv(page, "Credit left")).toContainText("$12.50")
   })
 
-  test("a new account: no keys yet", async ({ mount, page }) => {
-    await mount("app-openrho-panels--api-new-account")
-    await rhobearKeys(page)
-    await expect(page.getByText("No keys yet. Make one to call the API from your own code.")).toBeVisible()
-    await expect(page.getByText("0 of 10 keys", { exact: false })).toBeVisible()
-  })
-})
-
-test.describe("API models", () => {
-  test.beforeEach(async ({ mount, page }) => {
-    await mount("app-openrho-panels--api-keys")
+  test("a new account has no keys yet, and can make one", async ({ mount, page }) => {
+    await mount("app-openrho-panels--credit-new-account")
+    await expect(page.getByRole("button", { name: /^New key/ })).toBeEnabled()
+    await expect(page.getByRole("button", { name: "Revoke" })).toHaveCount(0)
   })
 
-  test("the catalog's models with their prices; the filters count and narrow them", async ({ page }) => {
-    // A text-only model sits in the list, so a filter reading a field the model lacks would break it.
-    await expect(row(page, "DeepSeek V4.1 Flash")).toContainText("$0.24 · $0.72")
-    await expect(page.getByRole("button", { name: "All 4" })).toBeVisible()
-    await page.getByRole("button", { name: "Sees pictures 1" }).click()
-    await expect(page.locator(".openrho-panel-row")).toHaveCount(1)
-    await expect(row(page, "Qwen3 VL 30B")).toBeVisible()
-    // The catalog says only whether a model sees pictures, so that is the one filter besides All.
-    await expect(page.getByRole("button", { name: /^Speech/ })).toHaveCount(0)
-    await page.getByRole("button", { name: "All 4" }).click()
-    await page.getByRole("searchbox", { name: "Find a model" }).fill("qwen")
-    await expect(page.locator(".openrho-panel-row")).toHaveCount(1)
-  })
-
-  test("a model the catalog gives no price is never shown as free", async ({ page }) => {
-    await expect(row(page, "Embed v2")).toContainText("No price listed")
-    await expect(row(page, "Embed v2")).not.toContainText("$0.00")
-  })
-
-  test("a model opens to its prices and id", async ({ page }) => {
-    await row(page, "DeepSeek V4.1 Flash").click()
-    await expect(page.locator(".openrho-prices")).toContainText("Input$0.24")
-    await expect(page.locator(".openrho-prices")).toContainText("Output$0.72")
-    await expect(page.getByText("deepseek-v4.1-flash", { exact: true })).toBeVisible()
-  })
-
-  test("a model's details say Yes or No to pictures in and tools", async ({ page }) => {
-    await row(page, "DeepSeek V4.1 Flash").click()
-    await expect(kv(page, "Pictures in")).toContainText("No")
-    await expect(kv(page, "Tools")).toContainText("Yes")
-    await page.getByRole("button", { name: "‹ Models" }).click()
-    await row(page, "Embed v2").click()
-    await expect(kv(page, "Tools")).toContainText("No")
-    await page.getByRole("button", { name: "‹ Models" }).click()
-    await row(page, "Qwen3 VL 30B").click()
-    await expect(kv(page, "Pictures in")).toContainText("Yes")
-  })
-
-  test("a search nothing matches says so", async ({ page }) => {
-    await page.getByRole("searchbox", { name: "Find a model" }).fill("no such model")
-    await expect(page.getByText("No models match.")).toBeVisible()
-    await expect(page.locator(".openrho-panel-row")).toHaveCount(0)
+  test("signed out it asks for the sign-in and shows no keys", async ({ mount, page }) => {
+    await mount("app-openrho-panels--credit-signed-out")
+    await expect(page.getByText("You are signed out")).toBeVisible()
+    await expect(page.getByRole("button", { name: /^New key/ })).toHaveCount(0)
   })
 })
 
-test.describe("signed out", () => {
-  test("the API panel shows $0.00, amounts that open the buy page, and every model with its price", async ({
+test.describe("the marketplace", () => {
+  // A page beside the chat is a native view above everything drawn in the window. It steps aside only for a surface
+  // marked like this (runtime/plugin/embeds.tsx); without the mark it covered half of the Marketplace.
+  test("the place is marked as lying over the chat, so a page open beside the chat steps aside", async ({
     mount,
     page,
   }) => {
+    await mount("app-openrho-panels--models")
+    await expect(page.getByRole("region", { name: "Marketplace" })).toHaveAttribute("data-floating-overlay", "")
+  })
+
+  test("Search it all finds a product by a word on its own page", async ({ mount, page }) => {
+    await mount("app-openrho-panels--signed-out-with-sidebar", { args: { panel: "front" } })
+    // "screenshots" is in Vision's page line and not on its card.
+    await page.getByRole("searchbox", { name: "Search it all" }).fill("screenshots")
+    await expect(page.locator(".or-body").getByText("Vision", { exact: true }).first()).toBeVisible()
+  })
+
+  test("the live models with their prices, for everybody; a filter narrows them", async ({ mount, page }) => {
     await mount("app-openrho-panels--signed-out")
-    await expect(page.locator(".openrho-panel-group strong.rb-big")).toHaveText("$0.00")
-    await page.getByRole("button", { name: "Add $15 credit" }).click()
-    expect(await opened(page)).toBe("https://api.rhobear.ai/buy/api?amount=15")
-    await page.getByRole("button", { name: "Other" }).click()
-    expect(await opened(page)).toBe("https://api.rhobear.ai/buy/api")
-    await page.getByRole("button", { name: "See models" }).click()
-    await expect(row(page, "Gemma 3 4B")).toContainText("$0.02 · $0.04")
-    await expect(row(page, "Standard voice")).toContainText("$12.00")
-    await expect(row(page, "Standard voice")).toContainText("per 1M characters")
-    await expect(page.getByText("Unavailable")).toHaveCount(0)
-    await row(page, "Gemma 3 4B").click()
-    expect(await opened(page)).toBe("https://api.rhobear.ai/buy/api/models/google/gemma-3-4b-it")
+    const place = page.locator(".or-body")
+    await expect(place).toContainText("$0.020 in, $0.040 out")
+    await expect(place).toContainText("Standard voice")
+    await expect(place).toContainText("for 1M characters")
+    await page.getByRole("button", { name: "Reasoning", exact: true }).click()
+    await expect(place).toContainText("GLM 5.3 Flash")
+    await expect(place).not.toContainText("Gemma 3 4B")
   })
 
-  test("a model list that can't be read says so, with Try again and the web page", async ({ mount, page }) => {
-    await mount("app-openrho-panels--signed-out")
-    await page.evaluate(() => Object.assign(window, { openrhoCloudDown: true }))
-    await page.getByRole("button", { name: "See models" }).click()
-    const failed = alert(page, "Couldn't load the models.")
-    await expect(failed).toBeVisible()
-    await expect(page.getByRole("button", { name: "See them on rhobear.ai" })).toBeVisible()
-    await page.evaluate(() => Object.assign(window, { openrhoCloudDown: false }))
-    await failed.getByRole("button", { name: "Try again" }).click()
-    await expect(row(page, "GLM 5.3 Flash")).toBeVisible()
+  test("a model's sheet dates the ranking and the session costs each from its own source", async ({ mount, page }) => {
+    await mount("app-openrho-panels--models")
+    await row(page, "GLM 5.3 Flash").first().getByRole("button").first().click()
+    const dialog = page.getByRole("dialog")
+    const spend = dialog.locator("section.or-grp").filter({ hasText: "What a chat usually costs" })
+    const source = (date: string) => `Source: OpenRouter (openrouter.ai/rankings), as of ${date}.`
+
+    await expect(spend).toBeVisible()
+    await expect(spend.getByText(source(standings.paidAsOf))).toBeVisible()
+    // Plain words: pressing them leads nowhere.
+    await expect(dialog.getByRole("button", { name: /OpenRouter/ })).toHaveCount(0)
+
+    // Two dates, two sources: each number keeps its own date, and the ranking's does not stand over the costs.
+    if (standings.usedAsOf !== standings.paidAsOf) {
+      await expect(dialog.getByText(source(standings.usedAsOf))).toBeVisible()
+      await expect(spend.getByText(source(standings.usedAsOf))).toHaveCount(0)
+    }
   })
 
-  test("Servers lists what can be rented, cheapest first, each with its price and Buy", async ({ mount, page }) => {
-    await mount("app-openrho-panels--servers-signed-out")
-    await expect(page.locator(".openrho-panel-row")).toHaveCount(2)
-    await expect(page.locator(".openrho-panel-row").first()).toContainText("$9.00")
-    await page.getByRole("button", { name: "Buy the server at $9.00 a month" }).click()
-    expect(await opened(page)).toBe("https://api.rhobear.ai/buy/servers?server=small")
-  })
-
-  for (const story of ["signed-out", "servers-signed-out", "mcp-signed-out"])
-    test(`${story}: Sign in opens RHOBEAR's sign-in over the panel, which is still there after it closes`, async ({
-      mount,
-      page,
-    }) => {
-      await mount(`app-openrho-panels--${story}`)
-      await page.locator('[data-component="openrho-signed-out"]').getByRole("button", { name: "Sign in" }).click()
-      await expect(page.getByRole("dialog")).toContainText("RHOBEAR")
-      await page.keyboard.press("Escape")
-      await expect(page.getByRole("dialog")).toHaveCount(0)
-      await expect(page.locator('[data-component="openrho-signed-out"]')).toBeVisible()
-    })
-
-  test("the side bar always has Sign in and Settings at its foot", async ({ mount, page }) => {
+  test("the Marketplace's tabs open its rooms, and a room opens from the job that holds it", async ({
+    mount,
+    page,
+  }) => {
     await mount("app-openrho-panels--signed-out-with-sidebar")
     const side = page.locator('[data-component="openrho-sidebar"]')
-    await expect(side.getByRole("button", { name: "Sign in" })).toBeVisible()
-    await side.getByRole("button", { name: "Settings" }).click()
-    await expect(page.getByTestId("ran")).toHaveText("settings.open")
-  })
-})
+    await expect(side.getByRole("button", { name: "Marketplace" })).toHaveAttribute("aria-current", "page")
+    await page.locator(".or-body").getByRole("button", { name: "Business", exact: true }).click()
+    await expect(page.getByTestId("ran")).toHaveText("panel business")
+    await page.locator(".or-body").getByRole("button", { name: "Files", exact: true }).click()
+    await expect(page.getByTestId("ran")).toHaveText("panel files")
 
-test.describe("MCPs", () => {
-  test("with a plan: the calls used of the plan, and the account's calls by product", async ({ mount, page }) => {
-    await mount("app-openrho-panels--mcp-plan")
-    await expect(page.getByText("Builder pack")).toBeVisible()
-    await expect(page.getByText("of 1,000 calls this month")).toBeVisible()
-    const imagine = row(page, "Imagine")
-    await expect(imagine).toContainText("2 tools used")
-    await expect(imagine).toContainText("250 calls")
-    await expect(row(page, "Search")).toContainText("uses credit")
-    // A product used both ways shows what each way paid for.
-    const forge = row(page, "ShapeRho")
-    await expect(forge).toHaveCount(2)
-    await expect(forge.filter({ hasText: "on your plan" })).toContainText("23 calls")
-    await expect(forge.filter({ hasText: "uses credit" })).toContainText("1 call")
-    await expect(page.getByText("No MCP plan on this account")).toHaveCount(0)
+    await mount("app-openrho-panels--business")
+    await page.locator(".or-body").getByText("Servers", { exact: true }).first().click()
+    await expect(page.getByTestId("ran")).toHaveText("panel servers")
   })
 
-  test("this computer's MCP servers turn on and off; one that fails to start says so", async ({ mount, page }) => {
-    await mount("app-openrho-panels--mcp-plan")
-    await expect(row(page, "github")).toContainText("Turn off")
-    await row(page, "figma").getByRole("button", { name: "Turn on" }).click()
-    await expect(row(page, "figma").getByRole("button", { name: "Turn off" })).toBeVisible()
-    await row(page, "github").getByRole("button", { name: "Turn off" }).click()
-    await expect(row(page, "github").getByRole("button", { name: "Turn on" })).toBeVisible()
-    await row(page, "broken-db").getByRole("button", { name: "Turn on" }).click()
-    await expect(page.getByText("Couldn't change the MCP server.")).toBeVisible()
-    await expect(row(page, "broken-db").getByRole("button", { name: "Turn on" })).toBeVisible()
-  })
-
-  test("without a plan: the no-plan card, and no calls yet", async ({ mount, page }) => {
-    await mount("app-openrho-panels--mcp-no-plan")
-    await expect(page.getByText("No MCP plan on this account")).toBeVisible()
-    await expect(page.getByText("No MCP calls yet this month.")).toBeVisible()
-    await expect(page.getByText("No MCP servers set up on this computer.")).toBeVisible()
-  })
-
-  test("a plan whose calls are used up: the out card, when it ends, and a full amber meter", async ({
-    mount,
-    page,
-  }) => {
-    await mount("app-openrho-panels--mcp-spent")
-    const out = page.locator('[data-component="openrho-mcp-out"]')
-    await expect(out).toContainText("No MCP calls available")
-    await expect(out).toContainText("Try one of our plans.")
-    await expect(page.getByText("ends Dec 31")).toBeVisible()
-    const meter = page.getByRole("progressbar")
-    await expect(meter).toHaveAttribute("aria-valuenow", "100")
-    await expect(meter).toHaveClass(/rb-amber/)
-  })
-
-  test("a plan and an MCP list the cloud couldn't read say so, and come back on Try again", async ({ mount, page }) => {
-    await mount("app-openrho-panels--mcp-cloud-down")
-    const plan = alert(page, "Couldn't read your MCP plan.")
-    const local = alert(page, "Couldn't load this computer's MCP servers.")
-    await expect(plan).toBeVisible()
-    await expect(local).toBeVisible()
-    await plan.getByRole("button", { name: "Try again" }).click()
-    await expect(page.getByText("Builder pack")).toBeVisible()
-    await local.getByRole("button", { name: "Try again" }).click()
-    await expect(local).toHaveCount(0)
-    await expect(row(page, "github")).toBeVisible()
-    await page.getByRole("button", { name: "Refresh" }).click()
-    await expect(row(page, "github")).toBeVisible()
-  })
-})
-
-test.describe("servers", () => {
-  test("a rented server, with its state", async ({ mount, page }) => {
+  test("a rented server with its state, over what can be rented", async ({ mount, page }) => {
     await mount("app-openrho-panels--servers")
     await expect(row(page, "Cx22")).toContainText("Since Nov 2")
     await expect(row(page, "Cx22")).toContainText("On")
-  })
-
-  test("none yet: the empty state", async ({ mount, page }) => {
-    await mount("app-openrho-panels--no-servers")
-    await expect(page.getByText("You don't have any servers yet")).toBeVisible()
+    await expect(page.getByText("3 of 3")).toBeVisible()
   })
 
   test("servers the cloud couldn't list say so, and come back on Try again", async ({ mount, page }) => {
@@ -624,76 +427,359 @@ test.describe("servers", () => {
     await failed.getByRole("button", { name: "Try again" }).click()
     await expect(row(page, "Cx22")).toBeVisible()
   })
-})
 
-test.describe("agents and machines", () => {
-  test("an agent opens to its details; New chat there starts one", async ({ mount, page }) => {
-    await mount("app-openrho-panels--agents")
-    await page.getByRole("button", { name: /rho on This computer/ }).click()
-    await page.getByRole("button", { name: "New chat" }).click()
-    await expect(page.getByTestId("ran")).toHaveText("tab.new")
+  test("a server sold out has no Buy; one on sale opens its own page", async ({ mount, page }) => {
+    await mount("app-openrho-panels--servers-signed-out")
+    await expect(page.getByRole("button", { name: /Buy/ })).toHaveCount(2)
+    await expect(page.getByText("Sold out")).toHaveCount(1)
   })
 
-  test("Run one on a server goes to the Servers panel", async ({ mount, page }) => {
-    await mount("app-openrho-panels--agents")
-    await page.getByRole("button", { name: /Run one on a server/ }).click()
-    await expect(page.getByTestId("ran")).toHaveText("panel servers")
+  test("Make pictures holds Imagine", async ({ mount, page }) => {
+    await mount("app-openrho-panels--pictures")
+    await expect(page.locator(".or-body").getByText("Imagine", { exact: true }).first()).toBeVisible()
   })
 
-  test("machines list this computer as connected", async ({ mount, page }) => {
-    await mount("app-openrho-panels--machines")
-    await expect(page.getByText("Your machines · 1 connected")).toBeVisible()
-    await expect(page.getByRole("button", { name: "Details for This computer" })).toContainText("Connected")
+  test("Search the web holds Search", async ({ mount, page }) => {
+    await mount("app-openrho-panels--search")
+    await expect(page.locator(".or-body").getByText("Search", { exact: true }).first()).toBeVisible()
   })
 
-  test("a machine opens to its details with no New chat; Settings asks for settings; back returns", async ({
+  test("a card found by search shows its whole price", async ({ mount, page }, info) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await mount("app-openrho-panels--signed-out-with-sidebar", { args: { panel: "front" } })
+    await page.getByRole("searchbox").fill("DriveRho")
+    const price = page
+      .locator(".or-market-front-card .or-num")
+      .filter({ hasText: "Free. Pro: $20 once, or $5 a month" })
+    await expect(price).toHaveCount(1)
+    const cut = await price.evaluate((element) => {
+      const card = element.closest(".or-market-card")!.getBoundingClientRect()
+      const own = element.getBoundingClientRect()
+
+      return { wide: element.scrollWidth > element.clientWidth, below: own.bottom > card.bottom }
+    })
+    expect(cut).toEqual({ wide: false, below: false })
+    await page.screenshot({ path: info.outputPath("price.png") })
+  })
+
+  test("Work with my files holds DriveRho, GitHub and Memory", async ({ mount, page }) => {
+    await mount("app-openrho-panels--files")
+    const place = page.locator(".or-body")
+
+    for (const name of ["DriveRho", "GitHub", "Memory"])
+      await expect(place.getByText(name, { exact: true }).first()).toBeVisible()
+  })
+
+  test("Run my business holds Gmail", async ({ mount, page }) => {
+    await mount("app-openrho-panels--business")
+    await expect(page.locator(".or-body").getByText("Gmail", { exact: true }).first()).toBeVisible()
+  })
+
+  test("Connectors keeps the apps of others and the catalogue's search, each with a button", async ({
     mount,
     page,
   }) => {
-    await mount("app-openrho-panels--machines")
-    await page.getByRole("button", { name: "Refresh" }).click()
-    await expect(page.getByText("Couldn't check your machines.")).toHaveCount(0)
-    await page.getByRole("button", { name: "Details for This computer" }).click()
-    await expect(page.getByRole("heading", { name: "This computer", level: 2 })).toBeVisible()
-    await expect(page.getByRole("button", { name: "New chat" })).toHaveCount(0)
-    await page.getByRole("button", { name: "Settings" }).click()
-    await expect(page.getByTestId("ran")).toHaveText("settings.open")
-    await page.getByRole("button", { name: "‹ Machines" }).click()
-    await expect(page.getByText("Your machines · 1 connected")).toBeVisible()
+    await mount("app-openrho-panels--mcp-plan")
+    const place = page.locator(".or-body")
+    await expect(place.getByRole("button", { name: "Find another app" })).toBeVisible()
+    await expect(place.getByRole("button", { name: "Or use Zapier" })).toBeVisible()
+    await page.getByRole("searchbox", { name: "Search the connectors" }).fill("memory")
+    await expect(place.getByRole("button", { name: "Add Memory?" })).toBeVisible()
   })
 })
 
-test.describe("the marketplace and the person's own keys", () => {
-  test("Models, Connectors and Servers are one place, and moving between them stays in it", async ({ mount, page }) => {
-    await mount("app-openrho-panels--signed-out-with-sidebar")
-    const side = page.locator('[data-component="openrho-sidebar"]')
-    await expect(side.getByRole("button", { name: /^Marketplace/ })).toHaveAttribute("aria-current", "page")
-    await expect(side.getByRole("button", { name: /^API$/ })).toHaveCount(0)
-    const tabs = page.getByRole("navigation", { name: "Marketplace" })
-    await tabs.getByRole("button", { name: "Servers" }).click()
-    await expect(page.getByTestId("ran")).toHaveText("panel servers")
+test.describe("agents, machines and keys", () => {
+  test("Chat with Rho starts a chat and leaves the place", async ({ mount, page }) => {
+    await mount("app-openrho-panels--agents")
+    await page.getByRole("button", { name: "Chat with Rho" }).click()
+    await expect(page.getByRole("region", { name: "Agents" })).toHaveCount(0)
   })
 
-  test("API keys works signed out: paste a key, see it listed, and see how to run a model here", async ({
+  test("machines list this computer as connected, and what a phone may do", async ({ mount, page }) => {
+    await mount("app-openrho-panels--machines")
+    await expect(row(page, "0 chats")).toContainText("This computer")
+    await expect(row(page, "Phone access")).toContainText("Turned off")
+  })
+
+  test("API keys works signed out: a pasted key that works leaves the box empty and says nothing bad", async ({
     mount,
     page,
   }) => {
     await mount("app-openrho-panels--your-keys")
     await expect(page.getByRole("heading", { name: "API keys" })).toBeVisible()
-    await page.getByLabel("Paste an API key").fill("gsk_lab-works")
-    await page.getByLabel("Provider").selectOption({ label: "OpenAI" })
+    await page.getByLabel("Paste an API key").fill("sk-proj-lab-works")
     await page.getByRole("button", { name: "Test and use" }).click()
-    await expect(page.getByText("OpenAI answered.")).toBeVisible({ timeout: 20_000 })
-    await expect(row(page, "OpenAI")).toContainText("API key")
-    await page.getByRole("button", { name: "Get Ollama" }).click()
-    expect(await opened(page)).toBe("https://ollama.com/download")
+    await expect(page.getByLabel("Paste an API key")).toHaveValue("", { timeout: 20_000 })
+    await expect(page.getByRole("alert")).toHaveCount(0)
   })
 
-  test("a provider that refuses says why beside its name", async ({ mount, page }) => {
+  test("a provider that refuses says why", async ({ mount, page }) => {
     await mount("app-openrho-panels--your-keys")
     await page.getByLabel("Paste an API key").fill("sk-proj-lab-empty")
     await page.getByRole("button", { name: "Test and use" }).click()
     await expect(page.getByRole("alert")).toContainText("no credit")
-    await expect(row(page, "OpenAI")).toContainText("No credit")
   })
+
+  test("balances sit beside keys and Check again reads the provider page", async ({ mount, page }) => {
+    await mount("app-openrho-panels--keys-and-balances")
+    await expect(page.getByText("Left in your accounts: $41.30 in 3 of 8", { exact: true })).toBeVisible()
+    await expect(row(page, "OpenRouter")).toContainText("$0.75 left on this key")
+    // Its key stands in the environment and a settings file names it too: what the total counts, its row shows.
+    await expect(row(page, "DeepSeek")).toContainText("$28.80 left")
+    await expect(row(page, "DeepInfra")).toContainText("$3.10 used this month")
+    await expect(row(page, "Groq")).toContainText("Does not say")
+    await expect(row(page, "Mistral")).toContainText("Key refused")
+    await expect(row(page, "Google")).toContainText("Can't read it")
+    await expect(row(page, "Claude")).toContainText("No credit left")
+    // Nothing here leads to another company: the words stand without a way out.
+    await expect(row(page, "Groq").locator(".or-key-balance").getByRole("button")).toHaveCount(0)
+
+    await row(page, "OpenRouter").locator(".or-open").click()
+    await expect(page.getByRole("heading", { name: "OpenRouter" })).toBeVisible()
+    await expect(page.locator(".rb-kv").filter({ hasText: "Left on this key" })).toContainText("$0.75")
+    await expect(page.locator(".rb-kv").filter({ hasText: "Used this month" })).toContainText("$3.10")
+    await page.getByRole("button", { name: "Check again" }).click()
+    await expect(page.getByText(/^Read (now|this minute)$/)).toBeVisible()
+    await expect(page.getByRole("button", { name: "Look there" })).toHaveCount(0)
+  })
+
+  test("on a phone a balance leaves the provider's name its room", async ({ mount, page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await mount("app-openrho-panels--keys-and-balances")
+    const name = (await row(page, "Groq").locator("b").boundingBox())!
+    const balance = (await row(page, "Groq").locator(".or-key-balance").boundingBox())!
+    expect(name.width).toBeGreaterThan(100)
+    expect(balance.y).toBeGreaterThan(name.y + name.height)
+  })
+
+  test("one key for all: nothing goes out before the button, a refused key is named, and one comes out again", async ({
+    mount,
+    page,
+  }) => {
+    const sent = () => page.evaluate("window.openrhoOneKey")
+    await mount("app-openrho-panels--keys-and-balances")
+    await row(page, "One key for all of them").locator(".or-open").click()
+    await expect(page.getByText("RHOBEAR takes nothing for the first 10,000 calls a month, then $0.50")).toBeVisible()
+    await expect(row(page, "OpenAI")).toContainText("No key on this computer yet")
+    await expect(page.getByText(/^Not possible yet: .*DeepInfra/)).toBeVisible()
+    await page.getByRole("switch", { name: "Claude" }).click()
+    expect(await sent()).toBeUndefined()
+
+    await page.getByRole("button", { name: "Agree and put 2 keys in" }).click()
+    await expect(row(page, "OpenRouter")).toContainText("In your account, ends in 4f2a")
+    await expect(row(page, "Groq")).toContainText("Groq refused this key, so it did not go in")
+    expect(await sent()).toEqual(["POST openrouter", "POST groq"])
+    await expect(row(page, "Now make the key")).toContainText("reaches 1 provider of yours")
+
+    await page.getByRole("button", { name: "Take OpenRouter out" }).click()
+    await expect(row(page, "OpenRouter")).toContainText("On this computer")
+    await expect(row(page, "Now make the key")).toHaveCount(0)
+  })
+
+  test("one key for all: after another account signed in, the sentence above the button names that one", async ({
+    mount,
+    page,
+  }) => {
+    await mount("app-openrho-panels--keys-and-balances")
+    await row(page, "One key for all of them").locator(".or-open").click()
+    await expect(page.getByText("alex@example.test")).toBeVisible()
+
+    await page.evaluate(() => Object.assign(window, { openrhoOneKeyAccount: "other@example.test" }))
+    await page.getByRole("button", { name: /^Agree and put/ }).click()
+    await expect(page.getByText("other@example.test")).toBeVisible()
+    await expect(page.getByText("alex@example.test")).toHaveCount(0)
+  })
+
+  test("one key for all: an account that can't be read says so", async ({ mount, page }) => {
+    await mount("app-openrho-panels--keys-balances-down")
+    await row(page, "One key for all of them").locator(".or-open").click()
+    await expect(page.getByRole("alert")).toContainText("Your account can't be read right now.")
+  })
+
+  test("a read that fails says so on each key, and the page stands", async ({ mount, page }) => {
+    await mount("app-openrho-panels--keys-balances-down")
+    await expect(row(page, "Groq")).toContainText("Can't read it")
+    await expect(row(page, "OpenRouter")).toContainText("Can't read it")
+    await expect(page.getByText(/^Left in your accounts/)).toHaveCount(0)
+  })
+
+  test("a provider that refused for credit has nothing left, and the total counts it as empty", async ({
+    mount,
+    page,
+  }) => {
+    await mount("app-openrho-panels--keys-refused-with-money")
+    // The maker still names $28.80 in the balance read; its last answer refused for credit, so none of it is usable.
+    await expect(row(page, "DeepSeek")).toContainText("No credit left")
+    await expect(row(page, "DeepSeek")).not.toContainText("$28.80 left")
+    await expect(page.getByText(/^Left in your accounts: /)).toContainText("$12.50")
+
+    await row(page, "DeepSeek").locator(".or-open").click()
+    await expect(page.getByRole("heading", { name: "DeepSeek" })).toBeVisible()
+    await expect(page.locator(".rb-kv").filter({ hasText: "Left" })).toContainText("$0.00")
+  })
+
+  test("on a plan with an empty wallet the RHOBEAR row tells the plan's credits, not that there is no credit", async ({
+    mount,
+    page,
+  }) => {
+    await mount("app-openrho-panels--keys-on-plan")
+    await expect(row(page, "RHOBEAR").first()).toContainText("3,000 plan credits left")
+    await expect(row(page, "RHOBEAR").first()).not.toContainText("No credit left")
+  })
+
+  test("a key without credit: nothing is left, and what was used is not told", async ({ mount, page }) => {
+    await mount("app-openrho-panels--keys-and-balances")
+    await row(page, "Claude").locator(".or-open").click()
+    await expect(page.locator(".rb-kv").filter({ hasText: "Left" })).toContainText("$0.00")
+    await expect(page.locator(".rb-kv").filter({ hasText: "Used" })).toContainText("Does not say")
+  })
+})
+
+test("signed out, the side bar's foot has Sign in and Settings", async ({ mount, page }) => {
+  await mount("app-openrho-panels--signed-out-with-sidebar")
+  const side = page.locator('[data-component="openrho-sidebar"]')
+  await expect(side.getByRole("button", { name: "Sign in" })).toBeVisible()
+  await side.getByRole("button", { name: "Settings" }).click()
+  await expect(page.getByTestId("ran")).toHaveText("settings.open")
+})
+
+test.describe("background jobs", () => {
+  test.beforeEach(async ({ mount, page }) => {
+    const now = Date.now()
+
+    const jobs = [
+      {
+        kind: "shell",
+        id: "job_reachable",
+        sessionID: "ses_lab",
+        status: "running",
+        title: "Keep the computer reachable until midnight and say if it closes",
+        time: { started: now - 4 * 60 * 60_000 - 13 * 60_000 },
+        shellID: "shell_reachable",
+        command: "rho remote watch --until midnight",
+      },
+      {
+        kind: "subagent",
+        id: "job_review",
+        sessionID: "ses_lab",
+        status: "running",
+        time: { started: now - 8 * 60_000 },
+        childSessionID: "ses_child",
+        agent: "explore",
+        description: "Check the release notes for breaking changes",
+      },
+      {
+        kind: "shell",
+        id: "job_build",
+        sessionID: "ses_lab",
+        status: "completed",
+        time: { started: now - 50 * 60_000, completed: now - 49 * 60_000 },
+        shellID: "shell_build",
+        command: "bun test",
+        output: "All 24 checks passed.",
+      },
+    ]
+
+    await page.addInitScript((initial) => {
+      // SAFETY: this lab page deliberately exposes the component-test fixture on window.
+      const lab = window as Window & {
+        openrhoJobs?: typeof initial
+        openrhoJobCancel?: (id: string) => void
+        openrhoJobOutput?: string
+      }
+
+      lab.openrhoJobs = initial
+      lab.openrhoJobOutput = "Still reachable.\nLast check: just now."
+      lab.openrhoJobCancel = (id) => {
+        const job = lab.openrhoJobs?.find((item) => item.id === id)
+
+        if (!job) return
+        job.status = "cancelled"
+        job.time = { ...job.time, completed: Date.now() }
+      }
+    }, jobs)
+    await mount("app-openrho-panels--running")
+  })
+
+  test("lists running work and today's results, opens output, and stops a command", async ({ page }) => {
+    const panel = page.locator('[data-component="openrho-panel"]')
+    await expect(panel.getByText("Keep the computer reachable until midnight and say if it closes")).toBeVisible()
+    await expect(panel.getByText("rho remote watch --until midnight")).toBeVisible()
+    await expect(panel.getByText("All 24 checks passed.")).toHaveCount(0)
+
+    await panel.getByRole("button", { name: /Keep the computer reachable/ }).click()
+    await expect(panel.getByText("Still reachable.")).toBeVisible()
+    await expect(panel.getByRole("button", { name: "Copy", exact: true })).toBeVisible()
+    await panel
+      .getByRole("button", { name: /Running/ })
+      .first()
+      .click()
+
+    const running = panel.locator(".rb-li").filter({ hasText: "Keep the computer reachable" })
+    await running.getByRole("button", { name: "Stop", exact: true }).click()
+    await expect(panel.locator(".rb-li").filter({ hasText: "Keep the computer reachable" })).toContainText("Stopped")
+  })
+
+  test("asks once before stopping a helper whose chat is waiting", async ({ page }) => {
+    const panel = page.locator('[data-component="openrho-panel"]')
+    const helper = panel.locator(".rb-li").filter({ hasText: "Check the release notes" })
+    await helper.getByRole("button", { name: "Stop", exact: true }).click()
+    await expect(page.getByRole("dialog", { name: "Stop this helper?" })).toBeVisible()
+    await page.getByRole("button", { name: "Let it work" }).click()
+    await expect(helper).toContainText("Helper")
+  })
+})
+
+test("a timer made in chat shows its schedule and controls a real automation", async ({ mount, page }) => {
+  await mount("app-openrho-panels--timer-card")
+
+  const card = page.locator('[data-component="openrho-timer-card"]')
+  await expect(card).toContainText("Automation made")
+  await expect(card).toContainText("Morning mail")
+  await expect(card).toContainText("Mail-reader")
+  await expect(card).toContainText("rho/fast#low")
+  await expect(card).toContainText("Every day at 7 AM")
+  await expect(card).toContainText("This computer")
+
+  await card.getByRole("button", { name: "Run now", exact: true }).click()
+  await expect(card.getByRole("button", { name: "Run now", exact: true })).toBeEnabled()
+  await expect(card.getByRole("alert")).toHaveCount(0)
+  await card.getByRole("button", { name: "Stop", exact: true }).click()
+  await expect(card.getByRole("button", { name: "Resume", exact: true })).toBeVisible()
+})
+
+test("a waiting timer counts down and opens its next three times and last result", async ({ mount, page }) => {
+  const now = Date.now()
+  await page.addInitScript((at) => {
+    Object.assign(window, {
+      openrhoAutomations: [
+        {
+          id: "aut_build",
+          name: "Check the release build",
+          projectID: "prj_openrho",
+          sessionID: "ses_lab",
+          directory: "/Users/alex/work/openrho",
+          trigger: { type: "every", every: "30 minutes", tz: "America/Phoenix" },
+          tz: "America/Phoenix",
+          action: { type: "prompt", prompt: "Check the release build", to: { session: "ses_lab" } },
+          status: "active",
+          nextDueAt: at + 24_000,
+          runCount: 2,
+          lastRunAt: at - 60_000,
+          lastOutcome: "fired",
+          lastOutput: "Last check: all green.",
+          time: { created: at - 3_600_000, updated: at - 60_000 },
+        },
+      ],
+    })
+  }, now)
+  await mount("app-openrho-panels--automations")
+  const panel = page.locator('[data-component="openrho-panel"]')
+
+  await expect(panel.getByText(/^In 0:/)).toBeVisible()
+  await panel.getByRole("button", { name: /Check the release build/ }).click()
+  await expect(panel.getByText("Next three times")).toBeVisible()
+  await expect(panel.getByText("Last check: all green.")).toBeVisible()
+  // Its two runs came before costs were kept: the total says so rather than counting them as spending nothing.
+  await expect(panel.getByText("Not kept for runs before this version", { exact: true })).toBeVisible()
 })

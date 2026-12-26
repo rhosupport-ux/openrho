@@ -1,7 +1,7 @@
 import { MemoryRouter, createMemoryHistory } from "@solidjs/router"
 import { createStore } from "solid-js/store"
 import { render } from "solid-js/web"
-import type { Bridge } from "@opencode/plugin/gui/host"
+import type { Bridge } from "@openrho/plugin/gui/host"
 import { AppBaseProviders, AppInterface } from "../../src/app"
 import { PlatformProvider, type Platform } from "../../src/runtime/platform/platform"
 
@@ -14,6 +14,7 @@ export function mount(input: {
   os?: "macos" | "linux"
   openApps?: boolean
   holdOpen?: boolean
+  zoom?: number
 }) {
   const root = document.getElementById("root")
 
@@ -58,6 +59,7 @@ export function mount(input: {
       platform: "desktop",
       os: input.os ?? "windows",
       windowID: "windows-menu-test",
+      webviewZoom: () => input.zoom ?? 1,
       openExternal: () => undefined,
       openDirectoryPickerDialog: async () => null,
       notify: async () => undefined,

@@ -1,20 +1,20 @@
 import { describe, expect } from "bun:test"
 import path from "path"
-import { Bus } from "@opencode/core/bus"
-import { Database } from "@opencode/core/database/database"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { EventTable } from "@opencode/core/event/sql"
-import { Location } from "@opencode/core/location"
-import { Project } from "@opencode/core/project"
-import { ProjectTable } from "@opencode/core/project/sql"
-import { AbsolutePath } from "@opencode/core/schema"
-import { Session } from "@opencode/core/session"
-import { SessionEvent } from "@opencode/core/session/event"
-import { SessionExecution } from "@opencode/core/session/execution"
-import { SessionProjector } from "@opencode/core/session/projector"
-import { SessionTable } from "@opencode/core/session/sql"
-import { SessionStore } from "@opencode/core/session/store"
-import { LayerNode } from "@opencode/util/effect/layer-node"
+import { Bus } from "@openrho/core/bus"
+import { Database } from "@openrho/core/database/database"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { EventTable } from "@openrho/core/event/sql"
+import { Location } from "@openrho/core/location"
+import { Project } from "@openrho/core/project"
+import { ProjectTable } from "@openrho/core/project/sql"
+import { AbsolutePath } from "@openrho/core/schema"
+import { Session } from "@openrho/core/session"
+import { SessionEvent } from "@openrho/core/session/event"
+import { SessionExecution } from "@openrho/core/session/execution"
+import { SessionProjector } from "@openrho/core/session/projector"
+import { SessionTable } from "@openrho/core/session/sql"
+import { SessionStore } from "@openrho/core/session/store"
+import { LayerNode } from "@openrho/util/effect/layer-node"
 import { DateTime, Effect, Layer } from "effect"
 import { asc, eq } from "drizzle-orm"
 import { tmpdirScoped } from "./fixture/tmpdir"
@@ -112,6 +112,26 @@ describe("Session.view", () => {
           .where(eq(EventTable.aggregate_id, created.id))
           .all()).filter((event) => event.type === Bus.versionedType(SessionEvent.Viewed.type, 1)),
       ).toHaveLength(2)
+    }),
+  )
+
+  it.effect("a changed permission is not activity: opening a chat never moves it up the list", () =>
+    Effect.gen(function* () {
+      const session = yield* Session.Service
+      const bus = yield* Bus.Service
+      const { db } = yield* Database.Service
+      const created = yield* session.create({ location })
+      yield* db.update(SessionTable).set({ time_updated: 5 }).where(eq(SessionTable.id, created.id)).run()
+
+      // The window does this each time a chat is opened (its browser is there) and again when it is closed.
+      yield* bus.publish(SessionEvent.Permissions, {
+        sessionID: created.id,
+        permissions: [{ action: "browser", resource: "*", effect: "allow" }],
+      })
+
+      const opened = yield* session.get(created.id)
+      expect(opened.permissions).toEqual([{ action: "browser", resource: "*", effect: "allow" }])
+      expect(DateTime.toEpochMillis(opened.time.updated)).toBe(5)
     }),
   )
 

@@ -1,5 +1,5 @@
-import { base64ToBytes } from "@opencode/util/base64"
-import type { FileContent } from "@opencode/plugin/gui"
+import { base64ToBytes } from "@openrho/util/base64"
+import type { FileContent } from "@openrho/plugin/gui"
 
 /** Approximate on-disk size of loaded content. */
 export function contentBytes(content: FileContent) {

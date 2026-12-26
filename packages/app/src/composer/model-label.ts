@@ -12,7 +12,7 @@ export function composerModelLabelKey(providerID: string, modelID: string) {
   return JSON.stringify([providerID, modelID])
 }
 
-// Native Console models need no provider. A managed provider says it routes through OpenCode only when the same
+// Native Console models need no provider. A managed provider says it routes through OpenRho only when the same
 // provider is also connected directly.
 export function composerProviderName(
   providerID: string,

@@ -1,27 +1,28 @@
-import { Badge } from "@opencode/ui/badge"
-import { Dialog, DialogBody } from "@opencode/ui/dialog"
-import { useDialog } from "@opencode/ui/context/dialog"
-import { Icon } from "@opencode/ui/icon"
-import { Keybind } from "@opencode/ui/keybind"
-import { MenuScroll } from "@opencode/ui/menu-scroll"
+import { Badge } from "@openrho/ui/badge"
+import { Dialog, DialogBody } from "@openrho/ui/dialog"
+import { useDialog } from "@openrho/ui/context/dialog"
+import { Icon } from "@openrho/ui/icon"
+import { Keybind } from "@openrho/ui/keybind"
+import { MenuScroll } from "@openrho/ui/menu-scroll"
 import {
   displayName,
   getProjectAvatarGenerated,
   getProjectAvatarSource,
   getProjectAvatarVariant,
   ProjectAvatar,
-} from "@opencode/ui/project-avatar"
-import { TextInput } from "@opencode/ui/text-input"
-import { Tooltip } from "@opencode/ui/tooltip"
-import { createTypeahead } from "@opencode/ui/typeahead"
+} from "@openrho/ui/project-avatar"
+import { TextInput } from "@openrho/ui/text-input"
+import { Tooltip } from "@openrho/ui/tooltip"
+import { createTypeahead } from "@openrho/ui/typeahead"
 import { createEventListener } from "@solid-primitives/event-listener"
-import { getFilename, sameDirectory } from "@opencode/util/path"
+import { getFilename, sameDirectory } from "@openrho/util/path"
 import { createEffect, createMemo, createResource, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js"
 import type { PromptProject, PromptProjectController, PromptServer } from "@/new-session/project/selector"
 import type { NewSessionWorkspaceController } from "@/new-session/workspace/controller"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useServerSDK } from "@/runtime/server/client"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
+import { reach } from "@/runtime/server/reach"
 import { useGlobal } from "@/runtime/server/runtime"
 import { useCommand } from "@/shell/commands/command"
 import { workspaceSelectionDirectories } from "@/workspaces/paths"
@@ -127,6 +128,10 @@ function NewSessionLocationDialog(props: {
     return target ? global.serverCtx(ServerConnection.key(target)) : undefined
   }
 
+  // A computer opened through the account's door has no worktrees, so a project there has none to drill into.
+  const worktreesReachable = (project: PromptProject) =>
+    reach(ServerConnection.key(connection(project) ?? serverSDK.server)).worktrees
+
   const [listed, listedActions] = createResource(drilled, async (project) => ({
     projectID: project.id,
     items:
@@ -187,7 +192,7 @@ function NewSessionLocationDialog(props: {
       ...(!others
         ? [
             ...(!query && otherCount() ? [{ id: "other", type: "other" as const }] : []),
-            { id: "add", type: "add" as const },
+            ...((props.project?.canAdd() ?? true) ? [{ id: "add", type: "add" as const }] : []),
           ]
         : []),
     ]
@@ -199,6 +204,8 @@ function NewSessionLocationDialog(props: {
 
   const serverEntries = createMemo<LocationEntry[]>(() =>
     (props.project?.servers() ?? [])
+      // A computer opened through the account's door has no folder picker over its disk.
+      .filter((server) => reach(server.key).worktrees)
       .filter((server) => matches(server.name))
       .map((server) => ({ id: `server:${server.key}`, type: "server" as const, server })),
   )
@@ -206,7 +213,7 @@ function NewSessionLocationDialog(props: {
   const workspaceEntries = createMemo<LocationEntry[]>(() => {
     const project = drilled()
 
-    if (!project) return []
+    if (!project || !worktreesReachable(project)) return []
     const directories = workspaceSelectionDirectories(project, listedItems(project))
 
     return [
@@ -240,7 +247,7 @@ function NewSessionLocationDialog(props: {
     return projectEntries()
   }
 
-  const drillable = (project: PromptProject) => !!project.id && project.vcs === "git"
+  const drillable = (project: PromptProject) => !!project.id && project.vcs === "git" && worktreesReachable(project)
 
   const title = () => {
     const key = view().titleKey
@@ -254,17 +261,24 @@ function NewSessionLocationDialog(props: {
 
   // A dialog that only lists one project's worktrees has no projects to open one from, so it leaves Mod+O to the app.
   if (props.project) {
-    command.register("new-session-location", () => [
-      {
-        id: "project.open",
-        title: language.t("command.project.open"),
-        category: language.t("command.category.project"),
-        keybind: "mod+o",
-        onSelect: () => choose({ id: "add", type: "add" }),
-      },
-    ])
+    const canAdd = props.project.canAdd ?? (() => true)
+
+    // A computer opened through the account's door offers its own projects, so there is no folder to open there.
+    command.register("new-session-location", () =>
+      canAdd()
+        ? [
+            {
+              id: "project.open",
+              title: language.t("command.project.open"),
+              category: language.t("command.category.project"),
+              keybind: "mod+o",
+              onSelect: () => choose({ id: "add", type: "add" }),
+            },
+          ]
+        : [],
+    )
     createEventListener(document, "keydown", (event) => {
-      if (event.isComposing || !command.matches("project.open", event)) return
+      if (!canAdd() || event.isComposing || !command.matches("project.open", event)) return
       event.preventDefault()
       event.stopPropagation()
       command.trigger("project.open", "keybind")

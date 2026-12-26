@@ -4,24 +4,24 @@ import fs from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { Deferred, Effect, Fiber, Layer, Option, Stream } from "effect"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { Environment } from "@opencode/core/environment/index"
-import { FileAccess } from "@opencode/core/file-access"
-import { FileWrite } from "@opencode/core/file-write"
-import { Flag } from "@opencode/core/flag"
-import { Machine } from "@opencode/core/machine/index"
-import { Join } from "@opencode/core/machine/join"
-import { Location } from "@opencode/core/location"
-import { Machines } from "@opencode/core/machine/machines"
-import { Permission } from "@opencode/core/permission"
-import { AbsolutePath } from "@opencode/core/schema"
-import { Session } from "@opencode/core/session"
-import { Tool } from "@opencode/core/tool"
-import { MachineTools } from "@opencode/core/tool/plugin/machine"
-import { Environments } from "@opencode/core/environments"
-import { Workspace } from "@opencode/core/workspace"
-import { WorkspaceDriver } from "@opencode/core/workspace/driver"
-import { LayerNode } from "@opencode/util/effect/layer-node"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { Environment } from "@openrho/core/environment/index"
+import { FileAccess } from "@openrho/core/file-access"
+import { FileWrite } from "@openrho/core/file-write"
+import { Flag } from "@openrho/core/flag"
+import { Machine } from "@openrho/core/machine/index"
+import { Join } from "@openrho/core/machine/join"
+import { Location } from "@openrho/core/location"
+import { Machines } from "@openrho/core/machine/machines"
+import { Permission } from "@openrho/core/permission"
+import { AbsolutePath } from "@openrho/core/schema"
+import { Session } from "@openrho/core/session"
+import { Tool } from "@openrho/core/tool"
+import { MachineTools } from "@openrho/core/tool/plugin/machine"
+import { Environments } from "@openrho/core/environments"
+import { Workspace } from "@openrho/core/workspace"
+import { WorkspaceDriver } from "@openrho/core/workspace/driver"
+import { LayerNode } from "@openrho/util/effect/layer-node"
 import { location } from "./fixture/location"
 import { permissionLayer } from "./lib/permission"
 import { makePeers, makeWorker, type Peers } from "./fixture/machine-worker"
@@ -127,9 +127,13 @@ const paired = (
     readonly describe?: Machine.Connection["describe"]
     readonly writes?: number[]
     readonly gate?: { readonly entered: Deferred.Deferred<void>; readonly release: Deferred.Deferred<void> }
+    /** False for a home on which nobody named a relay. */
+    readonly relay?: false
   },
 ) =>
   Effect.gen(function* () {
+    // Two workers only meet on a relay the person named.
+    if (peers && options?.relay !== false) machines.configureRelays("custom")
     const id = yield* machines.add(name)
     const invite = yield* machines.invite(id, { reach: [{ type: "url", url: "https://home.example" }] })
     yield* machines.join({ secret: Option.getOrThrow(Join.decode(invite)).secret, key: randomBytes(32) })
@@ -264,6 +268,41 @@ describe("MachineTools", () => {
     }).pipe(Effect.provide(graph)),
   )
 
+  // With a key and no relay, a worker could only ask somebody else's address book where the other one is.
+  on.effect(
+    "without a relay of the person's own, no worker is sent to find another: this server carries the file",
+    () =>
+      Effect.gen(function* () {
+        const registry = yield* setup("machines")
+        const machines = yield* Machines.Service
+        const peers = makePeers()
+        const gpu = yield* paired(machines, "gpu", peers, { relay: false })
+        const pro = yield* paired(machines, "pro", peers, { relay: false })
+        yield* gpu.files.mkdir("/data")
+        yield* pro.files.mkdir("/srv")
+        yield* gpu.files.write("/data/a.bin", bytes("weights"))
+
+        yield* run(registry, `return await tools.machine.copy({ from: "gpu:/data/a.bin", to: "pro:/srv/a.bin" })`)
+        expect(text((yield* pro.files.read("/srv/a.bin")).bytes)).toBe("weights")
+        yield* run(registry, `return await tools.machine.move({ from: "gpu:/data/a.bin", to: "pro:/srv/b.bin" })`)
+        expect(text((yield* pro.files.read("/srv/b.bin")).bytes)).toBe("weights")
+        expect(yield* gpu.files.stat("/data/a.bin").pipe(Effect.flip)).toBeInstanceOf(Environment.NotFound)
+
+        assertions.length = 0
+        expect(
+          yield* run(
+            registry,
+            `return await tools.machine.forward({ from: { machine: "pro", port: 3000 }, to: { machine: "gpu", port: 8000 } })`,
+          ),
+        ).toContain("experimental.machine_relays")
+        // Nobody is asked for a yes to what cannot be done.
+        expect(assertions).toEqual([])
+        expect(
+          [...gpu.worker.received, ...pro.worker.received].filter((message) => message.type.startsWith("peer-")),
+        ).toEqual([])
+      }).pipe(Effect.provide(graph)),
+  )
+
   on.effect("streams a transfer with a workspace through this server rather than for a peer link", () =>
     withTempDir((tmp) => {
       const work = path.join(tmp.path, "work")
@@ -389,7 +428,7 @@ describe("MachineTools", () => {
   )
 
   on.effect("streams a machine file through this server in four-megabyte chunks and leaves no temporary file", () => {
-    const work = path.join(filesystemRoot, "opencode-machine-chunks")
+    const work = path.join(filesystemRoot, "openrho-machine-chunks")
     const base = Environment.make(Environment.localID, Environment.makeMemoryDriver(), { local: true })
     const writes: Array<{ readonly op: "write" | "append"; readonly bytes: number }> = []
     const environment = {
@@ -431,7 +470,7 @@ describe("MachineTools", () => {
       )
       expect(writes.slice(beforeEmpty)).toEqual([{ op: "write", bytes: 0 }])
       expect((yield* environment.files.stat(path.join(work, "empty.bin"))).size).toBe(0)
-      expect((yield* environment.files.list(work)).every((entry) => !entry.name.startsWith(".opencode-copy-"))).toBe(
+      expect((yield* environment.files.list(work)).every((entry) => !entry.name.startsWith(".openrho-copy-"))).toBe(
         true,
       )
     }).pipe(Effect.provide(makeGraph({ environment, directory: work })))
@@ -583,7 +622,7 @@ describe("MachineTools", () => {
   )
 
   on.effect("leaves the destination and no temporary file behind when the stream fails", () => {
-    const work = path.join(filesystemRoot, "opencode-machine-failure")
+    const work = path.join(filesystemRoot, "openrho-machine-failure")
     const base = Environment.make(Environment.localID, Environment.makeMemoryDriver(), { local: true })
     const source = path.join(work, "big.bin")
     const environment = {
@@ -660,7 +699,7 @@ describe("MachineTools", () => {
   on.effect(
     "waits for an in-flight write or append to settle before removing the temporary file on interruption",
     () => {
-      const work = path.join(filesystemRoot, "opencode-machine-interrupt")
+      const work = path.join(filesystemRoot, "openrho-machine-interrupt")
       const base = Environment.make(Environment.localID, Environment.makeMemoryDriver(), { local: true })
       return Effect.gen(function* () {
         for (const stage of ["write", "append"] as const) {
@@ -672,7 +711,7 @@ describe("MachineTools", () => {
             files: {
               ...base.files,
               write: (file: string, chunk: Uint8Array) =>
-                stage === "write" && file.includes(".opencode-copy-")
+                stage === "write" && file.includes(".openrho-copy-")
                   ? Deferred.succeed(entered, undefined).pipe(
                       Effect.andThen(Deferred.await(release)),
                       Effect.andThen(base.files.write(file, chunk)),
@@ -680,7 +719,7 @@ describe("MachineTools", () => {
                     )
                   : base.files.write(file, chunk),
               append: (file: string, chunk: Uint8Array) =>
-                stage === "append" && file.includes(".opencode-copy-")
+                stage === "append" && file.includes(".openrho-copy-")
                   ? Deferred.succeed(entered, undefined).pipe(
                       Effect.andThen(Deferred.await(release)),
                       Effect.andThen(base.files.append(file, chunk)),
@@ -691,7 +730,7 @@ describe("MachineTools", () => {
                 base.files.remove(file).pipe(
                   Effect.tap(() =>
                     Effect.sync(() => {
-                      if (file.includes(".opencode-copy-")) order.push("remove")
+                      if (file.includes(".openrho-copy-")) order.push("remove")
                     }),
                   ),
                 ),
@@ -718,7 +757,7 @@ describe("MachineTools", () => {
             expect(order).toEqual([`${stage}-done`, "remove"])
             expect(text((yield* environment.files.read(dest)).bytes)).toBe("keep")
             expect(
-              (yield* environment.files.list(work)).every((entry) => !entry.name.startsWith(".opencode-copy-")),
+              (yield* environment.files.list(work)).every((entry) => !entry.name.startsWith(".openrho-copy-")),
             ).toBe(true)
           }).pipe(Effect.provide(makeGraph({ environment, directory: work })))
         }
@@ -815,7 +854,7 @@ describe("MachineTools", () => {
   }
 
   on.effect("uses 64 KiB chunks and home-global serialization when copying to relayed Iroh machines", () => {
-    const work = path.join(filesystemRoot, "opencode-machine-relay-governor")
+    const work = path.join(filesystemRoot, "openrho-machine-relay-governor")
     const base = Environment.make(Environment.localID, Environment.makeMemoryDriver(), { local: true })
     const source = path.join(work, "payload.bin")
     const proChunkRead = Deferred.makeUnsafe<void>()
@@ -884,7 +923,7 @@ describe("MachineTools", () => {
 
   on.effect("uses 256 KiB chunks and allows concurrent relayed uploads when custom relays are configured", () =>
     expectConcurrentUploads({
-      dir: "opencode-machine-custom-relay-copy",
+      dir: "openrho-machine-custom-relay-copy",
       payloadBytes: 300_000,
       customRelays: true,
       firstDescribe: relayedDescribe(40),
@@ -894,7 +933,7 @@ describe("MachineTools", () => {
   )
 
   on.effect("uses 64 KiB chunks when copying from a relayed Iroh source to this server", () => {
-    const work = path.join(filesystemRoot, "opencode-machine-relayed-source-copy")
+    const work = path.join(filesystemRoot, "openrho-machine-relayed-source-copy")
     const base = Environment.make(Environment.localID, Environment.makeMemoryDriver(), { local: true })
     const localWrites: number[] = []
     const environment = {
@@ -916,7 +955,7 @@ describe("MachineTools", () => {
       const payload = makePayload(150_000)
       const registry = yield* setup("machines")
       const machines = yield* Machines.Service
-      const gpu = yield* paired(machines, "gpu", makePeers(), { describe: relayedDescribe(180) })
+      const gpu = yield* paired(machines, "gpu", undefined, { describe: relayedDescribe(180) })
       yield* gpu.files.mkdir("/src")
       yield* gpu.files.write("/src/payload.bin", payload)
 
@@ -939,7 +978,7 @@ describe("MachineTools", () => {
 
   on.effect("keeps 4 MiB chunks and parallel copies untouched on direct Iroh and WebSocket links", () =>
     expectConcurrentUploads({
-      dir: "opencode-machine-direct-copy",
+      dir: "openrho-machine-direct-copy",
       payloadBytes: 150_000,
       firstDescribe: () => ({ type: "iroh", route: { path: "direct", rtt: 12 } }),
       secondDescribe: () => ({ type: "websocket" }),
@@ -948,7 +987,7 @@ describe("MachineTools", () => {
   )
 
   on.effect("re-evaluates chunkBytes per chunk when a link switches between relayed and direct mid-copy", () => {
-    const work = path.join(filesystemRoot, "opencode-machine-relay-failover-copy")
+    const work = path.join(filesystemRoot, "openrho-machine-relay-failover-copy")
     const base = Environment.make(Environment.localID, Environment.makeMemoryDriver(), { local: true })
     const source = path.join(work, "payload.bin")
     let pathMode: "relayed" | "direct" = "relayed"
@@ -988,7 +1027,7 @@ describe("MachineTools", () => {
   })
 
   on.effect("shrinks readAhead chunks when a direct download fails over to relayed mid-copy", () => {
-    const work = path.join(filesystemRoot, "opencode-machine-download-failover-copy")
+    const work = path.join(filesystemRoot, "openrho-machine-download-failover-copy")
     const base = Environment.make(Environment.localID, Environment.makeMemoryDriver(), { local: true })
     let pathMode: "relayed" | "direct" = "direct"
     const writtenChunks: number[] = []

@@ -14,14 +14,14 @@ import { randomBytes } from "node:crypto"
 import { mkdtempSync, rmSync } from "node:fs"
 import os from "node:os"
 import { $ } from "bun"
-import { Identity } from "@opencode/core/machine/identity"
-import { Machine } from "@opencode/core/machine/index"
-import { Join } from "@opencode/core/machine/join"
-import { Link } from "@opencode/core/machine/link"
-import { WorkerClient } from "@opencode/core/machine/worker-client"
-import { Info, Invite } from "@opencode/schema/machine"
+import { Identity } from "@openrho/core/machine/identity"
+import { Machine } from "@openrho/core/machine/index"
+import { Join } from "@openrho/core/machine/join"
+import { Link } from "@openrho/core/machine/link"
+import { WorkerClient } from "@openrho/core/machine/worker-client"
+import { Info, Invite } from "@openrho/schema/machine"
 import { Effect, Option, Schema, Stream } from "effect"
-import { Environment } from "@opencode/core/environment/index"
+import { Environment } from "@openrho/core/environment/index"
 import { makeWorker } from "../../core/test/fixture/machine-worker"
 
 // The wrangler the SDK's package check deploys with (packages/sdk/script/verify-package.ts).
@@ -39,7 +39,7 @@ async function run(directory: string) {
   await Bun.write(
     path.join(directory, "wrangler.jsonc"),
     JSON.stringify({
-      name: "opencode-workerd-machine-link",
+      name: "openrho-workerd-machine-link",
       main: path.join(import.meta.dir, "workerd-machine-link.worker.ts"),
       compatibility_date: "2026-07-15",
       compatibility_flags: ["nodejs_compat"],
@@ -174,7 +174,7 @@ async function checks(fetch: Fetch) {
 }
 
 /**
- * A worker joins over a real WebSocket, as `opencode-worker` does: the invitation from the machine routes, `Link.connect`
+ * A worker joins over a real WebSocket, as `openrho-worker` does: the invitation from the machine routes, `Link.connect`
  * with the join secret, and a hello listing a process the home never started, which the home answers by killing and
  * releasing it. That answer is the home's frames reaching the worker; the machine list showing it online over a
  * WebSocket is the worker's hello reaching the home. Closing the socket takes it offline.
@@ -354,7 +354,7 @@ function expect(name: string, actual: unknown, expected: unknown, log = true) {
   if (log) console.log(`  ok: ${name}`)
 }
 
-const directory = mkdtempSync(path.join(os.tmpdir(), "opencode-workerd-machine-link-"))
+const directory = mkdtempSync(path.join(os.tmpdir(), "openrho-workerd-machine-link-"))
 try {
   await run(directory)
 } finally {

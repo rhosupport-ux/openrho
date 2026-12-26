@@ -1,20 +1,20 @@
 import { describe, expect } from "bun:test"
-import { Money } from "@opencode/schema/money"
-import { Document, Info, type Entry } from "@opencode/schema/config"
+import { Money } from "@openrho/schema/money"
+import { Document, Info, type Entry } from "@openrho/schema/config"
 import { Effect, Schema } from "effect"
-import { Config } from "@opencode/core/config"
-import { ConfigProviderPlugin } from "@opencode/core/config/plugin/provider"
-import { ConfigNormalize } from "@opencode/core/config/normalize"
-import { Integration } from "@opencode/core/integration"
-import { Model } from "@opencode/core/model"
-import { ModelResolver } from "@opencode/core/model-resolver"
-import { Plugin } from "@opencode/core/plugin"
-import { PluginHost } from "@opencode/core/plugin/host"
-import { AzurePlugin } from "@opencode/core/plugin/provider/azure"
-import { OpenAIPlugin } from "@opencode/core/plugin/provider/openai"
-import { PromptCacheKeyPlugin } from "@opencode/core/plugin/provider/prompt-cache-key"
-import { XAIPlugin } from "@opencode/core/plugin/provider/xai"
-import { Provider } from "@opencode/core/provider"
+import { Config } from "@openrho/core/config"
+import { ConfigProviderPlugin } from "@openrho/core/config/plugin/provider"
+import { ConfigNormalize } from "@openrho/core/config/normalize"
+import { Integration } from "@openrho/core/integration"
+import { Model } from "@openrho/core/model"
+import { ModelResolver } from "@openrho/core/model-resolver"
+import { Plugin } from "@openrho/core/plugin"
+import { PluginHost } from "@openrho/core/plugin/host"
+import { AzurePlugin } from "@openrho/core/plugin/provider/azure"
+import { OpenAIPlugin } from "@openrho/core/plugin/provider/openai"
+import { PromptCacheKeyPlugin } from "@openrho/core/plugin/provider/prompt-cache-key"
+import { XAIPlugin } from "@openrho/core/plugin/provider/xai"
+import { Provider } from "@openrho/core/provider"
 import { withEnv } from "../fixture/env"
 import { testEffect } from "../lib/effect"
 import { PluginTestLayer } from "../plugin/fixture"
@@ -34,6 +34,10 @@ function required<T>(value: T | undefined): T {
 
 const decode = Schema.decodeUnknownSync(Info)
 
+// The two scopes saved settings name our model packages by. In pieces: the own-name rename must leave them as written.
+const released = ["@open", "code/ai"].join("")
+const earlier = ["@open", "code-ai/ai"].join("")
+
 describe("ConfigProviderPlugin.Plugin", () => {
   it.effect("inherits the provider compaction setting with model overrides and rejects unsupported routes", () =>
     Effect.gen(function* () {
@@ -45,18 +49,18 @@ describe("ConfigProviderPlugin.Plugin", () => {
           info: decode({
             providers: {
               custom: {
-                package: "@opencode/ai/providers/openai/responses",
+                package: "@openrho/ai/providers/openai/responses",
                 settings: { compaction: { type: "native" } },
                 models: {
                   native: {},
                   local: {
                     settings: { compaction: { type: "summary" } },
-                    package: "@opencode/ai/providers/openai/chat",
+                    package: "@openrho/ai/providers/openai/chat",
                   },
-                  unsupported: { package: "@opencode/ai/providers/openai/chat" },
+                  unsupported: { package: "@openrho/ai/providers/openai/chat" },
                 },
               },
-              default: { package: "@opencode/ai/providers/openai/chat", models: { chat: {} } },
+              default: { package: "@openrho/ai/providers/openai/chat", models: { chat: {} } },
             },
           }),
         }),
@@ -86,7 +90,7 @@ describe("ConfigProviderPlugin.Plugin", () => {
       const providerID = Provider.ID.make("proxy")
       yield* providers.transform((editor) => {
         editor.update(providerID, (provider) => {
-          provider.package = "@opencode/ai/providers/openai/chat"
+          provider.package = "@openrho/ai/providers/openai/chat"
         })
         editor.models.update(providerID, Model.ID.make("catalog"), () => {})
       })
@@ -141,7 +145,7 @@ describe("ConfigProviderPlugin.Plugin", () => {
       const providerID = Provider.ID.make("venice")
       yield* providers.transform((editor) => {
         editor.update(providerID, (provider) => {
-          provider.package = "@opencode/ai/providers/openai-compatible"
+          provider.package = "@openrho/ai/providers/openai-compatible"
         })
         editor.models.update(providerID, Model.ID.make("chat"), () => {})
         editor.models.update(providerID, Model.ID.make("keyed"), () => {})
@@ -182,7 +186,7 @@ describe("ConfigProviderPlugin.Plugin", () => {
           info: decode({
             providers: {
               litellm: {
-                package: "@opencode/ai/providers/openai-compatible",
+                package: "@openrho/ai/providers/openai-compatible",
                 settings: { baseURL: "https://litellm.test/v1" },
                 compatibility: { cacheFormat: "anthropic" },
                 models: { "claude-sonnet-5": {} },
@@ -205,7 +209,7 @@ describe("ConfigProviderPlugin.Plugin", () => {
       const providerID = Provider.ID.make("proxy")
       yield* providers.transform((editor) => {
         editor.update(providerID, (provider) => {
-          provider.package = "@opencode/ai/providers/openai/chat"
+          provider.package = "@openrho/ai/providers/openai/chat"
         })
         editor.models.update(providerID, Model.ID.make("catalog"), (model) => {
           model.compatibility = { maxTokensField: "max_tokens" }
@@ -248,7 +252,7 @@ describe("ConfigProviderPlugin.Plugin", () => {
       const providerID = Provider.ID.make("strict")
       yield* providers.transform((editor) => {
         editor.update(providerID, (provider) => {
-          provider.package = "@opencode/ai/providers/openai-compatible"
+          provider.package = "@openrho/ai/providers/openai-compatible"
           provider.settings = { baseURL: "https://strict.test/v1" }
         })
         editor.models.update(providerID, Model.ID.make("catalog"), () => {})
@@ -276,7 +280,7 @@ describe("ConfigProviderPlugin.Plugin", () => {
           info: decode({
             providers: {
               custom: {
-                package: "@opencode/ai/providers/openai/responses",
+                package: "@openrho/ai/providers/openai/responses",
                 settings: { transport: "http", timeout: 100, chunkTimeout: 200, shared: "provider" },
                 models: {
                   inherited: {
@@ -284,7 +288,7 @@ describe("ConfigProviderPlugin.Plugin", () => {
                   },
                 },
               },
-              default: { package: "@opencode/ai/providers/openai/responses", models: { untouched: {} } },
+              default: { package: "@openrho/ai/providers/openai/responses", models: { untouched: {} } },
             },
           }),
         }),
@@ -298,10 +302,10 @@ describe("ConfigProviderPlugin.Plugin", () => {
   )
 
   for (const builtin of [
-    { id: "openai", model: "gpt-5.6-sol", package: "@opencode/ai/providers/openai/responses", plugin: OpenAIPlugin },
-    { id: "xai", model: "grok-4.6", package: "@opencode/ai/providers/xai", plugin: XAIPlugin },
-    { id: "azure", model: "gpt-5.6-sol", package: "@opencode/ai/providers/azure/responses", plugin: AzurePlugin },
-    { id: "custom-azure", model: "deployment", package: "@opencode/ai/providers/azure/responses", plugin: AzurePlugin },
+    { id: "openai", model: "gpt-5.6-sol", package: "@openrho/ai/providers/openai/responses", plugin: OpenAIPlugin },
+    { id: "xai", model: "grok-4.6", package: "@openrho/ai/providers/xai", plugin: XAIPlugin },
+    { id: "azure", model: "gpt-5.6-sol", package: "@openrho/ai/providers/azure/responses", plugin: AzurePlugin },
+    { id: "custom-azure", model: "deployment", package: "@openrho/ai/providers/azure/responses", plugin: AzurePlugin },
   ]) {
     it.live(`configured provider transport overrides ${builtin.id} defaults`, () =>
       Effect.gen(function* () {
@@ -370,6 +374,55 @@ describe("ConfigProviderPlugin.Plugin", () => {
     }),
   )
 
+  it.effect("adds a named model to a listed provider without changing it or switching it on", () =>
+    Effect.gen(function* () {
+      const providers = yield* Provider.Service
+      const models = yield* Model.Service
+      const providerID = Provider.ID.make("listed")
+      yield* providers.transform((editor) =>
+        editor.update(providerID, (provider) => {
+          provider.activation = "auto"
+          provider.package = "aisdk:@ai-sdk/openai-compatible"
+          provider.settings = { baseURL: "https://listed.example/v1" }
+        }),
+      )
+
+      const before = structuredClone(required(yield* providers.get(providerID)))
+
+      yield* addPlugin([
+        new Document({ type: "document", info: decode({ providers: { listed: { models: { "z-ai/glm:free": {} } } } }) }),
+      ])
+
+      const provider = required(yield* providers.get(providerID))
+      expect(provider).toEqual(before)
+      expect(provider.activation).toBe("auto")
+      const model = required(yield* models.get(providerID, Model.ID.make("z-ai/glm:free")))
+      expect(model.capabilities.tools).toBe(true)
+      expect(model.enabled).toBe(true)
+    }),
+  )
+
+  it.effect("switches a provider on for an entry that says more than a model's name", () =>
+    Effect.gen(function* () {
+      const providers = yield* Provider.Service
+      const providerID = Provider.ID.make("listed")
+      yield* providers.transform((editor) =>
+        editor.update(providerID, (provider) => {
+          provider.activation = "auto"
+        }),
+      )
+
+      yield* addPlugin([
+        new Document({
+          type: "document",
+          info: decode({ providers: { listed: { models: { chat: { name: "Chat" } } } } }),
+        }),
+      ])
+
+      expect(required(yield* providers.get(providerID)).activation).toBe("enabled")
+    }),
+  )
+
   it.effect("defaults custom model metadata", () =>
     Effect.gen(function* () {
       const models = yield* Model.Service
@@ -393,7 +446,7 @@ describe("ConfigProviderPlugin.Plugin", () => {
 
       const model = required(yield* models.get(providerID, modelID))
       expect(model.capabilities).toEqual({ tools: true, input: ["text", "image"], output: ["text"] })
-      expect(model.limit).toEqual({ context: 200_000, output: 32_000 })
+      expect(model.limit).toEqual({ context: 0, output: 0 })
     }),
   )
 
@@ -681,16 +734,16 @@ describe("ConfigProviderPlugin.Plugin", () => {
     {
       name: "built-in provider routes",
       legacy: {
-        npm: "@opencode/ai/providers/google-vertex",
+        npm: `${released}/providers/google-vertex`,
         options: { project: "my-project", location: "europe-west4" },
         models: {
-          chat: { provider: { npm: "@opencode-ai/ai/providers/google-vertex/mistral" } },
+          chat: { provider: { npm: `${earlier}/providers/google-vertex/mistral` } },
         },
       },
       native: {
-        package: "@opencode/ai/providers/google-vertex",
+        package: "@openrho/ai/providers/google-vertex",
         settings: { project: "my-project", location: "europe-west4" },
-        models: { chat: { package: "@opencode/ai/providers/google-vertex/mistral" } },
+        models: { chat: { package: "@openrho/ai/providers/google-vertex/mistral" } },
       },
     },
     {
@@ -836,7 +889,7 @@ describe("ConfigProviderPlugin.Plugin", () => {
       ])
 
       const model = required(yield* models.get(Provider.ID.make("custom"), Model.ID.make("claude")))
-      expect(model.package).toBe("@opencode/ai/providers/anthropic")
+      expect(model.package).toBe("@openrho/ai/providers/anthropic")
       expect(model.variants.map((variant) => variant.id)).toEqual([
         Model.VariantID.make("low"),
         Model.VariantID.make("medium"),
@@ -906,7 +959,7 @@ describe("ConfigProviderPlugin.Plugin", () => {
       const modelID = Model.ID.make("anthropic.claude-opus-5-5")
       yield* providers.transform((editor) => {
         editor.models.update(providerID, modelID, (model) => {
-          model.package = "@opencode/ai/providers/amazon-bedrock"
+          model.package = "@openrho/ai/providers/amazon-bedrock"
           model.variants = [
             {
               id: Model.VariantID.make("high"),
@@ -920,14 +973,14 @@ describe("ConfigProviderPlugin.Plugin", () => {
           type: "document",
           info: decode({
             providers: {
-              bedrock: { models: { [modelID]: { package: "@opencode/ai/providers/amazon-bedrock/mantle" } } },
+              bedrock: { models: { [modelID]: { package: "@openrho/ai/providers/amazon-bedrock/mantle" } } },
             },
           }),
         }),
       ])
 
       const model = required(yield* models.get(providerID, modelID))
-      expect(model.package).toBe("@opencode/ai/providers/amazon-bedrock/mantle/messages")
+      expect(model.package).toBe("@openrho/ai/providers/amazon-bedrock/mantle/messages")
       expect(model.variants.find((variant) => variant.id === "high")).toEqual({
         id: Model.VariantID.make("high"),
         settings: { effort: "high", thinking: { type: "adaptive", display: "summarized" } },
@@ -943,7 +996,7 @@ describe("ConfigProviderPlugin.Plugin", () => {
       const modelID = Model.ID.make("anthropic.claude-plain")
       yield* providers.transform((editor) => {
         editor.models.update(providerID, modelID, (model) => {
-          model.package = "@opencode/ai/providers/amazon-bedrock"
+          model.package = "@openrho/ai/providers/amazon-bedrock"
         })
       })
       yield* addPlugin([
@@ -951,7 +1004,7 @@ describe("ConfigProviderPlugin.Plugin", () => {
           type: "document",
           info: decode({
             providers: {
-              bedrock: { models: { [modelID]: { package: "@opencode/ai/providers/amazon-bedrock/mantle" } } },
+              bedrock: { models: { [modelID]: { package: "@openrho/ai/providers/amazon-bedrock/mantle" } } },
             },
           }),
         }),
@@ -1017,16 +1070,16 @@ describe("ConfigProviderPlugin.Plugin", () => {
         },
       ])
       const gpt = required(yield* models.get(providerID, Model.ID.make("gpt")))
-      expect(gpt.package).toBe("@opencode/ai/providers/openai")
+      expect(gpt.package).toBe("@openrho/ai/providers/openai")
       expect(gpt.variants).toEqual(effort.variants)
       const claude = required(yield* models.get(providerID, Model.ID.make("claude-sonnet-4-5")))
-      expect(claude.package).toBe("@opencode/ai/providers/anthropic")
+      expect(claude.package).toBe("@openrho/ai/providers/anthropic")
       expect(claude.variants).toEqual([
         { id: Model.VariantID.make("high"), settings: { thinking: { type: "enabled", budgetTokens: 16_000 } } },
         { id: Model.VariantID.make("max"), settings: { thinking: { type: "enabled", budgetTokens: 31_999 } } },
       ])
       const gemini = required(yield* models.get(providerID, Model.ID.make("gemini-3.1-pro")))
-      expect(gemini.package).toBe("@opencode/ai/providers/google")
+      expect(gemini.package).toBe("@openrho/ai/providers/google")
       expect(gemini.variants).toEqual([
         {
           id: Model.VariantID.make("low"),
@@ -1038,7 +1091,7 @@ describe("ConfigProviderPlugin.Plugin", () => {
         },
       ])
       const magistral = required(yield* models.get(providerID, Model.ID.make("magistral-medium")))
-      expect(magistral.package).toBe("@opencode/ai/providers/mistral")
+      expect(magistral.package).toBe("@openrho/ai/providers/mistral")
       expect(magistral.variants).toEqual([
         { id: Model.VariantID.make("low"), settings: { reasoningEffort: "low" } },
         { id: Model.VariantID.make("high"), settings: { reasoningEffort: "high" } },
@@ -1089,9 +1142,9 @@ describe("ConfigProviderPlugin.Plugin", () => {
           type: "document",
           info: decode({
             providers: {
-              opencode: {
+              [providerID]: {
                 package: "aisdk:@ai-sdk/openai",
-                settings: { baseURL: "https://opencode.test/v1" },
+                settings: { baseURL: "https://openrho.test/v1" },
                 models: {
                   "alpha-gpt-next": {
                     variants: [
@@ -1138,9 +1191,9 @@ describe("ConfigProviderPlugin.Plugin", () => {
           type: "document",
           info: decode({
             providers: {
-              opencode: {
+              [providerID]: {
                 package: "aisdk:@ai-sdk/openai",
-                settings: { baseURL: "https://opencode.test/v1" },
+                settings: { baseURL: "https://openrho.test/v1" },
               },
             },
           }),
@@ -1149,7 +1202,7 @@ describe("ConfigProviderPlugin.Plugin", () => {
           type: "document",
           info: decode({
             providers: {
-              opencode: {
+              [providerID]: {
                 models: {
                   "alpha-gpt-next": {
                     variants: [{ id: "high", body: { reasoningEffort: "high" } }],

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { Content } from "@opencode/schema/tool"
+import { Content } from "@openrho/schema/tool"
 import { Effect, Schema, Stream } from "effect"
 import { ai, LanguageModel, StreamEvent, ToolCallPart, ToolOutput } from "../src/effect.js"
 import { LLMResponse } from "../src/schema/index.js"

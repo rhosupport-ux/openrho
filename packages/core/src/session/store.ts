@@ -1,21 +1,23 @@
 export * as SessionStore from "./store.js"
 
-import { and, asc, desc, eq, gt, isNotNull, isNull, lt, notInArray, or, sql, type SQL } from "drizzle-orm"
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, notInArray, or, sql, type SQL } from "drizzle-orm"
 import { Context, Effect, Layer, Option, Schema } from "effect"
-import { Model } from "@opencode/schema/model"
-import { Project } from "@opencode/schema/project"
-import { Workspace } from "@opencode/schema/workspace"
-import { AbsolutePath, PositiveInt, RelativePath } from "@opencode/schema/schema"
+import { Model } from "@openrho/schema/model"
+import { Project } from "@openrho/schema/project"
+import { Workspace } from "@openrho/schema/workspace"
+import { AbsolutePath, PositiveInt, RelativePath } from "@openrho/schema/schema"
 import { Database } from "../database/database.js"
-import { makeGlobalNode } from "@opencode/util/effect/app-node"
+import { makeGlobalNode } from "@openrho/util/effect/app-node"
 import { SessionHistory } from "./history.js"
 import { MessageDecodeError } from "./error.js"
 import { SessionMessage } from "./message.js"
-import { Session } from "@opencode/schema/session"
+import { Session } from "@openrho/schema/session"
 import { SessionMessageTable, SessionTable } from "./sql.js"
 import { SessionInbox } from "./inbox.js"
 import { fromRow } from "./info.js"
+import { ASKED } from "@openrho/schema/rho-asked"
 import { LiveText } from "./runner/live-text.js"
+import { SessionLetter } from "./letter.js"
 import { LiveToolMetadata } from "./runner/live-tool-metadata.js"
 
 const ListInputBase = {
@@ -58,10 +60,16 @@ export type MessagesInput = {
 export interface Interface {
   readonly get: (sessionID: Session.ID) => Effect.Effect<Session.Info | undefined>
   readonly list: (input?: ListInput) => Effect.Effect<Session.Info[]>
+  /** The Sessions that follow this one's words: its letter was the last to reach them. */
+  readonly followers: (sessionID: Session.ID) => Effect.Effect<Session.Info[]>
   readonly messages: (input: MessagesInput) => Effect.Effect<SessionMessage.Info[], MessageDecodeError>
   readonly context: (sessionID: Session.ID) => Effect.Effect<SessionMessage.Info[], MessageDecodeError>
   /** The model the Session's latest assistant message ran on, read without loading the message. */
   readonly lastModel: (sessionID: Session.ID) => Effect.Effect<Model.Ref | undefined>
+  /** The newest message anyone put into the Session (not the agent's own), with a prompt's mark of where it was typed. */
+  readonly lastInput: (
+    sessionID: Session.ID,
+  ) => Effect.Effect<{ readonly type: string; readonly asked: string | null; readonly created: number } | undefined>
   /**
    * The newest completed, error-free assistant message above the sequence
    * bound. Reads newest-first in pages so a long run of incomplete steps does
@@ -102,9 +110,24 @@ export interface Interface {
    * total — or undefined when the Session no longer exists.
    */
   readonly countResume: (sessionID: Session.ID) => Effect.Effect<number | undefined>
+  /** The move that holds this Session here, when it works on another computer; see keep-running/chats.ts. */
+  readonly away: (sessionID: Session.ID) => Effect.Effect<Away | undefined>
+  /** Marks Sessions nobody holds yet, and answers which of them this move holds now. */
+  readonly hold: (sessionIDs: readonly Session.ID[], away: Away) => Effect.Effect<readonly Session.ID[]>
+  /** Notes that the Sessions this move holds here are old copies now. */
+  readonly over: (move: string) => Effect.Effect<void>
+  /** Takes the marks of one move off, and answers from which Sessions. */
+  readonly letGo: (move: string) => Effect.Effect<readonly Session.ID[]>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/SessionStore") {}
+export type Away = {
+  readonly move: string
+  readonly to: string
+  /** It went back, or never began here: what lies here is an old copy, and may be deleted. */
+  readonly over?: boolean
+}
+
+export class Service extends Context.Service<Service, Interface>()("@openrho/SessionStore") {}
 
 const decodeModelRef = Schema.decodeUnknownOption(Schema.fromJsonString(Model.Ref))
 
@@ -156,6 +179,11 @@ const layer = Layer.effect(
       get: Effect.fnUntraced(function* (sessionID) {
         const row = yield* db.select().from(SessionTable).where(eq(SessionTable.id, sessionID)).get().pipe(Effect.orDie)
         return row ? fromRow(row) : undefined
+      }),
+      followers: Effect.fn("SessionStore.followers")(function* (sessionID) {
+        const from = sql`json_extract(${SessionTable.metadata}, ${`$."${SessionLetter.fromKey}".sessionID`})`
+        const rows = yield* db.select().from(SessionTable).where(eq(from, sessionID)).all().pipe(Effect.orDie)
+        return rows.map(fromRow)
       }),
       list: Effect.fn("SessionStore.list")(function* (input = {}) {
         const direction = input.anchor?.direction ?? "next"
@@ -222,6 +250,25 @@ const layer = Layer.effect(
           .pipe(Effect.orDie)
         return row?.model ? Option.getOrUndefined(decodeModelRef(row.model)) : undefined
       }),
+      lastInput: Effect.fn("SessionStore.lastInput")(function* (sessionID) {
+        return yield* db
+          .select({
+            type: SessionMessageTable.type,
+            asked: sql<string | null>`json_extract(${SessionMessageTable.data}, ${`$.metadata."${ASKED}"`})`,
+            created: sql<number>`json_extract(${SessionMessageTable.data}, '$.time.created')`,
+          })
+          .from(SessionMessageTable)
+          .where(
+            and(
+              eq(SessionMessageTable.session_id, sessionID),
+              inArray(SessionMessageTable.type, ["user", "synthetic", "skill", "shell"]),
+            ),
+          )
+          .orderBy(desc(SessionMessageTable.seq))
+          .limit(1)
+          .get()
+          .pipe(Effect.orDie)
+      }),
       lastAssistantAfter: Effect.fn("SessionStore.lastAssistantAfter")(function* (input) {
         let cursorSeq: number | undefined
         while (true) {
@@ -259,6 +306,52 @@ const layer = Layer.effect(
         if (!row) return undefined
         const [message] = yield* SessionHistory.decodeMessageRowsWithRefs(db, [row]).pipe(Effect.orDie)
         return message && { sessionID: row.session_id, message: LiveText.overlay(LiveToolMetadata.overlay(message)) }
+      }),
+      away: Effect.fn("SessionStore.away")(function* (sessionID) {
+        const row = yield* db
+          .select({ away: SessionTable.away })
+          .from(SessionTable)
+          .where(eq(SessionTable.id, sessionID))
+          .get()
+          .pipe(Effect.orDie)
+        return row?.away ?? undefined
+      }),
+      hold: Effect.fn("SessionStore.hold")(function* (sessionIDs, away) {
+        const mine = inArray(SessionTable.id, [...sessionIDs])
+        yield* db
+          .update(SessionTable)
+          .set({ away, time_updated: sql`${SessionTable.time_updated}` })
+          .where(and(mine, isNull(SessionTable.away)))
+          .run()
+          .pipe(Effect.orDie)
+        const rows = yield* db
+          .select({ id: SessionTable.id })
+          .from(SessionTable)
+          .where(and(mine, sql`json_extract(${SessionTable.away}, '$.move') = ${away.move}`))
+          .all()
+          .pipe(Effect.orDie)
+        return rows.map((row) => row.id)
+      }),
+      over: Effect.fn("SessionStore.over")(function* (move) {
+        yield* db
+          .update(SessionTable)
+          .set({
+            away: sql`json_set(${SessionTable.away}, '$.over', json('true'))`,
+            time_updated: sql`${SessionTable.time_updated}`,
+          })
+          .where(sql`json_extract(${SessionTable.away}, '$.move') = ${move}`)
+          .run()
+          .pipe(Effect.orDie)
+      }),
+      letGo: Effect.fn("SessionStore.letGo")(function* (move) {
+        const rows = yield* db
+          .update(SessionTable)
+          .set({ away: null, time_updated: sql`${SessionTable.time_updated}` })
+          .where(sql`json_extract(${SessionTable.away}, '$.move') = ${move}`)
+          .returning({ id: SessionTable.id })
+          .all()
+          .pipe(Effect.orDie)
+        return rows.map((row) => row.id)
       }),
       listSuspended: Effect.fn("SessionStore.listSuspended")(function* () {
         return yield* db

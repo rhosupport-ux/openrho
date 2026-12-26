@@ -1,6 +1,6 @@
-import { Browser } from "@opencode/plugin-browser/rpc"
+import { Browser } from "@openrho/plugin-browser/rpc"
 import { Schema } from "effect"
-import { Ipc } from "@opencode/plugin/gui"
+import { Ipc } from "@openrho/plugin/gui"
 import { devices, previewScales } from "./viewport-presets"
 
 const text = (maximum: number) => Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(maximum))
@@ -106,6 +106,26 @@ export const SIGN_IN_TEXT_MAX = 1_024
  * - `auth`: a site asks for a user name and password; `failed` when it refused the last ones.
  * - `system`: the system's privacy settings blocked a device the user allowed.
  */
+/**
+ * What a tab asks about saved passwords: to fill a sign-in (`fill`), to keep one just sent (`save`, `update`), or to
+ * sign in for the agent, which never gets it (`agent`). It names the site and the accounts, never a password.
+ */
+export const PasswordAsk = Schema.Struct({
+  type: Schema.Literals(["fill", "save", "update", "agent"]),
+  host: text(300),
+  accounts: Schema.Array(detail(1_024)),
+})
+
+export type PasswordAsk = typeof PasswordAsk.Type
+
+export const PasswordChoice = Schema.Struct({
+  choice: Schema.Literals(["yes", "always", "no", "never"]),
+  /** Which of the accounts it named. */
+  account: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+})
+
+export type PasswordChoice = typeof PasswordChoice.Type
+
 export const PromptView = Schema.Struct({
   id: Schema.Int,
   /** How many times the page asked for what shows: a repeat shows it anew, so its input protection starts over. */
@@ -139,6 +159,7 @@ export const PromptView = Schema.Struct({
       device: Schema.Literals(["camera", "microphone"]),
       platform: Schema.Literals(["darwin", "win32", "other"]),
     }),
+    Schema.Struct({ kind: Schema.Literal("password"), ...PasswordAsk.fields }),
   ]),
 })
 
@@ -162,6 +183,7 @@ const PromptAnswer = Schema.Union([
     remember: Schema.Boolean,
   }),
   Schema.Struct({ kind: Schema.Literal("auth"), username: detail(SIGN_IN_TEXT_MAX), password: detail(SIGN_IN_TEXT_MAX) }),
+  Schema.Struct({ kind: Schema.Literal("password"), ...PasswordChoice.fields }),
   Schema.Struct({ kind: Schema.Literal("dismiss") }),
 ])
 

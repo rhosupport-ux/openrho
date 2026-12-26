@@ -6,8 +6,8 @@
  */
 export * as WriteTool from "./write.js"
 
-import type { Context } from "@opencode/plugin/effect/plugin"
-import { ToolFailure } from "@opencode/ai/effect"
+import type { Context } from "@openrho/plugin/effect/plugin"
+import { ToolFailure } from "@openrho/ai/effect"
 import { Effect, Schema } from "effect"
 import { FileWrite } from "../../file-write.js"
 import { Flag } from "../../flag.js"
@@ -31,7 +31,7 @@ export type Output = typeof Output.Type
 // TODO: Add LSP notification and diagnostics after LSP runtime exists.
 
 export const Plugin = {
-  id: "opencode.tool.write",
+  id: "openrho.tool.write",
   effect: Effect.fn("WriteTool.Plugin")(function* (ctx: Context) {
     const fileWrite = yield* FileWrite.Service
     const flags = yield* Flag.Service
@@ -58,7 +58,7 @@ export const Plugin = {
             fileWrite.write(input, context).pipe(
               Effect.map((written) => ({
                 output: `${written.existed ? "Wrote" : "Created"} file successfully: ${written.resource}`,
-                metadata: { file: written.resource },
+                metadata: { file: written.resource, ...(written.diff ? { files: [written.diff] } : {}) },
               })),
               Effect.mapError((error) => new ToolFailure({ message: `Unable to write ${input.path}`, error })),
             ),

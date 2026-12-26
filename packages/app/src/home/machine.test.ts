@@ -16,16 +16,16 @@ const REMOTE = ServerConnection.Key.make("https://apollo.example.test")
 
 const REPO = { id: "proj_repo", worktree: "/srv/repo" }
 
-const API = { id: "proj_api", worktree: "C:/OpenCode/api" }
+const API = { id: "proj_api", worktree: "C:/OpenRho/api" }
 
-const APP = { id: "proj_app", worktree: "C:/OpenCode/app" }
+const APP = { id: "proj_app", worktree: "C:/OpenRho/app" }
 
 const server = (key: ServerConnection.Key, input: Partial<HomeServerSnapshot> = {}): HomeServerSnapshot => ({
   key,
   failed: false,
   connected: true,
   projectsReady: true,
-  usedProjects: [],
+  projects: [],
   ...input,
 })
 
@@ -60,10 +60,7 @@ describe("home selection machine", () => {
     expect(listed.effects).toEqual([])
     expect(selectHomeSelection(listed.state)).toEqual(stored)
 
-    const ready = sync(
-      listed.state,
-      env({ stored, servers: [server(SIDECAR), server(REMOTE, { usedProjects: [REPO] })] }),
-    )
+    const ready = sync(listed.state, env({ stored, servers: [server(SIDECAR), server(REMOTE, { projects: [REPO] })] }))
 
     expect(ready.state).toMatchObject({ status: "ready", server: REMOTE, project: REPO })
     expect(ready.effects).toEqual([{ type: "worktrees.list", attempt: 1, server: REMOTE, projectID: REPO.id }])
@@ -81,7 +78,7 @@ describe("home selection machine", () => {
 
     const loaded = sync(
       early.state,
-      env({ stored: { server: REMOTE, directory: "/srv/repo" }, servers: [server(REMOTE, { usedProjects: [REPO] })] }),
+      env({ stored: { server: REMOTE, directory: "/srv/repo" }, servers: [server(REMOTE, { projects: [REPO] })] }),
     )
 
     expect(loaded.state).toMatchObject({ status: "ready", server: REMOTE, project: REPO })
@@ -107,7 +104,7 @@ describe("home selection machine", () => {
     expect(migrating.state.status).toBe("verifying")
     expect(migrating.effects).toEqual([])
 
-    const migrated = sync(migrating.state, env({ stored, servers: [server(SIDECAR, { usedProjects: [API] })] }))
+    const migrated = sync(migrating.state, env({ stored, servers: [server(SIDECAR, { projects: [API] })] }))
     expect(migrated.state).toMatchObject({ status: "ready", project: API })
     expect(migrated.effects.map((effect) => effect.type)).toEqual(["worktrees.list"])
   })
@@ -116,8 +113,8 @@ describe("home selection machine", () => {
     const result = sync(
       INITIAL_HOME_SELECTION_STATE,
       env({
-        stored: { server: SIDECAR, directory: "C:\\OpenCode\\app\\" },
-        servers: [server(SIDECAR, { usedProjects: [APP] })],
+        stored: { server: SIDECAR, directory: "C:\\OpenRho\\app\\" },
+        servers: [server(SIDECAR, { projects: [APP] })],
       }),
     )
 
@@ -129,7 +126,7 @@ describe("home selection machine", () => {
   })
 
   test("lists the selected project's worktrees once per connected span and refreshes only the current one", () => {
-    const servers = () => [server(SIDECAR, { usedProjects: [{ ...API }, { ...APP }] })]
+    const servers = () => [server(SIDECAR, { projects: [{ ...API }, { ...APP }] })]
     const stored = { server: SIDECAR, directory: API.worktree }
     const listing = settle(env({ stored, servers: servers() }))
     expect(listing.status === "ready" && listing.worktrees).toEqual({
@@ -165,12 +162,12 @@ describe("home selection machine", () => {
     // A disconnect drops the demand; the next connection lists again.
     const offline = sync(
       listed.state,
-      env({ stored, servers: [server(SIDECAR, { connected: false, usedProjects: [API] })] }),
+      env({ stored, servers: [server(SIDECAR, { connected: false, projects: [API] })] }),
     )
 
     expect(offline.state.status === "ready" && offline.state.worktrees).toEqual({ status: "idle" })
     expect(transitionHomeSelection(offline.state, { type: "worktrees.listed", attempt: 1 }).state).toBe(offline.state)
-    const online = sync(offline.state, env({ stored, servers: [server(SIDECAR, { usedProjects: [API] })] }))
+    const online = sync(offline.state, env({ stored, servers: [server(SIDECAR, { projects: [API] })] }))
     expect(online.effects).toEqual([{ type: "worktrees.list", attempt: 2, server: SIDECAR, projectID: API.id }])
   })
 
@@ -188,7 +185,7 @@ describe("home selection machine", () => {
 
   test("keeps the directory while its server is signed out, and clears it only once the server lists projects", () => {
     const stored = { server: SIDECAR, directory: API.worktree }
-    const ready = settle(env({ stored, servers: [server(SIDECAR, { connected: false, usedProjects: [API] })] }))
+    const ready = settle(env({ stored, servers: [server(SIDECAR, { connected: false, projects: [API] })] }))
 
     const signedOut = sync(
       ready,
@@ -205,8 +202,8 @@ describe("home selection machine", () => {
 
   test("toggles a used project on a working server and ignores the rest", () => {
     const servers = [
-      server(SIDECAR, { connected: false, usedProjects: [API] }),
-      server(REMOTE, { failed: true, usedProjects: [REPO] }),
+      server(SIDECAR, { connected: false, projects: [API] }),
+      server(REMOTE, { failed: true, projects: [REPO] }),
     ]
 
     const ready = settle(env({ stored: { server: SIDECAR }, servers }))
@@ -215,11 +212,11 @@ describe("home selection machine", () => {
       transitionHomeSelection(state, { type: "project.toggled", server: target, directory })
 
     expect(toggle(ready, REMOTE, REPO.worktree).state).toBe(ready)
-    expect(toggle(ready, SIDECAR, "C:/OpenCode/unused").state).toBe(ready)
+    expect(toggle(ready, SIDECAR, "C:/OpenRho/unused").state).toBe(ready)
 
     const on = toggle(ready, SIDECAR, API.worktree)
     expect(on.effects).toEqual([{ type: "selection.persist", selection: { server: SIDECAR, directory: API.worktree } }])
-    const off = toggle(on.state, SIDECAR, "C:\\OpenCode\\api\\")
+    const off = toggle(on.state, SIDECAR, "C:\\OpenRho\\api\\")
     expect(off.effects).toEqual([{ type: "selection.persist", selection: { server: SIDECAR } }])
   })
 
@@ -236,7 +233,7 @@ describe("home selection machine", () => {
     // The server reports the project before the result arrives, as the driver syncs it first.
     const listed = sync(
       adding.state,
-      env({ stored, servers: [server(SIDECAR, { connected: false, usedProjects: [API] }), server(REMOTE)] }),
+      env({ stored, servers: [server(SIDECAR, { connected: false, projects: [API] }), server(REMOTE)] }),
     )
 
     const added = transitionHomeSelection(listed.state, { type: "project.added", attempt: 1, project: API })
@@ -256,7 +253,7 @@ describe("home selection machine", () => {
   })
 
   test("adopts a selection written elsewhere, and does not echo its own writes", () => {
-    const servers = [server(SIDECAR, { connected: false, usedProjects: [API] }), server(REMOTE)]
+    const servers = [server(SIDECAR, { connected: false, projects: [API] }), server(REMOTE)]
     const first = sync(INITIAL_HOME_SELECTION_STATE, env({ stored: { server: REMOTE, directory: "/gone" }, servers }))
     expect(first.effects).toEqual([{ type: "selection.persist", selection: { server: REMOTE } }])
     expect(sync(first.state, env({ stored: { server: REMOTE }, servers })).state).toBe(first.state)
@@ -266,11 +263,31 @@ describe("home selection machine", () => {
     expect(shown.effects).toEqual([])
   })
 
+  test("a project of another computer selects, and asks for no worktrees", () => {
+    const COMPUTER = ServerConnection.Key.make("computers:7f7c8f4a-0f6a-4f2e-9b3d-2d6c1b8a9e10")
+    const STUDIO = { id: "proj_studio", worktree: "/home/studio/app" }
+    const servers = [server(SIDECAR), server(COMPUTER, { projects: [STUDIO] })]
+
+    // The directory is restored from storage: a computer offers every project it knows, not only the used ones.
+    const ready = settle(env({ stored: { server: COMPUTER, directory: STUDIO.worktree }, servers }))
+    expect(selectHomeSelection(ready)).toEqual({ server: COMPUTER, directory: STUDIO.worktree })
+    // Its worktree routes are refused by the relay, so Home does not ask for them.
+    expect(ready.status === "ready" && ready.worktrees).toEqual({ status: "idle" })
+
+    const off = transitionHomeSelection(ready, {
+      type: "project.toggled",
+      server: COMPUTER,
+      directory: STUDIO.worktree,
+    })
+    expect(selectHomeSelection(off.state)).toEqual({ server: COMPUTER })
+    expect(off.effects).toEqual([{ type: "selection.persist", selection: { server: COMPUTER } }])
+  })
+
   test("ignores everything once disposed", () => {
     const listing = settle(
       env({
         stored: { server: SIDECAR, directory: API.worktree },
-        servers: [server(SIDECAR, { usedProjects: [API] })],
+        servers: [server(SIDECAR, { projects: [API] })],
       }),
     )
 

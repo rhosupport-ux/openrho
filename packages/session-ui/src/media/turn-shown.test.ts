@@ -1,4 +1,4 @@
-import type { SessionMessageAssistant } from "@opencode/client/promise"
+import type { SessionMessageAssistant } from "@openrho/client/promise"
 import { expect, test } from "bun:test"
 import { createRoot } from "solid-js"
 import { setMediaExperimentEnabled } from "./experiment"

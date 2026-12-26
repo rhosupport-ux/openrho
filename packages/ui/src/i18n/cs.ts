@@ -228,6 +228,7 @@ export const dict = {
   "ui.tool.shell.timeout": "Vypršel časový limit příkazu",
   "ui.tool.shell.cancelled": "Příkaz byl zrušen",
   "ui.message.thought": "Myšlenka",
+  "ui.message.thoughtFor": "Myšlenka · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "Přepnuto na {{model}}",
   "ui.common.file.few": "soubory",
   "ui.common.file.many": "souboru",

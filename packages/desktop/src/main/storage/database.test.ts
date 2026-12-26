@@ -68,7 +68,7 @@ describe("database", () => {
     "moves aside a drafts.sqlite that is the CLI database (%s) without writing to it",
     (link) => {
       const root = mkdtempSync(path.join(tmpdir(), "opencode-drafts-cli-"))
-      const cli = path.join(root, "opencode.db")
+      const cli = path.join(root, "openrho.db")
       const drafts = path.join(root, "drafts.sqlite")
       const seeded = new DatabaseSync(cli)
       seeded.exec(

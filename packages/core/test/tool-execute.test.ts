@@ -1,21 +1,21 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import fs from "fs/promises"
 import path from "path"
-import { CodeModeDiffs } from "@opencode/core/codemode/diffs"
-import { CodeModeApi } from "@opencode/core/codemode/api"
-import { CodeModeTool } from "@opencode/core/codemode/tool"
-import { ai, LanguageModel } from "@opencode/ai/effect"
-import { openai } from "@opencode/ai/providers"
-import { compileRequest } from "@opencode/ai/testing"
-import { Location } from "@opencode/core/location"
-import { AbsolutePath } from "@opencode/core/schema"
-import { Permission } from "@opencode/core/permission"
-import { Tool } from "@opencode/core/tool"
-import { definition, execute } from "@opencode/core/tool/runtime"
-import { Agent } from "@opencode/schema/agent"
-import { Session } from "@opencode/schema/session"
-import { SessionMessage } from "@opencode/schema/session-message"
-import type { Info } from "@opencode/schema/tool"
+import { CodeModeDiffs } from "@openrho/core/codemode/diffs"
+import { CodeModeApi } from "@openrho/core/codemode/api"
+import { CodeModeTool } from "@openrho/core/codemode/tool"
+import { ai, LanguageModel } from "@openrho/ai/effect"
+import { openai } from "@openrho/ai/providers"
+import { compileRequest } from "@openrho/ai/testing"
+import { Location } from "@openrho/core/location"
+import { AbsolutePath } from "@openrho/core/schema"
+import { Permission } from "@openrho/core/permission"
+import { Tool } from "@openrho/core/tool"
+import { definition, execute } from "@openrho/core/tool/runtime"
+import { Agent } from "@openrho/schema/agent"
+import { Session } from "@openrho/schema/session"
+import { SessionMessage } from "@openrho/schema/session-message"
+import type { Info } from "@openrho/schema/tool"
 import { Cause, Context, Deferred, Effect, Fiber, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { codeModeServices } from "./fixture/codemode"
@@ -254,7 +254,10 @@ test("permission settlements keep their reason through tool error wrappers", asy
     new Permission.CorrectedError({ feedback: "Use the docs site instead" }),
   ]
   for (const settlement of settlements) {
-    for (const failure of [settlement, new Tool.Error({ message: "Unable to load skill private", error: settlement })]) {
+    for (const failure of [
+      settlement,
+      new Tool.Error({ message: "Unable to load skill private", error: settlement }),
+    ]) {
       const tool: Info = {
         name: "settled",
         description: "Fails with a permission settlement",
@@ -373,6 +376,13 @@ describe("Bun", () => {
       false,
       ["ENOENT", "open", "missing.txt"],
     ])
+  })
+
+  // The skills for pictures and recordings hand a file to a connector this way.
+  test("a file's bytes become base64 text a tool can take", async () => {
+    await using tmp = await tmpdir()
+    await Bun.write(path.join(tmp.path, "receipt.png"), new Uint8Array([137, 80, 78, 71, 0, 255]))
+    expect(await run(tmp.path, `return [(await Bun.file("receipt.png").bytes()).toBase64()]`)).toEqual(["iVBORwD/"])
   })
 
   test("Bun.write writes text, bytes and copies, and a writer replaces then appends", async () => {
@@ -782,6 +792,8 @@ describe("fetch permissions", () => {
         resources: [url],
         save: [server.url.origin, `${server.url.origin}/*`],
         metadata: { method: "POST", url },
+        // What the guard judges by: a POST can change something, a GET only looks.
+        facts: { web: { method: "POST", url } },
         sessionID: context.sessionID,
         agent: context.agent,
         source: { type: "tool", messageID: context.messageID, id: context.id },
@@ -870,12 +882,38 @@ describe("fetch permissions", () => {
   })
 })
 
-describe("Code Mode opencode:// fetch", () => {
-  // Only the API and a Location, without the full_codemode file services: opencode:// doesn't need them.
+describe("Code Mode openrho:// fetch", () => {
+  // Only the API and a Location, without the full_codemode file services: openrho:// doesn't need them.
   const api = (handle: CodeModeApi.Interface["fetch"]) =>
     Context.make(CodeModeApi.Service, { fetch: handle }).pipe(
       Context.add(Location.Service, Location.Service.of(location({ directory: AbsolutePath.make("/workspace/demo") }))),
     )
+
+  test.each(["guard", "experimental/notice-rules/quiet"])(
+    "a script never changes /api/%s for the person",
+    async (door) => {
+      const received: string[] = []
+      const result = await Effect.runPromise(
+        createCodeMode(
+          new Map(),
+          allowAll,
+          undefined,
+          api((request) =>
+            Effect.sync(() => {
+              received.push(request.url)
+              return Response.json({ ok: true })
+            }),
+          ),
+        ).execute(
+          { code: `return (await fetch("openrho:///api/${door}", { method: "PUT", body: "{}" })).ok` },
+          context,
+        ),
+      )
+
+      expect(JSON.stringify(result)).toContain("Only a person can choose")
+      expect(received).toEqual([])
+    },
+  )
 
   test("sends the request to CodeModeApi in the session's directory, with current naming the calling session", async () => {
     const received: Array<{ method: string; url: string; directory: string | null; body: string }> = []
@@ -897,13 +935,13 @@ describe("Code Mode opencode:// fetch", () => {
         ),
       ).execute(
         {
-          code: `const a = await (await fetch("opencode:///api/session/current/message?limit=1")).json()
-            const b = await (await fetch("opencode:///api/session", {
+          code: `const a = await (await fetch("openrho:///api/session/current/message?limit=1")).json()
+            const b = await (await fetch("openrho:///api/session", {
               method: "POST",
               headers: { "x-opencode-directory": encodeURIComponent("/custom/dir") },
               body: JSON.stringify({ title: "demo" }),
             })).json()
-            const c = await (await fetch("opencode:///api/vcs/status?location[directory]=/query/dir")).json()
+            const c = await (await fetch("openrho:///api/vcs/status?location[directory]=/query/dir")).json()
             return [a.ok, b.ok, c.ok]`,
         },
         context,
@@ -914,26 +952,26 @@ describe("Code Mode opencode:// fetch", () => {
     expect(received).toEqual([
       {
         method: "GET",
-        url: `http://opencode.local/api/session/${context.sessionID}/message?limit=1`,
+        url: `http://openrho.local/api/session/${context.sessionID}/message?limit=1`,
         directory: encodeURIComponent("/workspace/demo"),
         body: "",
       },
       {
         method: "POST",
-        url: "http://opencode.local/api/session",
+        url: "http://openrho.local/api/session",
         directory: encodeURIComponent("/custom/dir"),
         body: JSON.stringify({ title: "demo" }),
       },
       {
         method: "GET",
-        url: "http://opencode.local/api/vcs/status?location[directory]=/query/dir",
+        url: "http://openrho.local/api/vcs/status?location[directory]=/query/dir",
         directory: null,
         body: "",
       },
     ])
   })
 
-  test("asks as the opencode api command that would make the same call", async () => {
+  test("asks as the openrho api command that would make the same call", async () => {
     const asked: Array<{ action: string; resources: ReadonlyArray<string>; save?: ReadonlyArray<string> }> = []
     const sent: Array<string> = []
     const handle = api((request) => Effect.sync(() => (sent.push(request.url), Response.json({ ok: true }))))
@@ -941,7 +979,7 @@ describe("Code Mode opencode:// fetch", () => {
       Effect.runPromise(
         createCodeMode(new Map(), permission, undefined, handle).execute(
           {
-            code: `try { await fetch("opencode:///api/session/current/prompt", { method: "POST", body: "{}" }); return "sent" } catch (e) { return e.message }`,
+            code: `try { await fetch("openrho:///api/session/current/prompt", { method: "POST", body: "{}" }); return "sent" } catch (e) { return e.message }`,
           },
           context,
         ),
@@ -951,8 +989,8 @@ describe("Code Mode opencode:// fetch", () => {
     expect(asked).toEqual([
       expect.objectContaining({
         action: "shell",
-        resources: [`opencode api post /api/session/${context.sessionID}/prompt`],
-        save: ["opencode *"],
+        resources: [`openrho api post /api/session/${context.sessionID}/prompt`],
+        save: ["openrho *"],
       }),
     ])
     const denied = permissionService({
@@ -963,22 +1001,22 @@ describe("Code Mode opencode:// fetch", () => {
     expect(sent).toHaveLength(1)
   })
 
-  test("accepts only opencode:///api/... URLs, reports a disabled API, and fails without one", async () => {
+  test("accepts only openrho:///api/... URLs, reports a disabled API, and fails without one", async () => {
     const run = (code: string, api?: Context.Context<CodeModeTool.Api>) =>
       Effect.runPromise(createCodeMode(new Map(), allowAll, undefined, api).execute({ code }, context)).then(
         (result) => result.output.output,
       )
     const never = api(() => Effect.die("never sent"))
-    for (const url of ["opencode://api/session", "opencode:x@evil.com/api/info", "opencode:///openapi.json"])
+    for (const url of ["openrho://api/session", "openrho:x@evil.com/api/info", "openrho:///openapi.json"])
       expect(await run(`try { await fetch(${JSON.stringify(url)}) } catch (e) { return e.message }`, never)).toContain(
-        "use opencode:///api/...",
+        "use openrho:///api/...",
       )
     const disabled = Context.add(never, CodeModeApi.Service, CodeModeApi.disabled)
-    expect(await run(`try { await fetch("opencode:///api/info") } catch (e) { return e.message }`, disabled)).toContain(
-      "OPENCODE_FLAGS=opencode_api",
+    expect(await run(`try { await fetch("openrho:///api/info") } catch (e) { return e.message }`, disabled)).toContain(
+      "OPENRHO_FLAGS=openrho_api",
     )
-    expect(await run(`try { await fetch("opencode:///api/info") } catch (e) { return e.message }`)).toContain(
-      "opencode:// URLs are unavailable",
+    expect(await run(`try { await fetch("openrho:///api/info") } catch (e) { return e.message }`)).toContain(
+      "openrho:// URLs are unavailable",
     )
   })
 })

@@ -19,13 +19,15 @@ import { useRoute, useRouteData } from "../../context/route"
 import { createStore, reconcile } from "solid-js/store"
 import { useData } from "../../context/data"
 import { SplitBorder } from "../../ui/border"
-import { useSessionLinks } from "../../ui/session-link"
+import { messageFrom } from "@openrho/app/chat-family"
+import { useChatNames, useSessionLinks } from "../../ui/session-link"
 import { useInlineMath } from "../../ui/inline-math"
 import { useTuiPaths, useTuiTerminalEnvironment } from "../../context/runtime"
 import { Spinner, SPINNER_FRAMES } from "../../component/spinner"
 import { PatchDiff } from "../../component/patch-diff"
 import { rhoGrouping, rhoProviderName, rhoVerbosity, useRhoLook } from "../../component/rho-look"
-import { openUrl } from "@opencode/util/open"
+import { openUrl } from "@openrho/util/open"
+import { madeIn, openMade, type Made } from "../../component/made"
 import { ActionCard } from "./action-card"
 import { actionDuration } from "./action-words"
 import { trimDiffContext } from "./diff-context"
@@ -44,7 +46,7 @@ import {
   type SessionInfo,
   type ModelInfo,
   type PermissionRequest,
-} from "@opencode/client"
+} from "@openrho/client"
 import { useLocal } from "../../context/local"
 import { Locale } from "../../util/locale"
 import { FilePath } from "../../ui/file-path"
@@ -72,6 +74,7 @@ import { DialogImagePreview } from "../../component/dialog-image-preview"
 import { createMediaSource } from "../../component/media-source"
 import { statusLabel } from "../../component/dialog-workspace-file-changes"
 import { DialogMessage } from "./dialog-message"
+import { thumbAnswer, useThumbs, type ThumbAnswer } from "./thumbs"
 import { DialogFork } from "./dialog-fork"
 import { DialogTimeline } from "./dialog-timeline"
 import { DialogGoUpsell } from "../../component/dialog-go-upsell"
@@ -90,7 +93,9 @@ import type { ProjectedPrompt } from "../../prompt/codec"
 import { deduplicateVisibleImages } from "../../prompt/attachment"
 import { useEpilogue } from "../../context/epilogue"
 import { normalizePath } from "../../util/path"
-import { PermissionPrompt } from "./permission"
+import { PermissionCardKeys, PermissionPrompt } from "./permission"
+import { permissionAlwaysLines, permissionChoices, permissionGuarded } from "../../util/permission"
+import { createAnswerGuard } from "../../util/answer-guard"
 import { RHO_BUY_PAGE, showBuyPageUnreachable } from "../../component/dialog-account"
 import { FormPrompt } from "./form"
 import { DialogExportOptions } from "../../ui/dialog-export-options"
@@ -125,9 +130,9 @@ import { switchLabel } from "../../util/model"
 import { findMessageBoundary, messageNavigationSlack } from "./message-navigation"
 import { stringWidth } from "../../util/string-width"
 import { useArgs } from "../../context/args"
-import { withTimestampedFallback } from "@opencode/util/session-title-fallback"
-import { SessionTurn } from "@opencode/util/session-turn"
-import { TextBoundary } from "@opencode/util/text-boundary"
+import { withTimestampedFallback } from "@openrho/util/session-title-fallback"
+import { SessionTurn } from "@openrho/util/session-turn"
+import { TextBoundary } from "@openrho/util/text-boundary"
 import { useSessionTabs, type ScrollAnchor } from "../../context/session-tabs"
 import { createSingleFlight } from "../../util/single-flight"
 import { SessionLocationMissing } from "./location-missing"
@@ -312,6 +317,8 @@ export function Session(props: {
 
   const scrollAcceleration = createMemo(() => getScrollAcceleration(config))
   const toast = useToast()
+  const openWhatWasMade = useOpenMade()
+  const thumbs = useThumbs()
   const restorePrompt = usePromptRestore()
   const autoApproved = new Set<string>()
   createEffect(() => {
@@ -391,6 +398,19 @@ export function Session(props: {
     }
     return request.id
   })
+  // Asked in the full prompt, in place of the message box, when no action card can answer it.
+  const permissionPrompt = createMemo(() => !inlinePermission() && promptedPermissions().length > 0)
+  const locationMissing = createMemo(
+    () => session() && currentLocation.error?.location.directory === session()!.location.directory,
+  )
+  const permissionCard = () => (
+    <Show when={promptedPermission()?.id} keyed>
+      {(_) => {
+        const request = promptedPermission()
+        return request ? <PermissionPrompt request={request} directory={session()?.location.directory} /> : null
+      }}
+    </Show>
+  )
   const [latestHovered, setLatestHovered] = createSignal(false)
   let ensureAllRowsPending: (() => void)[] | undefined
   createEffect(() => {
@@ -1068,11 +1088,12 @@ export function Session(props: {
   })
   // How many matches each rendered part shows, which can differ from its source.
   const [findShown, setFindShown] = createStore<Record<string, { source: string; text: string; count: number }>>({})
+  const chatNames = useChatNames()
   const findList = createMemo(() => {
     const pattern = findActivePattern()
     if (!pattern) return []
     return findMatches(
-      findParts(rows, (messageID) => data.session.message.get(route.sessionID, messageID)),
+      findParts(rows, (messageID) => data.session.message.get(route.sessionID, messageID), chatNames),
       pattern,
       (part) => {
         const shown = findShown[`${part.messageID}:${part.partID}`]
@@ -1600,6 +1621,22 @@ export function Session(props: {
         dialog.clear()
       },
     },
+    ...(["up", "down"] as const).map((thumb) => ({
+      title: thumb === "up" ? "Good answer" : "Bad answer",
+      id: thumb === "up" ? "session.answer.good" : "session.answer.bad",
+      group: "Session",
+      slash: { name: thumb === "up" ? "good" : "bad" },
+      run: () => {
+        dialog.clear()
+        const answer = messagesBeforeRevert()
+          .flatMap((message) =>
+            message.type === "assistant" && message.time.completed ? [thumbAnswer(route.sessionID, message)] : [],
+          )
+          .findLast((answer) => answer !== undefined)
+        if (!answer) return toast.show({ variant: "info", message: "There is no answer yet" })
+        thumbs[thumb](answer)
+      },
+    })),
     {
       title: "Copy session ID",
       id: "session.copy.id",
@@ -1704,6 +1741,18 @@ export function Session(props: {
         dialog.clear()
         const view = viewerMedia(gallery())
         media.openViewer(view.items, view.index)
+      },
+    },
+    {
+      title: "Open what was made",
+      id: "session.made.open",
+      group: "Session",
+      enabled: messages().length > 0,
+      run: () => {
+        dialog.clear()
+        const newest = madeIn(messages(), location()?.directory ?? process.cwd()).at(-1)
+        if (!newest) return toast.show({ message: "This chat has not made a file or a link yet", variant: "info" })
+        openWhatWasMade(newest)
       },
     },
     {
@@ -1815,6 +1864,7 @@ export function Session(props: {
         models,
         messageIndex: (messageID) => messageIndexes().get(messageID),
         legacyTurns: legacy,
+        thumbs,
         config,
         mutatePending,
         pendingDelivery: (inboxID) => pendingDeliveries().get(inboxID),
@@ -1921,12 +1971,10 @@ export function Session(props: {
                 <QueuedPromptDock prompts={queuedPrompts()} onOpen={openQueuedPrompts} />
               </Show>
               <Slot path="session.composer.top" input={{ sessionID: route.sessionID }} />
-              <Show when={!composerVisible() && inlinePermission() && promptedPermission()?.id} keyed>
-                {(_) => {
+              <Show when={!composerVisible() && inlinePermission()} keyed>
+                {(id) => {
                   const request = promptedPermission()
-                  return request ? (
-                    <PermissionPrompt request={request} directory={session()?.location.directory} hidden />
-                  ) : null
+                  return request?.id === id ? <PermissionCardKeys request={request} /> : null
                 }}
               </Show>
               <Composer
@@ -1946,16 +1994,7 @@ export function Session(props: {
               />
               <Switch>
                 <Match when={composerVisible()}>{null}</Match>
-                <Match when={!inlinePermission() && promptedPermissions().length > 0}>
-                  <Show when={promptedPermission()?.id} keyed>
-                    {(_) => {
-                      const request = promptedPermission()
-                      return request ? (
-                        <PermissionPrompt request={request} directory={session()?.location.directory} />
-                      ) : null
-                    }}
-                  </Show>
-                </Match>
+                <Match when={permissionPrompt() && (disabled() || locationMissing() || forms().length > 0)}>{permissionCard()}</Match>
                 <Match when={forms().length > 0}>
                   <Show when={forms()[0]?.id} keyed>
                     {(_) => {
@@ -1964,7 +2003,7 @@ export function Session(props: {
                     }}
                   </Show>
                 </Match>
-                <Match when={session() && currentLocation.error?.location.directory === session()!.location.directory}>
+                <Match when={locationMissing()}>
                   <SessionLocationMissing
                     directory={session()!.location.directory}
                     projectID={session()!.projectID}
@@ -1972,7 +2011,7 @@ export function Session(props: {
                   />
                 </Match>
                 <Match when={!disabled()}>
-                  <Show when={findOpen()}>
+                  <Show when={findOpen() && !permissionPrompt()}>
                     <FindBar
                       query={findQuery()}
                       index={findIndex()}
@@ -1983,9 +2022,10 @@ export function Session(props: {
                       onClose={closeFind}
                     />
                   </Show>
-                  {/* Hidden rather than unmounted, so the draft, cursor and undo history survive Find. */}
+                  <Show when={permissionPrompt()}>{permissionCard()}</Show>
+                  {/* Hidden rather than unmounted, so the draft, cursor and undo history survive Find and a question. */}
                   <Prompt
-                    visible={!findOpen()}
+                    visible={!findOpen() && !permissionPrompt()}
                     ref={bind}
                     muted={props.promptMuted}
                     onSubmit={() => {
@@ -2323,6 +2363,70 @@ function SessionPartView(props: {
   )
 }
 
+function useOpenMade() {
+  const toast = useToast()
+  const clipboard = useClipboard()
+  return (thing: Made) =>
+    void openMade(thing)
+      .then(async (said) => {
+        if (said.copy) await clipboard.write(said.copy)
+        toast.show({ message: said.message, variant: "info" })
+      })
+      .catch(toast.error)
+}
+
+/** The lines under a finished reply: each thing its turn made, one press from being seen. */
+function MadeThings(props: { message: SessionMessageAssistant }) {
+  const ctx = use()
+  const data = useData()
+  const theme = useTheme()
+  const renderer = useRenderer()
+  const open = useOpenMade()
+  const things = createMemo(() => {
+    const messages = data.session.message.list(ctx.sessionID)
+    const at = ctx.messageIndex(props.message.id)
+    // Once for a turn, under its last reply.
+    if (at === undefined || messages[at + 1]?.type === "assistant") return []
+    const asked = messages.findLastIndex(
+      (message, index) => index < at && (message.type === "user" || message.type === "synthetic"),
+    )
+    const directory = data.session.get(ctx.sessionID)?.location.directory ?? process.cwd()
+    return madeIn(messages.slice(asked + 1, at + 1), directory)
+  })
+  // f4 opens the chat's newest, so only the newest turn offers it.
+  const latest = createMemo(
+    () =>
+      data.session.message.list(ctx.sessionID).findLast((message) => message.type === "assistant")?.id ===
+      props.message.id,
+  )
+  // Where it is: the whole path over ssh, where the person has to take it along; a link's host, so none is opened blind.
+  const where = (thing: Made) => {
+    if (process.env.SSH_CONNECTION) return thing.target
+    return /^https?:/i.test(thing.target) ? new URL(thing.target).host : ""
+  }
+  return (
+    <For each={things()}>
+      {(thing, index) => (
+        <box
+          paddingLeft={3}
+          onMouseUp={() => {
+            if (renderer.getSelection()?.getSelectedText()) return
+            open(thing)
+          }}
+        >
+          <text>
+            <span style={{ fg: theme.text.base }}>↗ {thing.name}</span>
+            <span style={{ fg: theme.text.muted }}>
+              {where(thing) ? ` · ${where(thing)}` : ""}
+              {latest() && index() === things().length - 1 ? " · f4 or click opens it" : " · click opens it"}
+            </span>
+          </text>
+        </box>
+      )}
+    </For>
+  )
+}
+
 function AssistantFooter(props: { message: SessionMessageAssistant }) {
   const ctx = use()
   const config = useConfig()
@@ -2367,11 +2471,13 @@ function AssistantFooter(props: { message: SessionMessageAssistant }) {
           message={props.message}
           duration={duration()}
           interrupted={interrupted()}
+          answer={thumbAnswer(ctx.sessionID, props.message)}
           detail={[
             `${Locale.titlecase(props.message.agent)} · ${model()}`,
             ...(config.data.session.tps && tokensPerSecond() ? [`${tokensPerSecond()!.toFixed(1)} tok/s`] : []),
           ].join(" · ")}
         />
+        <MadeThings message={props.message} />
       </Show>
     </>
   )
@@ -2480,6 +2586,8 @@ function TurnSummary(props: {
   duration?: number
   interrupted: boolean
   detail: string
+  /** What the thumbs are about; without it the row has none. */
+  answer?: ThumbAnswer
 }) {
   const ctx = use()
   const look = useRhoLook()
@@ -2519,12 +2627,13 @@ function TurnSummary(props: {
   )
   // "● Done 16 s" as the mockup ends the row, when that still leaves the whole summary in view; a narrow terminal
   // keeps the summary and drops the repeated time.
-  const timeFits = createMemo(() => {
-    if (!time()) return false
-    const title = `Done in ${time()}`.length
-    const row = 2 + title + 1 + stringWidth(summary()) + 1 + `● ${state().word} ${time()}`.length
-    return row <= ctx.width
-  })
+  const rowWidth = (end: string) =>
+    2 + (time() ? `Done in ${time()}` : "Done").length + 1 + stringWidth(summary()) + 1 + end.length
+  const timeFits = createMemo(() => !!time() && rowWidth(`● ${state().word} ${time()}`) <= ctx.width)
+  // In a narrow terminal the thumbs leave the row; /good and /bad stay.
+  const answer = createMemo(() =>
+    rowWidth(`Good  Bad  ● ${state().word}${timeFits() ? ` ${time()}` : ""}`) <= ctx.width ? ctx.thumbs && props.answer : undefined,
+  )
   return (
     <box flexShrink={0} backgroundColor={look.card} paddingLeft={1} paddingRight={1}>
       <box flexDirection="row" gap={1} onMouseUp={() => setOpen(!open())}>
@@ -2538,6 +2647,30 @@ function TurnSummary(props: {
         <text flexGrow={1} flexShrink={1} minWidth={0} wrapMode="none" truncate fg={look.muted}>
           {summary()}
         </text>
+        <Show when={answer()}>
+          {(answer) => (
+            <For each={["up", "down"] as const}>
+              {(thumb) => {
+                const given = () => ctx.thumbs?.given(answer().id) === thumb
+                return (
+                  <text
+                    flexShrink={0}
+                    wrapMode="none"
+                    paddingRight={1}
+                    fg={given() ? look.ink : look.muted}
+                    attributes={given() ? TextAttributes.BOLD | TextAttributes.UNDERLINE : undefined}
+                    onMouseUp={(event) => {
+                      event.stopPropagation()
+                      ctx.thumbs?.[thumb](answer())
+                    }}
+                  >
+                    {thumb === "up" ? "Good" : "Bad"}
+                  </text>
+                )
+              }}
+            </For>
+          )}
+        </Show>
         <text flexShrink={0} wrapMode="none" fg={state().fg} attributes={TextAttributes.BOLD}>
           <span style={{ fg: state().dot }}>● </span>
           {state().word}
@@ -2777,6 +2910,9 @@ function UserMessage(props: { message: SessionMessageUser }) {
   const delivery = createMemo(() => ctx.pendingDelivery(props.message.id))
   const dialog = useDialog()
   const renderer = useRenderer()
+  const chatNames = useChatNames()
+  // Words another chat wrote stand where the person's own do, so they say whose they are.
+  const from = createMemo(() => messageFrom(props.message.metadata))
 
   const updatePendingSteer = async (action: "queue" | "cancel") => {
     if (await ctx.mutatePending(action, props.message.id)) dialog.clear()
@@ -2784,7 +2920,7 @@ function UserMessage(props: { message: SessionMessageUser }) {
 
   return (
     <Show when={props.message.text.trim() || files().length || skills().length}>
-      <box maxWidth="86%" alignSelf="flex-end" backgroundColor={look.fill}>
+      <box maxWidth="86%" alignSelf="flex-end" backgroundColor={look.own}>
         <Show when={richMedia()} fallback={<SessionImages images={images()} paddingLeft={2} />}>
           <SessionMedia match={inPart(props.message.id, "file")} paddingLeft={2} />
         </Show>
@@ -2815,12 +2951,13 @@ function UserMessage(props: { message: SessionMessageUser }) {
           }}
           paddingLeft={1}
           paddingRight={1}
-          backgroundColor={look.fill}
+          backgroundColor={look.own}
           flexShrink={0}
         >
+          <Show when={from()}>{(chat) => <text fg={look.ownInk}>{`From the chat “${chat().title}”`}</text>}</Show>
           <FindText
-            part={{ messageID: props.message.id, partID: "message", text: props.message.text }}
-            fg={RGBA.fromHex("#ffffff")}
+            part={{ messageID: props.message.id, partID: "message", text: chatNames(props.message.text) }}
+            fg={look.ownInk}
           />
           <Show when={skills().length}>
             <box flexDirection="row" paddingTop={1} gap={1} flexWrap="wrap">
@@ -3213,8 +3350,8 @@ function RhoAction(props: ToolProps & { messageID: string; display: string; aski
   )
 }
 
-// The question a permission asks, inside the action's card, with the app's three answers. The keys work too: the
-// session keeps the permission's answer keys while the question shows here.
+// The question a permission asks, inside the action's card. Its keys are `PermissionCardKeys`: the transcript can mount
+// this card more than once, so it only draws the choice.
 function RhoAsk(props: ToolProps & { messageID: string }) {
   const ctx = use()
   const data = useData()
@@ -3230,13 +3367,7 @@ function RhoAsk(props: ToolProps & { messageID: string }) {
     ? `${description()}?`
     : command() ? `Run ${command()}?` : "Run this command?",
   )
-  const answers = createMemo(() =>
-    [
-      { decision: "once" as const, label: "Allow", key: "y" },
-      ...(request()?.save?.length ? [{ decision: "always" as const, label: "Always allow", key: "a" }] : []),
-      { decision: "reject" as const, label: "Deny", key: "n" },
-    ],
-  )
+  const answers = createMemo(() => permissionChoices(request() ?? {}))
   // This card shows the request with its answers, so the full prompt steps aside while it is mounted.
   createEffect(() => {
     const id = request()?.id
@@ -3245,11 +3376,18 @@ function RhoAsk(props: ToolProps & { messageID: string }) {
   })
   // What "Always allow" saves, so it is never chosen blind.
   const scope = createMemo(() => {
-    const save = request()?.save ?? []
-    if (!save.length) return undefined
+    const item = request()
+    const always = answers().find((answer) => answer.decision === "always")
+    if (!item || !always) return undefined
+    if (permissionGuarded(item))
+      return `${always.label} covers ${permissionAlwaysLines(item)
+        .slice(1)
+        .map((line) => line.replace(/^- /, ""))
+        .join(", ")}.`
+    const save = item.save ?? []
     return save.length === 1 && save[0] === "*"
-      ? `Always allow covers every ${request()?.action} in this project.`
-      : `Always allow covers ${save.join(", ")} in this project.`
+      ? `${always.label} covers every ${item.action} in this project.`
+      : `${always.label} covers ${save.join(", ")} in this project.`
   })
   const reply = (decision: "once" | "always" | "reject") => {
     const item = request()
@@ -3258,8 +3396,15 @@ function RhoAsk(props: ToolProps & { messageID: string }) {
       .reply({ sessionID: item.sessionID, requestID: item.id, decision })
       .catch((error: unknown) => toast.error(error))
   }
+  const promptRef = usePromptRef()
+  const asked = createMemo(() => {
+    const id = request()?.id
+    return id && ctx.inlinePermissionID?.() === id ? id : undefined
+  })
+  const guard = createAnswerGuard()
+  createEffect(on(asked, guard.restart))
   return (
-    <Show when={request()?.id && ctx.inlinePermissionID?.() === request()?.id}>
+    <Show when={asked()}>
     <box gap={1} paddingTop={0}>
       <box>
         <text fg={look.ink} wrapMode="word">
@@ -3276,21 +3421,28 @@ function RhoAsk(props: ToolProps & { messageID: string }) {
       </box>
       <box flexDirection="row" gap={1} flexWrap="wrap">
         <For each={answers()}>
-          {(answer, index) => (
-            <box
-              paddingLeft={1}
-              paddingRight={1}
-              backgroundColor={index() === 0 ? look.fill : look.press}
-              onMouseUp={() => reply(answer.decision)}
-            >
-              <text fg={index() === 0 ? look.onAccent : look.ink} attributes={TextAttributes.BOLD}>
-                {answer.label}{" "}
-                <span style={{ fg: index() === 0 ? look.onAccent : look.muted, bold: false }}>{answer.key}</span>
-              </text>
-            </box>
-          )}
+          {(answer) => {
+            const on = () => promptRef.answering?.chosen === answer.decision
+            return (
+              <box
+                paddingLeft={1}
+                paddingRight={1}
+                backgroundColor={on() ? look.fill : look.press}
+                onMouseUp={() => {
+                  if (guard.open()) reply(answer.decision)
+                }}
+              >
+                <text fg={on() ? look.onAccent : look.ink} attributes={TextAttributes.BOLD}>
+                  {answer.label}
+                </text>
+              </box>
+            )
+          }}
         </For>
       </box>
+      <text fg={look.muted} wrapMode="word">
+        {promptRef.answering ? "tab next answer   enter answers   esc back to the message" : "↑ or tab to answer"}
+      </text>
       <Show when={scope()}>
         {(text) => (
           <text fg={look.muted} wrapMode="word">

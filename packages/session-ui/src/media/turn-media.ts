@@ -1,4 +1,4 @@
-import type { SessionMessageAssistant } from "@opencode/client/promise"
+import type { SessionMessageAssistant } from "@openrho/client/promise"
 import { mediaMentionFolders, mediaMentions, sameMediaFile } from "../components/markdown-image"
 import { currentToolImages } from "../message/current-tool-state"
 import { mediaExperiment } from "./experiment"

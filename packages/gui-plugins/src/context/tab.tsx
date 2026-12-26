@@ -1,19 +1,20 @@
 import { createMemo, createSignal, on, onCleanup, For, Show } from "solid-js"
 import type { JSX } from "solid-js"
 import { makeEventListener } from "@solid-primitives/event-listener"
-import { checksum } from "@opencode/util/encode"
-import { Icon } from "@opencode/ui/icon"
-import { Button } from "@opencode/ui/button"
-import { Loader } from "@opencode/ui/loader"
-import { Accordion } from "@opencode/ui/accordion"
-import { StickyAccordionHeader } from "@opencode/ui/sticky-accordion-header"
-import { showToast } from "@opencode/ui/toast"
-import { useI18n } from "@opencode/ui/context/i18n"
-import { File } from "@opencode/session-ui/file"
-import type { SessionMessageInfo } from "@opencode/client/promise"
-import { lastAssistantWithUsage } from "@opencode/client/solid"
-import { createKeyed, usePlugin, type MountedSession } from "@opencode/plugin/gui"
+import { checksum } from "@openrho/util/encode"
+import { Icon } from "@openrho/ui/icon"
+import { Button } from "@openrho/ui/button"
+import { Loader } from "@openrho/ui/loader"
+import { Accordion } from "@openrho/ui/accordion"
+import { StickyAccordionHeader } from "@openrho/ui/sticky-accordion-header"
+import { showToast } from "@openrho/ui/toast"
+import { useI18n } from "@openrho/ui/context/i18n"
+import { File } from "@openrho/session-ui/file"
+import type { SessionMessageInfo } from "@openrho/client/promise"
+import { lastAssistantWithUsage } from "@openrho/client/solid"
+import { createKeyed, usePlugin, type MountedSession } from "@openrho/plugin/gui"
 import { catalogModel, syncCatalog } from "./catalog"
+import { priceOf, wouldHaveCost } from "./cost"
 import { fetchSessionExport, sessionExportFilename } from "./export"
 import { createSessionContextFormatter } from "./format"
 import {
@@ -48,9 +49,7 @@ function RawMessageContent(props: { message: SessionMessageInfo; onRendered: () 
     }
   })
 
-  return (
-    <File mode="text" file={file()} overflow="wrap" class="select-text" onRendered={props.onRendered} />
-  )
+  return <File mode="text" file={file()} overflow="wrap" class="select-text" onRendered={props.onRendered} />
 }
 
 function RawMessage(props: {
@@ -106,14 +105,6 @@ export default function SessionContextTab(props: { session: MountedSession }) {
     { equals: same },
   )
 
-  const usd = createMemo(
-    () =>
-      new Intl.NumberFormat(i18n.locale(), {
-        style: "currency",
-        currency: "USD",
-      }),
-  )
-
   // Same step as the TUI and the header button: after the last completed compaction and before an undo boundary.
   const context = createMemo(() => {
     const message = lastAssistantWithUsage(messages(), info()?.revert?.messageID)
@@ -133,7 +124,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
       tokens: message.tokens,
       providerLabel: entry?.provider.name ?? message.model.providerID,
       modelLabel: entry?.model?.name ?? message.model.id,
-      limit: entry?.model?.limit.context,
+      limit: entry?.model?.limit.context || null,
       input: message.tokens.input,
       total,
       usage: entry?.model?.limit.context ? Math.round((total / entry.model.limit.context) * 100) : null,
@@ -144,15 +135,28 @@ export default function SessionContextTab(props: { session: MountedSession }) {
 
   const cost = createMemo(() => {
     if (!props.session.id) return
-    const spent = data().session.cost(props.session.id)
 
-    if (spent === 0) {
-      const ref = info()?.model ?? messages().findLast((item) => item.type === "assistant")?.model
+    return formatter().cost(data().session.cost(props.session.id))
+  })
 
-      if (ref?.providerID === "opencode-go") return
-    }
+  // What this chat would have cost at our price: every token it used, priced for the model that answered it. A model
+  // the catalog knows no price for leaves it not known, never zero.
+  const wouldCost = createMemo(() => {
+    const model = context()?.message.model
+    const info = props.session.id ? data().session.get(props.session.id) : undefined
 
-    return usd().format(spent)
+    if (!model || !info) return
+    const ref = props.session.directory ? { directory: props.session.directory } : undefined
+
+    return wouldHaveCost(info.tokens, priceOf(data().location.model.list(ref) ?? [], model))
+  })
+
+  const used = createMemo(() => {
+    const tokens = props.session.id ? data().session.get(props.session.id)?.tokens : undefined
+
+    if (!tokens) return 0
+
+    return tokens.input + tokens.output + tokens.reasoning + tokens.cache.read + tokens.cache.write
   })
 
   const counts = createMemo(() => {
@@ -202,6 +206,17 @@ export default function SessionContextTab(props: { session: MountedSession }) {
     { label: "stats.userMessages", value: () => counts().user.toLocaleString(i18n.locale()) },
     { label: "stats.assistantMessages", value: () => counts().assistant.toLocaleString(i18n.locale()) },
     { label: "stats.totalCost", value: cost },
+    {
+      label: "openrho.usage.wouldCost",
+      // Every token the chat used, at our price for its model: what it would have cost. A plan shows no cost of its
+      // own, and a model nobody prices says so rather than nothing.
+      value: () => {
+        if (used() === 0) return
+        const value = wouldCost()
+
+        return value === undefined ? ctx.t("openrho.usage.wouldCost.unknown") : formatter().usd(value)
+      },
+    },
     { label: "stats.sessionCreated", value: () => formatter().time(info()?.time.created) },
     { label: "stats.lastActivity", value: () => formatter().time(context()?.message.time.created) },
   ] satisfies { label: string; value: () => JSX.Element }[]
@@ -365,10 +380,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
   )
 
   // New messages grow the content, so a restore clamped by shorter content can now reach its offset.
-  createKeyed(
-    createMemo(on(messages, (list) => list, { defer: true })),
-    () => dispatchScroll(contentChanged),
-  )
+  createKeyed(createMemo(on(messages, (list) => list, { defer: true })), () => dispatchScroll(contentChanged))
 
   // Writes the offset the save frame has not stored yet.
   onCleanup(() => dispatchScroll({ type: "disposed" }))
@@ -418,7 +430,11 @@ export default function SessionContextTab(props: { session: MountedSession }) {
           <Accordion multiple>
             <For each={messages()}>
               {(message) => (
-                <RawMessage message={message} onRendered={() => dispatchScroll(contentChanged)} time={formatter().time} />
+                <RawMessage
+                  message={message}
+                  onRendered={() => dispatchScroll(contentChanged)}
+                  time={formatter().time}
+                />
               )}
             </For>
           </Accordion>

@@ -1,18 +1,21 @@
 export * as ApplicationLifecycle from "./index"
 
-import { app, BrowserWindow } from "electron"
+import { app, BrowserWindow, powerMonitor } from "electron"
 import type { Event } from "electron"
 import { Context, Effect, Layer } from "effect"
 import { DeepLinks } from "../deep-links"
 import { jumpList, jumpTask } from "../native/jump-list"
-import { deepLinkArguments, takeLaunchLinks } from "./launch-links"
+import { deepLinkArguments } from "./launch-args"
+import { takeLaunchLinks } from "./launch-links"
 import { DesktopLogging, scoped } from "../native/logging"
 import { sendMenuCommand } from "../native/menu"
 import { onNativeTranslations } from "../native/translations"
+import { createTray } from "../native/tray"
+import { BACKGROUND_FLAG, getReadyForPhone, startedInBackground } from "../service/phone"
 import { DesktopStorage } from "../storage"
 import { safeWebContentsOrigin } from "../windows/state"
 import { getLastFocusedWindow, getMainWindows, mainWindows } from "../windows"
-import type { Scope } from "@opencode/plugin/gui/host"
+import type { Scope } from "@openrho/plugin/gui/host"
 import { marks } from "./marks"
 import { createBackgroundNotice } from "./background-notice"
 import {
@@ -25,6 +28,7 @@ import {
   type State,
 } from "./machine"
 import { initializeFirstLaunchOnboarding } from "./onboarding"
+import { createPhoneQuit } from "./phone-quit"
 import { Shutdown } from "./shutdown"
 
 export interface Interface {
@@ -40,9 +44,13 @@ export interface Interface {
   readonly createWindow: () => BrowserWindow
   readonly openSettingsWindow: (url?: string) => BrowserWindow
   readonly restoreWindows: () => BrowserWindow[]
+  /** The computer is shutting down or the person signs out of it: the app was not closed by them. */
+  readonly computerEnding: () => boolean
+  /** Shows or removes the tray as the person's choice to stay ready for the phone says. */
+  readonly updateTray: () => void
 }
 
-export class Service extends Context.Service<Service, Interface>()("opencode/desktop/ApplicationLifecycle") {}
+export class Service extends Context.Service<Service, Interface>()("openrho/desktop/ApplicationLifecycle") {}
 
 const runtime = Layer.effect(
   Service,
@@ -90,10 +98,23 @@ const runtime = Layer.effect(
 
     const relaunch = () => driver.dispatch({ type: "exit.requested", mode: "relaunch" })
 
+    let computerEnding = false
+
+    // macOS and Linux say it before the quit; Windows on each window (`session-end`).
+    const shuttingDown = () => {
+      computerEnding = true
+    }
+
+    powerMonitor.on("shutdown", shuttingDown)
+    yield* Effect.addFinalizer(() => Effect.sync(() => powerMonitor.off("shutdown", shuttingDown)))
+
     const windows = yield* mainWindows({
       appState: driver.state,
       relaunch,
-      sessionEnding: () => driver.dispatch({ type: "session.ending" }),
+      sessionEnding: () => {
+        computerEnding = true
+        driver.dispatch({ type: "session.ending" })
+      },
     })
 
     const createWindow = windows.create
@@ -124,6 +145,12 @@ const runtime = Layer.effect(
     }
 
     const secondInstance = (_event: Event, argv: string[]) => {
+      notice.startedAgain()
+      phoneQuit.startedAgain()
+
+      // The computer's own start at sign-in, with OpenRho already running: nobody asked for a window.
+      if (argv.includes(BACKGROUND_FLAG)) return
+
       const task = process.platform === "win32" ? jumpTask(argv) : undefined
 
       if (task === "new-window") {
@@ -139,6 +166,12 @@ const runtime = Layer.effect(
 
         return
       }
+
+      // The notice holds the quit after the last window closed: there is no window to focus, so bring it back. The two
+      // tasks above open their own. Once the app is stopping, a second start is lost, as it always was: relaunching
+      // then could meet an update's installer.
+      if (!isQuitting(driver.state()) && getMainWindows().length === 0)
+        focusWindow(restoreWindows()[0] ?? createWindow())
 
       const urls = deepLinkArguments(argv)
 
@@ -163,9 +196,49 @@ const runtime = Layer.effect(
       },
     })
 
+    const showWindow = () => {
+      if (isQuitting(driver.state())) return
+      focusWindow(getLastFocusedWindow() ?? getMainWindows()[0] ?? restoreWindows()[0] ?? createWindow())
+    }
+
+    // A Mac app stays in the Dock without its windows; elsewhere the tray is what is left of it.
+    let tray: (() => void) | undefined
+
+    const updateTray = () => {
+      const wanted = process.platform !== "darwin" && getReadyForPhone() === true
+
+      if (wanted === (tray !== undefined)) return
+
+      if (tray) {
+        tray()
+        tray = undefined
+
+        return
+      }
+
+      try {
+        tray = createTray({ open: showWindow })
+      } catch (error) {
+        runFork(Effect.logWarning("tray not shown", { error }))
+      }
+    }
+
+    const phoneQuit = createPhoneQuit({
+      parent: () => getLastFocusedWindow() ?? undefined,
+      quit: () => app.quit(),
+      closeWindows: () => BrowserWindow.getAllWindows().forEach((win) => win.close()),
+    })
+
     const beforeQuit = (event: Event) => {
+      // Never in the way of a shutdown.
+      if (!computerEnding && !isQuitting(driver.state()) && phoneQuit.holdsQuit()) {
+        event.preventDefault()
+
+        return
+      }
+
       // Only a quit the user starts gets the notice: relaunches, update handoffs and OS signals are already stopping.
-      if (!isQuitting(driver.state()) && notice.holdsQuit()) {
+      if (!computerEnding && !isQuitting(driver.state()) && getReadyForPhone() === undefined && notice.holdsQuit()) {
         event.preventDefault()
 
         return
@@ -199,6 +272,8 @@ const runtime = Layer.effect(
     const signal = () => driver.dispatch({ type: "exit.requested", mode: "quit" })
 
     const windowAllClosed = () => {
+      if (getReadyForPhone() === true && !computerEnding && !isQuitting(driver.state())) return
+
       if (quitsWhenAllWindowsClosed(driver.state(), process.platform)) app.quit()
     }
 
@@ -241,6 +316,7 @@ const runtime = Layer.effect(
         process.off("SIGTERM", signal)
         exits.forEach(clearImmediate)
         exits.clear()
+        tray?.()
       }),
     )
 
@@ -251,6 +327,8 @@ const runtime = Layer.effect(
       restart: driver.restart,
       createWindow,
       openSettingsWindow,
+      computerEnding: () => computerEnding,
+      updateTray,
       restoreWindows: () => {
         // A quit that started while the layers loaded (the user closed the first window) opens no new window.
         if (!restoresWindows(driver.state())) return []
@@ -259,7 +337,11 @@ const runtime = Layer.effect(
           windowsWired = true
           app.on("window-all-closed", windowAllClosed)
           app.on("activate", activate)
+          updateTray()
         }
+
+        // The person's own click opens the window later: `second-instance`, `activate` or the tray.
+        if (startedInBackground() && getReadyForPhone() === true) return []
 
         return restoreWindows()
       },

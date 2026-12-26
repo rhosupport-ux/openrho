@@ -5,13 +5,13 @@ import { serviceFixture } from "../../../../client/test/fixture/service-fixture"
 import { accelerate } from "../../../../client/test/fixture/service-timing"
 import { Service } from "../../../../client/src/promise/service"
 import { matchesVersion } from "../../../../client/src/service-version"
-// Desktop does not depend on @opencode/util; read the CLI brand from its source.
+// Desktop does not depend on @openrho/util; read the CLI brand from its source.
 import { cliName } from "../../../../util/src/brand"
 import { localServiceFile, releaseOnQuit, serviceEnv, serviceFile, serviceStart } from "./service-launch"
 
 describe("localServiceFile", () => {
   // A fresh OpenRho desktop timed out "waiting for the background service to start": the rho CLI registers under
-  // <state>/rho/ while Desktop looked under <state>/opencode/.
+  // <state>/rho/ while Desktop looked under <state>/openrho/.
   test("is where the rho CLI registers its local service", () => {
     expect(localServiceFile("/state")).toBe(path.join("/state", cliName, "service-local.json"))
   })
@@ -19,26 +19,26 @@ describe("localServiceFile", () => {
 
 describe("serviceEnv", () => {
   // Gateway only: OpenRho chats run on the RHOBEAR catalog, so a fresh install must not default to
-  // OpenCode's signed-out free models (Big Pickle), which go straight to OpenCode. That the service honours the switch
+  // OpenRho's signed-out free models (Big Pickle), which go straight to OpenRho. That the service honours the switch
   // is core's own test (core/test/model-free.test.ts, both catalogs); here, that the app sets it.
-  test("turns OpenCode's signed-out free models off", () => {
-    expect(serviceEnv.OPENCODE_DISABLE_FREE_MODELS).toBe("1")
+  test("turns OpenRho's signed-out free models off", () => {
+    expect(serviceEnv.OPENRHO_DISABLE_FREE_MODELS).toBe("1")
   })
 })
 
 describe("serviceFile", () => {
   const home = "/home/me"
   test("the local channel reads the rho registration under XDG_STATE_HOME, else ~/.local/state", () => {
-    expect(serviceFile({ OPENCODE_DESKTOP_SERVER_CHANNEL: "local", XDG_STATE_HOME: "/xdg" }, home, false)).toBe(
+    expect(serviceFile({ OPENRHO_DESKTOP_SERVER_CHANNEL: "local", XDG_STATE_HOME: "/xdg" }, home, false)).toBe(
       path.join("/xdg", cliName, "service-local.json"),
     )
-    expect(serviceFile({ OPENCODE_DESKTOP_SERVER_CHANNEL: "local" }, home, false)).toBe(
+    expect(serviceFile({ OPENRHO_DESKTOP_SERVER_CHANNEL: "local" }, home, false)).toBe(
       path.join(home, ".local", "state", cliName, "service-local.json"),
     )
   })
   test("other channels use the client's default; a reused dev service uses its named file", () => {
     expect(serviceFile({}, home, false)).toBeUndefined()
-    expect(serviceFile({ OPENCODE_DESKTOP_REUSE_SERVICE_FILE: "/dev.json" }, home, true)).toBe("/dev.json")
+    expect(serviceFile({ OPENRHO_DESKTOP_REUSE_SERVICE_FILE: "/dev.json" }, home, true)).toBe("/dev.json")
     expect(serviceFile({}, home, true)).toBeUndefined()
   })
 })
@@ -79,7 +79,7 @@ describe("serviceStart", () => {
     await accelerate(Service.ensure)({ ...options, command: fixture.command("environment") })
     fixture.track((await Bun.file(fixture.registration).json()).pid)
     expect(await Bun.file(fixture.registration + ".desktop-env").json()).toEqual({
-      OPENCODE_DISABLE_FREE_MODELS: "1",
+      OPENRHO_DISABLE_FREE_MODELS: "1",
       PATH: process.env.PATH,
       HOME: process.env.HOME,
     })
@@ -153,6 +153,6 @@ describe("serviceStart's release key", () => {
       releaseKey: "starter-key",
     })
 
-    expect(options.env).toEqual({ ...serviceEnv, OPENCODE_SERVICE_RELEASE_KEY: "starter-key" })
+    expect(options.env).toEqual({ ...serviceEnv, OPENRHO_SERVICE_RELEASE_KEY: "starter-key" })
   })
 })

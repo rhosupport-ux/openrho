@@ -2,49 +2,49 @@
 
 export * as SkillPlugin from "./skill.js"
 
-import { define, type Context } from "@opencode/plugin/effect/plugin"
-import { Document } from "@opencode/schema/config"
+import { define, type Context } from "@openrho/plugin/effect/plugin"
+import { Document } from "@openrho/schema/config"
 import { Effect } from "effect"
 import { AbsolutePath } from "../schema.js"
 import { Skill } from "../skill.js"
 import { Config } from "../config.js"
 import { Environment } from "../environment/index.js"
 import { Flag } from "../flag.js"
-import { Global } from "@opencode/util/global"
+import { Global } from "@openrho/util/global"
 import os from "os"
-import opencodeContent from "./skill/opencode.md" with { type: "text" }
+import openrhoContent from "./skill/openrho.md" with { type: "text" }
 import reportContent from "./skill/report.md" with { type: "text" }
-import apiContent from "./skill/opencode-api.md" with { type: "text" }
-import { files } from "./skill/opencode/api.js"
+import apiContent from "./skill/openrho-api.md" with { type: "text" }
+import { files } from "./skill/openrho/api.js"
 
-export const OpencodeContent = opencodeContent
+export const OpenrhoContent = openrhoContent
 export const ReportContent = reportContent
 
-export const OpencodeDescription =
+export const OpenrhoDescription =
   "Use this skill for any question about OpenRho itself, including how OpenRho works, using or configuring it, migrating from V1 to V2, troubleshooting it, developing plugins or integrations, using the OpenRho SDK, clients, server, or API, and contributing to the OpenRho codebase. Also use it for OpenRho agents, commands, skills, tools, permissions, MCP servers, providers, models, themes, keybinds, formatters, the CLI, TUI, desktop app, and web app."
 const REPORT_DESCRIPTION =
   "Use when the user wants to report an OpenRho bug or problem. Collect standard diagnostics, add user-specific reproduction context, and draft a report for RHOBEAR support (https://rhobear.ai/support)."
 
 export const Plugin = define({
-  id: "opencode.skill",
+  id: "openrho.skill",
   effect: Effect.fn(function* (ctx) {
     const reportContent = yield* reportContentWithDiagnostics(ctx.app)
     const environment = yield* Environment.Service
-    // The API section and its files describe `opencode://` fetch, which only a local environment has.
-    const api = environment.id === Environment.localID && (yield* Flag.enabled("opencode_api"))
+    // The API section and its files describe `openrho://` fetch, which only a local environment has.
+    const api = environment.id === Environment.localID && (yield* Flag.enabled("openrho_api"))
     const skills = yield* Skill.Service
     // Skill.Service rather than ctx.skill, whose editor can't add a skill's files.
     yield* skills.transform((editor) => {
       editor.add(
         Skill.Info.make({
-          id: Skill.ID.make("opencode"),
+          id: Skill.ID.make("openrho"),
           name: Skill.Name.make("OpenRho"),
-          description: OpencodeDescription,
-          path: AbsolutePath.make("skill://opencode/SKILL.md"),
-          // With opencode:// fetch, its API section points there instead of the `opencode api` command.
+          description: OpenrhoDescription,
+          path: AbsolutePath.make("skill://openrho/SKILL.md"),
+          // With openrho:// fetch, its API section points there instead of the `openrho api` command.
           content: api
-            ? OpencodeContent.replace(/## \[API\][^]*?(?=## \[Client\])/, `${apiContent}\n`)
-            : OpencodeContent,
+            ? OpenrhoContent.replace(/## \[API\][^]*?(?=## \[Client\])/, `${apiContent}\n`)
+            : OpenrhoContent,
         }),
         api ? files : undefined,
       )
@@ -75,7 +75,7 @@ const reportContentWithDiagnostics = Effect.fn("SkillPlugin.reportContentWithDia
     "",
     "These values were captured when the built-in report skill was registered. Verify them before publishing.",
     "",
-    `- opencode version: ${app.version}`,
+    `- openrho version: ${app.version}`,
     `- install/channel: ${app.channel}`,
     `- OS: ${os.type()} ${os.release()} (${os.platform()} ${os.arch()}${emulated ? ", emulated on ARM64" : ""})`,
     `- Terminal: ${terminal()}`,

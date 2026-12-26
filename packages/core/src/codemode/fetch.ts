@@ -1,10 +1,11 @@
 export * as CodeModeFetch from "./fetch.js"
 
-import { Extension, Host } from "@opencode/codemode"
-import { isRecord } from "@opencode/util/record"
+import { Extension, Host } from "@openrho/codemode"
+import { isRecord } from "@openrho/util/record"
 import { Effect, Option } from "effect"
 import { Location } from "../location.js"
 import { Permission } from "../permission.js"
+import { GuardJudge } from "../guard/judge.js"
 import { CodeModeApi } from "./api.js"
 import { CodeModeBun } from "./bun.js"
 import { CodeModeExecution } from "./execution.js"
@@ -42,7 +43,7 @@ const fetch = (input: string | URL, given: Init = {}) =>
     // Rules match the URL, so `https://user@evil.com` would slip past a rule for `https://evil.com/*`.
     if (parsed?.username || parsed?.password)
       return yield* Effect.fail(new TypeError("fetch cannot be used with credentials in the URL."))
-    if (parsed?.protocol === "opencode:") return yield* fetchOpencode(url, init)
+    if (parsed?.protocol === "openrho:") return yield* fetchOpenrho(url, init)
     const execution = yield* CodeModeExecution.Service
     const permission = yield* Permission.Service
     // The same rules as the webfetch tool, so a URL denied there is denied here.
@@ -51,6 +52,7 @@ const fetch = (input: string | URL, given: Init = {}) =>
       resources: [url],
       save: Permission.site(url),
       metadata: display([input, init]),
+      facts: { web: display([url, init]) },
       ...Permission.invocation(execution),
     })
     // Redirects are followed here so each new URL meets the same deny rules as the webfetch tool's hops. A "manual"
@@ -104,19 +106,22 @@ const MAX_REDIRECTS = 20
 const redirectStatuses = new Set([301, 302, 303, 307, 308])
 
 // No timeout: the request runs in this process and ends with the execute call.
-const fetchOpencode = (url: string, init: Init) =>
+const fetchOpenrho = (url: string, init: Init) =>
   Effect.gen(function* () {
     const execution = yield* CodeModeExecution.Service
     const permission = yield* Permission.Service
     const path = yield* CodeModeApi.path(url, execution.sessionID)
     const api = Option.getOrElse(yield* Effect.serviceOption(CodeModeApi.Service), () => CodeModeApi.unavailable)
     const method = (init.method ?? "GET").toUpperCase()
-    // The call is checked as the `opencode api` command that would make it, so shell rules for that command cover it
+    // What an agent may do is a person's to say: no program of an agent chooses it or answers a question for them.
+    if (method !== "GET" && GuardJudge.PERSONAL.test(GuardJudge.serverRoute(path)))
+      return yield* Effect.fail(new Error("Only a person can choose what an agent may do or answer its questions."))
+    // The call is checked as the `openrho api` command that would make it, so shell rules for that command cover it
     // too, and saving approval saves what the shell tool saves for it.
     yield* ask(permission, url, {
       action: "shell",
-      resources: [`opencode api ${method.toLowerCase()} ${path}`],
-      save: ["opencode *"],
+      resources: [`openrho api ${method.toLowerCase()} ${path}`],
+      save: ["openrho *"],
       metadata: display([url, init]),
       ...Permission.invocation(execution),
     })
@@ -126,7 +131,7 @@ const fetchOpencode = (url: string, init: Init) =>
     if (Option.isSome(location) && !headers.has("x-opencode-directory") && !path.includes("location[directory]="))
       headers.set("x-opencode-directory", encodeURIComponent(location.value.directory))
     const response = yield* api.fetch(
-      new Request(new URL(path, "http://opencode.local").href, {
+      new Request(new URL(path, "http://openrho.local").href, {
         method,
         headers,
         body: method === "GET" || method === "HEAD" ? undefined : init.body,

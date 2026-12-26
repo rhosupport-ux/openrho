@@ -1,11 +1,11 @@
 export * as SdkInstances from "./instances"
 
-import { Instance } from "@opencode/core/instance"
-import { LocationServiceMap } from "@opencode/core/location-service-map"
-import { Plugin } from "@opencode/core/plugin"
-import type { InstancePlugins } from "@opencode/core/plugin/instance"
-import type { Session } from "@opencode/schema/session"
-import { makeGlobalNode } from "@opencode/util/effect/app-node"
+import { Instance } from "@openrho/core/instance"
+import { LocationServiceMap } from "@openrho/core/location-service-map"
+import { Plugin } from "@openrho/core/plugin"
+import type { InstancePlugins } from "@openrho/core/plugin/instance"
+import type { Session } from "@openrho/schema/session"
+import { makeGlobalNode } from "@openrho/util/effect/app-node"
 import { Context, Effect, Layer, Scope } from "effect"
 
 export interface Configuration {

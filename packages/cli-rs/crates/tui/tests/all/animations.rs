@@ -5,12 +5,12 @@ use crate::support;
 use std::sync::Arc;
 use std::time::Duration;
 
-use opencode_api::generated::SessionID;
-use opencode_api::memory::{Memory, Route as MemoryRoute};
-use opencode_store::SessionStatus;
-use opencode_tui::Deps;
-use opencode_tui::dialogs::settings;
-use opencode_ui::motion::{SPINNER_FRAMES, SPINNER_INTERVAL};
+use openrho_api::generated::SessionID;
+use openrho_api::memory::{Memory, Route as MemoryRoute};
+use openrho_store::SessionStatus;
+use openrho_tui::Deps;
+use openrho_tui::dialogs::settings;
+use openrho_ui::motion::{SPINNER_FRAMES, SPINNER_INTERVAL};
 use opentui::prelude::Color;
 use serde_json::{Value, json};
 

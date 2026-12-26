@@ -1,12 +1,12 @@
 import { DateTime, Schema } from "effect"
-import { Model } from "@opencode/schema/model"
-import { Provider } from "@opencode/schema/provider"
+import { Model } from "@openrho/schema/model"
+import { Provider } from "@openrho/schema/provider"
 import { AbsolutePath, RelativePath } from "../schema.js"
 import { SessionCwdStore } from "./cwd-store.js"
 import { SessionSchema } from "./schema.js"
 import type { SessionTable } from "./sql.js"
-import { PersistedRevert } from "@opencode/schema/session-revert"
-import { Money } from "@opencode/schema/money"
+import { PersistedRevert } from "@openrho/schema/session-revert"
+import { Money } from "@openrho/schema/money"
 
 const decodeRevert = Schema.decodeUnknownSync(PersistedRevert)
 
@@ -50,6 +50,7 @@ export function fromRow(row: typeof SessionTable.$inferSelect): SessionSchema.In
     permissions: row.permission ?? undefined,
     revert: row.revert ? decodeRevert(row.revert) : undefined,
     outcome: row.idle_outcome ?? undefined,
+    away: row.away?.to,
     time: {
       created: DateTime.makeUnsafe(row.time_created),
       updated: DateTime.makeUnsafe(row.time_updated),

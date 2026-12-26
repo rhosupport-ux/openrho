@@ -1,4 +1,4 @@
-import type { SessionMessageAssistant } from "@opencode/client/promise"
+import type { SessionMessageAssistant } from "@openrho/client/promise"
 import { createContext, createMemo, createRoot, onCleanup, useContext, type Accessor, type ParentProps } from "solid-js"
 import { mediaExperiment } from "./experiment"
 import { sameMediaList, turnMedia, turnToolMedia } from "./turn-media"

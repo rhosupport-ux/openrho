@@ -1,23 +1,23 @@
-import { Config } from "@opencode/core/config"
-import { ConfigIntegration } from "@opencode/core/config/integration"
-import { ConfigPolicyPlugin } from "@opencode/core/config/plugin/policy"
-import { Integration } from "@opencode/core/integration"
-import { Mcp } from "@opencode/core/mcp/index"
-import { Skill } from "@opencode/core/skill"
-import { Info } from "@opencode/schema/config"
-import { ConfigPolicy } from "@opencode/schema/config/policy"
-import { ID } from "@opencode/schema/event"
-import { Credential } from "@opencode/core/credential"
-import { WebSearch } from "@opencode/core/websearch"
+import { Config } from "@openrho/core/config"
+import { ConfigIntegration } from "@openrho/core/config/integration"
+import { ConfigPolicyPlugin } from "@openrho/core/config/plugin/policy"
+import { Integration } from "@openrho/core/integration"
+import { Mcp } from "@openrho/core/mcp/index"
+import { Skill } from "@openrho/core/skill"
+import { Info } from "@openrho/schema/config"
+import { ConfigPolicy } from "@openrho/schema/config/policy"
+import { ID } from "@openrho/schema/event"
+import { Credential } from "@openrho/core/credential"
+import { WebSearch } from "@openrho/core/websearch"
 import { Effect, Schema, Stream } from "effect"
 import { host } from "../plugin/host"
 
-/** A connected organization's policy as the OpenCode Console delivers it: an integration config document. */
+/** A connected organization's policy as the Upstream Console delivers it: an integration config document. */
 export function organizationPolicy(policies: ConfigPolicy.Info[], organization?: string) {
   return new ConfigIntegration.Document({
     type: "document",
     integrationID: Integration.ID.make("opencode"),
-    connection: { type: "env", name: "OPENCODE_API_KEY" },
+    connection: { type: "env", name: "OPENRHO_API_KEY" },
     organization,
     info: Schema.decodeUnknownSync(Info)({ policies }),
   })
@@ -72,6 +72,7 @@ export const registerIntegrationPolicy = Effect.fn(function* (input: {
     Effect.provideService(
       Credential.Service,
       Credential.Service.of({
+        locked: () => Effect.succeed(false),
         all: () => Effect.succeed([]),
         list: () => Effect.succeed([]),
         get: () => Effect.succeed(undefined),

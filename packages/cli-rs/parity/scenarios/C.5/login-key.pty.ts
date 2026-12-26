@@ -10,7 +10,7 @@ export default definePty({
     routes: [...integrationRoutes(), { method: "POST", path: "/api/integration/opencode-go/connect/key", status: 204 }],
   },
   steps: [
-    first("OpenCode Go key", "key"),
+    first("Upstream Go key", "key"),
     press(enter, "required", "Required"),
     press("sk-test", "typed"),
     press(enter, "done", "Done"),

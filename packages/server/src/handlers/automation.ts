@@ -1,7 +1,7 @@
-import { Automation } from "@opencode/core/automation"
-import { Permission } from "@opencode/core/permission"
-import { AutomationNotFoundError, ForbiddenError, InvalidRequestError } from "@opencode/protocol/errors"
-import type { CreatePayload, ListQuery } from "@opencode/protocol/groups/automation"
+import { Automation } from "@openrho/core/automation"
+import { Permission } from "@openrho/core/permission"
+import { AutomationNotFoundError, ForbiddenError, InvalidRequestError } from "@openrho/protocol/errors"
+import type { CreatePayload, ListQuery, RunsQuery } from "@openrho/protocol/groups/automation"
 import { Effect } from "effect"
 import { HttpApiSchema } from "effect/http-api"
 import { missingSession } from "./session-error"
@@ -37,20 +37,33 @@ export const makeAutomation = Effect.gen(function* () {
       ),
     get: (id: Automation.ID) => managed(automations.get(id).pipe(Effect.map((data) => ({ data })))),
     pause: (id: Automation.ID) => managed(automations.pause(id).pipe(Effect.map((data) => ({ data })))),
+    stop: (id: Automation.ID) => managed(automations.stop(id).pipe(Effect.map((data) => ({ data })))),
+    runs: (id: Automation.ID, query: RunsQuery) =>
+      managed(automations.runHistory(id, { limit: query.limit }).pipe(Effect.map((data) => ({ data })))),
     resume: (id: Automation.ID) => managed(automations.resume(id).pipe(Effect.map((data) => ({ data })))),
     run: (id: Automation.ID) =>
       automations.runNow(id).pipe(
         Effect.map((data) => ({ data })),
         Effect.catchTags({
-          "Automation.InvalidError": (error) =>
-            Effect.fail(new InvalidRequestError({ message: error.message, kind: "automation" })),
+          "Automation.InvalidError": invalid,
           "Automation.NotFoundError": (error) => Effect.fail(missingAutomation(error)),
           "Automation.DisabledError": () => Effect.fail(disabled()),
         }),
       ),
-    remove: (id: Automation.ID) => managed(automations.remove(id).pipe(Effect.as(HttpApiSchema.NoContent.make()))),
+    remove: (id: Automation.ID) =>
+      automations.remove(id).pipe(
+        Effect.as(HttpApiSchema.NoContent.make()),
+        Effect.catchTags({
+          "Automation.InvalidError": invalid,
+          "Automation.NotFoundError": (error) => Effect.fail(missingAutomation(error)),
+          "Automation.DisabledError": () => Effect.fail(disabled()),
+        }),
+      ),
   }
 })
+
+const invalid = (error: Automation.InvalidError) =>
+  Effect.fail(new InvalidRequestError({ message: error.message, kind: "automation" }))
 
 function managed<A>(effect: Effect.Effect<A, Automation.NotFoundError | Automation.DisabledError>) {
   return effect.pipe(

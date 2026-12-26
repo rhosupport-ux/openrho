@@ -1,8 +1,8 @@
-import { Space } from "@opencode/schema/space"
-import { Event } from "@opencode/schema/event"
-import { EventManifest } from "@opencode/schema/event-manifest"
-import { Location } from "@opencode/schema/location"
-import type { Definition } from "@opencode/schema/event"
+import { Space } from "@openrho/schema/space"
+import { Event } from "@openrho/schema/event"
+import { EventManifest } from "@openrho/schema/event-manifest"
+import { Location } from "@openrho/schema/location"
+import type { Definition } from "@openrho/schema/event"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
@@ -37,6 +37,9 @@ const schema = <const Definitions extends ReadonlyArray<Definition>>(definitions
               // Optional for clients and fixtures that predate it; the server always sends it.
               stream: Schema.optional(Schema.String).annotate({
                 description: "This stream's random ID, which addresses it, e.g. in experimental.space.subscribe.",
+              }),
+              now: Schema.optional(Schema.Finite).annotate({
+                description: "The server's clock in epoch milliseconds, to compare times it recorded with this start.",
               }),
             }),
           }).annotate({ identifier: "V2Event.server.connected" }),
@@ -87,8 +90,8 @@ export const makeEventGroup = <const Definitions extends ReadonlyArray<Definitio
 
 const event = make(EventManifest.ServerDefinitions)
 export const EventGroup = event.group
-export const OpenCodeEvent = event.schema
-export type OpenCodeEvent = typeof OpenCodeEvent.Type
-export type OpenCodeEventEncoded = typeof OpenCodeEvent.Encoded
-export const isOpenCodeEvent = (event: { readonly type: string }): event is OpenCodeEvent =>
+export const OpenRhoEvent = event.schema
+export type OpenRhoEvent = typeof OpenRhoEvent.Type
+export type OpenRhoEventEncoded = typeof OpenRhoEvent.Encoded
+export const isOpenRhoEvent = (event: { readonly type: string }): event is OpenRhoEvent =>
   event.type === "server.connected" || EventManifest.isServer(event) || event.type.startsWith("rpc.")

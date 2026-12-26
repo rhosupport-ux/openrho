@@ -214,6 +214,7 @@ export const dict = {
   "ui.tool.shell.timeout": "Əmrin vaxtı bitdi",
   "ui.tool.shell.cancelled": "Əmr ləğv edildi",
   "ui.message.thought": "Düşüncə",
+  "ui.message.thoughtFor": "Düşüncə · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "{{model}} modelinə keçildi",
   "ui.sessionTurn.retry.attemptLabel": "Cəhd {{attempt}}",
   "ui.sessionTurn.retry.attemptRetrying": "Cəhd {{attempt}} - {{line}}",

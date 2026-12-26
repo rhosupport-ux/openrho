@@ -1,52 +1,233 @@
-import { createEffect, createSignal, For, onCleanup, Show } from "solid-js"
-import { Icon } from "@opencode/ui/icon"
+import { comparablePath } from "@openrho/util/path"
+import { createPressWatch } from "./new-chat-watch"
+import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
+import { makeEventListener } from "@solid-primitives/event-listener"
+import { Menu } from "@openrho/ui/menu"
 import { useCommand } from "@/shell/commands/command"
-import { useLanguage } from "@/runtime/i18n/language"
+import { canTalk, ring } from "@/voice/dial"
+import { showToast } from "@/shell/notifications/toast"
 import { usePlatform } from "@/runtime/platform/platform"
+import { useLanguage } from "@/runtime/i18n/language"
+import { useTheme } from "@openrho/ui/theme/context"
+import type { useTitlebarItems } from "@/runtime/plugin/titlebar-items"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { useGlobal } from "@/runtime/server/runtime"
 import { ServerProvider } from "@/runtime/server/current"
+import { PullWatch } from "./pulls"
+import { chatSign } from "./pushed"
 import { sessionTitle } from "@/session/title"
-import { useIntegrations } from "@/providers/catalog/integrations"
-import { useProviders } from "@/providers/catalog/providers"
-import { accountMeter, API_URL, inboxState, STATE_KEY } from "./model"
-import { type OpenRhoInbox, useMachineName } from "./frame"
-import { panelPlace, type Panel } from "./panel-model"
+import { inboxArchived, type InboxEntry } from "@/shell/titlebar/inbox-model"
+import { OpenRhoChatMenu, OpenRhoChatMore, useChatChores } from "./chat-menu"
+import { byComputer, families, startedBy } from "./chat-family"
+import { placeName } from "./place"
+import { choose, NONE, type Chosen } from "./chosen-chats"
+import { ChatDoing, OpenRhoChatState } from "./chat-state"
+import { CutOffCard } from "./cut-off-card"
+import type { OpenRhoInbox } from "./frame"
+import type { Panel } from "./panel-model"
+import { OpenRhoUpdateButton, type OpenRhoUpdate } from "./update"
+import { ForYouRow } from "./for-you/row"
 import "./openrho.css"
 import { OpenRhoLockup } from "./brand"
-import { OpenRhoAccountRow, RHOBEAR } from "./account"
-import rho from "../../vendor/rhobear-design/icons/rho.png"
-import machines from "../../vendor/rhobear-design/icons/machines.png"
-import key from "../../vendor/rhobear-design/icons/key.png"
-import world from "../../vendor/rhobear-design/icons/world.png"
+import { OpenRhoFoot } from "./account"
+import { useChatComputer, useChatModel } from "./about-chat"
+import { LiveAgentsBar } from "./live-agents"
+import { hiddenCopy } from "./keep-running/model"
+import { ComputerSwitch, useComputerSwitch } from "./keep-running/switch"
+import { useMoves } from "./keep-running/use"
+import { KeepWatch } from "./keep-running/watch"
+import { Choose, Glyph } from "./kit"
+import { useChatSide } from "./chat-side"
+import { sideOf } from "./chat-side-model"
+import { somethingOver } from "./drawer"
+import { ChatOrCode } from "./chat-or-code"
+import { OpenRhoPlacesMenu, PlaceRow } from "./places-menu"
+import { usePlaces } from "./use-places"
+import { useMachineName } from "./frame"
+import { useSettings } from "@/settings/model"
+import { effectiveGroupBy } from "@/shell/navigation/model"
+import { chatColor, chatRowLine } from "./chat-row"
+import { startedInProgram } from "./started-in"
+import { StartedInMark } from "./started-in-mark"
+import { useT } from "./use-t"
+
+type ChatRow = { readonly entry: InboxEntry; readonly inside: boolean }
 
 /**
- * The OpenRho sidebar (builds-2 mockup): the OpenRho lockup, New chat, the chats with their state,
- * then Agents, Machines, API keys and the Marketplace, and at the foot the account and Settings. The chats are
- * OpenCode's inbox, which already knows each one's status.
+ * The left bar: the OpenRho lockup, Chat or Code, New chat, the Marketplace, the button with all places, the chats with
+ * their state, then the credit,
+ * the account and Settings. The chats are the original's inbox, which already knows each one's status.
  */
 export function OpenRhoSidebar(props: {
   inbox: OpenRhoInbox
   macInset: boolean
+  /** Put away beside a narrow window: nothing in it can be pressed or reached. */
+  hidden?: boolean
   panel?: Panel
   navigate: (panel: Panel) => void
   closePanel: () => void
+  update: OpenRhoUpdate
+  /** What the add-ons put in the title bar, which this frame hides. */
+  items: ReturnType<typeof useTitlebarItems>
 }) {
   const language = useLanguage()
   const command = useCommand()
+  const platform = usePlatform()
+  const theme = useTheme()
+
+  const places = usePlaces({
+    get panel() {
+      return props.panel
+    },
+    navigate: (panel) => props.navigate(panel),
+    close: () => props.closePanel(),
+  })
+
   const servers = useServers()
   const inbox = props.inbox
+  const side = useChatSide()
+  const preferences = useSettings()
+  const t = useT()
   const machine = useMachineName()
-  const [counts, setCounts] = createSignal<Counts>({})
+  const model = useChatModel()
+  const computer = useChatComputer()
+
+  // The list, or what was put away from it.
+  const [away, setAway] = createSignal(false)
+
+  // One computer or all; and a chat that moved is listed where it works, not twice.
+  const only = useComputerSwitch()
+  const moves = useMoves()
+  const entries = createMemo(() => {
+    const all = inbox.entries()
+    const hidden = hiddenCopy(all, moves.moves())
+
+    return all.filter((entry) => !hidden(entry) && only.shows(entry.server))
+  })
+
+  const listed = (archived: boolean) =>
+    new Map(
+      families(
+        entries().filter((entry) => inboxArchived(entry) === archived && sideOf(entry.session.agent) === side.side()),
+        (entry) => ({ id: entry.session.id, by: startedBy(entry.session.metadata)?.sessionID }),
+      ).map((row) => [row.entry.key, row] as const),
+    )
+
+  const archived = createMemo(() => listed(true))
+  const current = createMemo(() => listed(false))
+  const chats = () => (away() ? archived() : current())
+
+  // Group by computer, saved in the list's own Group by setting. One computer reads as no grouping.
+  const computers = createMemo(() =>
+    servers.visible.map((conn) => ({ key: ServerConnection.key(conn), name: machine(conn) })),
+  )
+
+  const grouping = () => effectiveGroupBy(preferences.navigation.get().groupBy, computers().length) === "server"
+
+  const sections = createMemo(() => {
+    const rows = [...chats().values()]
+
+    const groups = grouping()
+      ? byComputer(
+          rows,
+          (row) => ({ key: row.entry.key, inside: row.inside, computer: ServerConnection.key(row.entry.conn) }),
+          computers(),
+        )
+      : [{ key: "", name: undefined, keys: rows.map((row) => row.entry.key) }]
+
+    return {
+      keys: groups.flatMap((group) => group.keys),
+      headings: new Map(
+        groups.flatMap((group) => (group.name && group.keys[0] ? [[group.keys[0], group.name] as const] : [])),
+      ),
+    }
+  })
+
+  const show = (value: boolean) => {
+    setChoosing(undefined)
+    setAway(value)
+  }
+
+  // Several at once: chosen from the menu, or with Ctrl, Command or Shift held.
+  const chores = useChatChores(() => inbox)
+  const [choosing, setChoosing] = createSignal<Chosen>()
+  const chosen = () => [...(choosing()?.keys ?? [])].flatMap((key) => chats().get(key)?.entry ?? [])
+
+  const pick = (key: string, range = false) => setChoosing((now) => choose(now ?? NONE, sections().keys, key, range))
+
+  makeEventListener(
+    window,
+    "keydown",
+    (event) => {
+      if (event.key !== "Escape" || !choosing() || somethingOver()) return
+      event.preventDefault()
+      event.stopPropagation()
+      setChoosing(undefined)
+    },
+    { capture: true },
+  )
+  onCleanup(() => setChoosing(undefined))
+
+  const press = createPressWatch()
+  const global = useGlobal()
+
+  const chatsWork = (conn: ServerConnection.Any) =>
+    !!global.serverCtx(ServerConnection.key(conn))?.data.session.active().length
+
+  const other = () => (theme.mode() === "dark" ? "light" : "dark")
+
+  // Light and night one press away, in every skin: some people have to change it during the day to be able to read.
+  const settings = () => (
+    <>
+      <button
+        type="button"
+        class="rb-iconbtn rb-clear"
+        data-action="openrho-mode"
+        aria-label={language.t(`openrho.mode.${other()}`)}
+        title={language.t(`openrho.mode.${other()}`)}
+        onClick={() => theme.setColorScheme(other())}
+      >
+        <Glyph name={other() === "light" ? "sun" : "moon"} />
+      </button>
+      <button
+        type="button"
+        class="rb-iconbtn rb-clear"
+        aria-label={language.t("sidebar.settings")}
+        title={language.t("sidebar.settings")}
+        onClick={() => command.trigger("settings.open")}
+      >
+        <Glyph name="gear" />
+      </button>
+    </>
+  )
 
   return (
-    <aside data-component="openrho-sidebar" class="rb-side">
+    <aside data-component="openrho-sidebar" class="rb-side" inert={props.hidden || undefined}>
       <div
         class="rb-titlebar openrho-side-top"
         classList={{ "openrho-mac-inset": props.macInset }}
         data-tauri-drag-region
       >
         <OpenRhoLockup />
+        <Show when={canTalk(platform)}>
+          <button
+            type="button"
+            class="rb-iconbtn rb-clear"
+            data-action="openrho-call"
+            aria-label={language.t("openrho.talk.call")}
+            title={language.t("openrho.talk.call")}
+            onClick={() => {
+              props.closePanel()
+              // With no model no box takes it: say so, as a call from a chat does.
+              ring(
+                () => command.trigger("tab.new"),
+                () => showToast({ title: language.t("openrho.talk.noBrain") }),
+              )
+            }}
+          >
+            <Glyph name="handset" />
+          </button>
+        </Show>
         <button
           type="button"
           class="rb-iconbtn rb-clear"
@@ -67,12 +248,17 @@ export function OpenRhoSidebar(props: {
           </svg>
         </button>
       </div>
+      <ComputerSwitch />
+      <KeepWatch />
+      <ChatOrCode inbox={inbox} closePanel={props.closePanel} />
       <button
         type="button"
         class="rb-btn openrho-new"
+        onPointerDown={press.down}
         onClick={() => {
+          press.click()
           props.closePanel()
-          command.trigger("tab.new")
+          if (!only.newChat()) command.trigger("tab.new")
         }}
       >
         <svg
@@ -90,175 +276,272 @@ export function OpenRhoSidebar(props: {
         </svg>
         {language.t("openrho.newChat")}
       </button>
-      <span class="rb-label openrho-chats-label">{language.t("openrho.chats")}</span>
+      <OpenRhoUpdateButton update={props.update} />
+      <nav class="openrho-front" aria-label={language.t("openrho.places")}>
+        <Show when={places().find((place) => place.id === "front")}>{(place) => <PlaceRow place={place()} />}</Show>
+        <OpenRhoPlacesMenu places={places()} />
+      </nav>
+      <ForYouRow inbox={inbox} panel={props.panel} navigate={props.navigate} />
+      <Show
+        when={choosing()}
+        fallback={
+          <Show
+            when={away()}
+            fallback={
+              <div class="openrho-chats-head">
+                <span class="rb-label openrho-chats-label">{language.t("openrho.chats")}</span>
+                <Show when={computers().length > 1}>
+                  <Choose
+                    label={language.t("openrho.chats.group")}
+                    value={grouping() ? "computer" : "none"}
+                    options={[
+                      { value: "none", label: language.t("openrho.chats.group.none") },
+                      { value: "computer", label: language.t("openrho.chats.group.computer") },
+                    ]}
+                    onChange={(value) =>
+                      preferences.navigation.set({ groupBy: value === "computer" ? "server" : "none" })
+                    }
+                  />
+                </Show>
+              </div>
+            }
+          >
+            <button type="button" class="openrho-away-back" onClick={() => show(false)}>
+              <Glyph name="left" />
+              {language.t("openrho.chats.away")}
+            </button>
+          </Show>
+        }
+      >
+        <div
+          class="openrho-chosen"
+          role="toolbar"
+          aria-label={language.t("openrho.chats.chosen", { count: chosen().length })}
+        >
+          <b role="status">{language.t("openrho.chats.chosen", { count: chosen().length })}</b>
+          <button
+            type="button"
+            class="rb-iconbtn rb-clear openrho-chosen-end"
+            aria-label={language.t("openrho.chats.choose.end")}
+            title={language.t("openrho.chats.choose.end")}
+            onClick={() => setChoosing(undefined)}
+          >
+            <Glyph name="x" />
+          </button>
+          <button
+            type="button"
+            class="rb-btn rb-small"
+            disabled={!chosen().length}
+            onClick={() => {
+              const entries = chosen()
+              setChoosing(undefined)
+
+              if (away()) return void chores.takeBack(entries)
+              void chores.archive(entries)
+            }}
+          >
+            {language.t(away() ? "openrho.chat.takeBack" : "common.archive")}
+          </button>
+          <button
+            type="button"
+            class="rb-btn rb-small openrho-chosen-delete"
+            disabled={!chosen().length}
+            onClick={() => chores.remove(chosen(), () => setChoosing(undefined))}
+          >
+            {language.t("common.delete")}
+          </button>
+        </div>
+      </Show>
       <div class="rb-chat-list openrho-chats">
-        <For each={inbox.entries()}>
-          {(entry) => {
-            const state = () => inboxState(entry.status)
+        <Show when={!away() && !choosing()}>
+          <CutOffCard inbox={inbox} closePanel={props.closePanel} />
+        </Show>
+        {/* By key: an entry is new at every change of any chat, and a new row would close its open menu. */}
+        <For each={sections().keys}>
+          {(key) => {
+            // Keeps the last entry while the row goes. `Show`'s own value throws then, and the row's orb may still ask
+            // for it when a page finishes loading in the same moment: that ended the whole window.
+            const row = createMemo((last: ChatRow) => chats().get(key) ?? last, chats().get(key)!)
+            const entry = () => row().entry
+            const opener = () => startedBy(entry().session.metadata)
+            const program = createMemo(() => startedInProgram(entry().session.metadata))
+
+            // A helper or a copy that runs in another folder than the chat it came from.
+            const elsewhere = () => {
+              const by = opener()?.sessionID
+              const from = by ? entry().ctx.data.session.get(by)?.location.directory : undefined
+              const here = entry().session.location.directory
+
+              return from && comparablePath(from) !== comparablePath(here) ? placeName(here, [from]) : undefined
+            }
+
+            // Where when it is somewhere else, model, computer when it is another, then one sign. Started by keeps its
+            // place in front.
+            const line = createMemo(() =>
+              chatRowLine(
+                {
+                  startedBy: row().inside ? undefined : opener()?.title,
+                  startedIn: program()?.name,
+                  elsewhere: elsewhere(),
+                  model: model(entry()),
+                  computer: computer(entry()),
+                  sign: chatSign(entry().ctx.sdk.scope, entry().session.id),
+                },
+                t,
+              ),
+            )
 
             return (
-              <button
-                type="button"
-                class="rb-thread-row"
-                data-session-id={entry.session.id}
-                aria-current={!props.panel && inbox.selected(entry) ? "true" : undefined}
-                onClick={() => {
-                  props.closePanel()
-                  inbox.open(entry)
-                }}
-              >
-                <span class="rb-thread-top">
-                  <strong>{sessionTitle(entry.session.title) || language.t("openrho.untitled")}</strong>
-                  <span class="rb-chat-state" data-state={state()}>
-                    {language.t(STATE_KEY[state()])}
-                  </span>
-                </span>
-                <small>
-                  {language.t("openrho.agent.rho")} · {machine(entry.conn)}
-                </small>
-              </button>
+              <>
+                <Show when={sections().headings.get(key)}>
+                  {(name) => <div class="rb-label openrho-chats-heading">{name()}</div>}
+                </Show>
+                <div
+                  class="openrho-chat-row"
+                  data-deep={chatColor(entry().session.id).deep ? "" : undefined}
+                  style={{ "--chat-hue": chatColor(entry().session.id).hue }}
+                  data-inside={row().inside ? "" : undefined}
+                  data-choosing={choosing() ? "" : undefined}
+                >
+                  <Menu.Context modal={false}>
+                    <Menu.Context.Trigger
+                      as="button"
+                      type="button"
+                      class="rb-thread-row"
+                      data-session-id={entry().session.id}
+                      // Where it works, for the pointer: two chats of the same name are told apart by it.
+                      title={sideOf(entry().session.agent) === "chat" ? undefined : entry().session.location.directory}
+                      aria-current={!props.panel && inbox.selected(entry()) ? "true" : undefined}
+                      aria-pressed={choosing() ? choosing()!.keys.has(key) : undefined}
+                      onClick={(event: MouseEvent) => {
+                        if (choosing() || event.shiftKey || event.ctrlKey || event.metaKey)
+                          return pick(key, event.shiftKey)
+                        props.closePanel()
+                        inbox.open(entry())
+                      }}
+                    >
+                      <span class="rb-thread-top">
+                        <Show when={choosing()}>
+                          <i class="openrho-tick" aria-hidden="true">
+                            <Glyph name="check" />
+                          </i>
+                        </Show>
+                        <strong>{sessionTitle(entry().session.title) || language.t("openrho.untitled")}</strong>
+                        <OpenRhoChatState entry={entry()} waited />
+                      </span>
+                      <small class="openrho-chat-about">
+                        <Show when={program()}>{(found) => <StartedInMark program={found()} />}</Show>
+                        <ChatDoing entry={entry()}>
+                          <span>{line().text}</span>
+                        </ChatDoing>
+                        <Show when={line().sign}>
+                          {(found) => (
+                            <>
+                              <Show when={line().text}>{", "}</Show>
+                              <span
+                                class="or-pull-sign"
+                                data-sign={found().sign}
+                                role="img"
+                                aria-label={language.t(`openrho.pulls.sign.${found().sign}`, {
+                                  number: found().number ?? "",
+                                })}
+                                title={language.t(`openrho.pulls.sign.${found().sign}`, {
+                                  number: found().number ?? "",
+                                })}
+                              >
+                                <Glyph small name={found().sign === "pushed" ? "branch" : "pr"} />
+                                <span class="openrho-chat-sign-words">{found().words}</span>
+                              </span>
+                            </>
+                          )}
+                        </Show>
+                      </small>
+                    </Menu.Context.Trigger>
+                    <OpenRhoChatMenu inbox={inbox} entry={entry()} onSelect={() => pick(key)} />
+                  </Menu.Context>
+                  <Show when={!choosing()}>
+                    <OpenRhoChatMore
+                      class="openrho-chat-dots"
+                      label={language.t("openrho.chat.more", {
+                        name: sessionTitle(entry().session.title) || language.t("openrho.untitled"),
+                      })}
+                      inbox={inbox}
+                      entry={entry()}
+                      onSelect={() => pick(key)}
+                    />
+                  </Show>
+                </div>
+              </>
             )
           }}
         </For>
-        <Show when={!inbox.loading() && inbox.entries().length === 0}>
-          <p class="rb-note openrho-empty">{language.t("openrho.chats.empty")}</p>
+        <Show when={!inbox.loading() && chats().size === 0}>
+          <p class="rb-note openrho-empty">{language.t(away() ? "openrho.chats.away.empty" : "openrho.chats.empty")}</p>
+        </Show>
+        <Show when={!away() && archived().size}>
+          {(count) => (
+            <button type="button" class="openrho-away" onClick={() => show(true)}>
+              <span>{language.t("openrho.chats.away")}</span>
+              <small>{count()}</small>
+            </button>
+          )}
         </Show>
       </div>
-      {/* The counts and the credit come from this computer's server, which holds the RHOBEAR sign-in. */}
-      <OpenRhoPlaces panel={props.panel} navigate={props.navigate} counts={counts()} />
       <Show when={servers.list.find((conn) => servers.current(conn))} keyed>
         {(conn) => (
-          <ServerProvider conn={conn}>
-            <OpenRhoMeter panel={props.panel} onCounts={setCounts} />
+          <ServerProvider conn={conn} signedOut={null}>
+            <LiveAgentsBar open={() => props.navigate("agents")} close={props.closePanel} />
           </ServerProvider>
         )}
       </Show>
-      <div class="openrho-account">
-        <Show when={servers.list.find((conn) => servers.current(conn))} keyed fallback={<span class="rb-grow" />}>
-          {(conn) => (
-            <ServerProvider conn={conn} signedOut={<span class="rb-grow" />}>
-              <OpenRhoAccountRow />
-            </ServerProvider>
-          )}
-        </Show>
-        <button
-          type="button"
-          class="rb-iconbtn rb-clear"
-          aria-label={language.t("sidebar.settings")}
-          title={language.t("sidebar.settings")}
-          onClick={() => command.trigger("settings.open")}
-        >
-          <Icon name="settings-gear" />
-        </button>
-      </div>
-    </aside>
-  )
-}
-
-type Counts = { credit?: string; providers?: number }
-
-function OpenRhoPlaces(props: { panel?: Panel; navigate: (panel: Panel) => void; counts: Counts }) {
-  const language = useLanguage()
-  const servers = useServers()
-  const global = useGlobal()
-
-  // SAFETY: every key passed here has .one and .other forms in en.ts (openrho.sidebar.*).
-  const plural = (key: string, count: number) =>
-    language.t(
-      `${key}.${new Intl.PluralRules(language.intl()).select(count) === "one" ? "one" : "other"}` as Parameters<
-        typeof language.t
-      >[0],
-      {
-        count,
-      },
-    )
-
-  const ready = () =>
-    servers.list.filter((conn) => global.servers.health[ServerConnection.key(conn)]?.type === "healthy").length
-
-  const providers = () => {
-    const { providers } = props.counts
-
-    return providers ? plural("openrho.nav.keys.count", providers) : ""
-  }
-
-  const current = (panel: Panel) => !!props.panel && panelPlace(props.panel) === panelPlace(panel)
-
-  const places = () =>
-    [
-      {
-        panel: "agents",
-        icon: rho,
-        title: language.t("openrho.nav.agents"),
-        count: language.t("openrho.nav.agents.count", { count: ready() }),
-      },
-      {
-        panel: "machines",
-        icon: machines,
-        title: language.t("openrho.nav.machines"),
-        count: language.t("openrho.nav.machines.count", { count: ready() }),
-      },
-      { panel: "keys", icon: key, title: language.t("openrho.nav.keys"), count: providers() },
-      {
-        panel: "models",
-        icon: world,
-        title: language.t("openrho.nav.marketplace"),
-        count: props.counts.credit ? language.t("openrho.nav.api.count", { credit: props.counts.credit }) : "",
-      },
-    ] as const
-
-  return (
-    <nav class="openrho-places" aria-label={language.t("openrho.places")}>
-      <For each={places()}>
-        {(place) => (
-          <button
-            type="button"
-            class="rb-nv"
-            classList={{ "rb-on": current(place.panel) }}
-            aria-current={current(place.panel) ? "page" : undefined}
-            onClick={() => props.navigate(place.panel)}
-          >
-            <img src={place.icon} alt="" class="rb-ic" />
-            <span>{place.title}</span>
-            <span class="rb-cnt">{place.count}</span>
-          </button>
+      <For each={props.items.ids()}>
+        {(id) => (
+          <Show when={props.items.item(id)}>
+            {(item) => (
+              <button
+                type="button"
+                class="rb-btn openrho-item"
+                data-item={id}
+                disabled={!!item().busy}
+                aria-busy={!!item().busy}
+                aria-pressed={item().pressed}
+                onClick={() => item().run?.()}
+              >
+                <b>{item().label}</b>
+                <Show when={item().title}>{(title) => <small>{title()}</small>}</Show>
+              </button>
+            )}
+          </Show>
         )}
       </For>
-    </nav>
-  )
-}
-
-function OpenRhoMeter(props: { panel?: Panel; onCounts: (counts: Counts) => void }) {
-  const language = useLanguage()
-  const platform = usePlatform()
-  const providers = useProviders(() => undefined)
-  const integrations = useIntegrations(() => undefined)
-  const meter = () => accountMeter(providers.all().get("rhobear")?.name)
-
-  // The providers the person connected themselves; RHOBEAR's own sign-in is the account at the foot.
-  const connected = () =>
-    integrations
-      .list()
-      .filter((row) => row.metadata?.source !== "mcp" && row.id !== RHOBEAR && row.connections.length > 0).length
-
-  createEffect(() => props.onCounts({ credit: meter()?.credit, providers: connected() }))
-  onCleanup(() => props.onCounts({}))
-
-  return (
-    <>
-      <Show when={meter()}>
-        {(account) => (
-          <div class="openrho-meter">
-            <div class="rb-row">
-              <b class="rb-grow">{language.t("openrho.meter.credit")}</b>
-              <small>{language.t("openrho.meter.left", { credit: account().credit })}</small>
-            </div>
-            <button type="button" class="rb-link" onClick={() => platform.openExternal(API_URL)}>
-              {language.t(account().empty ? "openrho.meter.empty" : "openrho.meter.add")}
-            </button>
+      {/* The credit comes from this computer's server, which holds the RHOBEAR sign-in. */}
+      <Show
+        when={servers.list.find((conn) => servers.current(conn))}
+        keyed
+        fallback={
+          <div class="openrho-account">
+            <span class="rb-grow" />
+            {settings()}
           </div>
+        }
+      >
+        {(conn) => (
+          <ServerProvider
+            conn={conn}
+            signedOut={
+              <div class="openrho-account">
+                <span class="rb-grow" />
+                {settings()}
+              </div>
+            }
+          >
+            <PullWatch />
+            <OpenRhoFoot credit={() => props.navigate("credit")} working={chatsWork(conn)}>
+              {settings()}
+            </OpenRhoFoot>
+          </ServerProvider>
         )}
       </Show>
-    </>
+    </aside>
   )
 }

@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
+import { Transferable } from "effect/workers"
 
 const ServerReadyData = Schema.Struct({
   url: Schema.String,
@@ -32,6 +33,27 @@ export const AppResolveAppPath = Rpc.make("AppResolveAppPath", {
   success: Schema.NullOr(Schema.String),
 })
 
+const Slicer = Schema.Struct({
+  name: Schema.String,
+  printers: Schema.Array(
+    Schema.Struct({
+      name: Schema.String,
+      model: Schema.String,
+      nozzle: Schema.String,
+      process: Schema.String,
+      filament: Schema.String,
+      middle: Schema.Tuple([Schema.Number, Schema.Number]),
+    }),
+  ),
+  chosen: Schema.optional(Schema.String),
+})
+
+export const AppSlicers = Rpc.make("AppSlicers", { success: Schema.Array(Slicer) })
+
+export const AppSlice = Rpc.make("AppSlice", {
+  payload: { name: Schema.String, bytes: Transferable.Uint8Array, slicer: Schema.String },
+})
+
 export const AppSetBackgroundColor = Rpc.make("AppSetBackgroundColor", {
   payload: { color: Schema.String },
 })
@@ -54,6 +76,19 @@ export const AppRecordFatalRendererError = Rpc.make("AppRecordFatalRendererError
   },
 })
 
+/** What another agent runs to reach OpenRho; nothing where the app has no fixed place on the computer. */
+export const AppShareCommand = Rpc.make("AppShareCommand", { success: Schema.UndefinedOr(Schema.String) })
+
+export const AppModelFeedback = Rpc.make("AppModelFeedback", {
+  payload: {
+    model: Schema.String,
+    thumb: Schema.optional(Schema.NullOr(Schema.Literals(["up", "down"]))),
+    kind: Schema.optional(Schema.Literal("feedback")),
+    text: Schema.optional(Schema.String),
+  },
+  success: Schema.Literals(["sent", "signed-out", "failed"]),
+})
+
 export const AppGetSpellcheckEnabled = Rpc.make("AppGetSpellcheckEnabled", { success: Schema.Boolean })
 
 export const AppSetSpellcheckEnabled = Rpc.make("AppSetSpellcheckEnabled", {
@@ -72,6 +107,24 @@ export const AppSetKeepServiceRunning = Rpc.make("AppSetKeepServiceRunning", {
   payload: { enabled: Schema.Boolean },
 })
 
+export const AppGetKeepComputerAwake = Rpc.make("AppGetKeepComputerAwake", { success: Schema.Boolean })
+
+export const AppSetKeepComputerAwake = Rpc.make("AppSetKeepComputerAwake", {
+  payload: { enabled: Schema.Boolean },
+})
+
+/** `ready` is absent until the person was asked; `startsWithComputer` is absent where it cannot be offered. */
+export const AppGetPhoneReady = Rpc.make("AppGetPhoneReady", {
+  success: Schema.Struct({
+    ready: Schema.optional(Schema.Boolean),
+    startsWithComputer: Schema.optional(Schema.Boolean),
+  }),
+})
+
+export const AppSetPhoneReady = Rpc.make("AppSetPhoneReady", {
+  payload: { ready: Schema.Boolean, startsWithComputer: Schema.Boolean },
+})
+
 export const AppSetNativeTranslations = Rpc.make("AppSetNativeTranslations", {
   payload: { value: Schema.Unknown },
 })
@@ -86,15 +139,23 @@ export const AppRpcs = RpcGroup.make(
   AppFinishFirstLaunchOnboarding,
   AppCheckAppExists,
   AppResolveAppPath,
+  AppSlicers,
+  AppSlice,
   AppSetBackgroundColor,
   AppExportDebugLogs,
   AppSetForceFocus,
+  AppShareCommand,
+  AppModelFeedback,
   AppGetSpellcheckEnabled,
   AppSetSpellcheckEnabled,
   AppGetSmoothScrollingEnabled,
   AppSetSmoothScrollingEnabled,
   AppGetKeepServiceRunning,
   AppSetKeepServiceRunning,
+  AppGetKeepComputerAwake,
+  AppSetKeepComputerAwake,
+  AppGetPhoneReady,
+  AppSetPhoneReady,
   AppRecordFatalRendererError,
   AppSetNativeTranslations,
   AppRelaunch,

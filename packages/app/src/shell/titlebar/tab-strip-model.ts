@@ -1,5 +1,5 @@
 import { createComputed, createMemo, createSelector, createSignal, mapArray, onCleanup, untrack } from "solid-js"
-import type { Data } from "@opencode/client/solid"
+import type { Data } from "@openrho/client/solid"
 import type { ServerConnection } from "@/runtime/server/registry"
 import type { ServerCtx } from "@/runtime/server/runtime"
 import { tabKey, type PendingSession, type SessionTab, type Tab, type TabInfo } from "@/shell/tabs/tabs"

@@ -1,7 +1,7 @@
 //! Stops the registered service and waits for its process to exit.
 
-use opencode_api::transport::Transport;
-use opencode_local::registration::{self, Registration};
+use openrho_api::transport::Transport;
+use openrho_local::registration::{self, Registration};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -158,7 +158,7 @@ pub(crate) fn signal(pid: u32, signal: Signal) {
     #[cfg(windows)]
     {
         let _ = signal;
-        let _ = opencode_util::win::terminate(pid);
+        let _ = openrho_util::win::terminate(pid);
     }
 }
 
@@ -171,7 +171,7 @@ pub(crate) fn running(pid: u32) -> bool {
         .and_then(rustix::process::Pid::from_raw)
         .is_some_and(|pid| rustix::process::test_kill_process(pid).is_ok());
     #[cfg(windows)]
-    return opencode_util::win::process_alive(pid);
+    return openrho_util::win::process_alive(pid);
 }
 
 async fn stopped(pid: u32, poll: Poll) -> bool {
@@ -193,7 +193,7 @@ mod unix_tests {
     #[tokio::test]
     async fn replace_leaves_a_service_that_took_over_the_registration() {
         let mut newer = std::process::Command::new("sleep").arg("30").spawn().unwrap();
-        let file = std::env::temp_dir().join(format!("opencode-stop-replace-{}.json", std::process::id()));
+        let file = std::env::temp_dir().join(format!("openrho-stop-replace-{}.json", std::process::id()));
         let registration = |pid, version: &str| Registration {
             id: None,
             version: Some(version.into()),
@@ -202,7 +202,7 @@ mod unix_tests {
             password: None,
         };
         std::fs::write(&file, serde_json::to_string(&registration(newer.id(), "2.0.0")).unwrap()).unwrap();
-        let transport: Arc<dyn Transport> = Arc::new(opencode_api::transport::Reqwest::default());
+        let transport: Arc<dyn Transport> = Arc::new(openrho_api::transport::Reqwest::default());
         replace(transport, &file, &registration(1, "1.0.0"), Pty::Clear, Poll::default()).await.unwrap();
         assert!(newer.try_wait().unwrap().is_none() && file.exists());
         newer.kill().unwrap();

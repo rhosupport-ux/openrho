@@ -1,12 +1,12 @@
-import { Button } from "@opencode/ui/button"
-import { Checkbox } from "@opencode/ui/checkbox"
-import { DialogBody, DialogFooter } from "@opencode/ui/dialog"
-import { Icon } from "@opencode/ui/icon"
-import { IconButton } from "@opencode/ui/icon-button"
-import { TextInput } from "@opencode/ui/text-input"
-import { Tooltip } from "@opencode/ui/tooltip"
-import { createSignal, createUniqueId, Match, onCleanup, onMount, Show, Switch, type JSX } from "solid-js"
-import { createKeyed, usePlugin } from "@opencode/plugin/gui"
+import { Button } from "@openrho/ui/button"
+import { Checkbox } from "@openrho/ui/checkbox"
+import { DialogBody, DialogFooter } from "@openrho/ui/dialog"
+import { Icon } from "@openrho/ui/icon"
+import { IconButton } from "@openrho/ui/icon-button"
+import { TextInput } from "@openrho/ui/text-input"
+import { Tooltip } from "@openrho/ui/tooltip"
+import { createSignal, createUniqueId, For, Match, onCleanup, onMount, Show, Switch, type JSX } from "solid-js"
+import { createKeyed, usePlugin } from "@openrho/plugin/gui"
 import { guardActivation } from "./activation-delay"
 import { promptKeyOwner } from "./prompt-keys"
 import type definition from "./index"
@@ -479,6 +479,7 @@ export function PromptBar(props: {
 
   const permission = () => (props.view.ask.kind === "permission" ? props.view.ask : undefined)
   const system = () => (props.view.ask.kind === "system" ? props.view.ask : undefined)
+  const password = () => (props.view.ask.kind === "password" ? props.view.ask : undefined)
 
   return (
     <section
@@ -486,8 +487,8 @@ export function PromptBar(props: {
       data-component="browser-prompt"
       // Not modal: the app's shortcuts work here; only Escape, which dismisses the bar, is the bar's alone.
       data-prevent-autofocus
-      role={permission() ? "alertdialog" : "status"}
-      aria-label={permission() ? ctx.t("prompt.permission.label") : undefined}
+      role={permission() || password() ? "alertdialog" : "status"}
+      aria-label={permission() ? ctx.t("prompt.permission.label") : password() ? ctx.t("prompt.password.label") : undefined}
       aria-describedby={text}
       class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b-[0.5px] border-v2-border-border-muted bg-v2-background-bg-layer-01 px-3 py-2"
       onKeyDown={(event) => {
@@ -497,7 +498,7 @@ export function PromptBar(props: {
         props.answer({ kind: "dismiss" })
       }}
     >
-      <Icon name={permission() ? "outline-globe" : "warning"} class="shrink-0 text-v2-icon-icon-muted" />
+      <Icon name={permission() || password() ? "outline-globe" : "warning"} class="shrink-0 text-v2-icon-icon-muted" />
       <p id={text} class="min-w-0 flex-[1_1_200px] text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-base [overflow-wrap:anywhere]">
         <Show
           when={permission()}
@@ -515,11 +516,13 @@ export function PromptBar(props: {
             </>
           )}
         </Show>
+        <Show when={password()}>{(ask) => <>{passwordText(ctx, ask())}</>}</Show>
         <Show when={props.view.waiting > 0}>
           <span class="ms-2 text-v2-text-text-muted">{ctx.plural("prompt.waiting", props.view.waiting)}</span>
         </Show>
       </p>
-      <div class="ms-auto flex shrink-0 items-center gap-1">
+      <div class="ms-auto flex flex-wrap items-center gap-1" classList={{ "shrink-0": !password() }}>
+        <Show when={password()}>{(ask) => <PasswordAnswers ask={ask()} answer={props.answer} />}</Show>
         <Show when={permission()}>
           {(ask) => (
             <>
@@ -565,6 +568,61 @@ export function PromptBar(props: {
       </div>
     </section>
   )
+}
+
+const PASSWORD_YES = {
+  fill: "prompt.password.fill",
+  agent: "prompt.password.once",
+  save: "prompt.password.save",
+  update: "prompt.password.save",
+} as const
+
+/** The answers to a question about a saved password: one button per account where the person has several there. */
+function PasswordAnswers(props: { ask: Ask<"password">; answer: (answer: PromptAnswer) => void }) {
+  const ctx = usePlugin<typeof definition>()
+  const reply = (choice: "yes" | "always" | "no" | "never", account = 0) => props.answer({ kind: "password", choice, account })
+  const several = () => props.ask.accounts.length > 1
+
+  return (
+    <>
+      <Show when={props.ask.type === "save"}>
+        <Button data-activation-guard size="small" variant="ghost" onClick={() => reply("never")}>
+          {ctx.t("prompt.password.never")}
+        </Button>
+      </Show>
+      <Show when={props.ask.type === "agent"}>
+        <Button data-activation-guard size="small" variant="ghost" onClick={() => reply("no")}>
+          {ctx.t("prompt.password.no")}
+        </Button>
+        <Show when={!several()}>
+          <Button data-activation-guard size="small" variant="neutral" onClick={() => reply("always")}>
+            {ctx.t("prompt.password.always")}
+          </Button>
+        </Show>
+      </Show>
+      <For each={props.ask.accounts}>
+        {(account, index) => (
+          <Button data-activation-guard size="small" variant="contrast" class="max-w-60" onClick={() => reply("yes", index())}>
+            <span class="truncate">
+              {several()
+                ? account || ctx.t("prompt.password.unnamed")
+                : ctx.t(PASSWORD_YES[props.ask.type])}
+            </span>
+          </Button>
+        )}
+      </For>
+    </>
+  )
+}
+
+function passwordText(ctx: Plugin, ask: Ask<"password">) {
+  const account = ask.accounts.length === 1 ? ask.accounts[0] : undefined
+
+  // Isolated, so a right-to-left name does not reorder the sentence around it.
+  return ctx.t(`prompt.password.${ask.type}.${ask.accounts.length > 1 ? "several" : account ? "named" : "unnamed"}`, {
+    host: ask.host,
+    account: `\u2068${account ?? ""}\u2069`,
+  })
 }
 
 type Plugin = ReturnType<typeof usePlugin<typeof definition>>

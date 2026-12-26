@@ -25,7 +25,7 @@ async function serveTerminal(page: Page, input: { ptyID: string; output?: string
     userTitle: null,
     command: "bash",
     args: [],
-    cwd: "C:/OpenCode/Terminal",
+    cwd: "C:/OpenRho/Terminal",
     status: "running",
     pid: 1,
     sessionID: "ses_terminal",

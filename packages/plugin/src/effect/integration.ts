@@ -1,12 +1,13 @@
-import type { ConnectionInfo } from "@opencode/client"
-import type { IntegrationApi } from "@opencode/client/effect/api"
-import { Connection } from "@opencode/schema/connection"
-import { Credential } from "@opencode/schema/credential"
-import { Form } from "@opencode/schema/form"
+import type { ConnectionInfo } from "@openrho/client"
+import type { IntegrationApi } from "@openrho/client/effect/api"
+import { Connection } from "@openrho/schema/connection"
+import { Credential } from "@openrho/schema/credential"
+import { Form } from "@openrho/schema/form"
 import type { Effect, Scope } from "effect"
 import type { Transform } from "./registration.js"
 
-type IntegrationRef = { id: string; name: string }
+/** `metadata.source` says what an integration is for when it brings no models: "mcp", "websearch". */
+type IntegrationRef = { id: string; name: string; metadata?: Record<string, any> }
 
 export interface IntegrationOAuthMethod {
   readonly id: string
@@ -20,6 +21,8 @@ export interface IntegrationCommandMethod {
   readonly type: "command"
   readonly label: string
   readonly command: ReadonlyArray<string>
+  /** The program signs in and keeps its own credentials: only a reference is saved, never what it prints. */
+  readonly external?: true
 }
 
 export interface IntegrationKeyMethod {
@@ -80,8 +83,17 @@ export type IntegrationOAuthMethodRegistration = {
    * account lock and refuse a credential whose account was signed out after the sign-in returned.
    */
   readonly persist?: (credential: Credential.OAuth, save: Effect.Effect<void, unknown>) => Effect.Effect<void, unknown>
+  /**
+   * Kept for sign-ins already saved (they refresh and keep their label), and offered for no new one (RHO).
+   */
+  readonly retired?: boolean
   /** The other saved credentials a confirmed required sign-out also ended (the same session); they go with it. */
   readonly retires?: (removed: Credential.OAuth, other: Credential.OAuth) => boolean
+  /**
+   * Whether a saved credential belongs to the account that just signed in. Signing in again renews that one in place of
+   * adding a second row; every other account stays. Without it, every sign-in adds a row.
+   */
+  readonly same?: (saved: Credential.OAuth, renewed: Credential.OAuth) => boolean
   readonly label?: (credential: Credential.OAuth) => string | undefined
 }
 export type IntegrationMethodRegistration =

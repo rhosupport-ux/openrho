@@ -6,14 +6,15 @@ import { useData } from "@/runtime/server/current"
 import { useSettings } from "@/settings/model"
 import { useTabs } from "@/shell/tabs/tabs"
 import { ServerConnection } from "@/runtime/server/registry"
+import { reach } from "@/runtime/server/reach"
 import { normalizeProjectInfo } from "@/runtime/server/global-sync/utils"
-import { sameDirectory } from "@opencode/util/path"
+import { sameDirectory } from "@openrho/util/path"
 import {
   isWorkspaceDirectory,
   isWorkspaceSelection,
   workspaceDefaultSelection,
-  workspaceSelectionDestination,
   workspaceSelectionDirectories,
+  workspaceUsed,
 } from "@/workspaces/paths"
 
 export function resolveNewSessionWorktree(input: {
@@ -61,6 +62,7 @@ export function cycleNewSessionWorktree(input: { current: string; existing?: str
 }
 
 export function createNewSessionWorkspaceController(input: {
+  noFolder: () => boolean
   selectedWorktree: () => string | undefined
   selectedBranch: () => string | undefined
   setSelectedWorktree: (worktree: string | undefined) => void
@@ -138,11 +140,15 @@ export function createNewSessionWorkspaceController(input: {
     ).length
   })
 
-  const visible = createMemo(() =>
-    resolveNewSessionGit({
-      projectVcs: currentProject()?.vcs,
-      branch: data.location.vcs.info({ directory: sdk().directory })?.branch.current,
-    }),
+  const visible = createMemo(
+    () =>
+      !input.noFolder() &&
+      // A computer opened through the account's door has no worktrees to offer.
+      reach(ServerConnection.key(serverSDK.server)).worktrees &&
+      resolveNewSessionGit({
+        projectVcs: currentProject()?.vcs,
+        branch: data.location.vcs.info({ directory: sdk().directory })?.branch.current,
+      }),
   )
 
   const selected = createMemo(() => {
@@ -237,8 +243,7 @@ export function createNewSessionWorkspaceController(input: {
 
     if (!project) return
     tabs.initializeDraftWorktrees(ServerConnection.key(serverSDK.server), sdk().directory, fallback())
-    const local = workspaceSelectionDestination(worktree, project.worktree) === "main"
-    settings.workspaces.setLastUsed(serverSDK.scope, project.id, local ? "local" : "workspace")
+    settings.workspaces.setLastUsed(serverSDK.scope, project.id, workspaceUsed(worktree, worktreeDirectories()))
   }
 
   const select = (worktree: string) => {

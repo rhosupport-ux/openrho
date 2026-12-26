@@ -3,10 +3,10 @@ export * as ToolOutput from "./tool-output.js"
 import path from "path"
 import type { Tool } from "./tool.js"
 import { Context, Duration, Effect, Layer, Queue } from "effect"
-import { makeGlobalNode, makeLocationNode } from "@opencode/util/effect/app-node"
-import { FSUtil } from "@opencode/util/fs-util"
-import { Global } from "@opencode/util/global"
-import { Identifier } from "@opencode/schema/identifier"
+import { makeGlobalNode, makeLocationNode } from "@openrho/util/effect/app-node"
+import { FSUtil } from "@openrho/util/fs-util"
+import { Global } from "@openrho/util/global"
+import { Identifier } from "@openrho/schema/identifier"
 import { FileRetention } from "./file-retention.js"
 import { State } from "./state.js"
 
@@ -29,15 +29,16 @@ export type Editor = {
 }
 
 export interface Interface extends State.Transformable<Editor> {
-  readonly truncate: (result: Result) => Effect.Effect<Result>
+  /** `maxBytes` shortens sooner than the configured limit; the whole text is kept in a file either way. */
+  readonly truncate: (result: Result, maxBytes?: number) => Effect.Effect<Result>
   /** Writes bytes the model cannot receive inline to a retained file and returns its path. */
   readonly save: (bytes: Uint8Array, extension: string) => Effect.Effect<string>
   readonly cleanup: () => Effect.Effect<void>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/ToolOutput") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/ToolOutput") {}
 
-class Cleanup extends Context.Service<Cleanup, { readonly wake: () => void }>()("@opencode/ToolOutputCleanup") {}
+class Cleanup extends Context.Service<Cleanup, { readonly wake: () => void }>()("@openrho/ToolOutputCleanup") {}
 
 const listToolOutputs = (fs: FSUtil.Interface, directory: string) =>
   fs.readDirectory(directory).pipe(
@@ -80,7 +81,7 @@ const layer = Layer.effect(
       }),
     })
 
-    const truncate = Effect.fnUntraced(function* (result: Result) {
+    const truncate = Effect.fnUntraced(function* (result: Result, maxBytes?: number) {
       if (result.metadata?.truncated !== undefined) return result
       const content = result.content
       // A line break joins text parts unless the text before already ends in one.
@@ -93,7 +94,8 @@ const layer = Layer.effect(
               : `${joined}\n${item.text}`,
         "",
       )
-      const limits = state.get()
+      const configured = state.get()
+      const limits = { ...configured, maxBytes: Math.min(configured.maxBytes, maxBytes ?? configured.maxBytes) }
       const totalLines = countLines(text)
       if (totalLines <= limits.maxLines && Buffer.byteLength(text, "utf-8") <= limits.maxBytes)
         return { ...result, metadata: { ...result.metadata, truncated: false } }

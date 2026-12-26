@@ -12,7 +12,7 @@ const release = fileURLToPath(new URL('../.github/release/', import.meta.url));
 const SCRIPTS = ['lib.sh', 'publish-desktop.sh', 'render-homebrew.sh', 'render-winget.sh', 'backfill-blockmaps.sh'];
 
 const run = (script, env) =>
-  spawnSync('bash', ['-c', script], { cwd: release, encoding: 'utf8', env: { PATH: process.env.PATH, OPENCODE_VERSION: '9.9.9', OPENCODE_CHANNEL: 'latest', ...env } });
+  spawnSync('bash', ['-c', script], { cwd: release, encoding: 'utf8', env: { PATH: process.env.PATH, OPENRHO_VERSION: '9.9.9', OPENRHO_CHANNEL: 'latest', ...env } });
 
 test('the release scripts name no OpenCode server, tap or issue tracker', () => {
   for (const file of SCRIPTS) {
@@ -26,13 +26,13 @@ test('a real upload stops: nothing is sent to a server we do not own', () => {
   writeFileSync(file, 'x');
   const result = run(`. ./lib.sh; upload_files '${file}'`, { OPENRHO_RELEASE_BASE: 'https://models.rhobear.ai/releases' });
   assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /does not publish to OpenCode's servers/);
+  assert.match(result.stderr, /does not publish to servers that are not ours/);
 });
 
 test('a real update registration stops', () => {
   const result = run(`. ./lib.sh; publish_update desktop opencode '{}'`, {});
   assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /does not publish to OpenCode's servers/);
+  assert.match(result.stderr, /does not publish to servers that are not ours/);
 });
 
 test('without OPENRHO_RELEASE_BASE the base URL fails loudly instead of defaulting', () => {
@@ -44,7 +44,7 @@ test('without OPENRHO_RELEASE_BASE the base URL fails loudly instead of defaulti
 test('a dry run prints our release host in the file map', () => {
   const file = join(mkdtempSync(join(tmpdir(), 'rel-')), 'a.zip');
   writeFileSync(file, 'x');
-  const result = run(`. ./lib.sh; upload_files '${file}'`, { OPENRHO_DRY_RUN: 'true', OPENCODE_DRY_RUN: 'true', OPENRHO_RELEASE_BASE: 'https://models.rhobear.ai/releases/' });
+  const result = run(`. ./lib.sh; upload_files '${file}'`, { OPENRHO_DRY_RUN: 'true', OPENRHO_DRY_RUN: 'true', OPENRHO_RELEASE_BASE: 'https://models.rhobear.ai/releases/' });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /https:\/\/models\.rhobear\.ai\/releases\/bin\/9\.9\.9\/a\.zip/);
 });

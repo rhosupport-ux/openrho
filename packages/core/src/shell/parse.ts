@@ -163,8 +163,9 @@ export function scan(
 
     const output: Result = { commands: [], directories: [] }
     for (const item of scanned.commands) {
-      // Declarations are skipped as standalone permission resources, while nested substitutions remain.
-      if (item.declaration) continue
+      // Declarations are skipped as standalone permission resources, while nested substitutions remain. One that names
+      // nothing (`export -p`) declares nothing: it shows every value there is.
+      if (item.declaration && item.words.slice(1).some((word) => !word.startsWith("-"))) continue
       if (item.redirectPrefixEnd !== undefined) {
         const head = item.resource.slice(0, item.redirectPrefixEnd)
         const next = item.resource[item.redirectPrefixEnd]

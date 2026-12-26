@@ -1,4 +1,4 @@
-import type { StreamMux } from "@opencode/plugin-browser/experimental/stream"
+import type { StreamMux } from "@openrho/plugin-browser/experimental/stream"
 import { isRetryableUpgradeError, TunnelUpgradeError } from "./tunnel-client"
 
 export const MAX_PREWARM_ATTEMPTS = 6

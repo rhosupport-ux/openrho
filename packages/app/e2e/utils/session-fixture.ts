@@ -1,9 +1,9 @@
 import type { Page } from "@playwright/test"
-import type { JsonValue, SessionMessageAssistant, SessionMessageInfo } from "@opencode/client/promise"
-import { base64Encode } from "@opencode/util/encode"
+import type { JsonValue, SessionMessageAssistant, SessionMessageInfo } from "@openrho/client/promise"
+import { base64Encode } from "@openrho/util/encode"
 import { createTwoFilesPatch } from "diff"
 import { SERVER, pageMessagesFrom } from "./app"
-import { mockOpenCodeServer, type MockServerConfig } from "./mock-server"
+import { mockOpenRhoServer, type MockServerConfig } from "./mock-server"
 
 // A long stress transcript: source (12 turns, links a child), target (72 mixed turns), and child (4 turns).
 
@@ -36,7 +36,7 @@ const targetID = "ses_smoke_target"
 
 const childID = "ses_smoke_child"
 
-const directory = "C:/OpenCode/SmokeProject"
+const directory = "C:/OpenRho/SmokeProject"
 
 const projectID = "proj_smoke_timeline"
 
@@ -348,7 +348,7 @@ export const fixture = {
     all: [
       {
         id: "opencode",
-        name: "OpenCode",
+        name: "OpenRho",
         models: { "claude-opus-4-6": { id: "claude-opus-4-6", name: "Claude Opus 4.6", limit: { context: 200_000 } } },
       },
     ],
@@ -372,6 +372,7 @@ export const fixture = {
       directory,
       title: "Example Game: sample jump movement & sample physics analysis",
       version: "dev",
+      cost: 1.25,
       time: { created: 1700000001000, updated: 1700000001000 },
     },
     {
@@ -434,7 +435,7 @@ export async function installTimelineSettings(page: Page) {
 
 // Each call serves its own copies of the sessions, so creates and renames never leak into other tests.
 export function mockStressTimeline(page: Page, input: Partial<MockServerConfig> = {}) {
-  return mockOpenCodeServer(page, {
+  return mockOpenRhoServer(page, {
     sessions: fixture.sessions.map((item) => ({ ...item })),
     provider: fixture.provider,
     directory: fixture.directory,
@@ -449,7 +450,7 @@ export async function installStressSessionTabs(page: Page, input?: { draftID?: s
   await page.addInitScript(
     ({ directory, sessionIDs, dirBase64, server, draftID }) => {
       localStorage.setItem(
-        "opencode.window.browser.dat:tabs",
+        "openrho.window.browser.dat:tabs",
         JSON.stringify([
           ...sessionIDs.map((sessionId) => ({
             type: "session",

@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { SERVER, holdRoute, seed, sessionHref } from "../utils/app"
 import { openWithDirection } from "../utils/direction"
-import { mockOpenCodeServer } from "../utils/mock-server"
+import { mockOpenRhoServer } from "../utils/mock-server"
 import { fixture, installStressSessionTabs, mockStressTimeline, pageMessages } from "../utils/session-fixture"
 import { toggleReview } from "../utils/side-panel"
 import { fileDiff, openSession } from "../utils/workspace"
@@ -19,8 +19,8 @@ for (const custom of [false, true]) {
     // The legacy command ID; the keybind migration renames it to `details.toggle`.
     if (custom) await seed(page, { settings: { keybinds: { "session.summary.toggle": "alt+f8" } } })
     await page.goto(sessionHref(fixture.sourceID))
-    const trigger = page.getByRole("button", { name: "Session details", exact: true })
-    const summary = page.getByRole("dialog", { name: "Session details", exact: true })
+    const trigger = page.getByRole("button", { name: "Chat details", exact: true })
+    const summary = page.getByRole("dialog", { name: "Chat details", exact: true })
     await expect(page.locator('[data-component="composer-editor"]')).toBeEditable()
     await expect(trigger).toBeEnabled()
     // The trigger scrolls with the timeline under its sticky header, and Kobalte closes a tooltip whenever its
@@ -30,7 +30,7 @@ for (const custom of [false, true]) {
     ).toBeVisible()
     await trigger.hover()
     const tooltip = page.getByRole("tooltip")
-    await expect(tooltip).toContainText("Session details")
+    await expect(tooltip).toContainText("Chat details")
     const mac = await page.evaluate(() => /(Mac|iPod|iPhone|iPad)/.test(navigator.platform))
     const shortcut = custom ? "Alt+F8" : mac ? "Meta+Shift+Y" : "Control+Shift+Y"
     await expect(tooltip.locator('[data-slot="keybind-v2-label"]')).toHaveText(
@@ -62,7 +62,7 @@ for (const custom of [false, true]) {
     await page.goto("/settings")
     const settings = page.getByTestId("settings-screen")
     await settings.getByRole("tab", { name: "Shortcuts", exact: true }).click()
-    await expect(settings.getByText("Toggle session details", { exact: true })).toBeVisible()
+    await expect(settings.getByText("Toggle chat details", { exact: true })).toBeVisible()
     await expect(settings.getByText("session.summary.toggle", { exact: true })).toHaveCount(0)
     expect(await keybinds()).toEqual({ "details.toggle": "alt+f8" })
   })
@@ -73,8 +73,8 @@ test("the summary always shows services under a static, icon-free heading", asyn
     name: "SummaryDisclosure",
     seed: { settings: { sessionSummary: { projectExpanded: true, serverExpanded: false } } },
   })
-  const trigger = page.getByRole("button", { name: "Session details", exact: true })
-  const summary = page.getByRole("dialog", { name: "Session details", exact: true })
+  const trigger = page.getByRole("button", { name: "Chat details", exact: true })
+  const summary = page.getByRole("dialog", { name: "Chat details", exact: true })
   await trigger.click()
   const server = summary.getByRole("heading", { name: "Extensions", exact: true })
   await expect(server).toBeVisible()
@@ -100,8 +100,8 @@ test("the project menu loads changes on demand and opens review", async ({ page 
     name: "ProjectChanges",
     vcsDiff: [fileDiff("README.md", { additions: 7, deletions: 3 })],
   })
-  await page.getByRole("button", { name: "Session details", exact: true }).click()
-  const summary = page.getByRole("dialog", { name: "Session details", exact: true })
+  await page.getByRole("button", { name: "Chat details", exact: true }).click()
+  const summary = page.getByRole("dialog", { name: "Chat details", exact: true })
   await expect(summary.getByRole("button", { name: "MCP", exact: true })).toBeVisible()
   expect(requests).toEqual([])
   await page.keyboard.press("Escape")
@@ -112,11 +112,11 @@ test("the project menu loads changes on demand and opens review", async ({ page 
   await expect(menu.getByRole("menuitem", { name: "Loading changes…", exact: true })).toBeVisible()
   changes.release()
   const workspace = menu.getByRole("menuitem", { name: "Local repository", exact: true })
-  await expect(menu.getByRole("menuitem", { name: "Move session to", exact: true })).toHaveCount(0)
+  await expect(menu.getByRole("menuitem", { name: "Move chat to", exact: true })).toHaveCount(0)
   await workspace.click()
   const destinations = page.getByRole("menu", { name: "Local repository", exact: true })
   await expect(destinations.getByRole("menuitem", { name: "New worktree", exact: true })).toBeVisible()
-  await expect(destinations.getByText("Move session to", { exact: true })).toBeVisible()
+  await expect(destinations.getByText("Move chat to", { exact: true })).toBeVisible()
   await page.screenshot({ path: test.info().outputPath("project-menu-location-submenu.png"), animations: "disabled" })
   await destinations.getByRole("menuitem", { name: "New worktree", exact: true }).press("Escape")
   await expect(destinations).toBeHidden()
@@ -132,7 +132,7 @@ test("the project menu loads changes on demand and opens review", async ({ page 
     "main",
     /1 Changed file.*\+7.*-3/,
     "",
-    "C:/OpenCode/ProjectChanges",
+    "C:/OpenRho/ProjectChanges",
     "",
     "Edit project",
   ])
@@ -180,7 +180,7 @@ test("the project menu shows a failed changes load and loads again in place", as
 })
 
 test("a session in a worktree subfolder names its worktree and lists cached worktrees at once", async ({ page }) => {
-  const root = "C:/OpenCode/SmokeWorktrees"
+  const root = "C:/OpenRho/SmokeWorktrees"
   await mockStressTimeline(page, {
     sessions: fixture.sessions.map((item) =>
       item.id === fixture.targetID ? { ...item, directory: `${root}/feature/packages/app` } : { ...item },
@@ -220,7 +220,7 @@ test("a session in a worktree subfolder names its worktree and lists cached work
 })
 
 test("a subagent shows its details but cannot move to another worktree", async ({ page }) => {
-  const root = "C:/OpenCode/SmokeWorktrees"
+  const root = "C:/OpenRho/SmokeWorktrees"
 
   await mockStressTimeline(page, {
     sessions: fixture.sessions.map((item) =>
@@ -232,9 +232,9 @@ test("a subagent shows its details but cannot move to another worktree", async (
   })
   await page.goto(sessionHref(fixture.targetID))
 
-  const summary = page.getByRole("dialog", { name: "Session details", exact: true })
+  const summary = page.getByRole("dialog", { name: "Chat details", exact: true })
 
-  await page.getByRole("button", { name: "Session details", exact: true }).click()
+  await page.getByRole("button", { name: "Chat details", exact: true }).click()
   await expect(summary.getByRole("button", { name: "MCP", exact: true })).toBeVisible()
   await expect(summary).not.toContainText("feature")
   await page.keyboard.press("Escape")
@@ -242,12 +242,12 @@ test("a subagent shows its details but cannot move to another worktree", async (
   await page.locator('[data-slot="session-location-trigger"]').click()
   const location = page.locator('[data-slot="session-location-card"]')
   await expect(location.getByText("feature", { exact: true })).toBeVisible()
-  await expect(location.getByRole("menuitem", { name: "Move session to", exact: true })).toHaveCount(0)
+  await expect(location.getByRole("menuitem", { name: "Move chat to", exact: true })).toHaveCount(0)
   await expect(location.getByRole("menuitem", { name: "feature", exact: true })).toBeDisabled()
 })
 
 test("the details follow the routed session when it moves to another worktree", async ({ page }) => {
-  const root = "C:/OpenCode/SmokeWorktrees"
+  const root = "C:/OpenRho/SmokeWorktrees"
 
   const sessions = fixture.sessions.map((item) =>
     item.id === fixture.targetID ? { ...item, directory: `${root}/feature` } : { ...item },
@@ -293,7 +293,7 @@ test("the details follow the routed session when it moves to another worktree", 
 test("a new worktree that does not receive the session offers Retry and Delete worktree after the menu closes", async ({
   page,
 }) => {
-  const created = "C:/OpenCode/worktrees/quiet-river"
+  const created = "C:/OpenRho/worktrees/quiet-river"
   const creates: unknown[] = []
   const removes: unknown[] = []
   const moves: unknown[] = []
@@ -318,7 +318,7 @@ test("a new worktree that does not receive the session offers Retry and Delete w
 
     return route.fulfill({ status: 204, headers: cors })
   })
-  const dialog = page.getByRole("dialog", { name: "Session not moved", exact: true })
+  const dialog = page.getByRole("dialog", { name: "Chat not moved", exact: true })
   const retry = dialog.getByRole("button", { name: "Retry", exact: true })
 
   // The location menu closes as the item is picked; the move and its recovery outlive it.
@@ -344,7 +344,7 @@ test("a new worktree that does not receive the session offers Retry and Delete w
 })
 
 test("a session that starts running while its new worktree is created stays put until Retry", async ({ page }) => {
-  const created = "C:/OpenCode/worktrees/calm-lake"
+  const created = "C:/OpenRho/worktrees/calm-lake"
   const moves: unknown[] = []
 
   const view = await openSession(page, {
@@ -359,7 +359,7 @@ test("a session that starts running while its new worktree is created stays put 
     return route.fulfill({ status: 204, headers: cors })
   })
   const create = await holdRoute(page, /\/api\/worktree(?:\?|$)/, { method: "POST" })
-  const dialog = page.getByRole("dialog", { name: "Session not moved", exact: true })
+  const dialog = page.getByRole("dialog", { name: "Chat not moved", exact: true })
   const retry = dialog.getByRole("button", { name: "Retry", exact: true })
   const composer = page.locator('[data-component="session-composer-dock"]')
 
@@ -378,7 +378,7 @@ test("a session that starts running while its new worktree is created stays put 
   create.release()
 
   // The run keeps its checkout: nothing moves, and Retry waits for the run to end.
-  await expect(dialog).toContainText("The session is running. Try again once it finishes.")
+  await expect(dialog).toContainText("The chat is running. Try again once it finishes.")
   await expect(retry).toBeDisabled()
   await expect(dialog.getByRole("button", { name: "Keep worktree", exact: true })).toBeFocused()
   expect(moves).toEqual([])
@@ -404,7 +404,7 @@ for (const direction of ["ltr", "rtl"] as const) {
     await page.setViewportSize({ width: 1440, height: 900 })
     await mockStressTimeline(page)
     await openWithDirection(page, sessionHref(fixture.targetID), direction)
-    const trigger = page.getByRole("button", { name: "Session details", exact: true })
+    const trigger = page.getByRole("button", { name: "Chat details", exact: true })
     await expect(trigger).toBeEnabled()
     await expect(page.locator("html")).toHaveAttribute("dir", direction)
     await expect(page.locator("html")).toHaveAttribute("lang", "en")
@@ -416,7 +416,7 @@ for (const direction of ["ltr", "rtl"] as const) {
 
     const composer = page.locator('[data-component="session-composer-dock"] > div')
     const timeline = page.locator('[data-slot="session-timeline-scroll"]')
-    const summary = page.getByRole("dialog", { name: "Session details", exact: true })
+    const summary = page.getByRole("dialog", { name: "Chat details", exact: true })
     await expect(row).toBeInViewport()
     const before = { row: (await row.boundingBox())!, composer: (await composer.boundingBox())! }
 
@@ -491,7 +491,7 @@ test("summary catalogs load, refresh while cached, and tell errors from empty", 
             { id: "builtin", source: { type: "builtin" }, features: {}, state: { status: "active" } },
             {
               id: "supermemory",
-              source: { type: "package", target: "opencode-supermemory" },
+              source: { type: "package", target: "openrho-supermemory" },
               features: { server: true },
               state: { status: "active" },
             },
@@ -505,7 +505,7 @@ test("summary catalogs load, refresh while cached, and tell errors from empty", 
               ? [
                   {
                     id: "daytona",
-                    source: { type: "package", target: "opencode-daytona" },
+                    source: { type: "package", target: "openrho-daytona" },
                     features: {},
                     state: { status: "active" },
                   },
@@ -534,8 +534,8 @@ test("summary catalogs load, refresh while cached, and tell errors from empty", 
   const prefetch = await holdRoute(page, (url) => url.pathname === "/api/plugin")
   const warnings = ownerWarnings(page)
   await page.goto(sessionHref(fixture.targetID))
-  await page.getByRole("button", { name: "Session details", exact: true }).click()
-  const summary = page.getByRole("dialog", { name: "Session details", exact: true })
+  await page.getByRole("button", { name: "Chat details", exact: true }).click()
+  const summary = page.getByRole("dialog", { name: "Chat details", exact: true })
   const menu = (name: string) => page.getByRole("group", { name, exact: true })
 
   const open = async (name: string) => {
@@ -640,7 +640,7 @@ test("MCP rows toggle once per action and keep sign-in, errors, and management a
     if (request.method() === "POST" && url.pathname.startsWith("/api/experimental/mcp/")) writes.push(url.pathname)
   })
   await page.goto(sessionHref(fixture.targetID))
-  await page.getByRole("button", { name: "Session details", exact: true }).click()
+  await page.getByRole("button", { name: "Chat details", exact: true }).click()
   const item = page.getByRole("button", { name: "MCP", exact: true })
   await item.click()
   const submenu = page.getByRole("group", { name: "MCP", exact: true })
@@ -756,15 +756,15 @@ test("Extensions lists open on hover, hold course into the open list, and follow
     plugins: [
       {
         id: "supermemory",
-        source: { type: "package", target: "opencode-supermemory" },
+        source: { type: "package", target: "openrho-supermemory" },
         features: {},
         state: { status: "active" },
       },
     ],
   })
   await page.goto(sessionHref(fixture.targetID))
-  await page.getByRole("button", { name: "Session details", exact: true }).click()
-  const summary = page.getByRole("dialog", { name: "Session details", exact: true })
+  await page.getByRole("button", { name: "Chat details", exact: true }).click()
+  const summary = page.getByRole("dialog", { name: "Chat details", exact: true })
   const row = (name: string) => summary.getByRole("button", { name, exact: true })
   const list = (name: string) => page.getByRole("group", { name, exact: true })
 
@@ -814,15 +814,15 @@ test("Extensions lists open on hover, hold course into the open list, and follow
 })
 
 test("Extensions lists open config files and skills in a side tab and start setup sessions", async ({ page }) => {
-  const global = "C:/Users/kit/.config/opencode/opencode.jsonc"
-  const skill = `${fixture.directory}/.opencode/skills/release-notes/SKILL.md`
+  const global = "C:/Users/kit/.config/openrho/openrho.jsonc"
+  const skill = `${fixture.directory}/.openrho/skills/release-notes/SKILL.md`
   let builtinReads = 0
 
   await mockStressTimeline(page, {
     mcp: [{ name: "atlas-search", status: { status: "connected" } }],
     plugins: [],
     skills: [
-      { id: "opencode", name: "OpenCode", path: "skill://opencode/SKILL.md", content: "# Built-in OpenCode guide" },
+      { id: "opencode", name: "OpenRho", path: "skill://openrho/SKILL.md", content: "# Built-in OpenRho guide" },
       { id: "release-notes", name: "release-notes", path: skill, content: "Release notes" },
     ],
     configEntries: [
@@ -832,7 +832,7 @@ test("Extensions lists open config files and skills in a side tab and start setu
         info: { mcp: { servers: { "atlas-search": { type: "remote", url: "https://atlas.example" } } } },
       },
       // An empty project override used to win, so the servers' own file never opened.
-      { type: "document", path: `${fixture.directory}/.opencode/opencode.jsonc`, info: { mcp: {} } },
+      { type: "document", path: `${fixture.directory}/.openrho/openrho.jsonc`, info: { mcp: {} } },
     ],
     fileContent: (path) => ({ type: "text", content: `contents:${path}` }),
   })
@@ -842,32 +842,32 @@ test("Extensions lists open config files and skills in a side tab and start setu
 
     return route.fulfill({
       status: 404,
-      json: { message: "Location not found: skill://opencode" },
+      json: { message: "Location not found: skill://openrho" },
       headers: cors,
     })
   })
   await page.goto(sessionHref(fixture.targetID))
-  const trigger = page.getByRole("button", { name: "Session details", exact: true })
-  const summary = page.getByRole("dialog", { name: "Session details", exact: true })
+  const trigger = page.getByRole("button", { name: "Chat details", exact: true })
+  const summary = page.getByRole("dialog", { name: "Chat details", exact: true })
   const row = (name: string) => summary.getByRole("button", { name, exact: true })
   const list = (name: string) => page.getByRole("group", { name, exact: true })
 
   await trigger.click()
   await row("MCP").hover()
   // A file outside the workspace is read by name from its own directory.
-  const read = page.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/api/fs/read/opencode.jsonc"))
+  const read = page.waitForRequest((request) => new URL(request.url()).pathname.endsWith("/api/fs/read/openrho.jsonc"))
   await list("MCP").getByRole("button", { name: "Configuration file", exact: true }).click()
-  expect(new URL((await read).url()).searchParams.get("location[directory]")).toBe("C:/Users/kit/.config/opencode/")
+  expect(new URL((await read).url()).searchParams.get("location[directory]")).toBe("C:/Users/kit/.config/openrho/")
   await expect(summary).toBeHidden()
-  await expect(page.getByRole("tab", { name: "opencode.jsonc", exact: true })).toHaveAttribute("aria-selected", "true")
-  await expect(page.getByText("contents:opencode.jsonc", { exact: true })).toBeVisible()
+  await expect(page.getByRole("tab", { name: "openrho.jsonc", exact: true })).toHaveAttribute("aria-selected", "true")
+  await expect(page.getByText("contents:openrho.jsonc", { exact: true })).toBeVisible()
 
   await trigger.click()
   await row("Skills").hover()
-  await list("Skills").getByRole("button", { name: "OpenCode", exact: true }).click()
+  await list("Skills").getByRole("button", { name: "OpenRho", exact: true }).click()
   await expect(summary).toBeHidden()
   await expect(page.getByRole("tab", { name: "SKILL.md", exact: true })).toHaveAttribute("aria-selected", "true")
-  await expect(page.getByRole("heading", { name: "Built-in OpenCode guide", exact: true })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Built-in OpenRho guide", exact: true })).toBeVisible()
   await expect(page.getByText("Failed to load file", { exact: true })).toHaveCount(0)
   expect(builtinReads).toBe(0)
 
@@ -876,15 +876,15 @@ test("Extensions lists open config files and skills in a side tab and start setu
   await list("Skills").getByRole("button", { name: "release-notes", exact: true }).click()
   await expect(summary).toBeHidden()
   await expect(page.getByRole("tab", { name: "SKILL.md", selected: true, exact: true })).toBeVisible()
-  await expect(page.getByText("contents:.opencode/skills/release-notes/SKILL.md", { exact: true })).toBeVisible()
+  await expect(page.getByText("contents:.openrho/skills/release-notes/SKILL.md", { exact: true })).toBeVisible()
 
   // An empty list offers a draft session in the global configuration's directory, its prompt filled in.
   await trigger.click()
   await row("Plugins").hover()
-  await list("Plugins").getByRole("button", { name: "Add a plugin with OpenCode", exact: true }).click()
+  await list("Plugins").getByRole("button", { name: "Add a plugin with OpenRho", exact: true }).click()
   await expect(page).toHaveURL(/\/new-session\?/)
   await expect(page.locator('[data-component="composer-editor"]')).toContainText(
-    "Help me add a plugin to my global OpenCode config.",
+    "Help me add a plugin to my global OpenRho config.",
   )
 })
 
@@ -892,7 +892,7 @@ test("multiple desktop connections show the session's server name", async ({ pag
   await mockStressTimeline(page)
   await page.route("http://secondary.test/**", (route) =>
     route.fulfill({
-      json: { version: "2.0.0", pid: 1, urls: ["http://secondary.test"], paths: { tmp: "/tmp/opencode" } },
+      json: { version: "2.0.0", pid: 1, urls: ["http://secondary.test"], paths: { tmp: "/tmp/openrho" } },
     }),
   )
   await seed(page, {
@@ -902,8 +902,8 @@ test("multiple desktop connections show the session's server name", async ({ pag
     ],
   })
   await page.goto(sessionHref(fixture.targetID))
-  await page.getByRole("button", { name: "Session details", exact: true }).click()
-  const summary = page.getByRole("dialog", { name: "Session details", exact: true })
+  await page.getByRole("button", { name: "Chat details", exact: true }).click()
+  const summary = page.getByRole("dialog", { name: "Chat details", exact: true })
   await expect(summary.getByText("Design server", { exact: true })).toBeVisible()
   await expect(summary.getByRole("button", { name: "MCP", exact: true })).toBeVisible()
 })
@@ -913,17 +913,17 @@ test.describe("remote configuration", () => {
 
   test("remote servers copy each service's configuration path", async ({ page }) => {
     const remote = "http://summary-remote.test:4096"
-    const home = "/home/remote/.config/opencode"
+    const home = "/home/remote/.config/openrho"
 
     const entries = [
       { type: "document", path: `${home}/mcp.jsonc`, info: { mcp: { servers: {} } } },
       { type: "document", path: `${home}/plugins.json`, info: { plugins: [] } },
       { type: "document", path: `${home}/skills.jsonc`, info: { skills: [] } },
-      { type: "document", path: `${fixture.directory}/opencode.json`, info: {} },
-      { type: "document", path: `${fixture.directory}/.opencode/agents/review.md`, info: {} },
+      { type: "document", path: `${fixture.directory}/openrho.json`, info: {} },
+      { type: "document", path: `${fixture.directory}/.openrho/agents/review.md`, info: {} },
     ]
 
-    await mockOpenCodeServer(page, {
+    await mockOpenRhoServer(page, {
       server: remote,
       sessions: fixture.sessions,
       provider: fixture.provider,
@@ -934,8 +934,8 @@ test.describe("remote configuration", () => {
     })
     await seed(page, { servers: [{ url: remote, name: "Remote server" }] })
     await page.goto(sessionHref(fixture.targetID, remote))
-    const trigger = page.getByRole("button", { name: "Session details", exact: true })
-    const summary = page.getByRole("dialog", { name: "Session details", exact: true })
+    const trigger = page.getByRole("button", { name: "Chat details", exact: true })
+    const summary = page.getByRole("dialog", { name: "Chat details", exact: true })
     const tooltip = page.getByRole("tooltip")
 
     // Each service opens from a fresh summary: after a copy, the next submenu closes itself (reported defect).
@@ -1059,9 +1059,9 @@ function ownerWarnings(page: Page) {
 }
 
 // The summary keeps the previous 12px inset from the header's inline end: OpenRho's chat top bar under its frame,
-// else OpenCode's session header. The popover stays 16px from the window, which wins where the bar meets the window.
+// else OpenRho's session header. The popover stays 16px from the window, which wins where the bar meets the window.
 async function expectAlignedWithHeader(page: Page, direction: "ltr" | "rtl") {
-  const summary = page.getByRole("dialog", { name: "Session details", exact: true })
+  const summary = page.getByRole("dialog", { name: "Chat details", exact: true })
   const frame = page.locator('[data-component="openrho-chat-top"]')
   const bar = (await frame.count()) > 0 ? frame : page.locator("[data-session-title]")
   const width = page.viewportSize()!.width
@@ -1081,12 +1081,12 @@ async function expectAlignedWithHeader(page: Page, direction: "ltr" | "rtl") {
 // Reopens a service submenu while its next catalog request is held: the cached content stays, marked busy.
 async function expectRefreshKeeps(page: Page, name: string, path: string, content: string) {
   const menu = page.getByRole("group", { name, exact: true })
-  const summary = page.getByRole("dialog", { name: "Session details", exact: true })
+  const summary = page.getByRole("dialog", { name: "Chat details", exact: true })
   const label = menu.getByText(content, { exact: true }).and(menu.locator(":not(.sr-only)")).filter({ visible: true })
   await page.keyboard.press("Escape")
   await expect(menu).toBeHidden()
 
-  if (!(await summary.isVisible())) await page.getByRole("button", { name: "Session details", exact: true }).click()
+  if (!(await summary.isVisible())) await page.getByRole("button", { name: "Chat details", exact: true }).click()
   const refresh = await holdRoute(page, (url) => url.pathname === path, { method: "GET" })
   await summary.getByRole("button", { name, exact: true }).click()
   await refresh.arrived

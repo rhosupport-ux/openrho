@@ -262,6 +262,7 @@ export const dict = {
   "ui.tool.shell.timeout": "انتهت مهلة الأمر",
   "ui.tool.shell.cancelled": "أُلغي الأمر",
   "ui.message.thought": "فكرة",
+  "ui.message.thoughtFor": "فكرة · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "تم التبديل إلى \u2068{{model}}\u2069",
   "ui.common.file.zero": "ملفات",
   "ui.common.file.two": "ملفان",

@@ -1,8 +1,9 @@
-import { createMemo, Show } from "solid-js"
-import { Button } from "@opencode/ui/button"
-import { Select } from "@opencode/ui/select"
+import { createEffect, createMemo, on, onMount, Show } from "solid-js"
+import { Button } from "@openrho/ui/button"
+import { Select } from "@openrho/ui/select"
 import { useLanguage } from "@/runtime/i18n/language"
 import { SettingsRow } from "@/settings/row"
+import { guardCard } from "./card-guard"
 import type { WebSearchRequestModel } from "./websearch"
 import { selectWebSearchDockView } from "./websearch-machine"
 import "./session-websearch-dock.css"
@@ -52,8 +53,16 @@ export function SessionWebSearchDock(props: { model: WebSearchRequestModel; onSu
     void props.model.submit(selection)
   }
 
+  let box!: HTMLElement
+
+  // The provider question comes up in the consent card's place. Choosing a provider hands in the same request again,
+  // which must not start the wait over, so only another id does.
+  const asked = createMemo(() => props.model.request()?.id)
+  onMount(() => createEffect(on(asked, guardCard(box), { defer: true })))
+
   return (
     <section
+      ref={box}
       data-component="session-websearch-dock"
       aria-label={language.t("session.websearch.title")}
       aria-busy={props.model.sending()}

@@ -15,7 +15,7 @@ function handle(harness: Harness, request: typeof Request.Type, version: string)
       return SimulationProtocol.Handshake.dispatch(
         {
           role: "ui",
-          server: { name: "opencode", version },
+          server: { name: "openrho", version },
           capabilities,
           surface: Terminal.Surface,
         },
@@ -71,7 +71,7 @@ export const start = Effect.fn("SimulationServer.start")(function* (
 ) {
   return yield* SimulationControlServer.start({
     endpoint,
-    label: "opencode drive ui websocket",
+    label: "openrho drive ui websocket",
     data: () => ({ drive: true as const }),
     decode: decodeRequest,
     handle: (_socket, request) => handle(harness, request, version),

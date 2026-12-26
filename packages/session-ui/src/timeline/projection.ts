@@ -6,15 +6,17 @@ import type {
   SessionMessageShell,
   SessionMessageUser,
   SessionStatus,
-} from "@opencode/client/promise"
+} from "@openrho/client/promise"
 import { Effect, Option, Predicate, Schema } from "effect"
 import { createComputed, createMemo, createSignal, mapArray, untrack, type Accessor } from "solid-js"
 import { currentContentDefaultOpen, currentToolHasLoadedFiles } from "../message/current-tool-state"
+import { thoughtShows } from "../message/thought-time"
 import { turnCommentary } from "./commentary"
 import { TimelineRow, type PartGroup, type PartRef, type TimelineRowMap } from "./timeline-row"
 import { timelineNoticeRequired, type TimelineDetail } from "./detail"
 import { placeFactOf, type PlaceFact } from "./facts"
 import {
+  ACTS_IN_PLACE,
   placeContent,
   placeNotice,
   placer,
@@ -179,7 +181,7 @@ export function createReactiveTimelineProjection(input: {
       // re-checked each of its thousands of sources to find nothing changed. A signal set from a computation
       // notifies only when visibility actually flips.
       const [visible, setVisible] = createSignal(false)
-      createComputed(() => setVisible(!!content.text.trim()))
+      createComputed(() => setVisible(textShows(content)))
 
       return [content, visible] as const
     },
@@ -623,6 +625,9 @@ export namespace Timeline {
             attempt: view.retry.attempt,
             message: view.retry.message,
             next: view.retry.next,
+            cause: view.retry.cause,
+            provider: view.retry.provider,
+            at: view.retry.at,
           }),
         )
 
@@ -716,7 +721,7 @@ function usageLimit(
   return { kind, resetAt: base + delay }
 }
 
-// OpenCode Console says when the budget resets in its refusal's metadata, which every protocol's envelope names `resetsAt`.
+// Upstream Console says when the budget resets in its refusal's metadata, which every protocol's envelope names `resetsAt`.
 function budgetLimit(message: Pick<SessionMessageAssistant, "error">) {
   const type = message.error?.type
 
@@ -733,8 +738,12 @@ function budgetLimit(message: Pick<SessionMessageAssistant, "error">) {
 function turnPhase(entries: Entry[], active: boolean, status: SessionStatus, placement: TurnThinkingPlacement) {
   return entries.reduce(
     (phase, entry) => {
-      if (entry.type === "idle")
-        return transitionTurnPhase(phase, { type: "idle.failed", error: errorInfo(entry.message) })
+      if (entry.type === "idle") {
+        const assistant = entries.findLast((item) => item.type === "assistant")
+        const provider = assistant?.type === "assistant" ? assistant.message.model.providerID : undefined
+
+        return transitionTurnPhase(phase, { type: "idle.failed", error: errorInfo(entry.message, provider) })
+      }
 
       if (entry.type !== "assistant") return phase
 
@@ -763,19 +772,29 @@ function stepEvent(
         ? { ref: { messageID: message.id, partID: last.id }, placement }
         : undefined,
     retry: message.retry
-      ? { attempt: message.retry.attempt, message: message.retry.error.message, next: message.retry.at }
+      ? {
+          attempt: message.retry.attempt,
+          message: message.retry.error.message,
+          next: message.retry.at,
+          cause: message.retry.error,
+          provider: message.model.providerID,
+          at: message.time.completed ?? message.time.created,
+        }
       : undefined,
     error: !message.error
       ? undefined
       : isInterruptedError(message.error)
         ? { interrupted: true }
-        : { interrupted: false, info: errorInfo(message) },
+        : { interrupted: false, info: errorInfo(message, message.model.providerID) },
   }
 }
 
-function errorInfo(message: Parameters<typeof usageLimit>[0]): TurnErrorInfo {
+function errorInfo(message: Parameters<typeof usageLimit>[0], provider?: string): TurnErrorInfo {
   return {
     text: unwrapErrorMessage(message.error?.message ?? ""),
+    cause: message.error,
+    provider,
+    at: message.time.completed ?? message.time.created,
     ...usageLimit(message),
     ...budgetLimit(message),
   }
@@ -997,6 +1016,9 @@ function groupPartKey(ref: PartRef) {
   return `${ref.messageID}:${ref.partID}`
 }
 
+const textShows = (content: Exclude<Content, { type: "tool" }>) =>
+  content.type === "reasoning" ? thoughtShows(content) : !!content.text.trim()
+
 function renderable(
   content: Content,
   showReasoning: boolean,
@@ -1006,13 +1028,13 @@ function renderable(
   if (content.type === "text") return !!content.text.trim()
 
   if (content.type === "reasoning")
-    return (detail ? detail.thinking.placement !== "hidden" : showReasoning) && !!content.text.trim()
+    return (detail ? detail.thinking.placement !== "hidden" : showReasoning) && textShows(content)
 
   if (detail) return (placeOf?.(content) ?? placeContent(content, detail, "current")).placement !== "hidden"
 
   if (content.name === "todowrite") return false
 
-  if (content.name === "request_secret") return true
+  if (ACTS_IN_PLACE.has(content.name)) return true
 
   if (content.name === "question") return content.state.status !== "streaming" && content.state.status !== "running"
 
@@ -1120,7 +1142,7 @@ function toolGroupType(
   editExpanded: boolean,
   hasContextGroup: boolean,
 ) {
-  if (content.name === "request_secret" || content.name === "question" || currentToolHasLoadedFiles(content))
+  if (ACTS_IN_PLACE.has(content.name) || content.name === "question" || currentToolHasLoadedFiles(content))
     return undefined
 
   if (content.state.status === "error") {

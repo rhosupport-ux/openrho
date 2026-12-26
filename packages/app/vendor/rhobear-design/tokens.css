@@ -1,9 +1,12 @@
-/* RHOBEAR house look: the tokens. One source of truth for every app (Builds, Forge, GoRho, Reviews, the sites).
+/* RHOBEAR house look: the tokens. One source of truth for every app (OpenRho, Forge, GoRho, Reviews, the sites).
    Rules (README "The look"): inside an app the ground is plain (white or #f5f5f7, one deep colour
-   at night); the pastel wallpaper is for the RHOBEAR OS home and lock screen only; glass is only for surfaces that
-   float over content; colour lives in the icons and pictures; one accent.
-   Accent, state colours, wallpaper and the night ground come from the RHOBEAR OS deck (prototyping
-   cyberdeck/app/css/base.css :root and its midnight skin); the plain grounds and ink from design-study/REPORT.md.
+   at night: a neutral near-black); the pastel wallpaper is for the RHOBEAR OS home and lock screen only; glass is only for surfaces that
+   float over content; colour lives in the icons, the orbs, the pictures and what needs you.
+   White is the main colour. What you press is black by day and silver at night; Violet is a palette a person can pick.
+   Every rule here and the video or skill it came from: DESIGN.md.
+   State colours and the wallpaper come from the RHOBEAR OS deck (prototyping cyberdeck/app/css/base.css :root and
+   its midnight skin); the plain grounds and ink from design-study/REPORT.md; the night ground is neutral #121212
+   (no blue background), no longer the deck's midnight navy.
    An app follows the system theme unless it sets data-theme="light" or "night" on <html> (or on any element, for
    one part of a page). Never copy a value out of this file: load it pinned to a tag and use the variable. */
 
@@ -13,6 +16,7 @@
   --rb-ground-2: #f5f5f7;
   --rb-card: #f5f5f7;                           /* cards, tiles and list groups: solid, no blur, no shadow */
   --rb-press: #e8e8ed;                          /* quiet buttons, tracks, the segment control, a pressed row */
+  --rb-hover: rgba(0, 0, 0, .05);               /* the pointer is on it: one faint tint over whatever fill a button, row or card has */
   --rb-field: #ffffff;                          /* inputs (with the hairline) */
   --rb-line: rgba(0, 0, 0, .08);                /* hairline between rows and around inputs */
 
@@ -21,25 +25,45 @@
   --rb-glass-edge: rgba(0, 0, 0, .08);
   --rb-blur: blur(20px) saturate(1.8);
   --rb-scrim: rgba(0, 0, 0, .28);               /* behind a sheet or dialog */
+  --rb-scrim-blur: blur(6px);                  /* with the scrim: the page behind a dialog goes soft (depth-light skill) */
   --rb-shadow: 0 12px 34px rgba(0, 0, 0, .14);  /* under a floating surface; resting cards have no shadow */
 
   /* ink */
   --rb-ink: #1d1d1f;
   --rb-muted: #6e6e73;
   --rb-soft: #86868b;
-  --rb-on-accent: #ffffff;
 
-  /* one accent: the violet of the claw mark, at two strengths */
-  --rb-accent: #5a46c8;                         /* links, selected text, focus ring */
-  --rb-fill: #6d5bd0;                           /* primary button, selected segment, your own message */
-  --rb-accent-soft: rgba(109, 91, 208, .1);     /* selected row, active nav item */
+  /* what you press: Black, everywhere (2026-12-25). Ink by day, brushed silver at
+     night. Violet is the second palette, below: <html data-palette="violet">. */
+  --rb-on-accent: #ffffff;                      /* the label on a fill */
+  --rb-accent: var(--rb-ink);                   /* links (underlined: ink beside ink needs the line), selected text */
+  --rb-fill: #1d1d1f;                           /* primary button at rest, a toggle that is on */
+  --rb-fill-hover: #2f2f33;                     /* the pointer is on it: it catches light */
+  --rb-fill-press: #0c0c0e;                     /* pressed: it sinks */
+  --rb-fill-off: #ececf0;                       /* a primary button that cannot be pressed yet: a pale surface, no metal */
+  --rb-fill-off-ink: #6a6a6f;                   /* its label */
+  --rb-ring: var(--rb-ink);
+  --rb-focus: 0 0 0 2px var(--rb-ground), 0 0 0 4px var(--rb-ring);   /* the focus ring: a ground gap, then the ring */
+  --rb-picked: #eaeaee;                         /* a picked or recommended card: the soft fill that says so, a clear step from a card */
+  --rb-picked-muted: #5c5c61;                   /* its small print, a step darker to stay readable on that fill */
+  --rb-accent-soft: rgba(0, 0, 0, .07);         /* selected row, active nav item (alpha, so it sits on any ground) */
+  --rb-chip-on: #c4c4cb;                        /* a picked chip among grey chips */
+  --rb-own: #1d1d1f;                            /* your own message */
+  --rb-own-ink: #ffffff;
+  --rb-knob: #ffffff;                           /* the knob of a toggle that is on */
+  /* the metal over a fill: see-through layers, so hover and press only change the fill under them */
+  --rb-metal: linear-gradient(180deg, rgba(255, 255, 255, .1) 0%, rgba(255, 255, 255, 0) 55%, rgba(0, 0, 0, .24) 100%);
+  --rb-metal-edge: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 -1px 0 rgba(0, 0, 0, .4), 0 1px 2px rgba(0, 0, 0, .22);
+  --rb-brush: none;                             /* a fine brushed grain, only on silver */
+  --rb-gleam: rgba(255, 255, 255, .26);         /* the light that follows the pointer (motion/gleam.js) */
 
   /* states (never decoration) */
-  --rb-blue: #1f6fae;    --rb-blue-soft: rgba(61, 143, 214, .12);     /* an agent needs you */
+  --rb-blue: #1f6fae;    --rb-blue-soft: rgba(61, 143, 214, .12);     /* news: something new, information */
   --rb-green: #13703b;   --rb-green-soft: rgba(47, 191, 134, .14);    /* on, ready, done */
-  --rb-amber: #8b6213;   --rb-amber-soft: rgba(224, 167, 46, .16);    /* waiting, out of credit */
+  --rb-amber: #8b6213;   --rb-amber-soft: rgba(224, 167, 46, .16);    /* needs you, waiting, out of credit */
   --rb-red: #bd3d3d;     --rb-red-soft: rgba(217, 96, 106, .12);      /* off, failed, destructive */
-  --rb-dot: #9aa3bc; --rb-dot-on: #2fbf86; --rb-dot-wait: #e0a72e; --rb-dot-off: #d9606a; --rb-dot-ask: #3d8fd6;
+  --rb-dot: #9aa3bc; --rb-dot-on: #2fbf86; --rb-dot-wait: #e0a72e; --rb-dot-off: #d9606a; --rb-dot-ask: var(--rb-dot-wait);
+  --rb-work: var(--rb-ramp-6); --rb-work-soft: rgba(109, 91, 208, .1);   /* at work: the orb, the word Working; violet in every palette */
 
   /* Forge: axis orientation (not status), and physical filament samples (not UI accents). */
   --rb-axis-x: #a75d68; --rb-axis-y: #527b69; --rb-axis-z: #547da6;
@@ -54,8 +78,8 @@
   /* shape */
   --rb-radius-xs: 8px;      /* code chips */
   --rb-radius-s: 12px;      /* inputs, small cards */
-  --rb-radius-m: 18px;      /* cards, tiles, list groups */
-  --rb-radius-l: 26px;      /* sheets, dialogs, the composer */
+  --rb-radius-m: 20px;      /* cards, tiles, list groups */
+  --rb-radius-l: 28px;      /* sheets, dialogs, the composer */
   --rb-radius-pill: 999px;  /* buttons, chips, tags */
   --rb-icon-shadow: drop-shadow(0 2px 5px rgba(75, 63, 160, .18));
 
@@ -68,24 +92,45 @@
   color-scheme: light;
 }
 
-/* Night: the same design on one deep colour (the deck's midnight ground). For Forge, used in a dark room. */
+/* Night: the same design on a neutral near-black, no hue in any ground or grey (no blue background;
+   DESIGN.md: oklch 0.18 0 0, cards a step lighter, still neutral). What you press is silver with dark words.
+   For Forge, used in a dark room. */
 [data-theme="night"] {
-  --rb-ground: #10192e;
-  --rb-ground-2: #18233d;
-  --rb-card: #18233d;
-  --rb-press: #24314f;
-  --rb-field: #0c1426;
+  --rb-ground: #121212;
+  --rb-ground-2: #1d1d1d;
+  --rb-card: #1d1d1d;
+  --rb-press: #2b2b2b;
+  --rb-hover: rgba(255, 255, 255, .07);
+  --rb-field: #0b0b0b;
   --rb-line: rgba(255, 255, 255, .1);
-  --rb-glass: rgba(24, 35, 61, .78);
+  --rb-glass: rgba(29, 29, 29, .78);
   --rb-glass-edge: rgba(255, 255, 255, .12);
   --rb-scrim: rgba(0, 0, 0, .5);
   --rb-shadow: 0 14px 40px rgba(0, 0, 0, .5);
   --rb-ink: #f5f5f7;
-  --rb-muted: #a9b1c7;
-  --rb-soft: #7f89a3;
-  --rb-accent: #b9adff;
-  --rb-fill: #6d5bd0;
-  --rb-accent-soft: rgba(150, 134, 255, .18);
+  --rb-muted: #b7b7b7;
+  --rb-soft: #8c8c8c;
+  --rb-on-accent: #161618;
+  --rb-accent: var(--rb-ink);
+  --rb-fill: #c6c8cd;                           /* silver, never a white slab */
+  --rb-fill-hover: #d9dbdf;
+  --rb-fill-press: #a9abb1;
+  --rb-fill-off: #242426;
+  --rb-fill-off-ink: #97979c;
+  --rb-ring: #d9dbdf;
+  --rb-focus: 0 0 0 2px var(--rb-ground), 0 0 0 4px var(--rb-ring);   /* restated: a var() resolves where it is declared */
+  --rb-picked: var(--rb-accent-soft);
+  --rb-picked-muted: #b7b7b7;
+  --rb-accent-soft: rgba(255, 255, 255, .1);
+  --rb-chip-on: #505055;
+  --rb-own: #313136;                            /* graphite: long words on silver would glare */
+  --rb-own-ink: #f5f5f7;
+  --rb-knob: #161618;
+  --rb-metal: linear-gradient(100deg, rgba(0, 0, 0, .16) 0%, rgba(255, 255, 255, .21) 26%, rgba(0, 0, 0, .09) 48%, rgba(255, 255, 255, .35) 72%, rgba(0, 0, 0, .12) 100%);
+  --rb-metal-edge: inset 0 1px 0 rgba(255, 255, 255, .65), inset 0 -1px 0 rgba(0, 0, 0, .3), 0 1px 2px rgba(0, 0, 0, .6);
+  --rb-brush: var(--rb-grain);
+  --rb-gleam: rgba(255, 255, 255, .7);
+  --rb-work: var(--rb-ramp-3); --rb-work-soft: rgba(150, 134, 255, .18);
   --rb-blue: #9ad8ff;    --rb-blue-soft: rgba(96, 170, 240, .18);
   --rb-green: #8de4ab;   --rb-green-soft: rgba(47, 191, 134, .18);
   --rb-amber: #ffd187;   --rb-amber-soft: rgba(224, 167, 46, .18);
@@ -99,22 +144,41 @@
 /* Follow the system when the app has not chosen. Keep this block identical to the night block above. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
-    --rb-ground: #10192e;
-    --rb-ground-2: #18233d;
-    --rb-card: #18233d;
-    --rb-press: #24314f;
-    --rb-field: #0c1426;
+    --rb-ground: #121212;
+    --rb-ground-2: #1d1d1d;
+    --rb-card: #1d1d1d;
+    --rb-press: #2b2b2b;
+    --rb-hover: rgba(255, 255, 255, .07);
+    --rb-field: #0b0b0b;
     --rb-line: rgba(255, 255, 255, .1);
-    --rb-glass: rgba(24, 35, 61, .78);
+    --rb-glass: rgba(29, 29, 29, .78);
     --rb-glass-edge: rgba(255, 255, 255, .12);
     --rb-scrim: rgba(0, 0, 0, .5);
     --rb-shadow: 0 14px 40px rgba(0, 0, 0, .5);
     --rb-ink: #f5f5f7;
-    --rb-muted: #a9b1c7;
-    --rb-soft: #7f89a3;
-    --rb-accent: #b9adff;
-    --rb-fill: #6d5bd0;
-    --rb-accent-soft: rgba(150, 134, 255, .18);
+    --rb-muted: #b7b7b7;
+    --rb-soft: #8c8c8c;
+    --rb-on-accent: #161618;
+    --rb-accent: var(--rb-ink);
+    --rb-fill: #c6c8cd;                           /* silver, never a white slab */
+    --rb-fill-hover: #d9dbdf;
+    --rb-fill-press: #a9abb1;
+    --rb-fill-off: #242426;
+    --rb-fill-off-ink: #97979c;
+    --rb-ring: #d9dbdf;
+    --rb-focus: 0 0 0 2px var(--rb-ground), 0 0 0 4px var(--rb-ring);   /* restated: a var() resolves where it is declared */
+    --rb-picked: var(--rb-accent-soft);
+    --rb-picked-muted: #b7b7b7;
+    --rb-accent-soft: rgba(255, 255, 255, .1);
+    --rb-chip-on: #505055;
+    --rb-own: #313136;                            /* graphite: long words on silver would glare */
+    --rb-own-ink: #f5f5f7;
+    --rb-knob: #161618;
+    --rb-metal: linear-gradient(100deg, rgba(0, 0, 0, .16) 0%, rgba(255, 255, 255, .21) 26%, rgba(0, 0, 0, .09) 48%, rgba(255, 255, 255, .35) 72%, rgba(0, 0, 0, .12) 100%);
+    --rb-metal-edge: inset 0 1px 0 rgba(255, 255, 255, .65), inset 0 -1px 0 rgba(0, 0, 0, .3), 0 1px 2px rgba(0, 0, 0, .6);
+    --rb-brush: var(--rb-grain);
+    --rb-gleam: rgba(255, 255, 255, .7);
+    --rb-work: var(--rb-ramp-3); --rb-work-soft: rgba(150, 134, 255, .18);
     --rb-blue: #9ad8ff;    --rb-blue-soft: rgba(96, 170, 240, .18);
     --rb-green: #8de4ab;   --rb-green-soft: rgba(47, 191, 134, .18);
     --rb-amber: #ffd187;   --rb-amber-soft: rgba(224, 167, 46, .18);
@@ -124,4 +188,162 @@
     --rb-icon-shadow: drop-shadow(0 3px 8px rgba(0, 0, 0, .4));
     color-scheme: dark;
   }
+}
+
+/* The second palette, Violet: the look before Black, the claw violet as ONE hue ramp (--rb-ramp-1..7, the scale block
+   below). Set data-palette="violet" on <html>; take it away for Black. Every role it sets, Black sets too. */
+:root[data-palette="violet"], [data-palette="violet"] [data-theme="light"] {
+  --rb-on-accent: #ffffff;
+  --rb-accent: var(--rb-ramp-6);
+  --rb-fill: var(--rb-ramp-5);
+  --rb-fill-hover: var(--rb-ramp-6);
+  --rb-fill-press: var(--rb-ramp-7);
+  --rb-fill-off: var(--rb-ramp-2);
+  --rb-fill-off-ink: var(--rb-ramp-5);
+  --rb-ring: var(--rb-ramp-5);
+  --rb-picked: var(--rb-ramp-1);
+  --rb-picked-muted: #6e6e73;
+  --rb-accent-soft: rgba(109, 91, 208, .1);
+  --rb-chip-on: var(--rb-accent-soft);
+  --rb-own: var(--rb-fill);
+  --rb-own-ink: #ffffff;
+  --rb-knob: #ffffff;
+  --rb-metal: none;
+  --rb-metal-edge: none;
+  --rb-brush: none;
+  --rb-gleam: rgba(255, 255, 255, 0);
+}
+[data-palette="violet"][data-theme="night"], [data-palette="violet"] [data-theme="night"] {
+  --rb-on-accent: #ffffff;
+  --rb-accent: var(--rb-ramp-3);
+  --rb-fill: var(--rb-ramp-5);
+  --rb-fill-hover: var(--rb-ramp-6);
+  --rb-fill-press: var(--rb-ramp-7);
+  --rb-fill-off: var(--rb-press);
+  --rb-fill-off-ink: var(--rb-soft);
+  --rb-ring: var(--rb-ramp-3);
+  --rb-picked: var(--rb-accent-soft);
+  --rb-picked-muted: #b7b7b7;
+  --rb-accent-soft: rgba(150, 134, 255, .18);
+  --rb-chip-on: var(--rb-accent-soft);
+  --rb-own: var(--rb-fill);
+  --rb-own-ink: #ffffff;
+  --rb-knob: #ffffff;
+  --rb-metal: none;
+  --rb-metal-edge: none;
+  --rb-brush: none;
+  --rb-gleam: rgba(255, 255, 255, 0);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-palette="violet"]:not([data-theme]) {
+    --rb-on-accent: #ffffff;
+    --rb-accent: var(--rb-ramp-3);
+    --rb-fill: var(--rb-ramp-5);
+    --rb-fill-hover: var(--rb-ramp-6);
+    --rb-fill-press: var(--rb-ramp-7);
+    --rb-fill-off: var(--rb-press);
+    --rb-fill-off-ink: var(--rb-soft);
+    --rb-ring: var(--rb-ramp-3);
+    --rb-picked: var(--rb-accent-soft);
+    --rb-picked-muted: #b7b7b7;
+    --rb-accent-soft: rgba(150, 134, 255, .18);
+    --rb-chip-on: var(--rb-accent-soft);
+    --rb-own: var(--rb-fill);
+    --rb-own-ink: #ffffff;
+    --rb-knob: #ffffff;
+    --rb-metal: none;
+    --rb-metal-edge: none;
+    --rb-brush: none;
+    --rb-gleam: rgba(255, 255, 255, 0);
+  }
+}
+
+/* ---- the scale: spacing, widths, breakpoints, motion, layers. The same in light and night. ----
+   Spacing is ONE scale with named steps. Padding, margin, gap and inset use a step or a role below, never raw px.
+   Reach for a role first (--rb-gutter, --rb-section-y, --rb-stack, --rb-card-pad, --rb-grid-gap): it already
+   changes at the breakpoints, so the page needs no media query of its own for spacing. */
+:root {
+  --rb-space-0: 0;
+  --rb-space-1: 4px;      /* icon to its label, tag padding */
+  --rb-space-2: 8px;      /* inside a row: between chips, buttons in a group */
+  --rb-space-3: 12px;     /* between a title and its line, list row padding */
+  --rb-space-4: 16px;     /* phone gutter, card padding on a phone, between cards */
+  --rb-space-5: 20px;
+  --rb-space-6: 24px;     /* desktop gutter, card padding on a desktop */
+  --rb-space-7: 32px;     /* between blocks inside a section */
+  --rb-space-8: 48px;     /* a section's top and bottom on a phone */
+  --rb-space-9: 64px;     /* a section's top and bottom on a tablet */
+  --rb-space-10: 96px;    /* a section's top and bottom on a desktop */
+
+  /* roles: use these first */
+  --rb-gutter: var(--rb-space-4);         /* the page's left and right edge */
+  --rb-section-y: var(--rb-space-8);      /* a section's top and bottom */
+  --rb-stack: var(--rb-space-7);          /* between blocks in a section (heading block, grid, note) */
+  --rb-card-pad: var(--rb-space-5);       /* inside a card, a price card, a form panel */
+  --rb-grid-gap: var(--rb-space-4);       /* between cards in a grid */
+
+  /* widths: what a block may grow to */
+  --rb-width-form: 480px;     /* a sign-in or checkout form */
+  --rb-width-text: 680px;     /* a paragraph, a hero's lead */
+  --rb-width-page: 1120px;    /* product pages, /buy, /account, dashboards */
+  --rb-width-wide: 1260px;    /* the marketing site's tiles and pictures */
+  --rb-head-h: 52px;          /* the header bar */
+  --rb-tap: 44px;             /* the smallest thing a finger presses */
+  --rb-width-menu: 240px;     /* a floating menu */
+
+  /* breakpoints: phone first. A CSS variable cannot sit in a media query, so these two numbers are written out
+     there, and only these: @media (min-width: 768px) and @media (min-width: 1024px). */
+  --rb-bp-tablet: 768px;
+  --rb-bp-desktop: 1024px;
+
+  /* type for pages that sell (rhobear.ai, product pages, /buy heroes); apps keep to xs..xxl */
+  --rb-size-display: clamp(28px, 3.6vw, 48px);   /* a section heading on the site */
+  --rb-size-hero: clamp(2.125rem, 0.75rem + 4.4vw, 4.5rem); /* the one h1 on a site page: 34-72px at default text size, grows with the reader's setting (WCAG 1.4.4) */
+  --rb-size-lead: clamp(17px, 1.5vw, 21px);      /* the line under a hero or section heading */
+  --rb-leading-tight: 1.1;
+  --rb-leading: 1.45;
+
+  /* motion: small and quick; nothing bounces. The two short ones are the measured motion/ steps (MOTION.md):
+     --rb-dur-fast = --rb-motion-quick, --rb-dur = --rb-motion-base, the same curve as --rb-motion-ease-out. */
+  --rb-dur-fast: 140ms;    /* hover, press */
+  --rb-dur: 240ms;         /* a toggle, a menu opening */
+  --rb-dur-slow: 320ms;    /* a sheet sliding up */
+  --rb-ease: cubic-bezier(.2, 0, 0, 1);
+
+  /* layers */
+  --rb-z-head: 10;    /* the sticky header */
+  --rb-z-float: 20;   /* menus, the composer */
+  --rb-z-sheet: 30;   /* sheets and dialogs with their scrim */
+  --rb-z-toast: 40;
+
+  /* small parts that look the same in light and night */
+  --rb-shadow-small: 0 1px 3px rgba(0, 0, 0, .2);   /* a toggle knob, the selected segment */
+  --rb-code-ground: #1d1d1f;                         /* a code block is dark in both themes */
+  --rb-code-ink: #f5f5f7;
+  --rb-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='60'%3E%3Cfilter id='b' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.006 .9' numOctaves='2' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.05 0 0 0 0 0.05 0 0 0 0 0.05 .42 0 0 0 0'/%3E%3C/filter%3E%3Crect width='300' height='60' filter='url(%23b)'/%3E%3C/svg%3E");   /* brushed metal, for --rb-brush */
+  --rb-light: none;                                  /* the gleam on one button: motion/gleam.js writes it there */
+
+  /* the hue ramp (oklch-shade-rule.mp4: "don't use different hues of the same colour ... slightly increase your
+     chroma as the shades darken"). One hue, 286, the claw violet. Each darker step is 0.103 lower in OKLCH
+     lightness and 0.02 higher in chroma; step 5 is the fill, #6d5bd0 = oklch(0.55 0.174 286). Where a step's
+     chroma is outside what a screen can show (steps 1, 2, 3, 7), the chroma comes down until it fits and the hue
+     and lightness stay. Written as hex so every browser draws the same colour; tests/system.test.cjs recomputes
+     each from the formula. The Violet palette, and --rb-work in both: never a ground (DESIGN.md). */
+  --rb-hue: 286;
+  --rb-ramp-1: #f1f1fe;   /* oklch(0.962 0.094→0.018 286) */
+  --rb-ramp-2: #cccaff;   /* oklch(0.859 0.114→0.072 286) the disabled fill */
+  --rb-ramp-3: #a9a3ff;   /* oklch(0.756 0.134→0.131 286) the accent and ring at night */
+  --rb-ramp-4: #8a7fe9;   /* oklch(0.653 0.154 286) */
+  --rb-ramp-5: #6d5bd0;   /* oklch(0.550 0.174 286) the fill at rest, the ring on white */
+  --rb-ramp-6: #5234b8;   /* oklch(0.447 0.194 286) hover, links on white */
+  --rb-ramp-7: #3b0198;   /* oklch(0.344 0.214→0.199 286) pressed */
+}
+@media (min-width: 768px) {
+  :root { --rb-gutter: var(--rb-space-6); --rb-section-y: var(--rb-space-9); --rb-card-pad: var(--rb-space-6); --rb-grid-gap: var(--rb-space-5); }
+}
+@media (min-width: 1024px) {
+  :root { --rb-section-y: var(--rb-space-10); --rb-stack: var(--rb-space-8); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --rb-dur-fast: 0ms; --rb-dur: 0ms; --rb-dur-slow: 0ms; }
 }

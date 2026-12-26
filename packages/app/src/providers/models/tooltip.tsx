@@ -130,7 +130,9 @@ export const ModelTooltip: Component<{ model: ModelInfo; latest?: boolean; free?
           {(value) => <ModelTooltipRow name={language.t("model.tooltip.inputs")} value={value()} />}
         </Show>
         <ModelTooltipRow name={language.t("model.tooltip.reasoning")} value={reasoning()} />
-        <ModelTooltipRow name={language.t("model.tooltip.context.label")} value={contextLimit()} />
+        <Show when={props.model.limit.context > 0}>
+          <ModelTooltipRow name={language.t("model.tooltip.context.label")} value={contextLimit()} />
+        </Show>
       </div>
     )
   }
@@ -146,7 +148,9 @@ export const ModelTooltip: Component<{ model: ModelInfo; latest?: boolean; free?
         )}
       </Show>
       <div class="text-12-regular text-text-invert-base">{reasoning()}</div>
-      <div class="text-12-regular text-text-invert-base">{context()}</div>
+      <Show when={props.model.limit.context > 0}>
+        <div class="text-12-regular text-text-invert-base">{context()}</div>
+      </Show>
     </div>
   )
 }

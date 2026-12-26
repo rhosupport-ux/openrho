@@ -2,22 +2,22 @@ import path from "node:path"
 import { expect, test } from "bun:test"
 import { Duration, Effect, Fiber, Layer, Stream } from "effect"
 import { TestClock } from "effect/testing"
-import type { VideoStatus } from "@opencode/ai/effect"
-import { Database } from "@opencode/core/database/database"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { Watcher } from "@opencode/core/filesystem/watcher"
-import { Generate } from "@opencode/core/generate"
-import { BlobStore } from "@opencode/core/blob-store"
-import { KV } from "@opencode/core/kv"
-import { VideoGeneration } from "@opencode/core/video-generation"
-import { LocationServiceMap } from "@opencode/core/location-service-map"
-import { SessionSchema } from "@opencode/core/session/schema"
-import { VideoID, type VideoJob } from "@opencode/schema/generate"
-import { Model } from "@opencode/schema/model"
-import { Provider } from "@opencode/schema/provider"
-import { makeLocationNode } from "@opencode/util/effect/app-node"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { Global } from "@opencode/util/global"
+import type { VideoStatus } from "@openrho/ai/effect"
+import { Database } from "@openrho/core/database/database"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { Watcher } from "@openrho/core/filesystem/watcher"
+import { Generate } from "@openrho/core/generate"
+import { BlobStore } from "@openrho/core/blob-store"
+import { KV } from "@openrho/core/kv"
+import { VideoGeneration } from "@openrho/core/video-generation"
+import { LocationServiceMap } from "@openrho/core/location-service-map"
+import { SessionSchema } from "@openrho/core/session/schema"
+import { VideoID, type VideoJob } from "@openrho/schema/generate"
+import { Model } from "@openrho/schema/model"
+import { Provider } from "@openrho/schema/provider"
+import { makeLocationNode } from "@openrho/util/effect/app-node"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { Global } from "@openrho/util/global"
 import { offlineModels } from "./fixture/models"
 import { tmpdirScoped } from "./fixture/tmpdir"
 import { advance } from "./lib/clock"
@@ -42,7 +42,7 @@ const app = (dir: string, state: State) =>
     LayerNode.group([VideoGeneration.node, BlobStore.node, Database.node, KV.node, LocationServiceMap.node]),
     [
       Global.node.replace(Global.layerWith({ data: path.join(dir, "data"), config: path.join(dir, "config") })),
-      Database.node.replace(Database.configured({ path: "opencode.db" })),
+      Database.node.replace(Database.configured({ path: "openrho.db" })),
       offlineModels,
       Watcher.node.replace(Watcher.configured({ enabled: false })),
       Generate.node.replace(
@@ -85,7 +85,7 @@ const records = KV.Service.pipe(Effect.flatMap((kv) => kv.scan({ prefix: "video:
 
 it.effect("keeps video jobs across restarts and forgets them a day after they finish", () =>
   Effect.gen(function* () {
-    const dir = (yield* tmpdirScoped("opencode-generation-")).path
+    const dir = (yield* tmpdirScoped("openrho-generation-")).path
     const state = provider()
     const sessionID = SessionSchema.ID.create()
     const first = yield* Effect.gen(function* () {
@@ -134,7 +134,7 @@ it.effect("keeps video jobs across restarts and forgets them a day after they fi
 
 it.effect("waits for a job to finish and cancels a running one", () =>
   Effect.gen(function* () {
-    const dir = (yield* tmpdirScoped("opencode-generation-")).path
+    const dir = (yield* tmpdirScoped("openrho-generation-")).path
     const state = provider()
     yield* Effect.gen(function* () {
       const generations = yield* VideoGeneration.Service

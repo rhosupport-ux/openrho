@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import type { SessionMessageAssistant, SessionMessageInfo, SessionMessageUser } from "@opencode/client/promise"
+import type { SessionMessageAssistant, SessionMessageInfo, SessionMessageUser } from "@openrho/client/promise"
 import type { Visit } from "./history/visits"
 import {
   cachedSessionLinks,
@@ -35,33 +35,33 @@ const assistantMessage = (
 
 describe("classifySessionLink", () => {
   test("classifies GitHub links with deterministic titles and ignores GitHub chrome", () => {
-    expect(classifySessionLink("https://github.com/anomalyco/opencode/pull/412")).toMatchObject({
+    expect(classifySessionLink("https://github.com/rhobear75/rho/pull/412")).toMatchObject({
       kind: "github",
-      title: "PR #412 · anomalyco/opencode",
-      detail: "github.com/anomalyco/opencode/pull/412",
+      title: "PR #412 · rhobear75/rho",
+      detail: "github.com/rhobear75/rho/pull/412",
       fallbackIcon: "github",
     })
-    expect(classifySessionLink("https://github.com/anomalyco/opencode/issues/88")).toMatchObject({
+    expect(classifySessionLink("https://github.com/rhobear75/rho/issues/88")).toMatchObject({
       kind: "github",
-      title: "Issue #88 · anomalyco/opencode",
+      title: "Issue #88 · rhobear75/rho",
     })
-    expect(classifySessionLink("https://github.com/anomalyco/opencode/actions/runs/9999")).toMatchObject({
+    expect(classifySessionLink("https://github.com/rhobear75/rho/actions/runs/9999")).toMatchObject({
       kind: "github",
-      title: "Actions run · anomalyco/opencode",
+      title: "Actions run · rhobear75/rho",
     })
-    expect(classifySessionLink("https://github.com/anomalyco/opencode/commit/abcdef1234567890")).toMatchObject({
+    expect(classifySessionLink("https://github.com/rhobear75/rho/commit/abcdef1234567890")).toMatchObject({
       kind: "github",
-      title: "Commit abcdef1 · anomalyco/opencode",
+      title: "Commit abcdef1 · rhobear75/rho",
     })
-    expect(classifySessionLink("https://github.com/anomalyco/opencode")).toMatchObject({
+    expect(classifySessionLink("https://github.com/rhobear75/rho")).toMatchObject({
       kind: "github",
-      title: "anomalyco/opencode",
+      title: "rhobear75/rho",
     })
     expect(classifySessionLink("https://github.com/login")).toBeUndefined()
     expect(classifySessionLink("https://github.com/")).toBeUndefined()
   })
 
-  test("classifies Console and artifact links", () => {
+  test("classifies artifact links", () => {
     expect(classifySessionLink("artifact://art_abc123/report.html")).toMatchObject({
       kind: "console",
       title: "report.html",
@@ -76,15 +76,6 @@ describe("classifySessionLink", () => {
       url: "artifact://art_abc123/index.html",
       title: "index.html",
     })
-    expect(classifySessionLink("https://share.opncd.ai/R7TMdJZbCwaU")).toMatchObject({
-      kind: "console",
-      title: "Artifact",
-      detail: "share.opncd.ai/R7TMdJZbCwaU",
-      fallbackIcon: "file-document",
-    })
-    expect(classifySessionLink("https://share.opncd.ai/")).toBeUndefined()
-    expect(classifySessionLink("https://opencode.ai/console/acme/go")).toBeUndefined()
-    expect(classifySessionLink("https://opencode.ai/auth/authorize")).toBeUndefined()
   })
 
   test("classifies local, Tailscale, LAN, workspace, and file links", () => {
@@ -131,7 +122,7 @@ describe("classifySessionLink", () => {
     for (const url of [
       "https://my-branch-123.trycloudflare.com",
       "https://tunnel-abc.cfargotunnel.com/preview",
-      "https://opencode-pr-42.vercel.app",
+      "https://openrho-pr-42.vercel.app",
       "https://feature-x.my-site.pages.dev",
       "https://deploy-preview-9--site.netlify.app",
       "https://abc123.ngrok-free.app/demo",
@@ -215,7 +206,7 @@ describe("sessionLinks", () => {
         },
         {
           type: "text",
-          text: "Local preview is live at http://localhost:3000/settings and [PR audit](https://share.opncd.ai/R7TMdJZbCwaU).",
+          text: "Local preview is live at http://localhost:3000/settings and [PR audit](https://pr-audit.vercel.app/report).",
         },
       ]),
     ]
@@ -223,7 +214,7 @@ describe("sessionLinks", () => {
     const visits: Visit[] = [
       {
         url: "http://localhost:3000/",
-        title: "OpenCode App",
+        title: "OpenRho App",
         icon: "data:image/png;base64,AAA",
       },
     ]
@@ -239,7 +230,7 @@ describe("sessionLinks", () => {
     expect(links.map((item) => item.url)).toEqual([
       "https://github.com/org/repo/pull/42",
       "https://github.com/org/repo/issues/10",
-      "https://share.opncd.ai/R7TMdJZbCwaU",
+      "https://pr-audit.vercel.app/report",
       "http://localhost:3000/settings",
     ])
 
@@ -247,8 +238,8 @@ describe("sessionLinks", () => {
     expect(links[0]).toMatchObject({ title: "PR #42 · org/repo", fallbackIcon: "github" })
     // GitHub issue from user message
     expect(links[1]).toMatchObject({ title: "Issue #10 · org/repo", fallbackIcon: "github" })
-    // Console artifact uses markdown label
-    expect(links[2]).toMatchObject({ title: "PR audit", fallbackIcon: "file-document" })
+    // A preview uses the markdown label
+    expect(links[2]).toMatchObject({ title: "PR audit", fallbackIcon: "globe" })
     // Local route inherits cached origin favicon from localhost:3000 visit without repeating host in title
     expect(links[3]).toMatchObject({ title: "", icon: "data:image/png;base64,AAA", fallbackIcon: "globe" })
   })
@@ -305,12 +296,12 @@ describe("syncSessionLinks cache", () => {
 
     // Streaming update on the same last message picks up newly arrived link
     const msg1Updated = assistantMessage("msg_1", [
-      { type: "text", text: "Early https://github.com/org/repo/pull/1 and https://share.opncd.ai/abc123" },
+      { type: "text", text: "Early https://github.com/org/repo/pull/1 and https://pr-audit.vercel.app/report" },
     ])
 
     const streamed = syncSessionLinks(first, "sidecar\nses_1", [msg1Updated])!
     expect(cachedSessionLinks(streamed, "sidecar\nses_1").map((item) => item.url)).toEqual([
-      "https://share.opncd.ai/abc123",
+      "https://pr-audit.vercel.app/report",
       "https://github.com/org/repo/pull/1",
     ])
 
@@ -319,7 +310,7 @@ describe("syncSessionLinks cache", () => {
     const second = syncSessionLinks(streamed, "sidecar\nses_1", [msg1Updated, msg2])!
     expect(cachedSessionLinks(second, "sidecar\nses_1").map((item) => item.url)).toEqual([
       "http://localhost:3000",
-      "https://share.opncd.ai/abc123",
+      "https://pr-audit.vercel.app/report",
       "https://github.com/org/repo/pull/1",
     ])
   })

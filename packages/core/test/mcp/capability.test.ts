@@ -2,10 +2,10 @@ import { describe, expect } from "bun:test"
 import fs from "node:fs/promises"
 import path from "node:path"
 import { InMemoryTransport } from "@modelcontextprotocol/client"
-import { Mcp } from "@opencode/core/mcp/index"
-import { McpEvent } from "@opencode/schema/mcp-event"
-import { Session } from "@opencode/core/session"
-import { Skill } from "@opencode/core/skill"
+import { Mcp } from "@openrho/core/mcp/index"
+import { McpEvent } from "@openrho/schema/mcp-event"
+import { Session } from "@openrho/core/session"
+import { Skill } from "@openrho/core/skill"
 import { absurd, Effect, Fiber, Layer } from "effect"
 import { tmpdirScoped } from "../fixture/tmpdir"
 import { testEffect } from "../lib/effect"
@@ -32,14 +32,16 @@ const paths: ReadonlyArray<Path> = [
   // Remote servers share by default.
   { transport: "Http", era: "modern", pool: undefined, shared: true, events: true },
   { transport: "Http", era: "legacy", pool: false, shared: false, events: false },
-  // A legacy server is never shared: each Location falls back to its own connection.
+  // A legacy remote server is never shared: each Location falls back to its own connection.
   { transport: "Http", era: "legacy", pool: true, shared: false, events: false },
   { transport: "Http", era: "legacy", pool: undefined, shared: false, events: false },
   { transport: "Stdio", era: "modern", pool: false, shared: false, events: false },
   { transport: "Stdio", era: "modern", pool: true, shared: true, events: false },
-  // Local servers share only when they opt in.
+  // Local servers whose settings say nothing about a place share only when they opt in (see place.test.ts).
   { transport: "Stdio", era: "modern", pool: undefined, shared: false, events: false },
   { transport: "Stdio", era: "legacy", pool: false, shared: false, events: false },
+  // One process serves every folder, whatever it speaks.
+  { transport: "Stdio", era: "legacy", pool: true, shared: true, events: false },
 ]
 
 const SESSION = Session.ID.make("ses_contract")
@@ -94,7 +96,8 @@ describe("MCP capability contract", () => {
 
         // A Location's own connection answers with its directory; a shared one belongs to no directory.
         const roots = yield* a.mcp.callTool({ server: "fixture", name: "roots" }).pipe(Effect.result)
-        if (row.shared) expect(roots._tag === "Failure" && roots.failure.message).toContain("roots/list")
+        if (row.shared && row.era === "legacy") expect(roots._tag === "Success" && roots.success.isError).toBe(true)
+        else if (row.shared) expect(roots._tag === "Failure" && roots.failure.message).toContain("roots/list")
         else
           expect(roots._tag === "Success" && roots.success.structured).toEqual({
             kind: "roots",
@@ -173,7 +176,8 @@ const fixture = (row: Path) =>
         const pids = path.join((yield* tmpdirScoped()).path, "pids")
         return {
           // A fixed cwd lets Locations in different directories share a local server.
-          config: stdio(spec, { pids, pool: row.pool, cwd: DIRECTORIES[0] }),
+          // Kept awake: one whose tools are already known would start only at its first use.
+          config: stdio(spec, { pids, pool: row.pool, cwd: DIRECTORIES[0], timeout: { idle: 0 } }),
           connections: Effect.promise(() => fs.readFile(pids, "utf8")).pipe(
             Effect.map((text) => text.trim().split("\n").length),
           ),
@@ -214,16 +218,29 @@ const tools = (a: Place, b: Place) =>
 // A server's request for input becomes a form in the Location whose call caused it, and the answer goes back.
 const elicitations = (a: Place, b: Place) =>
   Effect.gen(function* () {
-    const confirm = yield* b.mcp.callTool({ server: "fixture", name: "confirm" }).pipe(Effect.forkScoped)
+    const confirm = yield* b.mcp
+      .callTool({ server: "fixture", name: "confirm", sessionID: SESSION })
+      .pipe(Effect.forkScoped)
     const url = yield* first("the URL form", b.forms.list())
+    // The chat whose tool asked holds the form, so its row in the list of chats says that it waits.
+    expect(url.sessionID).toBe(SESSION)
+    expect(url.title).toBe("fixture is requesting input for confirm")
     expect(url.fields).toEqual([{ key: "elicitation", type: "external", url: ELICITATION_URL }])
-    expect(url.metadata).toMatchObject({ kind: "mcp-elicitation", server: "fixture", message: "Authorize" })
+    expect(url.metadata).toMatchObject({
+      kind: "mcp-elicitation",
+      server: "fixture",
+      asker: "confirm",
+      message: "Authorize",
+    })
     expect(yield* a.forms.list()).toEqual([])
     yield* b.forms.reply({ id: url.id, answer: { elicitation: true } })
     expect((yield* Fiber.join(confirm)).structured).toEqual({ action: "accept" })
 
     const ask = yield* a.mcp.callTool({ server: "fixture", name: "ask" }).pipe(Effect.forkScoped)
     const form = yield* first("the form", a.forms.list())
+    // A call from no chat keeps the shared place, and still says which tool asks.
+    expect(form.sessionID).toBe("global")
+    expect(form.metadata).toMatchObject({ asker: "ask" })
     expect(form.fields).toEqual([
       { key: "name", type: "string", title: "Name", required: true, minLength: 1 },
       {

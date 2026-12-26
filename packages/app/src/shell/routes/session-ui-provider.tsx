@@ -1,33 +1,43 @@
+import { LiveChatAppCard } from "@/openrho/market/chat-app-card"
+import { connector } from "@/marketplace/plugins-model"
+import { connectorName } from "@/openrho/market/yours"
+import { yourApps } from "@/marketplace/your-apps-model"
+import { useReader } from "@/voice-read/context"
+import { createListenBars } from "@/voice-read/bar"
 import {
+  type ConnectAppHost,
   DataProvider,
   type McpAppSource,
   type SecretRequestHost,
   type SecretRequestPending,
   type ToolFileSource,
   type TurnDiffInput,
-} from "@opencode/session-ui/context"
-import type { ExperimentalSecretSetInput } from "@opencode/client/promise"
+} from "@openrho/session-ui/context"
+import type { ExperimentalSecretSetInput } from "@openrho/client/promise"
 import { Option, Schema } from "effect"
-import { MarkdownProvider, type ReadMarkdownImage } from "@opencode/session-ui/context/markdown"
+import { MarkdownProvider, type ReadMarkdownImage } from "@openrho/session-ui/context/markdown"
 import { useNavigate, useParams } from "@solidjs/router"
-import { createEffect, createMemo, createSignal, on, onCleanup, untrack, type ParentProps } from "solid-js"
+import { createEffect, createMemo, createSignal, on, onCleanup, Show, untrack, type ParentProps } from "solid-js"
 import { useProviders } from "@/providers/catalog/providers"
 import { LocalProvider } from "@/providers/models/selection"
 import type { ServerConnection } from "@/runtime/server/registry"
 import { sessionHref } from "@/shell/routes/session"
 import { useData } from "@/runtime/server/current"
 import { useServerSDK } from "@/runtime/server/client"
+import { createAnswerVote } from "@/session/vote/answer-vote"
+import { reach } from "@/runtime/server/reach"
 import { usePlatform } from "@/runtime/platform/platform"
 import { formatServerError, isSessionNotFoundError } from "@/runtime/server/errors"
 import { findSessionTab, useTabs } from "@/shell/tabs/tabs"
 import { readLocalImage } from "@/runtime/server/image"
-import { mediaExperiment, setMediaExperimentEnabled } from "@opencode/session-ui/media/experiment"
+import { mediaExperiment, setMediaExperimentEnabled } from "@openrho/session-ui/media/experiment"
 import { useLanguage } from "@/runtime/i18n/language"
 import { showToast } from "@/shell/notifications/toast"
 import { SessionExportProvider } from "@/session/commands/export-session"
 import { createTurnDiffCache } from "@/session/timeline/turn-diffs"
 import { SessionReferenceMenu, type SessionReferenceMenuTarget } from "@/session/session-reference-menu"
 import { useSettings } from "@/settings/model"
+import { SessionReaderProvider } from "@/voice-read/session"
 import {
   INITIAL_SESSION_UI_NAVIGATE_STATE,
   transitionSessionUINavigate,
@@ -74,6 +84,16 @@ export function SessionUIProvider(
   })
 
   const href = (sessionID: string) => sessionHref(props.server, sessionID)
+  const reader = useReader().reader
+
+  const readAloud = reader && {
+    // A reading paused by dictation waits for the bar to go on with it: its reply must not show the stop button.
+    playing: (id: string) => reader.playing() === id && reader.opened() !== id && !reader.paused(),
+    toggle: reader.toggle,
+    bar: createListenBars(reader, settings.speech, language.t),
+  }
+
+  const answerActions = createAnswerVote()
 
   // The store keeps tool-result files without their bytes (`omitToolFileData`), so a tile reads its file again from
   // the message its call is in.
@@ -274,6 +294,19 @@ export function SessionUIProvider(
               .call({ ...input, location: { directory: directory() } })
               .then((result) => result.data),
           openLink: (url) => platform.openExternal(url),
+          name: connectorName,
+          maker: (server) => {
+            const found = data.location.mcp.server
+              .list({ directory: directory() })
+              ?.find((item) => item.name === server)
+
+            if (!found) return
+
+            return {
+              host: found.origin && new URL(found.origin).host,
+              ours: found.origin === new URL(connector.url).origin,
+            }
+          },
           version: platform.version ?? "unknown",
         }
       : undefined
@@ -304,6 +337,47 @@ export function SessionUIProvider(
   })
 
   const decodeSecretMeta = Schema.decodeUnknownOption(SecretFormMeta)
+
+  const ConnectAppMeta = Schema.Struct({
+    kind: Schema.Literal("connect-app"),
+    app: Schema.String,
+    reason: Schema.optionalKey(Schema.String),
+    tool: Schema.Struct({ id: Schema.String }),
+  })
+
+  const decodeConnectApp = Schema.decodeUnknownOption(ConnectAppMeta)
+
+  const connectAppRequest = (callID: string | undefined) =>
+    (params.id ? (data.session.form.list(params.id) ?? []) : []).flatMap((form) => {
+      const meta = Option.getOrUndefined(decodeConnectApp(form.metadata))
+      const app = yourApps.find((item) => item.slug === meta?.app)
+
+      return meta && app && meta.tool.id === callID ? [{ form, app, reason: meta.reason }] : []
+    })[0]
+
+  const connectApp: ConnectAppHost = (query) => {
+    const asked = createMemo(() => connectAppRequest(query.callID), undefined, {
+      equals: (a, b) => a?.form.id === b?.form.id,
+    })
+
+    return (
+      <Show when={asked()} keyed>
+        {({ form, app, reason }) => (
+          <LiveChatAppCard
+            directory={data.session.get(form.sessionID)?.location.directory ?? directory()}
+            app={app}
+            reason={reason}
+            done={async (status) => {
+              await data.session.form.reply(
+                { sessionID: form.sessionID, formID: form.id, answer: { status } },
+                data.session.get(form.sessionID)?.location,
+              )
+            }}
+          />
+        )}
+      </Show>
+    )
+  }
 
   const secretRequest: SecretRequestHost = {
     pending: (query) => {
@@ -370,40 +444,46 @@ export function SessionUIProvider(
   }
 
   return (
-    <LocalProvider>
-      <DataProvider
-        data={sessionUIData()}
-        directory={directory()}
-        sessionID={params.id}
-        agents={settings.visibility.customAgents()}
-        flags={data.location.flags.list({ directory: directory() })}
-        shellRunning={(id) => !!data.shell.get(id)}
-        shellOutput={(input) => serverSDK.api.shell.output(input)}
-        readMedia={(uri, mime, signal) => serverSDK.media.load(uri, mime, signal)}
-        peekMedia={(uri, mime) => serverSDK.media.peek(uri, mime)}
-        toolFile={toolFile}
-        mcpApp={mcpApp()}
-        turnDiff={turnDiff()}
-        secretRequest={secretRequest}
-        onNavigateToSession={navigateToSession}
-        onSessionHref={href}
-      >
-        <MarkdownProvider
-          readImage={readImage()}
-          openSession={openReferencedSession}
-          sessionTitle={sessionTitle}
-          sessionMenu={(target) => setReferenceMenu({ ...target })}
-          codeWrap={settings.general.wrapCodeBlocks()}
+    <SessionReaderProvider server={props.server} directory={directory} sessionID={() => params.id}>
+      <LocalProvider>
+        <DataProvider
+          data={sessionUIData()}
+          directory={directory()}
+          sessionID={params.id}
+          agents={settings.visibility.customAgents()}
+          flags={data.location.flags.list({ directory: directory() })}
+          shellRunning={(id) => !!data.shell.get(id)}
+          shellOutput={(input) => serverSDK.api.shell.output(input)}
+          readMedia={(uri, mime, signal) => serverSDK.media.load(uri, mime, signal)}
+          peekMedia={(uri, mime) => serverSDK.media.peek(uri, mime)}
+          toolFile={toolFile}
+          mcpApp={mcpApp()}
+          // A computer opened through the account's door has no per-turn diffs to read; the row is left out.
+          turnDiff={reach(props.server).changes ? turnDiff() : undefined}
+          secretRequest={secretRequest}
+          connectApp={connectApp}
+          onNavigateToSession={navigateToSession}
+          onSessionHref={href}
+          readAloud={readAloud}
+          answerActions={answerActions}
         >
-          <SessionExportProvider>{props.children}</SessionExportProvider>
-          <SessionReferenceMenu
-            target={referenceMenu()}
-            currentSessionID={params.id}
-            onOpenSession={openReferencedSession}
-            onClose={() => setReferenceMenu(undefined)}
-          />
-        </MarkdownProvider>
-      </DataProvider>
-    </LocalProvider>
+          <MarkdownProvider
+            readImage={readImage()}
+            openSession={openReferencedSession}
+            sessionTitle={sessionTitle}
+            sessionMenu={(target) => setReferenceMenu({ ...target })}
+            codeWrap={settings.general.wrapCodeBlocks()}
+          >
+            <SessionExportProvider>{props.children}</SessionExportProvider>
+            <SessionReferenceMenu
+              target={referenceMenu()}
+              currentSessionID={params.id}
+              onOpenSession={openReferencedSession}
+              onClose={() => setReferenceMenu(undefined)}
+            />
+          </MarkdownProvider>
+        </DataProvider>
+      </LocalProvider>
+    </SessionReaderProvider>
   )
 }

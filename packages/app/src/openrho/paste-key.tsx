@@ -1,16 +1,20 @@
-import { useDialog } from "@opencode/ui/context/dialog"
-import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
-import { useTheme } from "@opencode/ui/theme/context"
+import { useDialog } from "@openrho/ui/context/dialog"
+import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@openrho/ui/dialog"
+import { useTheme } from "@openrho/ui/theme/context"
 import { createMemo, createSignal, createUniqueId, For, onCleanup, Show } from "solid-js"
+import { goesTo } from "@/openrho/goes-to"
 import { useIntegrations } from "@/providers/catalog/integrations"
 import { useProviders } from "@/providers/catalog/providers"
 import type { ModelSelection } from "@/providers/models/selection"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useServerSDK } from "@/runtime/server/client"
-import { useData } from "@/runtime/server/current"
+import { useData, useServer } from "@/runtime/server/current"
+import { reach } from "@/runtime/server/reach"
 import { formatServerError } from "@/runtime/server/errors"
-import { keyProvider, pasteable, trialModels } from "./paste-key-model"
+import { keyProvider, pasteable } from "./paste-key-model"
+import { ConnectingSheet, type Connecting } from "./moment"
+import { keyProblem, tryKey } from "./try-key"
 import "./openrho.css"
 
 /** What a tested key opened: its provider, how many models it brought, and the one that just answered. */
@@ -19,10 +23,6 @@ export type PastedKey = {
   models: number
   model: { providerID: string; modelID: string }
 }
-
-const CATALOG_WAIT = 15_000
-
-const ANSWER_WAIT = 60_000
 
 /**
  * One field for any provider's API key. Its shape names the provider when it can; the key is stored by the server's own
@@ -35,6 +35,18 @@ export function PasteKey(props: {
   /** While a key is being tried; the caller keeps this on screen, since the new connection changes what it shows. */
   onBusy?: (busy: boolean) => void
   onDone?: (result: PastedKey) => void
+  /** Change one stored key instead of adding one. */
+  replaces?: { provider: { id: string; name: string }; id: string; label: string }
+  /** The provider the key is for, when the place it stands in says so. */
+  for?: { id: string; name: string }
+  label?: string
+  placeholder?: string
+  /** Show it connect, step by step, over the place. */
+  moment?: boolean
+  /** The first-start layout and its fixed explanation. */
+  first?: boolean
+  /** The key of the words on the button. */
+  submitLabel?: Parameters<ReturnType<typeof useLanguage>["t"]>[0]
 }) {
   const language = useLanguage()
   const sdk = useServerSDK()
@@ -46,7 +58,11 @@ export function PasteKey(props: {
   const [busy, setBusy] = createSignal(false)
   const [note, setNote] = createSignal<{ tone: "error" | "done"; text: string }>()
   const options = createMemo(() => pasteable(integrations.list()))
-  const provider = () => options().find((row) => row.id === (picked() || keyProvider(key())))
+  const [connecting, setConnecting] = createSignal<Connecting>()
+
+  const provider = () =>
+    props.replaces?.provider ?? props.for ?? options().find((row) => row.id === (picked() || keyProvider(key())))
+
   let alive = true
   onCleanup(() => {
     alive = false
@@ -54,101 +70,84 @@ export function PasteKey(props: {
 
   const location = () => (props.directory ? { directory: props.directory } : undefined)
 
-  // The provider's models appear a moment after its key does.
-  const models = async (integrationID: string) => {
-    const until = Date.now() + CATALOG_WAIT
+  // What the last try left behind, by provider: trying again replaces it.
+  const kept = new Map<string, readonly string[]>()
 
-    while (Date.now() < until) {
-      const [providers, catalog] = await Promise.all([
-        sdk.api.provider.list({ location: location() }),
-        sdk.api.model.list({ location: location() }),
-      ])
+  const test = async (target: { id: string; name: string }, value: string, onStep?: (done: number) => void) => {
+    const tried = await tryKey(sdk.api, {
+      integrationID: target.id,
+      directory: props.directory,
+      key: value,
+      kept: kept.get(target.id),
+      replaces: props.replaces,
+      onStep,
+    })
 
-      const own = new Set(
-        providers.data.filter((row) => (row.integrationID ?? row.id) === integrationID).map((row) => row.id),
-      )
+    kept.set(target.id, tried.ok ? [] : tried.kept)
 
-      const found = catalog.data.filter((row) => own.has(row.providerID))
-
-      if (found.length) return found
-      await new Promise((done) => setTimeout(done, 400))
-    }
-
-    return []
-  }
-
-  const connections = async (integrationID: string) => {
-    const found = await sdk.api.integration.get({ integrationID, location: location() })
-
-    return (found.data?.connections ?? []).flatMap((row) => (row.type === "credential" ? [row.id] : []))
-  }
-
-  const test = async (target: { id: string; name: string }, value: string) => {
-    const before = await connections(target.id)
-    await sdk.api.integration.connect.key({ integrationID: target.id, location: location(), key: value })
-    const catalog = await models(target.id)
-    const trials = trialModels(catalog)
-    let last: unknown
-
-    for (const model of trials) {
-      try {
-        await sdk.api.experimental.generate.text(
-          { prompt: "Reply with the word OK.", model: { providerID: model.providerID, id: model.id } },
-          { signal: AbortSignal.timeout(ANSWER_WAIT) },
-        )
-
-        return {
-          ok: true as const,
-          result: {
-            provider: { id: target.id, name: target.name },
-            models: catalog.length,
-            model: { providerID: model.providerID, modelID: model.id },
-          },
-        }
-      } catch (error) {
-        last = error
-        const refused = await sdk.api.experimental.provider.refused().catch(() => [])
-        const reason = refused.find((row) => row.providerID === model.providerID)?.reason
-
-        if (reason === "credit")
-          return { ok: false as const, text: language.t("openrho.key.noCredit", { provider: target.name }) }
-
-        if (reason === "key") {
-          const added = (await connections(target.id)).filter((item) => !before.includes(item))
-          await Promise.all(added.map((credentialID) => sdk.api.credential.remove({ credentialID })))
-
-          return { ok: false as const, text: language.t("openrho.key.rejected", { provider: target.name }) }
-        }
-      }
-    }
+    if (!tried.ok) return { ok: false as const, text: keyProblem(tried, target.name, language.t, !!props.replaces) }
 
     return {
-      ok: false as const,
-      text: trials.length
-        ? language.t("openrho.key.noAnswer", {
-            provider: target.name,
-            error: formatServerError(last, language.t),
-          })
-        : language.t("openrho.key.noModels", { provider: target.name }),
+      ok: true as const,
+      result: {
+        provider: { id: target.id, name: target.name },
+        models: tried.models,
+        model: { providerID: tried.model.providerID, modelID: tried.model.id },
+      },
     }
   }
+
+  const refresh = () => {
+    const at = location() ?? data.location.default()
+    // The app's own lists catch up before anything picks the model that answered.
+    const lists = [data.location.integration, data.location.provider, data.location.model]
+    lists.forEach((list) => list.invalidate(at))
+
+    return Promise.all(lists.map((list) => list.sync(at))).catch(() => undefined)
+  }
+
+  let opened: PastedKey | undefined
+
+  const show = (target: { id: string; name: string }, value: string) =>
+    setConnecting({
+      kind: "provider",
+      name: target.name,
+      steps: [
+        language.t("openrho.key.step.save"),
+        language.t("openrho.key.step.models"),
+        language.t("openrho.key.step.call"),
+      ],
+      run: async (step) => {
+        props.onBusy?.(true)
+
+        try {
+          const outcome = await test(target, value, step)
+          await refresh()
+
+          if (!outcome.ok) throw new Error(outcome.text)
+          opened = outcome.result
+
+          return language.plural("openrho.key.ready", outcome.result.models)
+        } finally {
+          props.onBusy?.(false)
+        }
+      },
+    })
 
   const submit = async () => {
     const target = provider()
     const value = key().trim()
 
     if (busy() || !target || !value) return
+
+    if (props.moment) return void show(target, value)
     setBusy(true)
     setNote(undefined)
     props.onBusy?.(true)
 
     try {
       const outcome = await test(target, value)
-      const at = location() ?? data.location.default()
-      // The app's own lists catch up before anything picks the model that answered.
-      const lists = [data.location.integration, data.location.provider, data.location.model]
-      lists.forEach((list) => list.invalidate(at))
-      await Promise.all(lists.map((list) => list.sync(at))).catch(() => undefined)
+      await refresh()
 
       if (!alive) return
 
@@ -169,59 +168,106 @@ export function PasteKey(props: {
   }
 
   return (
-    <form
-      data-component="openrho-paste-key"
-      class={props.class}
-      onSubmit={(event) => {
-        event.preventDefault()
-        void submit()
-      }}
-    >
-      <label class="rb-label" for={id}>
-        {language.t("openrho.key.label")}
-      </label>
-      <div class="openrho-key-row">
-        <input
-          id={id}
-          class="rb-field rb-grow"
-          type="password"
-          autocomplete="off"
-          spellcheck={false}
-          placeholder={language.t("openrho.key.placeholder")}
-          disabled={busy()}
-          value={key()}
-          onInput={(event) => {
-            setKey(event.currentTarget.value)
-            // A key that names its provider beats a choice made for the last one.
-            if (keyProvider(event.currentTarget.value)) setPicked("")
-            setNote(undefined)
-          }}
-          ref={(el) => props.autofocus && queueMicrotask(() => el.focus())}
-        />
-        <button class="rb-btn rb-primary" type="submit" disabled={busy() || !key().trim() || !provider()}>
-          {language.t(busy() ? "openrho.key.testing" : "openrho.key.test")}
-        </button>
-      </div>
-      <Show when={key().trim()}>
-        <label class="openrho-key-provider">
-          <span>{language.t("openrho.key.provider")}</span>
-          <select
-            class="rb-field rb-select"
-            disabled={busy()}
-            value={provider()?.id ?? ""}
-            onChange={(event) => setPicked(event.currentTarget.value)}
-          >
-            <option value="" disabled>
-              {language.t("openrho.key.choose")}
-            </option>
-            <For each={options()}>{(row) => <option value={row.id}>{row.name}</option>}</For>
-          </select>
-        </label>
+    <>
+      <Show when={connecting()} keyed>
+        {(what) => (
+          <ConnectingSheet
+            what={what}
+            onClose={() => setConnecting(undefined)}
+            onDone={() => {
+              setConnecting(undefined)
+              setKey("")
+              setPicked("")
+
+              if (opened) props.onDone?.(opened)
+            }}
+          />
+        )}
       </Show>
-      <p class="rb-note openrho-key-note" data-tone={note()?.tone} role={note()?.tone === "error" ? "alert" : "status"}>
-        {note()?.text ?? language.t("openrho.key.note")}
-      </p>
-    </form>
+      <form
+        data-component="openrho-paste-key"
+        class={props.class}
+        onSubmit={(event) => {
+          event.preventDefault()
+          void submit()
+        }}
+      >
+        <label class="rb-label" for={id}>
+          {props.label ?? language.t("openrho.key.label")}
+        </label>
+        <div class="openrho-key-row">
+          <input
+            id={id}
+            class="rb-field rb-grow"
+            type="password"
+            autocomplete="off"
+            spellcheck={false}
+            placeholder={props.placeholder ?? language.t("openrho.key.placeholder")}
+            disabled={busy()}
+            value={key()}
+            onInput={(event) => {
+              setKey(event.currentTarget.value)
+
+              // A key that names its provider beats a choice made for the last one.
+              if (keyProvider(event.currentTarget.value)) setPicked("")
+              setNote(undefined)
+            }}
+            ref={(el) => props.autofocus && queueMicrotask(() => el.focus())}
+          />
+          <Show when={props.first && provider()}>
+            {(whose) => <span class="openrho-key-whose">{whose().name}</span>}
+          </Show>
+          <Show when={!props.first}>
+            <button class="rb-btn rb-primary" type="submit" disabled={busy() || !key().trim() || !provider()}>
+              {language.t(busy() ? "openrho.key.testing" : (props.submitLabel ?? "openrho.key.test"))}
+            </button>
+          </Show>
+        </div>
+        <Show when={!props.replaces && !props.for && key().trim() && !(props.first && keyProvider(key()))}>
+          <label class="openrho-key-provider">
+            <span>{language.t("openrho.key.provider")}</span>
+            <select
+              class="rb-field rb-select"
+              disabled={busy()}
+              onChange={(event) => setPicked(event.currentTarget.value)}
+            >
+              {/* Chosen on the options: they are drawn again when the catalog reloads after a key is tried. */}
+              <option value="" disabled selected={!provider()}>
+                {language.t("openrho.key.choose")}
+              </option>
+              <For each={options()}>
+                {(row) => (
+                  <option value={row.id} selected={row.id === provider()?.id}>
+                    {row.name}
+                  </option>
+                )}
+              </For>
+            </select>
+          </label>
+        </Show>
+        <p
+          class="rb-note openrho-key-note"
+          data-tone={note()?.tone}
+          role={note()?.tone === "error" ? "alert" : "status"}
+        >
+          {note()?.text ??
+            (props.first
+              ? language.t(
+                  key().trim() && provider() ? "openrho.first.apiKey.note" : "openrho.first.apiKey.defaultNote",
+                  { provider: provider()?.name ?? "" },
+                )
+              : language.t(props.replaces ? "openrho.key.changeNote" : "openrho.key.note"))}
+        </p>
+        {/* Drawn at the foot of the page, and only once there is a key to check. */}
+        <Show when={props.first && key().trim() && provider()}>
+          <button class="first-main rb-metal" type="submit" disabled={busy()} aria-busy={busy()}>
+            <Show when={busy()} fallback={language.t(props.submitLabel ?? "openrho.key.test")}>
+              {language.t("openrho.key.testing")}
+            </Show>
+          </button>
+        </Show>
+      </form>
+    </>
   )
 }
 
@@ -250,12 +296,12 @@ export function LocalModels() {
                 <small>
                   {count(app.id)
                     ? language.plural("openrho.local.found", count(app.id))
-                    : language.t("openrho.local.missing")}
+                    : language.t("openrho.local.none")}
                 </small>
               </div>
               <Show when={!count(app.id)}>
                 <button class="rb-btn rb-small" type="button" onClick={() => platform.openExternal(app.url)}>
-                  {language.t("openrho.local.get", { app: app.name })}
+                  {goesTo(language.t("openrho.local.get", { app: app.name }), app.url)}
                 </button>
               </Show>
             </div>
@@ -271,6 +317,7 @@ export function DialogPasteKey(props: { directory?: string; selection?: ModelSel
   const language = useLanguage()
   const dialog = useDialog()
   const theme = useTheme()
+  const server = useServer()
 
   return (
     <Dialog size="normal" fit>
@@ -278,16 +325,19 @@ export function DialogPasteKey(props: { directory?: string; selection?: ModelSel
         <DialogTitleGroup title={language.t("openrho.key.title")} description={language.t("openrho.key.body")} />
       </DialogHeader>
       <DialogBody>
-        <div class="rb-app openrho-key-dialog" data-theme={theme.mode() === "dark" ? "night" : "light"}>
-          <PasteKey
-            directory={props.directory}
-            autofocus
-            onDone={(result) => {
-              props.selection?.set(result.model, { recent: true })
-              dialog.close()
-            }}
-          />
-        </div>
+        {/* A computer opened through the account's door has no keys of its own to add from here. */}
+        <Show when={reach(server.key).makers} fallback={<p class="rb-note">{language.t("openrho.key.elsewhere")}</p>}>
+          <div class="rb-app openrho-key-dialog" data-theme={theme.mode() === "dark" ? "night" : "light"}>
+            <PasteKey
+              directory={props.directory}
+              autofocus
+              onDone={(result) => {
+                props.selection?.set(result.model, { recent: true })
+                dialog.close()
+              }}
+            />
+          </div>
+        </Show>
       </DialogBody>
     </Dialog>
   )

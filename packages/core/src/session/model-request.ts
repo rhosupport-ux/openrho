@@ -3,6 +3,7 @@ export * as SessionModelRequest from "./model-request.js"
 import {
   ai,
   AssistantMessage,
+  type ContentPart,
   GenerationOptions,
   type GenerationOptionsFields,
   LanguageModel,
@@ -17,7 +18,7 @@ import {
   UserMessage,
   TextPart,
   type StreamOptions,
-} from "@opencode/ai/effect"
+} from "@openrho/ai/effect"
 import type {
   SessionCompaction,
   SessionContext,
@@ -25,13 +26,13 @@ import type {
   SessionRequest,
   SessionRequestKind,
   SessionTitle,
-} from "@opencode/plugin/effect/session"
-import type { Agent } from "@opencode/schema/agent"
-import type { Model } from "@opencode/schema/model"
-import type { Content } from "@opencode/schema/tool"
+} from "@openrho/plugin/effect/session"
+import type { Agent } from "@openrho/schema/agent"
+import type { Model } from "@openrho/schema/model"
+import type { Content } from "@openrho/schema/tool"
 import { Cause, Context, Effect, Layer, Option, Result, Stream } from "effect"
 import { HttpClientRequest, HttpClientResponse } from "effect/http"
-import { makeLocationNode } from "@opencode/util/effect/app-node"
+import { makeLocationNode } from "@openrho/util/effect/app-node"
 import { App } from "../app.js"
 import { Instructions } from "../instructions/index.js"
 import { Mime } from "../mime.js"
@@ -43,11 +44,13 @@ import { Tool } from "../tool.js"
 import { SessionAffinity } from "./affinity.js"
 import { SessionHookMessage } from "./hook-message.js"
 import { MediaLimit } from "./media-limit.js"
+import { SessionPictureWords } from "./picture-words.js"
 import { SessionModelTransport } from "./model-transport.js"
 import { SessionRunnerModel } from "./runner/model.js"
 import { SessionSchema } from "./schema.js"
 import { aboutPerson, profileNode, ProfileReader } from "../rho/profile.js"
 import { SessionSystemPrompt } from "./system-prompt.js"
+import { PlainModel } from "./runner/plain-model.js"
 import { toLLMMessages } from "./runner/to-llm-message.js"
 import type { SessionMessage } from "./message.js"
 
@@ -86,6 +89,16 @@ export interface Prepared<Event = SessionRequest> {
   ) => Effect.Effect<Tool.NormalizedResult, ExecuteError>
 }
 
+/** One picture this model cannot see, for the words that stand in for it. */
+export interface PictureAsk {
+  readonly mime: string
+  readonly name: string | undefined
+  readonly data: string
+  readonly focus: string
+  /** How many pictures of this request have no words yet, this one included: what the person is asked about. */
+  readonly pictures: number
+}
+
 export interface Input {
   readonly session: SessionSchema.Info
   readonly agent: Agent.ID
@@ -98,6 +111,13 @@ export interface Input {
   readonly webSocket?: "session"
   /** Prompt size, measured by the provider or estimated. The default output limit leaves room for it. */
   readonly inputTokens?: { readonly measured: number; readonly estimated: number }
+  /**
+   * Words for a picture this model cannot see. Only a primary step passes this, so compaction and titles use what is
+   * already kept and never look at a picture again.
+   */
+  readonly describePicture?: (picture: PictureAsk) => Effect.Effect<string | undefined>
+  /** Where RHOBEAR Vision is, so the way out fits: nobody is told to add what they have, or to turn on what is off. */
+  readonly vision?: SessionPictureWords.Here
 }
 
 const fitted = (requested: number, limit: Model.Info["limit"], inputTokens?: Input["inputTokens"], headroom = 0) => {
@@ -142,7 +162,9 @@ export const baseTranscript = (input: {
       SystemPart.make(
         input.agent.system
           ? input.agent.system
-          : SessionSystemPrompt.make(input.tools.definitions.map((tool) => tool.name)),
+          : SessionSystemPrompt.make(
+              input.model.capabilities.tools ? input.tools.definitions.map((tool) => tool.name) : [],
+            ),
       ),
       {
         ...SystemPart.make(Instructions.join(input.initial)),
@@ -151,7 +173,7 @@ export const baseTranscript = (input: {
     ].filter((part) => part.text.length > 0),
     // Hooks read each stored message's metadata on the messages built from it; `prepare` strips it before the request.
     messages: input.messages.flatMap((message) =>
-      toLLMMessages([message], input.model.ref, metadataKey).map(
+      toLLMMessages([message], input.model.ref, metadataKey, input.model.thinks).map(
         (item): SessionHookMessage.RequestMessage =>
           message.metadata === undefined || item.id !== message.id ? item : { ...item, metadata: message.metadata },
       ),
@@ -173,7 +195,13 @@ const XAI_IMAGE_MIMES = new Set(["image/png", "image/jpeg", "image/webp"])
 // (e.g. a Gemini model behind an OpenAI Chat-compatible route).
 const AUDIO_VIDEO_APIS = new Set(["generate-content", "interactions"])
 
-type MediaUpdate = string | { readonly mime: string } | undefined
+/** Why a media part cannot go as it is. `blind` is a picture the model takes no pictures of, which Vision may read. */
+type MediaProblem = {
+  readonly kind: "blind" | "broken" | "unsupported"
+  readonly words: string
+}
+
+type MediaUpdate = MediaProblem | { readonly mime: string } | { readonly text: string } | undefined
 
 const unsupportedMedia = (
   media: {
@@ -198,28 +226,43 @@ const unsupportedMedia = (
   if (modality === "image" && media.inline !== undefined) {
     const valid =
       media.inline.kind === "base64" ? Mime.isValidBase64(media.inline.data) : media.inline.data.byteLength > 0
-    if (!valid) return `ERROR: Cannot read ${label} (the image data is empty or not valid base64). Inform the user.`
+    if (!valid)
+      return {
+        kind: "broken",
+        words: `ERROR: Cannot read ${label} (the image data is empty or not valid base64). Inform the user.`,
+      }
     const detected =
       media.inline.kind === "base64"
         ? Mime.detectMediaFromBase64(media.inline.data)
         : Mime.detectMedia(media.inline.data.subarray(0, 64))
     if (detected !== undefined && !detected.startsWith("image/"))
-      return `ERROR: Cannot read ${label} (unsupported image format: ${detected}). Inform the user.`
+      return {
+        kind: "broken",
+        words: `ERROR: Cannot read ${label} (unsupported image format: ${detected}). Inform the user.`,
+      }
     if (detected !== undefined) mime = detected
   }
-  const unsupported =
-    !capabilities.input.some((item) => item.startsWith(modality)) ||
-    ((modality === "audio" || modality === "video") && api !== undefined && !AUDIO_VIDEO_APIS.has(api))
+  const noInput = !capabilities.input.some((item) => item.startsWith(modality))
+  const unsupported = noInput
+    ? modality
+    : (modality === "audio" || modality === "video") && api !== undefined && !AUDIO_VIDEO_APIS.has(api)
       ? modality
       : provider === "xai" && modality === "image" && !XAI_IMAGE_MIMES.has(mime)
         ? mime
         : undefined
   if (unsupported)
-    return `ERROR: Cannot read ${label} (this model does not support ${unsupported} input). Inform the user.`
+    return {
+      // A picture this model cannot take at all is the one Vision may read. Every other refusal keeps today's words.
+      kind: noInput && modality === "image" ? "blind" : "unsupported",
+      words: `ERROR: Cannot read ${label} (this model does not support ${unsupported} input). Inform the user.`,
+    }
   // Providers reject a PDF that needs a password, and the stored one would fail every later turn.
   const bytes = modality === "pdf" ? media.data() : undefined
   if (bytes && Pdf.needsPassword(bytes))
-    return `ERROR: Cannot read ${media.name ? `"${media.name}"` : "pdf"} (the PDF is password protected). Inform the user and ask for a copy without a password.`
+    return {
+      kind: "broken",
+      words: `ERROR: Cannot read ${media.name ? `"${media.name}"` : "pdf"} (the PDF is password protected). Inform the user and ask for a copy without a password.`,
+    }
   if (mime !== declared) return { mime }
 }
 
@@ -247,42 +290,56 @@ const mapChanged = <T>(items: ReadonlyArray<T>, map: (item: T) => T): ReadonlyAr
   return out ?? items
 }
 
+type MediaSource = {
+  readonly mime: string
+  readonly name: string | undefined
+  readonly bytes: () => number
+  readonly inline:
+    | { readonly kind: "base64"; readonly data: string }
+    | { readonly kind: "bytes"; readonly data: Uint8Array }
+    | undefined
+  readonly data: () => Uint8Array | undefined
+}
+
+const mediaOf = (part: MediaPart): MediaSource => {
+  const source = part.media.source
+  return {
+    mime: part.media.mediaType,
+    name: part.filename,
+    bytes: () => mediaBytes(part.media),
+    inline:
+      source.type === "bytes"
+        ? { kind: "bytes", data: source.data }
+        : source.type === "base64"
+          ? { kind: "base64", data: source.data }
+          : undefined,
+    data: () =>
+      source.type === "bytes" ? source.data : source.type === "base64" ? Buffer.from(source.data, "base64") : undefined,
+  }
+}
+
+const fileOf = (item: { readonly uri: string; readonly mime: string; readonly name?: string }): MediaSource => {
+  const base64 = /^data:[^,]*;base64,/i.test(item.uri) ? item.uri.slice(item.uri.indexOf(",") + 1) : undefined
+  return {
+    mime: item.mime,
+    name: item.name,
+    bytes: () => item.uri.length,
+    inline: base64 === undefined ? undefined : { kind: "base64", data: base64 },
+    data: () => (base64 === undefined ? undefined : Buffer.from(base64, "base64")),
+  }
+}
+
 /** Replaces media with text or a repaired MIME type; messages without changes are returned unchanged. */
 const replaceMedia = (
   messages: LLMRequest["messages"],
-  replace: (media: {
-    mime: string
-    name: string | undefined
-    bytes: () => number
-    inline:
-      | { readonly kind: "base64"; readonly data: string }
-      | { readonly kind: "bytes"; readonly data: Uint8Array }
-      | undefined
-    data: () => Uint8Array | undefined
-  }) => MediaUpdate,
+  replace: (media: MediaSource, source: SessionPictureWords.Source) => MediaUpdate,
 ) => {
-  const media = (part: MediaPart) => {
-    const source = part.media.source
-    const inline =
-      source.type === "bytes"
-        ? ({ kind: "bytes", data: source.data } as const)
-        : source.type === "base64"
-          ? ({ kind: "base64", data: source.data } as const)
-          : undefined
-    const update = replace({
-      mime: part.media.mediaType,
-      name: part.filename,
-      bytes: () => mediaBytes(part.media),
-      inline,
-      data: () =>
-        source.type === "bytes"
-          ? source.data
-          : source.type === "base64"
-            ? Buffer.from(source.data, "base64")
-            : undefined,
-    })
+  const media = (part: MediaPart, from: SessionPictureWords.Source) => {
+    const update = replace(mediaOf(part), from)
     if (update === undefined) return part
-    if (typeof update === "string") return TextPart.make(update)
+    if ("kind" in update) return TextPart.make(update.words)
+    if ("text" in update) return TextPart.make(update.text)
+    const source = part.media.source
     if (source.type !== "base64" && source.type !== "bytes") return part
     return { ...part, media: Media.from({ ...source, mediaType: update.mime }, part.media) }
   }
@@ -291,16 +348,11 @@ const replaceMedia = (
     const result = part.result
     const value = mapChanged(result.value, (item): Content => {
       if (item.type !== "file") return item
-      const base64 = /^data:[^,]*;base64,/i.test(item.uri) ? item.uri.slice(item.uri.indexOf(",") + 1) : undefined
-      const update = replace({
-        mime: item.mime,
-        name: item.name,
-        bytes: () => item.uri.length,
-        inline: base64 === undefined ? undefined : { kind: "base64", data: base64 },
-        data: () => (base64 === undefined ? undefined : Buffer.from(base64, "base64")),
-      })
+      const update = replace(fileOf(item), "tool")
       if (update === undefined) return item
-      if (typeof update === "string") return { type: "text", text: update }
+      if ("kind" in update) return { type: "text", text: update.words }
+      if ("text" in update) return { type: "text", text: update.text }
+      const base64 = /^data:[^,]*;base64,/i.test(item.uri) ? item.uri.slice(item.uri.indexOf(",") + 1) : undefined
       if (base64 === undefined) return { ...item, mime: update.mime }
       return { ...item, mime: update.mime, uri: `data:${update.mime};base64,${base64}` }
     })
@@ -311,12 +363,12 @@ const replaceMedia = (
       case "system":
         return message
       case "user": {
-        const content = mapChanged(message.content, (part) => (part.type === "media" ? media(part) : part))
+        const content = mapChanged(message.content, (part) => (part.type === "media" ? media(part, "person") : part))
         return content === message.content ? message : new UserMessage({ ...message, content })
       }
       case "assistant": {
         const content = mapChanged(message.content, (part) => {
-          if (part.type === "media") return media(part)
+          if (part.type === "media") return media(part, "assistant")
           return part.type === "tool-result" ? toolResult(part) : part
         })
         return content === message.content ? message : new AssistantMessage({ ...message, content })
@@ -329,12 +381,218 @@ const replaceMedia = (
   })
 }
 
+/**
+ * Replaces media the model cannot take with words. A blind picture the chat already had described becomes those
+ * words, so compaction and a local model read what Vision said instead of today's error.
+ */
 export const unsupportedParts = (
   messages: LLMRequest["messages"],
   capabilities: Model.Capabilities,
   provider?: string,
   api?: string,
-) => replaceMedia(messages, (media) => unsupportedMedia(media, capabilities, provider, api))
+  known?: ReadonlyMap<string, string>,
+) =>
+  replaceMedia(messages, (media, source) => {
+    const update = unsupportedMedia(media, capabilities, provider, api)
+    if (update === undefined || !("kind" in update) || update.kind !== "blind" || known === undefined) return update
+    // Nothing kept means nothing to look up: a large picture need not be decoded and hashed for an empty map.
+    if (known.size === 0) return update
+    const inline = media.inline
+    if (inline === undefined) return update
+    const data = inline.kind === "base64" ? inline.data : Buffer.from(inline.data).toString("base64")
+    const words = known.get(SessionPictureWords.key(data))
+    return words === undefined ? update : { text: SessionPictureWords.described(media.name, words, source) }
+  })
+
+/** Whether the model answers from this computer itself, such as one in Ollama. */
+const runsHere = (model: SessionRunnerModel.Resolved) => {
+  const base = model.model.api.baseURL
+
+  return (
+    typeof base === "string" &&
+    URL.canParse(base) &&
+    /^(localhost|127(\.\d+){3}|\[::1\]|0\.0\.0\.0)$/.test(new URL(base).hostname.replace(/\.$/, ""))
+  )
+}
+
+/** What the request would say about one media part: its problem, or the MIME it repairs it to. */
+const mediaUpdate = (part: MediaPart, capabilities: Model.Capabilities, provider?: string, api?: string) =>
+  unsupportedMedia(mediaOf(part), capabilities, provider, api)
+
+const messageText = (message: LLMRequest["messages"][number]) =>
+  message.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join(" ")
+
+/** Whether Vision can read this picture: one it cannot take keeps today's words instead of a look. */
+const describable = (media: MediaSource) => {
+  const inline = media.inline
+  if (inline === undefined) return false
+  if (inline.kind === "bytes") return SessionPictureWords.takes(inline.data, media.mime)
+  return Mime.isValidBase64(inline.data) && SessionPictureWords.takes(Buffer.from(inline.data, "base64"), media.mime)
+}
+
+/** Turns pictures Vision cannot read into the words the model would get for them anyway: no look is spent on them. */
+const unreadablePictures = (
+  messages: LLMRequest["messages"],
+  model: SessionRunnerModel.Resolved,
+  vision: SessionPictureWords.Here,
+) =>
+  replaceMedia(messages, (media) => {
+    const update = unsupportedMedia(media, model.capabilities, model.model.provider, model.model.api.name)
+    if (update === undefined || !("kind" in update) || update.kind !== "blind") return update
+    if (describable(media)) return undefined
+    return { text: SessionPictureWords.unread(update.words, vision) }
+  })
+
+const base64Of = (media: MediaSource) =>
+  media.inline === undefined
+    ? undefined
+    : media.inline.kind === "base64"
+      ? media.inline.data
+      : Buffer.from(media.inline.data).toString("base64")
+
+/** For a model on this computer, whose pictures are never sent away: what Vision once said, else the way out. */
+const pictureWaysOut = (
+  messages: LLMRequest["messages"],
+  model: SessionRunnerModel.Resolved,
+  known: ReadonlyMap<string, string>,
+  vision: SessionPictureWords.Here,
+) =>
+  replaceMedia(messages, (media, source) => {
+    const update = unsupportedMedia(media, model.capabilities, model.model.provider, model.model.api.name)
+    if (update === undefined || !("kind" in update) || update.kind !== "blind") return update
+    const data = known.size === 0 ? undefined : base64Of(media)
+    const words = data === undefined ? undefined : known.get(SessionPictureWords.key(data))
+
+    return {
+      text:
+        words === undefined
+          ? SessionPictureWords.unread(update.words, vision)
+          : SessionPictureWords.described(media.name, words, source),
+    }
+  })
+
+/** How many pictures of a request a blind model has no words for. The same picture twice is one look. */
+const unknownPictures = (
+  messages: LLMRequest["messages"],
+  model: SessionRunnerModel.Resolved,
+  known: ReadonlyMap<string, string>,
+) => {
+  const found = new Set<string>()
+
+  replaceMedia(messages, (media) => {
+    const update = unsupportedMedia(media, model.capabilities, model.model.provider, model.model.api.name)
+    const data = update !== undefined && "kind" in update && update.kind === "blind" ? base64Of(media) : undefined
+    const hash = data === undefined ? undefined : SessionPictureWords.key(data)
+
+    if (hash !== undefined && !known.has(hash)) found.add(hash)
+
+    return undefined
+  })
+
+  return found.size
+}
+
+/**
+ * The focus each message brings, read from the person's own words before media became errors or notes: another
+ * attachment's error text and filename are not the person's question. A message with no words keeps the one before it,
+ * as a picture sent alone usually answers the question just asked.
+ */
+const pictureFocuses = (messages: LLMRequest["messages"]) =>
+  messages.map((message) => {
+    if (message.role !== "user") return undefined
+    const text = messageText(message)
+    // A notice or a checkpoint stands where a user's words do, but it is not the person asking.
+    if (text === SessionPictureWords.TOLD || text.startsWith("<conversation-checkpoint>")) return undefined
+    const focus = SessionPictureWords.focusOf(text)
+    return focus === "" ? undefined : focus
+  })
+
+/**
+ * Replaces every picture this model cannot see with words from Vision. A picture Vision cannot read now keeps today's
+ * words plus the way out, so the chat goes on. No picture is left to send, so the provider's image budget has nothing
+ * to bound and never drops one before Vision sees it.
+ */
+const describePictures = Effect.fnUntraced(function* (
+  messages: LLMRequest["messages"],
+  model: SessionRunnerModel.Resolved,
+  describe: NonNullable<Input["describePicture"]>,
+  known: ReadonlyMap<string, string>,
+  vision: SessionPictureWords.Here,
+  focuses: ReadonlyArray<string | undefined>,
+) {
+  const pictures = unknownPictures(messages, model, known)
+
+  const picture = (part: MediaPart, focus: string, source: SessionPictureWords.Source): Effect.Effect<ContentPart> =>
+    Effect.gen(function* () {
+      const update = mediaUpdate(part, model.capabilities, model.model.provider, model.model.api.name)
+      if (update === undefined || !("kind" in update) || update.kind !== "blind") return part
+      const inline = part.media.inline()
+      // A picture that stays on a server has no bytes here; Vision cannot read it, so the model gets the way out.
+      if (inline === undefined) return TextPart.make(SessionPictureWords.unread(update.words, vision))
+      const description = yield* describe({
+        mime: inline.mime,
+        name: part.filename,
+        data: inline.base64,
+        focus,
+        pictures,
+      })
+      if (description === undefined) return TextPart.make(SessionPictureWords.unread(update.words, vision))
+      return TextPart.make(SessionPictureWords.described(part.filename, description, source))
+    })
+
+  const file = (
+    item: { readonly type: "file"; readonly uri: string; readonly mime: string; readonly name?: string },
+    focus: string,
+  ) =>
+    Effect.gen(function* () {
+      const base64 = /^data:[^,]*;base64,/i.test(item.uri) ? item.uri.slice(item.uri.indexOf(",") + 1) : undefined
+      if (base64 === undefined) return item
+      const next = yield* picture(
+        { type: "media", media: Media.base64(base64, item.mime), filename: item.name },
+        focus,
+        "tool",
+      )
+      return next.type === "text" ? { type: "text" as const, text: next.text } : item
+    })
+
+  const one = (message: LLMRequest["messages"][number], focus: string): Effect.Effect<LLMRequest["messages"][number]> =>
+    Effect.gen(function* () {
+      const content = yield* Effect.forEach(
+        message.content,
+        (part): Effect.Effect<ContentPart> => {
+          if (part.type === "media")
+            return picture(
+              part,
+              focus,
+              message.role === "user" ? "person" : message.role === "tool" ? "tool" : "assistant",
+            )
+          if (part.type !== "tool-result" || part.result.type !== "content") return Effect.succeed(part)
+          const result = part.result
+          return Effect.forEach(
+            result.value,
+            (item): Effect.Effect<Content> => (item.type === "file" ? file(item, focus) : Effect.succeed(item)),
+            { concurrency: 4 },
+          ).pipe(
+            Effect.map((value) => {
+              const changed = value.some((item, index) => item !== result.value[index])
+              return changed ? { ...part, result: { ...result, value } } : part
+            }),
+          )
+        },
+        { concurrency: 4 },
+      )
+      const changed = content.some((part, index) => part !== message.content[index])
+      return changed ? Message.make({ ...message, content }) : message
+    })
+
+  const out: Array<LLMRequest["messages"][number]> = []
+  let focus = ""
+  for (const [index, message] of messages.entries()) {
+    focus = focuses[index] ?? focus
+    out.push(yield* one(message, focus))
+  }
+  return out
+})
 
 const mediaKind = (mime: string): MediaLimit.MediaKind | undefined => mimeToModality(Mime.essence(mime))
 
@@ -373,26 +631,43 @@ export const measureMedia = (messages: LLMRequest["messages"]) => {
   return { counts, bytes }
 }
 
+/** The image budget alone, as `boundMedia` applies it before audio and video. */
+const boundPictures = (messages: LLMRequest["messages"], overrides?: MediaLimit.Bounds) => {
+  const base = bound(
+    messages,
+    (mime) => mediaKind(mime) === "image",
+    { bytes: IMAGE_BYTES_TRIGGER },
+    { bytes: IMAGE_BYTES_TARGET },
+  )
+  const cap = overrides?.counts?.image
+  if (cap === undefined) return base
+  return bound(
+    base,
+    (mime) => mediaKind(mime) === "image",
+    { bytes: Infinity, count: cap.trigger },
+    { bytes: Infinity, count: cap.target },
+  )
+}
+
 /** Keeps the newest media within default and learned budgets, replacing older items with a note to read them again. */
 export const boundMedia = (messages: LLMRequest["messages"], overrides?: MediaLimit.Bounds) => {
-  const base = bound(
+  const base = boundPictures(
     bound(
       messages,
-      (mime) => mediaKind(mime) === "image",
-      { bytes: IMAGE_BYTES_TRIGGER },
-      { bytes: IMAGE_BYTES_TARGET },
+      (mime) => {
+        const kind = mediaKind(mime)
+        return kind === "audio" || kind === "video"
+      },
+      AUDIO_VIDEO_TRIGGER,
+      AUDIO_VIDEO_TARGET,
     ),
-    (mime) => {
-      const kind = mediaKind(mime)
-      return kind === "audio" || kind === "video"
-    },
-    AUDIO_VIDEO_TRIGGER,
-    AUDIO_VIDEO_TARGET,
+    overrides,
   )
   if (overrides === undefined) return base
   const counted = MediaLimit.KINDS.reduce((current, kind) => {
     const cap = overrides.counts?.[kind]
-    if (cap === undefined) return current
+    // The image cap was already applied by boundPictures.
+    if (cap === undefined || kind === "image") return current
     return bound(
       current,
       (mime) => mediaKind(mime) === kind,
@@ -437,7 +712,7 @@ const bound = (
   let index = 0
   return replaceMedia(messages, (media) => {
     if (!matches(media.mime)) return
-    return index++ < cut ? removedNote(media) : undefined
+    return index++ < cut ? { text: removedNote(media) } : undefined
   })
 }
 
@@ -451,7 +726,7 @@ export interface Interface {
   readonly title: (input: Input) => Effect.Effect<Prepared<SessionTitle>>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/SessionModelRequest") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/SessionModelRequest") {}
 
 export const layer = Layer.effect(
   Service,
@@ -519,6 +794,39 @@ export const layer = Layer.effect(
       ) as GenerationOptionsFields
       const native = Object.fromEntries(entries.filter(([k]) => !Object.hasOwn(GenerationOptions.fields, k)))
       const affinity = SessionAffinity.get(session)
+      // A step that asks for one tool by force (a title, a summary) says itself what it needs.
+      const plain = !model.capabilities.tools && input.toolChoice === undefined
+      const fit = (messages: LLMRequest["messages"]) => (plain ? PlainModel.withoutTools(messages) : messages)
+      // What Vision already said about this chat's pictures, read before the metadata is stripped for the provider.
+      const known = SessionPictureWords.recall(input.messages)
+      // Strip the stored metadata hooks could read, so it never reaches the provider.
+      const stored = (converted ? shaped.messages.map(SessionHookMessage.fromHook) : input.messages).map((message) => {
+        const { metadata, ...rest } = message
+        return metadata === undefined ? message : Message.make(rest)
+      })
+      const bounds = mediaLimits?.bounds(session.id, model)
+      // A person who runs the model here did not ask for a picture to leave the computer; the model can still ask to.
+      const here = runsHere(model)
+      const describe = kind === "primary" && !here ? input.describePicture : undefined
+      const sees = model.capabilities.input.some((item) => item.startsWith("image"))
+      // A blind model's pictures become words before the request is built. Pictures Vision cannot read become words
+      // first, so no look is spent on them. The provider's image budget never runs here: no picture is left to send.
+      const vision = input.vision ?? "absent"
+      const messages =
+        kind !== "primary" || sees
+          ? stored
+          : here
+            ? pictureWaysOut(stored, model, known, vision)
+            : describe === undefined
+              ? stored
+              : yield* describePictures(
+                  unreadablePictures(fit(stored), model, vision),
+                  model,
+                  describe,
+                  known,
+                  vision,
+                  pictureFocuses(stored),
+                )
       const base = ai.request({
         model: model.model,
         http: {
@@ -539,19 +847,10 @@ export const layer = Layer.effect(
         cache: model.cache?.ttl === undefined ? undefined : { ttl: model.cache.ttl },
         system: shaped.system,
         messages: boundMedia(
-          unsupportedParts(
-            // Strip the stored metadata hooks could read, so it never reaches the provider.
-            (converted ? shaped.messages.map(SessionHookMessage.fromHook) : input.messages).map((message) => {
-              const { metadata, ...rest } = message
-              return metadata === undefined ? message : Message.make(rest)
-            }),
-            model.capabilities,
-            model.model.provider,
-            model.model.api.name,
-          ),
-          mediaLimits?.bounds(session.id, model),
+          unsupportedParts(fit(messages), model.capabilities, model.model.provider, model.model.api.name, known),
+          bounds,
         ),
-        tools: Array.from(hooked, ([name, t]) => ({ ...t, name })),
+        tools: plain ? [] : Array.from(hooked, ([name, t]) => ({ ...t, name })),
         toolChoice: input.toolChoice,
         ...generation,
         native: Object.keys(native).length === 0 ? undefined : native,

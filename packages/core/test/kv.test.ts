@@ -1,9 +1,9 @@
 import { describe, expect } from "bun:test"
 import { Effect } from "effect"
-import { Database } from "@opencode/core/database/database"
-import { KV } from "@opencode/core/kv"
-import { LeaderLease } from "@opencode/core/kv/lease"
-import { LayerNode } from "@opencode/util/effect/layer-node"
+import { Database } from "@openrho/core/database/database"
+import { KV } from "@openrho/core/kv"
+import { LeaderLease } from "@openrho/core/kv/lease"
+import { LayerNode } from "@openrho/util/effect/layer-node"
 import { testEffect } from "./lib/effect"
 
 const it = testEffect(LayerNode.compile(KV.node))
@@ -85,6 +85,20 @@ describe("KV", () => {
         { key: "scan:all/delta", value: { key: "delta" } },
         { key: "scan:elsewhere", value: { key: "elsewhere" } },
       ])
+    }),
+  )
+
+  leaseIt.effect("creates only what is absent and replaces only what is there", () =>
+    Effect.gen(function* () {
+      const kv = yield* KV.Service
+      const { db } = yield* Database.Service
+      yield* KV.replace(db, "phone", "back")
+      expect(yield* kv.get("phone")).toBeUndefined()
+      yield* KV.create(db, "phone", "first")
+      yield* KV.create(db, "phone", "second")
+      expect(yield* kv.get("phone")).toBe("first")
+      yield* KV.replace(db, "phone", "third")
+      expect(yield* kv.get("phone")).toBe("third")
     }),
   )
 

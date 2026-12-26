@@ -1,0 +1,367 @@
+/* The magic board behind the Marketplace: the page lies over it, and the top strip, a bar of the app, hides it. */
+[data-component="openrho-panel"] > canvas ~ :is(header, .or-body) {
+  position: relative;
+}
+[data-component="openrho-panel"] > canvas ~ header {
+  background: var(--rb-ground);
+}
+/* The engine's canvas calls itself solid, and Chromium then leaves a strip of it undrawn under the belt, where the
+   page's plain colour shows through. A hair of see-through stops that. */
+[data-component="openrho-panel"] > canvas {
+  opacity: 0.999;
+}
+/* The quiet grey of small words is too pale on the board's colors by day: there it takes half the ink. */
+[data-component="openrho-panel"]
+  > canvas
+  ~ .or-body
+  :is(
+    .or-in > :is(.or-market-head, .or-market-empty) > p,
+    .or-in > .or-row > .rb-grow > .or-lead,
+    .or-in > .or-back:not(:hover),
+    .or-in > :is(.or-market-note, .or-lead, .rb-note),
+    .or-grp > :is(.rb-label, .rb-note)
+  ) {
+  color: color-mix(in srgb, var(--rb-ink) 50%, var(--rb-muted));
+}
+/* The Marketplace shop window. Motion is split across slot (the belt), deal (the hand) and turn (the card). */
+.or-market-head {
+  max-width: var(--rb-width-text);
+  margin-inline: auto;
+  text-align: center;
+}
+.or-market-head h2 {
+  font-size: var(--rb-size-xl);
+  line-height: var(--rb-leading-tight);
+  font-weight: var(--rb-weight-title);
+  text-wrap: balance;
+}
+.or-market-head p {
+  margin-top: var(--rb-space-2);
+  color: var(--rb-muted);
+  font-size: var(--rb-size-s);
+  line-height: var(--rb-leading);
+  text-wrap: pretty;
+}
+.or-in > .or-find {
+  width: min(100%, var(--rb-width-form));
+  align-self: center;
+}
+.or-market-deck {
+  --market-card: calc(var(--rb-space-10) * 2 + var(--rb-space-5));
+  position: relative;
+  width: calc(100% + var(--rb-gutter) * 2);
+  margin-inline: calc(var(--rb-gutter) * -1);
+  min-width: 0;
+  isolation: isolate;
+}
+.or-market-deck[data-mode="float"] {
+  height: calc(var(--market-card) * 1.333 + var(--rb-space-10));
+  overflow: clip;
+  perspective: var(--rb-motion-tilt-depth);
+  perspective-origin: 50% 46%;
+  touch-action: pan-y;
+  mask-image: linear-gradient(90deg, transparent 0%, var(--rb-ink) 8%, var(--rb-ink) 92%, transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, var(--rb-ink) 8%, var(--rb-ink) 92%, transparent 100%);
+}
+.or-market-deck[data-mode="grid"] {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--rb-grid-gap);
+  width: 100%;
+  margin-inline: 0;
+}
+.or-market-slot {
+  position: relative;
+  min-width: 0;
+}
+.or-market-deck[data-mode="float"] .or-market-slot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--market-card);
+  margin: calc(var(--market-card) * -0.6665) 0 0 calc(var(--market-card) / -2);
+  opacity: 0;
+}
+.or-market-deal,
+.or-market-turn {
+  position: relative;
+  display: grid;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+}
+.or-market-turn {
+  transform-style: preserve-3d;
+  transition: transform var(--rb-motion-pop) var(--rb-motion-ease-out);
+}
+.or-market-turn[data-turned="true"] {
+  transform: rotateY(180deg);
+}
+.or-market-card {
+  grid-area: 1 / 1;
+  appearance: none;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--rb-radius-m);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  text-align: start;
+  font: inherit;
+  color: var(--rb-ink);
+  background: var(--rb-card);
+  cursor: pointer;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.or-market-deck[data-mode="float"] .or-market-card,
+.or-market-slot[data-turned="true"] .or-market-card {
+  box-shadow: var(--rb-shadow);
+}
+[data-component="openrho-panel"] .or-market-card:focus-visible {
+  outline: 2px solid var(--v2-border-border-focus);
+  outline-offset: -2px;
+  box-shadow: var(--rb-shadow);
+}
+[data-component="openrho-panel"] .or-in > .or-find input:focus-visible {
+  outline: 0;
+  box-shadow: none;
+}
+/* The picture gives way when the words need more than their share: a name or a line is never squeezed. */
+.or-market-picture {
+  flex: 0 1 55%;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: inherit;
+  background: color-mix(in oklab, var(--rb-card), var(--rb-ink) 3%);
+}
+.or-market-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 85%;
+  display: block;
+}
+.or-market-picture > .or-market-product {
+  width: var(--rb-space-9);
+  height: var(--rb-space-9);
+  object-fit: contain;
+  filter: var(--rb-icon-shadow);
+}
+.or-market-picture :is(.or-mk, .or-letter).or-big {
+  --or-tile: var(--rb-space-10);
+}
+.or-market-big {
+  text-align: center;
+  font-size: var(--rb-size-xxl);
+  font-weight: var(--rb-weight-strong);
+  line-height: var(--rb-leading-tight);
+  font-variant-numeric: tabular-nums;
+}
+.or-market-big small {
+  display: block;
+  margin-top: var(--rb-space-2);
+  color: var(--rb-muted);
+  font-size: var(--rb-size-s);
+  font-weight: var(--rb-weight);
+  line-height: var(--line-height-base);
+}
+.or-market-words {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: var(--rb-space-3) var(--rb-space-4);
+  gap: var(--rb-space-1);
+}
+.or-market-words > b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--rb-size-m);
+  font-weight: var(--rb-weight-strong);
+  line-height: var(--line-height-base);
+}
+.or-market-words > span {
+  color: var(--rb-muted);
+  font-size: var(--rb-size-s);
+  line-height: var(--line-height-compact);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+/* A price is always whole: a long one takes a second line. */
+.or-market-words > small {
+  flex: none;
+  margin-top: auto;
+  font-size: var(--rb-size-s);
+  line-height: var(--line-height-base);
+  font-weight: var(--rb-weight-strong);
+}
+.or-market-back-card {
+  transform: rotateY(180deg);
+  align-items: flex-start;
+  gap: var(--rb-space-3);
+  padding: var(--rb-card-pad);
+  text-align: start;
+}
+.or-market-back-card > small {
+  color: var(--rb-muted);
+  font-size: var(--rb-size-s);
+  line-height: var(--line-height-base);
+  font-weight: var(--rb-weight-strong);
+}
+.or-market-back-card > span:not(.rb-btn) {
+  color: var(--rb-muted);
+  font-size: var(--rb-size-s);
+  line-height: var(--line-height-base);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.or-market-back-price {
+  font-size: var(--rb-size-l);
+  line-height: var(--rb-leading-tight);
+  font-weight: var(--rb-weight-strong);
+  overflow-wrap: anywhere;
+}
+.or-market-back-card > .rb-btn {
+  margin-top: auto;
+  align-self: stretch;
+  justify-content: center;
+  min-height: var(--rb-tap);
+  padding: var(--rb-space-1) var(--rb-space-3);
+  text-align: center;
+  /* A long name takes a second line; it never leaves the button. */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.or-market-card-back,
+.or-market-pack i {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--rb-radius-m);
+  background: var(--rb-card);
+  background-image: radial-gradient(
+    circle,
+    color-mix(in oklab, var(--rb-ink), transparent 78%) var(--rb-space-0),
+    transparent var(--rb-space-1)
+  );
+  background-size: var(--rb-space-3) var(--rb-space-3);
+  box-shadow:
+    inset 0 0 0 var(--rb-space-2) var(--rb-card),
+    inset 0 0 0 var(--rb-space-1) color-mix(in oklab, var(--rb-ink), transparent 90%);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  pointer-events: none;
+}
+.or-market-card-back {
+  transform: rotateY(180deg);
+}
+.or-market-deck[data-dealing="true"][data-mode="float"] .or-market-slot:not([data-skip-deal]) .or-market-deal {
+  transform-style: preserve-3d;
+  animation: or-market-deal var(--rb-motion-pop) var(--rb-motion-ease-out) both;
+  animation-delay: calc(var(--rb-motion-quick) + var(--deal-order) * var(--rb-motion-stagger-item));
+}
+.or-market-deck[data-awake="false"] .or-market-deal,
+.or-market-deck[data-awake="false"] .or-market-pack {
+  animation-play-state: paused;
+}
+.or-market-pack {
+  position: absolute;
+  z-index: var(--rb-z-head);
+  left: 50%;
+  top: 0;
+  width: var(--market-card);
+  aspect-ratio: 3 / 4;
+  margin-left: calc(var(--market-card) / -2);
+  pointer-events: none;
+  animation: or-market-pack var(--rb-motion-pop) var(--rb-motion-ease-out) both;
+  animation-delay: calc(var(--rb-motion-quick) + var(--deal-count) * var(--rb-motion-stagger-item));
+}
+.or-market-pack i:nth-child(1) {
+  transform: translateX(calc(var(--rb-space-1) * -1)) rotate(-1deg);
+}
+.or-market-pack i:nth-child(2) {
+  transform: translateY(calc(var(--rb-space-1) * -1)) rotate(1deg);
+}
+.or-market-pack i:nth-child(3) {
+  box-shadow: var(--rb-shadow);
+}
+.or-market-empty {
+  min-height: calc(var(--rb-space-10) * 3);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--rb-space-3);
+  text-align: center;
+}
+.or-market-empty h3 {
+  font-size: var(--rb-size-l);
+  font-weight: var(--rb-weight-strong);
+}
+.or-market-empty p {
+  color: var(--rb-muted);
+  font-size: var(--rb-size-s);
+  line-height: var(--line-height-base);
+}
+.or-market-note {
+  align-self: center;
+  text-align: center;
+}
+@keyframes or-market-deal {
+  from {
+    opacity: 0;
+    transform: translate(var(--deal-x), var(--deal-y)) rotateY(180deg) scale(var(--rb-motion-press-scale));
+  }
+  30% {
+    opacity: 1;
+    transform: translate(calc(var(--deal-x) * 0.42), calc(var(--deal-y) * 0.42 - var(--rb-motion-rise))) rotateY(82deg);
+  }
+  to {
+    opacity: 1;
+    transform: translate(0, 0) rotateY(0) scale(1);
+  }
+}
+@keyframes or-market-pack {
+  from {
+    opacity: 1;
+    transform: translateY(var(--rb-motion-rise));
+  }
+  to {
+    opacity: 0;
+    transform: translateY(0);
+  }
+}
+@container (max-width: 640px) {
+  .or-market-deck[data-mode="grid"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .or-market-turn,
+  .or-market-turn[data-turned="true"] {
+    transition: none;
+    transform: none;
+  }
+  .or-market-turn[data-turned="true"] .or-market-front-card,
+  .or-market-turn:not([data-turned="true"]) .or-market-back-card {
+    display: none;
+  }
+  .or-market-back-card {
+    transform: none;
+  }
+  .or-market-deal,
+  .or-market-pack {
+    animation: none;
+  }
+}

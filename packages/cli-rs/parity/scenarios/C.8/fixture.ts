@@ -1,7 +1,7 @@
 // What the C.8 (`service`) and C.9 (`pair`) scenarios share. Both clients run in the sandbox as channel
 // `local`, the channel of the TS CLI from source: config and registration are `service-local.json` under the
 // sandbox's XDG roots. A registered service is the fake server, under this runner's pid, so discovery accepts
-// it; no scenario stops a registered service, which would signal the runner. `opencode-native` gets a TS binary that
+// it; no scenario stops a registered service, which would signal the runner. `openrho-native` gets a TS binary that
 // does not exist, so it can never start a real service.
 import { mkdir, writeFile } from "node:fs/promises"
 import path from "node:path"
@@ -9,20 +9,20 @@ import { command, type Side } from "../../cli/client"
 import { defineCli } from "../../cli/run"
 import type { Route } from "../../lib/fake-server"
 
-export const env = { OPENCODE_CHANNEL: "local", OPENCODE_TS_BIN: "/nonexistent/opencode-ts" }
+export const env = { OPENRHO_CHANNEL: "local", OPENRHO_TS_BIN: "/nonexistent/openrho-ts" }
 
-export const configFile = "home/.config/opencode/service-local.json"
+export const configFile = "home/.config/openrho/service-local.json"
 
 export async function writeConfig(root: string, config: unknown) {
-  await mkdir(path.join(root, "home/.config/opencode"), { recursive: true })
+  await mkdir(path.join(root, "home/.config/openrho"), { recursive: true })
   await writeFile(path.join(root, configFile), JSON.stringify(config, null, 2) + "\n", { mode: 0o600 })
 }
 
 export async function register(root: string, server: string | undefined, password: string | undefined) {
   if (server === undefined || password === undefined) throw new Error("register needs the fake server")
-  await mkdir(path.join(root, "home/.local/state/opencode"), { recursive: true })
+  await mkdir(path.join(root, "home/.local/state/openrho"), { recursive: true })
   await writeFile(
-    path.join(root, "home/.local/state/opencode/service-local.json"),
+    path.join(root, "home/.local/state/openrho/service-local.json"),
     JSON.stringify({ id: "fake", version: "local", url: server, pid: process.pid, password }),
     { mode: 0o600 },
   )
@@ -78,16 +78,4 @@ export function masked(args: string[]) {
     "-c",
     `${command(side, args).map(quote).join(" ")} 2>"$TMPDIR/stderr"; code=$?; sed -E 's/\\b[0-9]{4,5}\\b/<port>/g' "$TMPDIR/stderr" >&2; exit $code`,
   ]
-}
-
-// An OpenTunnel identity in the sandbox's XDG data directory, as the SDK stores it once the certificate is ready.
-export async function tunnel(root: string, hostname: string) {
-  const dir = path.join(root, "home/.local/share/opentunnel/default")
-  await mkdir(dir, { recursive: true })
-  await writeFile(
-    path.join(dir, "tunnel.json"),
-    JSON.stringify({ id: "tun_test", hostname, certificateExpiry: "2099-01-01T00:00:00.000Z" }),
-  )
-  for (const name of ["token", "private-key.pem", "certificate.pem", "chain.pem"])
-    await writeFile(path.join(dir, name), name === "chain.pem" ? "" : "x")
 }

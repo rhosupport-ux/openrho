@@ -54,9 +54,6 @@ export default {
   "mcp.error.status": "Bağlantı başarısız",
   "mcp.error.actionLabel": "{{name}} ayrıntıları",
   "mcp.signIn.open": "{{name}} hesabında oturum aç",
-  "mcp.signIn.description":
-    "{{name}} hesabında oturum açabilmeniz için tarayıcınız açılır. Tarayıcı OpenRho'u çalıştıran makineye erişemiyorsa, yönlendirildiği URL'yi aşağıya yapıştırın.",
-  "mcp.signIn.waiting": "Yetkilendirme bekleniyor…",
   "mcp.signIn.failed": "Yetkilendirme başarısız: {{error}}",
   "mcp.signIn.expired": "Yetkilendirmenin süresi doldu",
   "mcp.signIn.openBrowser": "Tarayıcıyı aç",

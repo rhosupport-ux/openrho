@@ -18,6 +18,9 @@ export function parse(text: string): Harness.Transcript | undefined {
   let sessionID: string | undefined
   let project: string | undefined
   let title: string | undefined
+  /** The tool's own title for the chat, and the newest words of the person. */
+  let named: string | undefined
+  let words: string | undefined
   let createdAt: number | undefined
   let lastActiveAt: number | undefined
   let inputTokens = 0
@@ -25,6 +28,8 @@ export function parse(text: string): Harness.Transcript | undefined {
   let cacheRead = 0
   let cacheWrite = 0
   const messages: Harness.Message[] = []
+  /** Claude's own summaries of earlier chats: kept as messages, never a title. */
+  const summaries = new Set<Harness.Message>()
   const usageIDs = new Set<string>()
   /** tool_use id -> its part and message, waiting for the tool_result entry. */
   const pending = new Map<string, { part: Harness.ToolPart; message: Harness.AssistantMessage }>()
@@ -33,6 +38,14 @@ export function parse(text: string): Harness.Transcript | undefined {
     // Summary lines carry no sessionId; a file holds one session, so its summary titles it.
     if (line.type === "summary") {
       if (typeof line.summary === "string" && line.summary.trim()) title = line.summary.trim()
+      continue
+    }
+    if (line.type === "ai-title" && typeof line.aiTitle === "string") named = Harness.titleFrom(line.aiTitle) ?? named
+    // A branched chat is named by the tool after the words it was branched at, which says nothing about now.
+    if (line.type === "custom-title" && typeof line.customTitle === "string" && !line.customTitle.endsWith("(Branch)"))
+      named ??= Harness.titleFrom(line.customTitle)
+    if (line.type === "last-prompt") {
+      words = Harness.typed(line.lastPrompt) ?? words
       continue
     }
     if (typeof line.sessionId !== "string" || line.isSidechain === true) continue
@@ -51,7 +64,10 @@ export function parse(text: string): Harness.Transcript | undefined {
     if (line.type === "user") {
       const content = message?.content
       if (typeof content === "string") {
-        if (content.trim() && at !== undefined) messages.push({ role: "user", text: content, at })
+        const own = Harness.spoken(content)
+        if (own === undefined || at === undefined) continue
+        messages.push({ role: "user", text: own, at })
+        if (line.isCompactSummary === true) summaries.add(messages.at(-1)!)
         continue
       }
       if (!Array.isArray(content)) continue
@@ -60,7 +76,8 @@ export function parse(text: string): Harness.Transcript | undefined {
         if (typeof block !== "object" || block === null) continue
         const part = block as Record<string, unknown>
         if (part.type === "text" && typeof part.text === "string") {
-          if (part.text.trim()) texts.push(part.text)
+          const own = Harness.spoken(part.text)
+          if (own !== undefined) texts.push(own)
         } else if (part.type === "tool_result" && typeof part.tool_use_id === "string") {
           const open = pending.get(part.tool_use_id)
           if (!open) continue
@@ -74,6 +91,7 @@ export function parse(text: string): Harness.Transcript | undefined {
         }
       }
       if (texts.length > 0 && at !== undefined) messages.push({ role: "user", text: texts.join("\n\n"), at })
+      if (line.isCompactSummary === true && texts.length > 0 && messages.length) summaries.add(messages.at(-1)!)
       continue
     }
 
@@ -125,8 +143,11 @@ export function parse(text: string): Harness.Transcript | undefined {
   }
 
   if (sessionID === undefined || messages.length === 0) return undefined
-  const firstUser = messages.find((message) => message.role === "user")
-  const finalTitle = title ?? (firstUser?.role === "user" ? Harness.titleFrom(firstUser.text) : undefined)
+  const first = messages
+    .filter((message) => message.role === "user" && !summaries.has(message))
+    .map((message) => (message.role === "user" ? Harness.typed(message.text) : undefined))
+    .find((found) => found !== undefined)
+  const finalTitle = named ?? title ?? words ?? first
   return {
     harness: "claude",
     externalID: sessionID,

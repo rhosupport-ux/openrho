@@ -2,12 +2,12 @@
 
 use std::sync::Arc;
 
-use opencode_api::generated::{SessionMessageAssistantTool, SessionMessageAssistantToolState, ToolContent};
-use opencode_ui::dialog::{DIALOG_INSET, DialogCx, FooterAction, FooterProps, footer};
-use opencode_ui::tool_info::{ToolInput, tool_metadata};
+use openrho_api::generated::{SessionMessageAssistantTool, SessionMessageAssistantToolState, ToolContent};
+use openrho_ui::dialog::{DIALOG_INSET, DialogCx, FooterAction, FooterProps, footer};
+use openrho_ui::tool_info::{ToolInput, tool_metadata};
 use opentui::syntax::SyntaxTheme;
 
-use opencode_ui::locale::duration;
+use openrho_ui::locale::duration;
 use opentui::input::strip_ansi_sequences;
 
 use crate::prelude::*;
@@ -121,7 +121,7 @@ fn open(tui: &Tui, live: Live) -> Weak<Live> {
 
 fn view(cx: &Rc<DialogCx>, tui: Weak<Tui>, live: &Rc<Live>, page: Theme) -> View {
     let app = &cx.app;
-    let syntax = opencode_ui::code::syntax_theme(&page);
+    let syntax = openrho_ui::code::syntax_theme(&page);
     let max_height = (u32::from(app.size().1) * 7 / 10).saturating_sub(6).max(3);
 
     let copy: Rc<dyn Fn(Copied)> = {
@@ -257,7 +257,7 @@ fn view(cx: &Rc<DialogCx>, tui: Weak<Tui>, live: &Rc<Live>, page: Theme) -> View
         ]));
     }
 
-    opencode_ui::dialog::layout_view(cx, &head, &body, Some(&foot), DIALOG_INSET, 0)
+    openrho_ui::dialog::layout_view(cx, &head, &body, Some(&foot), DIALOG_INSET, 0)
 }
 
 #[derive(Clone)]
@@ -403,7 +403,7 @@ pub(crate) fn guttered(
         })
         .collect::<Vec<_>>()
         .join("\n");
-    let code = opencode_ui::code::view(app, theme, syntax, Some(filetype), content)
+    let code = openrho_ui::code::view(app, theme, syntax, Some(filetype), content)
         .wrap(WrapMode::Char)
         .grow(1.0)
         .shrink(1.0)
@@ -426,7 +426,7 @@ fn highlighted(text: &str) -> Option<(String, Option<String>)> {
         ["\n\nWarnings:\n", "\n\nLogs:\n"].iter().filter_map(|marker| text.find(marker)).min().unwrap_or(text.len());
     let json = serde_json::from_str::<Value>(&text[..end]).ok()?;
     let rest = text[end..].trim();
-    Some((opencode_local::jsonc::stringify_pretty(&json), (!rest.is_empty()).then(|| rest.to_owned())))
+    Some((openrho_local::jsonc::stringify_pretty(&json), (!rest.is_empty()).then(|| rest.to_owned())))
 }
 
 fn wrapped_rows(text: Option<&str>, width: usize) -> usize {

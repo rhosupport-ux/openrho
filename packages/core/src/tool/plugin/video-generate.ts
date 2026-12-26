@@ -1,11 +1,11 @@
 export * as VideoGenerateTool from "./video-generate.js"
 
 import path from "path"
-import { Media, ToolFailure, VideoAspectRatio } from "@opencode/ai/effect"
-import type { Context } from "@opencode/plugin/effect/plugin"
-import type { Document, Entry } from "@opencode/schema/config"
-import type { VideoID } from "@opencode/schema/generate"
-import { Global } from "@opencode/util/global"
+import { Media, ToolFailure, VideoAspectRatio } from "@openrho/ai/effect"
+import type { Context } from "@openrho/plugin/effect/plugin"
+import type { Document, Entry } from "@openrho/schema/config"
+import type { VideoID } from "@openrho/schema/generate"
+import { Global } from "@openrho/util/global"
 import { Effect, Schema, Scope, Stream } from "effect"
 import { toolFailure } from "../runtime.js"
 import { Config } from "../../config.js"
@@ -223,7 +223,7 @@ export const track = Effect.fnUntraced(function* (input: {
 })
 
 export const Plugin = {
-  id: "opencode.tool.video-generate",
+  id: "openrho.tool.video-generate",
   effect: Effect.fn("VideoGenerateTool.Plugin")(function* (ctx: Context) {
     const access = yield* FileAccess.Service
     const environment = yield* Environment.Service

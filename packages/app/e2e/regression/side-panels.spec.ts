@@ -3,7 +3,7 @@ import { fileDiff, fileNode, openSession } from "../utils/workspace"
 import { openFileLauncher, openReviewLauncher, storedStrips, toggleReview } from "../utils/side-panel"
 import { openChat } from "../utils/openrho-frame"
 import { expectSessionTitle } from "../utils/waits"
-import { base64Encode } from "@opencode/util/encode"
+import { base64Encode } from "@openrho/util/encode"
 
 test("review content stays aligned with the side region in both directions", async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 })
@@ -38,7 +38,7 @@ test("clicking + opens the contextual launcher dropdown in the targeted pane wit
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  const directory = "C:/OpenCode/PaneAddMenu"
+  const directory = "C:/OpenRho/PaneAddMenu"
   const key = `local\u0000${base64Encode(directory)}/ses_paneaddmenu`
 
   await openSession(page, {
@@ -48,7 +48,7 @@ test("clicking + opens the contextual launcher dropdown in the targeted pane wit
     seed: {
       panes: { ses_paneaddmenu: { review: true } },
       storage: {
-        "opencode.global.dat:layout": {
+        "openrho.global.dat:layout": {
           sessionTabs: {
             [key]: {
               all: ["file://README.md", "file://notes.md"],
@@ -102,7 +102,7 @@ test("empty 0-tab side region shows flat launcher cards without a New tab pill a
 
   await expect(panel.getByRole("tab")).toHaveCount(0)
   await expect(panel.getByRole("button", { name: /^Review/ })).toBeVisible()
-  await expect(panel.getByRole("button", { name: /^Open file/ })).toBeVisible()
+  await expect(panel.locator('[data-choice="file:open"]')).toBeVisible()
   await expect(panel.getByRole("region", { name: "Recently closed", exact: true })).toHaveCount(0)
 
   await panel.focus()
@@ -118,9 +118,9 @@ test("empty 0-tab side region shows flat launcher cards without a New tab pill a
 test("tabs in a narrow side strip shrink to keep their close buttons, and a tab's menu closes the others or those to its right", async ({
   page,
 }) => {
-  // OpenRho's 296px sidebar sits beside the chat, so the window grows by it to leave the strip as narrow as OpenCode's.
+  // OpenRho's 296px sidebar sits beside the chat, so the window grows by it to leave the strip as narrow as upstream's.
   await page.setViewportSize({ width: 1000 + 296, height: 700 })
-  const directory = "C:/OpenCode/NarrowStrip"
+  const directory = "C:/OpenRho/NarrowStrip"
   const key = `local\u0000${base64Encode(directory)}/ses_narrowstrip`
   const files = ["a.md", "a-file-name-long-enough-to-overflow-the-side-strip-by-itself.md", "b.md"]
 
@@ -131,7 +131,7 @@ test("tabs in a narrow side strip shrink to keep their close buttons, and a tab'
     seed: {
       panes: { ses_narrowstrip: { review: true, sessionWidth: 640 } },
       storage: {
-        "opencode.global.dat:layout": {
+        "openrho.global.dat:layout": {
           sessionTabs: { [key]: { all: files.map((file) => `file://${file}`), active: `file://${files[1]}` } },
         },
       },
@@ -172,9 +172,9 @@ test("tabs in a narrow side strip shrink to keep their close buttons, and a tab'
 test("closing side tabs with the mouse keeps the next close button under the pointer until it leaves the strip", async ({
   page,
 }) => {
-  // Wide enough for every tab, narrow enough that they shrink below their titles.
-  await page.setViewportSize({ width: 1600, height: 700 })
-  const directory = "C:/OpenCode/CloseWidths"
+  // Wide enough for every tab beside OpenRho's sidebar, narrow enough that they shrink below their titles.
+  await page.setViewportSize({ width: 1870, height: 700 })
+  const directory = "C:/OpenRho/CloseWidths"
   const key = `local\u0000${base64Encode(directory)}/ses_closewidths`
   // A short tab before the last one keeps its own width while the long ones fill the strip.
   const files = [...Array.from({ length: 6 }, (_, index) => `notes-file-${index}.md`), "b.md", "notes-file-7.md"]
@@ -186,7 +186,7 @@ test("closing side tabs with the mouse keeps the next close button under the poi
     seed: {
       panes: { ses_closewidths: { review: true, sessionWidth: 640 } },
       storage: {
-        "opencode.global.dat:layout": {
+        "openrho.global.dat:layout": {
           sessionTabs: { [key]: { all: files.map((file) => `file://${file}`), active: `file://${files[0]}` } },
         },
       },
@@ -239,7 +239,7 @@ test("closing side tabs with the mouse keeps the next close button under the poi
 
 test("a reopened side tab returns to where it closed", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  const directory = "C:/OpenCode/ReopenPlace"
+  const directory = "C:/OpenRho/ReopenPlace"
   const key = `local\u0000${base64Encode(directory)}/ses_reopenplace`
   const files = ["a.md", "b.md", "c.md"]
 
@@ -250,7 +250,7 @@ test("a reopened side tab returns to where it closed", async ({ page }) => {
     seed: {
       panes: { ses_reopenplace: { review: true } },
       storage: {
-        "opencode.global.dat:layout": {
+        "openrho.global.dat:layout": {
           sessionTabs: { [key]: { all: files.map((file) => `file://${file}`), active: "file://b.md" } },
         },
       },
@@ -276,7 +276,7 @@ test("a session open in a shell tab keeps its side tabs when the layout forgets 
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  const directory = "C:/OpenCode/KeepOpenStrip"
+  const directory = "C:/OpenRho/KeepOpenStrip"
   const key = (session: string) => `local\u0000${base64Encode(directory)}/${session}`
   // Fifty-one sessions whose shell tabs are closed, oldest first, then the one open in a background shell tab.
   const closed = Array.from({ length: 51 }, (_, index) => key(`ses_closed_${String(index).padStart(2, "0")}`))
@@ -289,11 +289,17 @@ test("a session open in a shell tab keeps its side tabs when the layout forgets 
       { id: "ses_background", title: "In the background" },
     ],
     fileList: () => [fileNode(directory, "long.txt")],
-    fileContent: (path) => ({ type: "text", content: path === "long.txt" ? Array.from({ length: 400 }, (_, index) => `line ${index + 1}`).join("\n") : `contents:${path}` }),
+    fileContent: (path) => ({
+      type: "text",
+      content:
+        path === "long.txt"
+          ? Array.from({ length: 400 }, (_, index) => `line ${index + 1}`).join("\n")
+          : `contents:${path}`,
+    }),
     seed: {
       panes: { ses_background: { review: true } },
       storage: {
-        "opencode.global.dat:layout": {
+        "openrho.global.dat:layout": {
           sessionTabs: Object.fromEntries([...closed.map((item) => [item, strip]), [key("ses_background"), strip]]),
         },
       },
@@ -343,13 +349,11 @@ test("recently closed list is hidden from the empty side panel while Mod+Shift+T
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  const directory = "C:/OpenCode/RecentlyClosed"
+  const directory = "C:/OpenRho/RecentlyClosed"
   const key = `local\u0000${base64Encode(directory)}/ses_recentlyclosed`
   const mod = (await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.platform))) ? "Meta" : "Control"
 
-  const closed = [
-    { key: "file://src/closed-00.ts", title: "closed-00.ts", file: "src/closed-00.ts", closed: 1_000 },
-  ]
+  const closed = [{ key: "file://src/closed-00.ts", title: "closed-00.ts", file: "src/closed-00.ts", closed: 1_000 }]
 
   await openSession(page, {
     name: "RecentlyClosed",
@@ -357,7 +361,7 @@ test("recently closed list is hidden from the empty side panel while Mod+Shift+T
     seed: {
       panes: { ses_recentlyclosed: { review: true } },
       storage: {
-        "opencode.global.dat:layout": {
+        "openrho.global.dat:layout": {
           sessionView: { [key]: { scroll: {}, closed } },
         },
       },
@@ -373,7 +377,7 @@ test("recently closed list is hidden from the empty side panel while Mod+Shift+T
 
 test("Mod+F finds in Markdown and HTML previews with the code view's find bar", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  const directory = "C:/OpenCode/PreviewFind"
+  const directory = "C:/OpenRho/PreviewFind"
   const key = `local\u0000${base64Encode(directory)}/ses_previewfind`
 
   const files = new Map([
@@ -392,7 +396,7 @@ test("Mod+F finds in Markdown and HTML previews with the code view's find bar", 
     seed: {
       panes: { ses_previewfind: { review: true } },
       storage: {
-        "opencode.global.dat:layout": {
+        "openrho.global.dat:layout": {
           sessionTabs: {
             [key]: { all: ["file://notes.md", "file://diagram.mmd", "file://page.html"], active: "file://notes.md" },
           },

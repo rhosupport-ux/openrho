@@ -1,8 +1,8 @@
 import { createMemo, For, lazy, Show, Suspense, type JSX } from "solid-js"
 import { createStore } from "solid-js/store"
-import { Tabs } from "@opencode/ui/tabs"
-import { Icon } from "@opencode/ui/icon"
-import { Panel, type PanelSidebar, type PanelTab, type MountedSession, type SessionScreen } from "@opencode/plugin/gui"
+import { Tabs } from "@openrho/ui/tabs"
+import { Icon } from "@openrho/ui/icon"
+import { Panel, type PanelSidebar, type PanelTab, type MountedSession, type SessionScreen } from "@openrho/plugin/gui"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePluginHost } from "./host"
 import { panelKey } from "./panel-keys"
@@ -139,7 +139,7 @@ export function MobileViewTabs(props: {
               fallback={
                 <div
                   data-slot="session-mobile-view-options"
-                  class="flex flex-col gap-0.5 rounded-[6px] bg-v2-background-bg-base p-0.5 shadow-[var(--v2-elevation-raised)] [[data-color-scheme=dark]_&]:bg-v2-background-bg-layer-01"
+                  class="flex flex-col gap-0.5 rounded-[6px] bg-v2-background-bg-layer-01 p-0.5 shadow-[var(--v2-elevation-raised)]"
                 >
                   <For each={props.views.menu().filter((entry) => entry.mobile.kind === "menu")}>
                     {(entry) => (

@@ -1,15 +1,16 @@
 import { beforeEach, describe, expect } from "bun:test"
 import { createDecipheriv, createECDH, hkdfSync } from "node:crypto"
 import { Effect } from "effect"
-import { KV } from "@opencode/core/kv"
-import { Bus } from "@opencode/core/bus"
-import { PushCrypto } from "@opencode/core/push/crypto"
-import { PushList } from "@opencode/core/push/list"
-import { PushSender } from "@opencode/core/push/sender"
-import { Push } from "@opencode/schema/push"
-import { Session } from "@opencode/schema/session"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { LayerNodePlatform } from "@opencode/util/effect/app-node-platform"
+import { KV } from "@openrho/core/kv"
+import { Bus } from "@openrho/core/bus"
+import { NoticeRules } from "@openrho/core/notice-rules"
+import { PushCrypto } from "@openrho/core/push/crypto"
+import { PushList } from "@openrho/core/push/list"
+import { PushSender } from "@openrho/core/push/sender"
+import { Push } from "@openrho/schema/push"
+import { Session } from "@openrho/schema/session"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { LayerNodePlatform } from "@openrho/util/effect/app-node-platform"
 import { advance, drain } from "./lib/clock"
 import { testEffect } from "./lib/effect"
 
@@ -36,7 +37,7 @@ const relay = async (input: Request | string | URL, init?: RequestInit) => {
 }
 
 const it = testEffect(
-  LayerNode.compile(LayerNode.group([PushSender.node, PushList.node, KV.node, Bus.node]), {
+  LayerNode.compile(LayerNode.group([PushSender.node, PushList.node, KV.node, Bus.node, NoticeRules.node]), {
     replacements: [LayerNodePlatform.httpFetch.replace(LayerNodePlatform.fetchLayer(relay))],
   }),
 )
@@ -64,6 +65,41 @@ const question: PushSender.Notification = {
   title: "Fix the login bug",
   body: "Which database?",
   data: { formID: "frm_1" },
+  attention: true,
+}
+
+const permission: PushSender.Notification = {
+  id: "per_1",
+  type: "permission",
+  sessionID,
+  directory: "/home/me/shop",
+  time: 1_000,
+  title: "Fix the login bug",
+  body: "Needs permission: bash",
+  data: {
+    requestID: "per_1",
+    replySessionID: sessionID,
+    action: "bash",
+    resources: ["git push"],
+    decisions: ["once", "reject"],
+  },
+  attention: true,
+}
+
+const failedTurn: PushSender.Notification = {
+  ...finished,
+  id: "ses_push_sender_failed",
+  body: "Failed",
+  data: { outcome: "failed" },
+}
+
+const agent: PushSender.AgentNotification = {
+  id: "claude:aaa",
+  type: "agent",
+  time: 1_000,
+  title: "Fix the login bug",
+  body: "Claude asks for your OK",
+  data: { harness: "claude", reason: "permission", externalID: "aaa" },
   attention: true,
 }
 
@@ -130,6 +166,32 @@ describe("PushCrypto", () => {
 })
 
 describe("PushSender", () => {
+  it.effect("tells no phone of a chat or an agent in the quiet hours, and still takes back what stands there", () =>
+    Effect.gen(function* () {
+      const sender = yield* PushSender.Service
+      const rules = yield* NoticeRules.Service
+      const ok = yield* phone(ids.ok, "ok")
+      yield* sender.send(permission)
+      yield* drain
+      expect(calls).toHaveLength(1)
+
+      // The same minute twice is the whole day.
+      yield* rules.quiet({ on: true, from: 0, to: 0 })
+      yield* sender.send(question)
+      yield* sender.send(agent)
+      yield* sender.clear([permission.id], 2_000)
+      yield* drain
+      expect(calls.slice(1).map((call) => open(ok, call.box))).toEqual([
+        { v: 1, type: "clear", ids: [permission.id], time: 2_000 },
+      ])
+
+      yield* rules.quiet({ on: false, from: 0, to: 0 })
+      yield* sender.send(agent)
+      yield* drain
+      expect(open(ok, calls[2]!.box).id).toBe(agent.id)
+    }),
+  )
+
   it.effect("sends an encrypted notification, removes gone phones and retries failing relays twice", () =>
     Effect.gen(function* () {
       const sender = yield* PushSender.Service
@@ -308,6 +370,128 @@ describe("PushSender", () => {
           body: question.body,
           data: question.data,
         }),
+      )
+    }),
+  )
+
+  it.effect("leaves out a kind only on the phone that turned it off", () =>
+    Effect.gen(function* () {
+      const sender = yield* PushSender.Service
+      yield* phone(ids.ok, "ok")
+      yield* phone("00000000-0000-4000-8000-000000000007", "needs", { default: "all", off: ["needs-you"] })
+      yield* phone("00000000-0000-4000-8000-000000000008", "finished", { default: "all", off: ["finished"] })
+      yield* phone("00000000-0000-4000-8000-000000000009", "failed", { default: "all", off: ["failed"] })
+      yield* phone("00000000-0000-4000-8000-00000000000a", "agents", { default: "all", off: ["other-agents"] })
+      const sent = (path: string) => calls.filter((call) => call.path.endsWith(path)).length
+      const counts = () => ["ok", "needs", "finished", "failed", "agents"].map((path) => sent(`/${path}`))
+
+      yield* sender.send(permission)
+      yield* advance(() => calls.length >= 4)
+      expect(counts()).toEqual([1, 0, 1, 1, 1])
+
+      yield* sender.send(finished)
+      yield* advance(() => calls.length >= 8)
+      expect(counts()).toEqual([2, 1, 1, 2, 2])
+
+      yield* sender.send(failedTurn)
+      yield* advance(() => calls.length >= 12)
+      expect(counts()).toEqual([3, 2, 2, 2, 3])
+
+      yield* sender.send(agent)
+      yield* advance(() => calls.length >= 16)
+      expect(counts()).toEqual([4, 3, 3, 3, 3])
+    }),
+  )
+
+  it.effect("sends every kind to a phone saved before kinds could be turned off", () =>
+    Effect.gen(function* () {
+      const sender = yield* PushSender.Service
+      const list = yield* PushList.Service
+      const kv = yield* KV.Service
+      const old = "00000000-0000-4000-8000-00000000000b"
+      yield* kv.set(`push:device:${old}`, {
+        id: old,
+        name: "Old phone",
+        platform: "ios",
+        callbackURL: "https://relay.example.com/v2/notify/old",
+        expiresAt: Date.now() + 86_400_000,
+        phoneKey: "unused",
+        serverKey: "unused",
+        secret: Buffer.alloc(32, 7).toString("base64"),
+        settings: { default: "all" },
+        sessions: {},
+        paused: false,
+        createdAt: 1,
+        updatedAt: 1,
+      })
+      expect((yield* list.info()).devices[0].settings).toEqual({ default: "all" })
+
+      for (const notification of [permission, finished, failedTurn, agent]) yield* sender.send(notification)
+      yield* advance(() => calls.filter((call) => call.path.endsWith("/old")).length === 4)
+      expect(calls.filter((call) => call.path.endsWith("/old"))).toHaveLength(4)
+    }),
+  )
+
+  it.effect("sends an agent message without a session by the phone's own default level", () =>
+    Effect.gen(function* () {
+      const sender = yield* PushSender.Service
+      const list = yield* PushList.Service
+      const key = yield* phone(ids.ok, "ok")
+      yield* phone(ids.quiet, "quiet", { default: "attention" })
+      yield* phone(ids.busy, "busy", { default: "none" })
+      yield* list.setSessionBell(sessionID, { level: "none" })
+
+      yield* sender.send(agent)
+      yield* advance(() => calls.length >= 2)
+      expect(calls.map((call) => call.path.split("/").pop()).sort()).toEqual(["ok", "quiet"])
+      const delivered = calls.find((call) => call.path.endsWith("/ok"))!
+      const message = open(key, delivered.box)
+      expect(message).toEqual({
+        v: 1,
+        type: "agent",
+        id: "claude:aaa",
+        time: 1_000,
+        attention: true,
+        title: "Fix the login bug",
+        body: "Claude asks for your OK",
+        data: { harness: "claude", reason: "permission", externalID: "aaa" },
+      })
+      expect("sessionID" in message).toBe(false)
+      expect("directory" in message).toBe(false)
+
+      yield* sender.clear(["claude:aaa"], 2_000)
+      yield* advance(() => calls.length >= 4)
+      expect(
+        calls
+          .slice(2)
+          .map((call) => call.path.split("/").pop())
+          .sort(),
+      ).toEqual(["ok", "quiet"])
+    }),
+  )
+
+  it.effect("clears on every phone that got the message, even after it turned the kind off", () =>
+    Effect.gen(function* () {
+      const sender = yield* PushSender.Service
+      const list = yield* PushList.Service
+      const key = yield* phone(ids.ok, "ok")
+      yield* sender.send(permission)
+      yield* advance(() => calls.length >= 1)
+
+      yield* list.update(Push.DeviceID.make(ids.ok), { settings: { default: "all", off: ["needs-you"] } })
+      yield* sender.clear(["per_1"], 2_000)
+      yield* advance(() => calls.length >= 2)
+      expect(open(key, calls[1]!.box)).toEqual({ v: 1, type: "clear", ids: ["per_1"], time: 2_000 })
+    }),
+  )
+
+  it.effect("keeps the messages sent before this change byte for byte", () =>
+    Effect.sync(() => {
+      expect(PushSender.message(finished)).toBe(
+        '{"v":1,"type":"turn","id":"ses_push_sender","time":1000,"sessionID":"ses_push_sender","directory":"/home/me/shop","title":"Fix the login bug","body":"Finished","data":{"outcome":"succeeded"}}',
+      )
+      expect(PushSender.message(permission)).toBe(
+        '{"v":1,"type":"permission","id":"per_1","time":1000,"sessionID":"ses_push_sender","directory":"/home/me/shop","attention":true,"title":"Fix the login bug","body":"Needs permission: bash","data":{"requestID":"per_1","replySessionID":"ses_push_sender","action":"bash","resources":["git push"],"decisions":["once","reject"]}}',
       )
     }),
   )

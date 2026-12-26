@@ -2,5 +2,7 @@ sst-env.d.ts
 packages/desktop/src/bindings.ts
 packages/client/src/generated/
 packages/client/src/generated-effect/
-packages/core/src/plugin/skill/opencode/
+packages/core/src/plugin/skill/openrho/
 packages/plugins/figma/skills/
+packages/gui-plugins/vendor/rho-backdrop/
+packages/gui-plugins/vendor/shaperho-editor/

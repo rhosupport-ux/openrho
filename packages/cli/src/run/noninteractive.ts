@@ -6,19 +6,19 @@ import {
   type JsonValue,
   type LocationRef,
   type ModelRef,
-  type OpenCodeClient,
+  type OpenRhoClient,
   type PermissionRequest,
   type SessionMessageAssistantTool,
   type SessionMessageIdle,
   type SessionMessageInfo,
-} from "@opencode/client/promise"
-import { SessionMessage } from "@opencode/schema/session-message"
+} from "@openrho/client/promise"
+import { SessionMessage } from "@openrho/schema/session-message"
 import { EOL } from "node:os"
-import { toolOutputText, type MiniToolPart } from "@opencode/tui/mini/tool"
+import { toolOutputText, type MiniToolPart } from "@openrho/tui/mini/tool"
 import { UI } from "./ui"
 
 type Input = {
-  client: OpenCodeClient
+  client: OpenRhoClient
   sessionID: string
   location: LocationRef
   message: string
@@ -112,7 +112,7 @@ export async function runNonInteractivePrompt(input: Input) {
       .catch(() => {})
   }
 
-  // A cancelled question lets the model continue; any other input request fails the run.
+  // A cancelled question, or card to connect an app, lets the model continue; any other input request fails the run.
   // MCP elicitations belong to the "global" sentinel rather than a session; on a shared server they
   // may belong to another client.
   const ownsForm = (form: Pick<FormInfo, "sessionID">, location: LocationRef | undefined) =>
@@ -121,7 +121,7 @@ export async function runNonInteractivePrompt(input: Input) {
       : ownsSession(form.sessionID)
 
   const cancelForm = async (form: Pick<FormInfo, "id" | "sessionID" | "title" | "metadata">) => {
-    const question = form.metadata?.kind === "question"
+    const question = ["question", "connect-app", "rhobear-signin"].some((kind) => kind === form.metadata?.kind)
     await input.client.session.form
       .cancel(
         { sessionID: form.sessionID, formID: form.id, ...(question ? { message: QUESTION_CANCELLED_FEEDBACK } : {}) },
@@ -341,7 +341,7 @@ function terminalOutcome(event: Event): Outcome | undefined {
   }
 }
 
-async function projectedMessages(client: OpenCodeClient, sessionID: string, messageID: string) {
+async function projectedMessages(client: OpenRhoClient, sessionID: string, messageID: string) {
   const messages: SessionMessageInfo[] = []
   let cursor: string | undefined
   while (true) {

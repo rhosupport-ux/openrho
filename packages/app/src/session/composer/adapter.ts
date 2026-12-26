@@ -4,6 +4,7 @@ import { useComposerState } from "@/composer/persistence"
 import { useData, useServer } from "@/runtime/server/current"
 import { useServerSDK } from "@/runtime/server/client"
 import { useWorkspaceLocation } from "@/workspaces/location"
+import { sessionBusy } from "@/shell/layout/project-avatar-state"
 import { useTabs } from "@/shell/tabs/tabs"
 import { ServerConnection } from "@/runtime/server/registry"
 
@@ -30,12 +31,16 @@ export function createActiveComposerAdapter(input: {
 
   const preview = tabs.preview()
 
+  // What the chat's state counts as Working: the chat and, for a root, its helpers.
+  const family = () => (data.session.root(id) === id ? [...new Set([id, ...data.session.family(id)])] : [id])
+
   const adapter: ActiveComposerAdapter = {
     kind: "active-session",
     state,
     ready: prompt.ready,
     controls: input.controls,
     working: () => data.session.status(id) === "running",
+    stoppable: () => family().some((other) => sessionBusy(data, other)),
     beforeSubmit:
       preview?.server === ServerConnection.key(server.server) &&
       (preview.sessionId === id || preview.sessionId === data.session.root(id))
@@ -63,7 +68,16 @@ export function createActiveComposerAdapter(input: {
         state.context.items().length === 0 &&
         data.session.pending.list(id).length === 0
 
-      const result = await server.api.session.interrupt({ sessionID: id, resume: true }).catch(() => undefined)
+      // The chat itself rests while its helpers go on: Stop means them.
+      const helpers =
+        data.session.status(id) === "running"
+          ? []
+          : family().filter((other) => other !== id && data.session.status(other) === "running")
+
+      const [result] = await Promise.all([
+        server.api.session.interrupt({ sessionID: id, resume: true }).catch(() => undefined),
+        ...helpers.map((other) => server.api.session.interrupt({ sessionID: other }).catch(() => undefined)),
+      ])
 
       // A repeated Stop finds the execution already stopping and reports nothing interrupted.
       if (takeBack && result?.interrupted) await input.takeBack().catch(() => undefined)

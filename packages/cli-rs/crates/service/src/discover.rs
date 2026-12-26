@@ -1,15 +1,15 @@
-//! Looks first in `OPENCODE_CHANNEL`, then the client's default channel, then other registrations. Among scanned
-//! services, prefer one owned by the resolved `opencode` binary; otherwise prefer the newest. Discovery never
+//! Looks first in `OPENRHO_CHANNEL`, then the client's default channel, then other registrations. Among scanned
+//! services, prefer one owned by the resolved `openrho` binary; otherwise prefer the newest. Discovery never
 //! modifies a registration or stops a service.
 
 use std::path::{Path, PathBuf};
 
 use futures_util::future::join_all;
-use opencode_api::transport::Transport;
-use opencode_local::channel;
-use opencode_local::paths::Paths;
-use opencode_local::registration;
-use opencode_util::path::realpath;
+use openrho_api::transport::Transport;
+use openrho_local::channel;
+use openrho_local::paths::Paths;
+use openrho_local::registration;
+use openrho_util::path::realpath;
 
 use crate::probe::{self, Decision, LocalService, REQUEST_TIMEOUT};
 use crate::ts_command::TsCommand;
@@ -36,7 +36,7 @@ pub struct Missing {
     pub pending: Option<PathBuf>,
 }
 
-/// Discovers a ready, compatible service. `env_channel` is `OPENCODE_CHANNEL`. Among the scanned
+/// Discovers a ready, compatible service. `env_channel` is `OPENRHO_CHANNEL`. Among the scanned
 /// registrations it prefers the service of the TypeScript binary [`TsCommand::from_env`] resolves.
 pub async fn discover(transport: &dyn Transport, paths: &Paths, env_channel: Option<&str>) -> Result<Found, Missing> {
     discover_with(transport, paths, env_channel, &Owner::new(TsCommand::from_env())).await
@@ -132,15 +132,15 @@ pub fn older(running: &str, bundled: &str) -> bool {
     matches!((release(running), release(bundled)), (Some(running), Some(bundled)) if running < bundled)
 }
 
-/// The version in the `opencode.version` a release archive ships beside its server, which spares starting the server to
+/// The version in the `openrho.version` a release archive ships beside its server, which spares starting the server to
 /// ask, as Desktop's `openrho-cli.version` does.
 pub fn shipped_version(ts: &TsCommand) -> Option<String> {
     let program = Path::new(&ts.program);
-    let file = (ts.args.is_empty() && program.is_absolute()).then(|| program.with_file_name("opencode.version"))?;
+    let file = (ts.args.is_empty() && program.is_absolute()).then(|| program.with_file_name("openrho.version"))?;
     Some(std::fs::read_to_string(file).ok()?.trim().to_owned()).filter(|version| !version.is_empty())
 }
 
-/// [`shipped_version`], else what `<binary> --version` prints: `opencode v1.2.3` gives `1.2.3`, as Desktop's
+/// [`shipped_version`], else what `<binary> --version` prints: `openrho v1.2.3` gives `1.2.3`, as Desktop's
 /// `parseCliVersion` reads it, and a bare version stays. `None` when it does not run or print within the probe timeout.
 pub async fn binary_version(ts: &TsCommand) -> Option<String> {
     if let Some(version) = shipped_version(ts) {
@@ -164,7 +164,7 @@ pub async fn binary_version(ts: &TsCommand) -> Option<String> {
 /// canonicalized. `None` when the process cannot be opened.
 #[cfg(windows)]
 pub fn process_executable(pid: u32) -> Option<PathBuf> {
-    let image = opencode_util::win::process_image(pid).ok()?;
+    let image = openrho_util::win::process_image(pid).ok()?;
     Some(realpath(&image).unwrap_or(image))
 }
 
@@ -206,7 +206,7 @@ impl Missing {
     }
 }
 
-/// The registration files of `OPENCODE_CHANNEL` and of the default channel, without duplicates.
+/// The registration files of `OPENRHO_CHANNEL` and of the default channel, without duplicates.
 pub fn preferred(paths: &Paths, env_channel: Option<&str>) -> Vec<PathBuf> {
     let mut files: Vec<PathBuf> = env_channel
         .filter(|channel| !channel.is_empty())
@@ -338,14 +338,14 @@ mod tests {
 
     // No TypeScript binary: the newest answering registration wins.
     async fn found(server: &Server, paths: &Paths, env: Option<&str>) -> Result<String, Missing> {
-        let owner = Owner::new(TsCommand::new("/nonexistent/opencode"));
+        let owner = Owner::new(TsCommand::new("/nonexistent/openrho"));
         discover_with(server, paths, env, &owner).await.map(|found| found.channel)
     }
 
     // Every process runs some other binary.
     #[cfg(unix)]
     fn fake_proc(_: u32) -> Option<PathBuf> {
-        Some(PathBuf::from("/other/opencode2"))
+        Some(PathBuf::from("/other/openrho2"))
     }
 
     #[cfg(unix)]
@@ -357,19 +357,19 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn prefers_the_service_the_typescript_binary_runs() {
-        let dir = opencode_util::temp::tempdir().unwrap();
+        let dir = openrho_util::temp::tempdir().unwrap();
         let paths = paths(dir.path());
-        // The TS binary is reached through a symlink, as `~/.local/bin/opencode` may be.
+        // The TS binary is reached through a symlink, as `~/.local/bin/openrho` may be.
         let ts = dir.path().join("ts-real");
         std::fs::write(&ts, "").unwrap();
-        std::os::unix::fs::symlink(&ts, dir.path().join("opencode")).unwrap();
+        std::os::unix::fs::symlink(&ts, dir.path().join("openrho")).unwrap();
         register(&paths, "service-v2.json", 1001, 0);
         register(&paths, "service-oc-next.json", 2002, 100);
         register(&paths, "service-oc-old.json", 2003, 200);
         let live = server([ready(1001), ready(2002), ready(2003)]);
         let real = std::fs::canonicalize(&ts).unwrap();
         let lookup = move |pid| (pid >= 2000).then(|| real.clone());
-        let owner = Owner::with_lookup(TsCommand::new(dir.path().join("opencode")), lookup);
+        let owner = Owner::with_lookup(TsCommand::new(dir.path().join("openrho")), lookup);
         let found = discover_with(&live, &paths, None, &owner).await.unwrap();
         assert_eq!(found.channel, "oc-next");
         // A preferred channel still wins over the TS binary's service.
@@ -381,7 +381,7 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn no_match_takes_the_newest_and_a_version_match_decides_without_an_executable() {
-        let dir = opencode_util::temp::tempdir().unwrap();
+        let dir = openrho_util::temp::tempdir().unwrap();
         let paths = paths(dir.path());
         register(&paths, "service-v2.json", 1001, 0);
         register(&paths, "service-oc-next.json", 1002, 100);
@@ -397,7 +397,7 @@ mod tests {
         let owner = Owner::with_lookup(printing("1.2.3"), fake_proc);
         assert_eq!(discover_with(&live, &paths, None, &owner).await.unwrap().channel, "oc-next");
         // As the TS binary prints it (the bundled binary on macOS, whose executable is unknown).
-        let owner = Owner::with_lookup(printing("opencode v1.2.3"), fake_proc);
+        let owner = Owner::with_lookup(printing("openrho v1.2.3"), fake_proc);
         assert_eq!(discover_with(&live, &paths, None, &owner).await.unwrap().channel, "oc-next");
         // One answering registration is taken without asking the binary.
         let owner = Owner::with_lookup(TsCommand::new("sh"), |_| panic!("looked up"));
@@ -407,7 +407,7 @@ mod tests {
 
     #[tokio::test]
     async fn prefers_the_env_channel_then_the_default_channel() {
-        let dir = opencode_util::temp::tempdir().unwrap();
+        let dir = openrho_util::temp::tempdir().unwrap();
         let paths = paths(dir.path());
         register(&paths, "service.json", 1001, 50);
         register(&paths, "service-oc-x.json", 1002, 100);
@@ -421,7 +421,7 @@ mod tests {
 
     #[tokio::test]
     async fn falls_back_to_the_newest_answering_registration() {
-        let dir = opencode_util::temp::tempdir().unwrap();
+        let dir = openrho_util::temp::tempdir().unwrap();
         let paths = paths(dir.path());
         register(&paths, "service.json", 1001, 0);
         register(&paths, "service-oc-old.json", 1002, 200);
@@ -438,7 +438,7 @@ mod tests {
 
     #[tokio::test]
     async fn reports_why_an_answering_service_was_not_used() {
-        let dir = opencode_util::temp::tempdir().unwrap();
+        let dir = openrho_util::temp::tempdir().unwrap();
         let paths = paths(dir.path());
         assert_eq!(found(&Server::default(), &paths, None).await, Err(Missing { reason: None, pending: None }));
         register(&paths, "service.json", 1001, 0);
@@ -455,7 +455,7 @@ mod tests {
     // Paused time: the hanging probe times out without waiting.
     #[tokio::test(start_paused = true)]
     async fn a_starting_or_unresponsive_registration_is_pending() {
-        let dir = opencode_util::temp::tempdir().unwrap();
+        let dir = openrho_util::temp::tempdir().unwrap();
         let paths = paths(dir.path());
         register(&paths, "service-oc-x.json", 1002, 0);
         let starting = server([(

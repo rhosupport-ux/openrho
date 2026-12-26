@@ -2,7 +2,7 @@ import { Toaster, toast, type ToasterProps } from "solid-sonner"
 import { boundToastDescription } from "./description"
 import { isRTL } from "@kobalte/core/i18n"
 import type { ComponentProps, JSX } from "solid-js"
-import { createContext, onCleanup, splitProps, useContext } from "solid-js"
+import { createContext, onCleanup, onMount, splitProps, useContext } from "solid-js"
 import { Portal } from "solid-js/web"
 import { useI18n } from "../../context/i18n"
 import "../../actions/button/button.css"
@@ -41,9 +41,15 @@ function ToastRegion(props: ToastRegionProps) {
     }
 
     const observer = new MutationObserver(sync)
-    observer.observe(container, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-visible", "data-removed"] })
+    observer.observe(container, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["data-visible", "data-removed"],
+    })
     sync()
     onCleanup(() => observer.disconnect())
+    onCleanup(holdToastsWhileFocused(container))
   }
 
   return (
@@ -65,8 +71,16 @@ function ToastRegion(props: ToastRegionProps) {
         }}
         {...rest}
       />
+      <Earlier />
     </Portal>
   )
+}
+
+/** Shows what was said before there was a region: solid-sonner keeps such a toast but never draws it. */
+function Earlier() {
+  onMount(() => registry.entries.forEach((entry) => publishToast(entry.id, entry.options)))
+
+  return null
 }
 
 const ToastContext = createContext<number>()
@@ -185,9 +199,18 @@ export interface ToastAction {
   onClick: "dismiss" | (() => void)
 }
 
+/**
+ * How long news with something to press stays: long enough to read it and reach for the button. It waits while the
+ * pointer or the keyboard is on it or the window is hidden, then goes by itself; what it offers must also stand
+ * somewhere else.
+ */
+export const NEWS_MS = 12_000
+
 export interface ToastOptions {
   /** Called when the user closes or swipes away the toast. */
   onDismiss?: () => void
+  /** Called when the toast leaves by itself, its time being up. */
+  onExpire?: () => void
   title?: string
   description?: string
   /** An element, or a render function the toast calls under its own owner, for icons created from imperative code. */
@@ -243,7 +266,63 @@ export function showToast(options: ToastOptions | string) {
   ).id
 }
 
+const shownFor = (options: ToastOptions) => (options.persistent ? Number.POSITIVE_INFINITY : options.duration)
+
+/** solid-sonner starts a toast's time anew only when its duration changes. */
+function setToastDuration(id: number, duration: number | undefined) {
+  const shown = toast.getToasts().find((item) => item.id === id)
+
+  if (shown && "title" in shown) toast.message(shown.title ?? "", { id, duration })
+}
+
+/** The keyboard is inside this toast; a press with the pointer also focuses, but does not hold it. */
+const heldByKeyboard = (id: number) => {
+  const at = document.activeElement
+
+  return !!at?.matches(":focus-visible") && !!at.closest(`[data-testid="toast-v2-${id}"]`)
+}
+
+/**
+ * solid-sonner stops a toast's time under the pointer but not under the keyboard, so a button could go from under
+ * someone's fingers. Focus inside a toast holds it; when focus leaves, its whole time starts again.
+ */
+export function holdToastsWhileFocused(container: HTMLElement) {
+  const idOf = (target: EventTarget | null) => {
+    const name = target instanceof Element && target.closest<HTMLElement>('[data-testid^="toast-v2-"]')?.dataset.testid
+
+    return name ? Number(name.slice("toast-v2-".length)) : undefined
+  }
+
+  const move = (event: FocusEvent, duration: (options: ToastOptions) => number | undefined) => {
+    const id = idOf(event.target)
+
+    if (id === undefined || id === idOf(event.relatedTarget)) return
+    const options = selectToastOptions(registry, id)
+
+    if (options) setToastDuration(id, duration(options))
+  }
+
+  const enter = (event: FocusEvent) => {
+    // A press with the pointer also focuses; only the keyboard's focus holds the toast.
+    if (event.target instanceof Element && event.target.matches(":focus-visible"))
+      move(event, () => Number.POSITIVE_INFINITY)
+  }
+
+  const leave = (event: FocusEvent) => move(event, shownFor)
+
+  container.addEventListener("focusin", enter)
+  container.addEventListener("focusout", leave)
+
+  return () => {
+    container.removeEventListener("focusin", enter)
+    container.removeEventListener("focusout", leave)
+  }
+}
+
 function publishToast(id: number, options: ToastOptions) {
+  // Said again, it stays its whole time again.
+  setToastDuration(id, Number.POSITIVE_INFINITY)
+
   // solid-sonner calls these as the toast starts to leave, 200ms before it drops the toast from `getToasts()`.
   const release = () => void dispatchRegistry({ type: "toast.released", id })
   // `toast.message` updates a toast with the same id in place; `toast()` would append a duplicate record.
@@ -255,7 +334,7 @@ function publishToast(id: number, options: ToastOptions) {
     icon: options.icon as JSX.Element,
     action: createToastActions(id, options.actions),
     closeButton: true,
-    duration: options.persistent ? Number.POSITIVE_INFINITY : options.duration,
+    duration: heldByKeyboard(id) ? Number.POSITIVE_INFINITY : shownFor(options),
     className: `toast-v2 toast-v2--${options.variant ?? "default"}`,
     testId: `toast-v2-${id}`,
     unstyled: true,
@@ -264,7 +343,11 @@ function publishToast(id: number, options: ToastOptions) {
       release()
       current?.onDismiss?.()
     },
-    onAutoClose: release,
+    onAutoClose: () => {
+      const current = selectToastOptions(registry, id)
+      release()
+      current?.onExpire?.()
+    },
   })
 }
 

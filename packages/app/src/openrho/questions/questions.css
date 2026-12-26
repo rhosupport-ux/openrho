@@ -1,0 +1,49 @@
+/* The Questions page: one card stands open in the list, the answers of the done ones stand under their question. */
+.openrho-question {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rb-space-3);
+  padding: var(--rb-space-5);
+  outline: none;
+}
+.openrho-question:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--rb-accent);
+}
+.openrho-question h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  font-weight: var(--rb-weight-strong);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+/* On this card the ones to press stand out from its ground, as they do not on For You's own card. */
+.openrho-question .openrho-for-you-choice:not(.rb-picked) {
+  background: var(--rb-ground);
+}
+.openrho-question-write .openrho-for-you-text {
+  font-size: var(--rb-size-s);
+}
+.openrho-question-write {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rb-space-2);
+}
+.openrho-question-unsent {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--rb-space-2);
+  padding: var(--rb-space-4) var(--rb-space-5);
+}
+.openrho-question-unsent p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.openrho-question-answer {
+  margin: var(--rb-space-1) 0 0;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

@@ -9,9 +9,9 @@ import {
   type ScrollBoxRenderable,
   type TextareaRenderable,
 } from "@opentui/core"
-import { openUrl } from "@opencode/util/open"
+import { openUrl } from "@openrho/util/open"
 import { useTheme } from "../../context/theme"
-import type { FormAnswer, FormField, FormValue } from "@opencode/client"
+import type { FormAnswer, FormField, FormValue } from "@openrho/client"
 import { useData, type FormWithLocation } from "../../context/data"
 import { useClipboard } from "../../context/clipboard"
 import { SplitBorder } from "../../ui/border"
@@ -21,17 +21,24 @@ import { Keymap } from "../../context/keymap"
 import { useInteractivity } from "../../context/interactivity"
 import { useCursorStyle } from "../../config"
 import { errorMessage } from "../../util/error"
+import { createAnswerGuard, typedText } from "../../util/answer-guard"
+import { typeIntoSessionPrompt } from "../../component/prompt/draft-stash"
 import {
   formCustom,
   formDisplayValue,
   formInitialValues,
   formLabel,
   formRows,
-  formSelected,
+  FORM_CHOOSE_FIRST,
+  FORM_NOTHING,
+  formHint,
+  formReplacesPreset,
+  formSuggested,
   formSetMultiselectCustom,
   formTextual,
   formToggleMultiselect,
   formValidateValue,
+  formWalk,
   isFormAnswerField,
 } from "../../util/form"
 import type { FormAnswerField } from "../../util/form"
@@ -69,7 +76,6 @@ export function FormPrompt(props: { form: FormWithLocation }) {
   const cursorStyle = useCursorStyle()
   const clipboard = useClipboard()
   const toast = useToast()
-  const configuredFields = props.form.fields.filter(isFormAnswerField)
   const initial = formInitialValues(props.form.fields)
   const draft = drafts.get(props.form.id)
   drafts.delete(props.form.id)
@@ -77,12 +83,12 @@ export function FormPrompt(props: { form: FormWithLocation }) {
   const [tabHover, setTabHover] = createSignal<number | "confirm" | null>(null)
   const [reviewContentHeight, setReviewContentHeight] = createSignal(0)
   const [store, setStore] = createStore<FormDraft>(
-    draft ?? {
+    (draft && { ...draft, selected: draft.editing ? draft.selected : FORM_NOTHING }) ?? {
       tab: 0,
       answers: initial.answers,
       custom: initial.custom,
       externalReady: {},
-      selected: formSelected(configuredFields[0], configuredFields[0]?.default),
+      selected: FORM_NOTHING,
       editing: false,
       error: "",
     },
@@ -185,6 +191,8 @@ export function FormPrompt(props: { form: FormWithLocation }) {
     return "Type your answer"
   })
   const other = createMemo(() => custom() && store.selected === rows().length)
+  // Every page without a text box: Tab goes to an answer, to the link or to Submit, and only Enter does it.
+  const choosing = createMemo(() => !textual() && !store.editing)
   const input = createMemo(() => store.custom[answerField()?.key ?? ""] ?? "")
   const customPicked = createMemo(() => {
     const value = input()
@@ -195,11 +203,11 @@ export function FormPrompt(props: { form: FormWithLocation }) {
   })
   const customChecked = createMemo(() => customPicked() || (multi() && other() && store.editing))
   const actionLabel = createMemo(() => {
-    if (confirm()) return "submit"
+    if (confirm()) return "Submit"
     const external = externalField()
     if (external) {
-      if (store.answers[external.key] === true) return "continue"
-      return store.externalReady[external.key] ? "I finished" : "open link"
+      if (store.answers[external.key] === true) return "Continue"
+      return store.externalReady[external.key] ? "I finished" : "Open the link"
     }
     if (multi()) {
       if (other() && store.editing) return "done"
@@ -242,19 +250,50 @@ export function FormPrompt(props: { form: FormWithLocation }) {
     target.focus()
   })
 
+  // A key that was meant for the message box never answers: see `createAnswerGuard`.
+  const guard = createAnswerGuard()
+  const ready = (run: () => void) => () => {
+    if (guard.ready()) run()
+  }
+
   onCleanup(
     keymap.intercept("key", ({ event, consume }) => {
-      if (!active()) return
+      if (!active()) return guard.restart()
+      guard.key(event)
+      const current = answerField()
+      // Words go into the question's own answer, where it has one, and only Enter there sends them.
+      const typed = typedText(event)
+      const writes = choosing() && !confirm() && custom() && !!typed?.trim()
+      const copies = !!externalField() && event.name === "c" && store.selected !== FORM_NOTHING
+      if (writes) setStore("selected", rows().length)
+      // Copying the link is offered beside opening it, once Tab has gone there.
+      else if (choosing() && guard.letsGo(event) && !copies) letGo()
+      // Words at a question that takes none were meant for the message box, and wait there.
+      if (choosing() && !custom() && typed !== undefined && !copies) typeIntoSessionPrompt(props.form.sessionID, typed)
+      if (textual() && typed !== undefined) replacePreset(typed)
+      if (textual() && event.name !== "tab" && event.name !== "return") touched.add(current!.key)
       if (textual() || !other() || (store.editing && renderer.currentFocusedEditor === textarea)) return
       if (event.ctrl || event.meta || event.option || event.super || event.hyper) return
       if ((!store.editing && event.sequence === " ") || !/^[^\p{C}\p{Zl}\p{Zp}]$/u.test(event.sequence)) return
-      const current = answerField()
       if (!current) return
       updateCustom(current, input() + event.sequence)
       if (!store.editing) setStore("editing", true)
       consume()
     }),
   )
+
+  // Number fields the person has edited: from then on a digit is added, not put in place of the preset.
+  const touched = new Set<string>()
+  function replacePreset(typed: string) {
+    const current = answerField()
+    if (!current || touched.has(current.key) || !textarea || textarea.isDestroyed) return
+    if (formReplacesPreset(current, textarea.plainText, typed)) textarea.setText("")
+    touched.add(current.key)
+  }
+
+  function letGo() {
+    setStore("selected", FORM_NOTHING)
+  }
 
   function answer(key: string, value: FormValue | undefined) {
     const field = fields().find((item) => item.key === key)
@@ -314,9 +353,8 @@ export function FormPrompt(props: { form: FormWithLocation }) {
   }
 
   function selectTab(index: number) {
-    const next = fields()[index]
     setStore("tab", index)
-    setStore("selected", next && isFormAnswerField(next) ? formSelected(next, store.answers[next.key]) : 0)
+    letGo()
     setStore("editing", false)
     setStore("error", "")
   }
@@ -361,8 +399,12 @@ export function FormPrompt(props: { form: FormWithLocation }) {
       event.preventDefault()
       return
     }
-    if (!pasteCustom(value)) return
-    event.preventDefault()
+    if (pasteCustom(value)) return event.preventDefault()
+    if (textual()) return replacePreset(value)
+    if (!choosing()) return
+    guard.restart()
+    letGo()
+    typeIntoSessionPrompt(props.form.sessionID, value)
   })
 
   function pasteClipboard() {
@@ -480,6 +522,7 @@ export function FormPrompt(props: { form: FormWithLocation }) {
     const current = externalField()
     if (!current) return
     setStore("error", "")
+    letGo()
     void openUrl(current.url)
       .then(() => setStore("externalReady", { ...store.externalReady, [current.key]: true }))
       .catch(() => setStore("error", "Could not open the browser. Copy the URL and continue manually."))
@@ -522,7 +565,7 @@ export function FormPrompt(props: { form: FormWithLocation }) {
       .filter(isFormAnswerField)
       .find((field) => formValidateValue(field, store.answers[field.key]))
     if (invalid) {
-      setStore("error", formValidateValue(invalid, store.answers[invalid.key]) ?? "Invalid answer")
+      setStore("error", `${formLabel(invalid)}: ${formValidateValue(invalid, store.answers[invalid.key])}`)
       return
     }
     reply(
@@ -611,10 +654,10 @@ export function FormPrompt(props: { form: FormWithLocation }) {
         title: "Leave answer edit",
         group: "Form",
         run: () => {
-          if (textual() || !textarea || textarea.isDestroyed || store.selected === 0) return false
+          if (textual() || !textarea || textarea.isDestroyed) return false
           if (textarea.scrollY + textarea.visualCursor.visualRow > 0) return false
           setStore("editing", false)
-          setStore("selected", store.selected - 1)
+          letGo()
         },
       },
       {
@@ -622,6 +665,7 @@ export function FormPrompt(props: { form: FormWithLocation }) {
         title: "Submit answer edit",
         group: "Form",
         run: () => {
+          if (!guard.settled()) return
           const text = textarea?.plainText?.trim() ?? ""
           const current = answerField()
           if (!current) return
@@ -642,9 +686,22 @@ export function FormPrompt(props: { form: FormWithLocation }) {
   }))
 
   Keymap.createLayer(() => {
-    const total = rows().length + (custom() ? 1 : 0)
-    const max = Math.min(total, 9)
     const external = externalField()
+    const total = external || confirm() ? 1 : rows().length + (custom() ? 1 : 0)
+    // Only Tab chooses an answer, and goes on to the next field after the last one. Arrows let go.
+    const walk = (delta: number) => {
+      if (!guard.ready()) return
+      const next = formWalk(store.selected, delta, total)
+      if (next !== undefined) return setStore({ selected: next, error: "" })
+      const tab = Math.max(0, Math.min(tabs() - 1, store.tab + delta))
+      if (tab !== store.tab) selectTab(tab)
+    }
+
+    const chosen = (run: () => void) =>
+      ready(() => {
+        if (store.selected === FORM_NOTHING) return setStore("error", FORM_CHOOSE_FIRST)
+        run()
+      })
 
     return {
       mode: FORM_MODE,
@@ -656,31 +713,18 @@ export function FormPrompt(props: { form: FormWithLocation }) {
           group: "Form",
           run: cancel,
         },
-        {
-          bind: "left",
-          title: "Previous field",
-          group: "Form",
-          run: () => selectTab((store.tab - 1 + tabs()) % tabs()),
-        },
-        {
-          bind: "h",
-          title: "Previous field",
-          group: "Form",
-          run: () => selectTab((store.tab - 1 + tabs()) % tabs()),
-        },
-        { bind: "right", title: "Next field", group: "Form", run: () => selectTab((store.tab + 1) % tabs()) },
-        { bind: "l", title: "Next field", group: "Form", run: () => selectTab((store.tab + 1) % tabs()) },
+        { bind: "left,right", title: "Choose nothing", group: "Form", run: letGo },
         {
           bind: "tab",
-          title: "Next field",
+          title: "Next answer",
           group: "Form",
-          run: () => selectTab((store.tab + 1) % tabs()),
+          run: () => walk(1),
         },
         {
           bind: "shift+tab",
-          title: "Previous field",
+          title: "Previous answer",
           group: "Form",
-          run: () => selectTab((store.tab - 1 + tabs()) % tabs()),
+          run: () => walk(-1),
         },
         ...(external
           ? [
@@ -693,10 +737,12 @@ export function FormPrompt(props: { form: FormWithLocation }) {
                       ? "Confirm completion"
                       : "Open link",
                 group: "Form",
-                run: acknowledgeExternal,
+                run: chosen(acknowledgeExternal),
               },
-              { bind: "c", title: "Copy link", group: "Form", run: copyExternal },
-              { bind: "escape", title: "Dismiss form", group: "Form", run: cancel },
+              { bind: "c", title: "Copy link", group: "Form", run: ready(() => {
+                  if (store.selected !== FORM_NOTHING) copyExternal()
+                }) },
+              { bind: "escape", title: "Dismiss form", group: "Form", run: ready(cancel) },
             ]
           : confirm()
             ? [
@@ -704,67 +750,43 @@ export function FormPrompt(props: { form: FormWithLocation }) {
                   bind: "return",
                   title: "Submit form",
                   group: "Form",
-                  run: submit,
+                  run: chosen(submit),
                 },
                 {
                   bind: "escape",
                   title: "Dismiss form",
                   group: "Form",
-                  run: cancel,
+                  run: ready(cancel),
                 },
                 { bind: "up", title: "Scroll review", group: "Form", run: () => review?.scrollBy(-1) },
-                { bind: "k", title: "Scroll review", group: "Form", run: () => review?.scrollBy(-1) },
                 { bind: "down", title: "Scroll review", group: "Form", run: () => review?.scrollBy(1) },
-                { bind: "j", title: "Scroll review", group: "Form", run: () => review?.scrollBy(1) },
               ]
             : [
-                ...Array.from({ length: max }, (_, index) => ({
-                  bind: String(index + 1),
-                  title: `Select answer ${index + 1}`,
-                  group: "Form",
-                  run: () => {
-                    setStore("selected", index)
-                    selectOption()
-                  },
-                })),
-                {
-                  bind: "up",
-                  title: "Previous answer",
-                  group: "Form",
-                  run: () => setStore("selected", (store.selected - 1 + total) % total),
-                },
-                {
-                  bind: "k",
-                  title: "Previous answer",
-                  group: "Form",
-                  run: () => setStore("selected", (store.selected - 1 + total) % total),
-                },
-                {
-                  bind: "down",
-                  title: "Next answer",
-                  group: "Form",
-                  run: () => setStore("selected", (store.selected + 1) % total),
-                },
-                {
-                  bind: "j",
-                  title: "Next answer",
-                  group: "Form",
-                  run: () => setStore("selected", (store.selected + 1) % total),
-                },
-                { bind: "return", title: "Select answer", group: "Form", run: () => selectOption() },
-                ...(multi()
-                  ? [{ bind: "space", title: "Toggle answer", group: "Form", run: () => selectOption() }]
-                  : []),
+                { bind: "up,down", title: "Choose nothing", group: "Form", run: letGo },
+                { bind: "return", title: "Select answer", group: "Form", run: chosen(selectOption) },
                 {
                   bind: "escape",
                   title: "Dismiss form",
                   group: "Form",
-                  run: cancel,
+                  run: ready(cancel),
                 },
               ]),
       ],
     }
   })
+
+  // What Enter does on a page that has no answers of its own: go to the link, or send the form.
+  const action = () => (
+    <text
+      fg={store.selected === 0 ? theme.text.formfield.focused : theme.text.formfield.base}
+      onMouseUp={() => {
+        if (guard.open()) setStore("selected", 0)
+      }}
+    >
+      {store.selected === 0 ? "› " : "  "}
+      {actionLabel()}
+    </text>
+  )
 
   return (
     <box
@@ -860,8 +882,8 @@ export function FormPrompt(props: { form: FormWithLocation }) {
               <text
                 fg={theme.text.action.primary.base}
                 onMouseUp={() => {
-                  if (renderer.getSelection()?.getSelectedText()) return
-                  openExternal()
+                  if (renderer.getSelection()?.getSelectedText() || !guard.open()) return
+                  setStore("selected", 0)
                 }}
               >
                 {external().url}
@@ -872,9 +894,10 @@ export function FormPrompt(props: { form: FormWithLocation }) {
                 {store.answers[external().key] === true
                   ? "✓ Acknowledged"
                   : store.externalReady[external().key]
-                    ? "Complete the external action, then press enter to confirm."
-                    : "Open or copy the URL, complete the external action, then confirm."}
+                    ? "Finish on that page, then come back and confirm."
+                    : "Open or copy the address, finish on that page, then confirm."}
               </text>
+              {action()}
             </box>
           )}
         </Show>
@@ -922,11 +945,13 @@ export function FormPrompt(props: { form: FormWithLocation }) {
                     }
                     return (
                       <box
-                        onMouseMove={() => setStore("selected", i())}
-                        onMouseDown={() => setStore("selected", i())}
+                        // A click chooses, Enter gives the answer; a mouse that passes over does neither.
+                        onMouseDown={() => {
+                          if (guard.open()) setStore("selected", i())
+                        }}
                         onMouseUp={() => {
-                          if (renderer.getSelection()?.getSelectedText()) return
-                          selectOption()
+                          if (renderer.getSelection()?.getSelectedText() || !guard.open()) return
+                          if (multi()) selectOption()
                         }}
                       >
                         <box flexDirection="row">
@@ -936,7 +961,9 @@ export function FormPrompt(props: { form: FormWithLocation }) {
                           >
                             <text
                               fg={active() ? theme.text.formfield.focused : theme.text.muted}
-                            >{`${i() + 1}.`}</text>
+                            >
+                              {active() ? "›" : " "}
+                            </text>
                           </box>
                           <box
                             backgroundColor={theme.background.raised.base}
@@ -959,6 +986,7 @@ export function FormPrompt(props: { form: FormWithLocation }) {
                             </Show>
                             <text fg={active() ? theme.text.formfield.focused : theme.text.formfield.base}>
                               {row.label}
+                              <span style={{ fg: theme.text.muted }}>{formSuggested(answerField(), row)}</span>
                             </text>
                           </box>
                           <Show when={!multi()}>
@@ -966,7 +994,7 @@ export function FormPrompt(props: { form: FormWithLocation }) {
                           </Show>
                         </box>
                         <Show when={row.description}>
-                          <box paddingLeft={multi() ? 7 : 3}>
+                          <box paddingLeft={multi() ? 6 : 2}>
                             <text fg={theme.text.muted}>{row.description}</text>
                           </box>
                         </Show>
@@ -976,10 +1004,11 @@ export function FormPrompt(props: { form: FormWithLocation }) {
                 </For>
                 <Show when={custom()}>
                   <box
-                    onMouseMove={() => setStore("selected", rows().length)}
-                    onMouseDown={() => setStore("selected", rows().length)}
+                    onMouseDown={() => {
+                      if (guard.open()) setStore("selected", rows().length)
+                    }}
                     onMouseUp={() => {
-                      if (renderer.getSelection()?.getSelectedText()) return
+                      if (renderer.getSelection()?.getSelectedText() || !guard.open()) return
                       selectOption()
                     }}
                   >
@@ -989,7 +1018,7 @@ export function FormPrompt(props: { form: FormWithLocation }) {
                         paddingRight={1}
                       >
                         <text fg={other() ? theme.text.formfield.focused : theme.text.muted}>
-                          {`${rows().length + 1}.`}
+                          {other() ? "›" : " "}
                         </text>
                       </box>
                       <box
@@ -1122,6 +1151,7 @@ export function FormPrompt(props: { form: FormWithLocation }) {
               </For>
             </box>
           </scrollbox>
+          <box paddingLeft={1}>{action()}</box>
         </Show>
       </box>
       <box
@@ -1134,14 +1164,14 @@ export function FormPrompt(props: { form: FormWithLocation }) {
         justifyContent="space-between"
       >
         <box flexDirection="row" gap={2}>
-          <Show when={!single()}>
+          <Show when={!single() && !choosing()}>
             <text fg={theme.text.base}>
               {"⇆"} <span style={{ fg: theme.text.muted }}>tab</span>
             </text>
           </Show>
-          <Show when={!confirm() && !textual() && !externalField() && !store.editing}>
-            <text fg={theme.text.base}>
-              {"↑↓"} <span style={{ fg: theme.text.muted }}>select</span>
+          <Show when={choosing()}>
+            <text fg={theme.text.muted}>
+              {formHint(confirm() ? "submit" : externalField() ? "link" : multi() ? "tick" : "answer")}
             </text>
           </Show>
           <Show when={confirm() && reviewContentHeight() > reviewMaxHeight()}>
@@ -1149,17 +1179,12 @@ export function FormPrompt(props: { form: FormWithLocation }) {
               {"↑↓"} <span style={{ fg: theme.text.muted }}>scroll</span>
             </text>
           </Show>
-          <text
-            fg={theme.text.base}
-            onMouseUp={() => {
-              if (renderer.getSelection()?.getSelectedText()) return
-              if (confirm()) submit()
-              if (externalField()) acknowledgeExternal()
-            }}
-          >
-            enter <span style={{ fg: theme.text.muted }}>{actionLabel()}</span>
-          </text>
-          <Show when={externalField()}>
+          <Show when={!choosing()}>
+            <text fg={theme.text.base}>
+              enter <span style={{ fg: theme.text.muted }}>{actionLabel()}</span>
+            </text>
+          </Show>
+          <Show when={externalField() && store.selected !== FORM_NOTHING}>
             <text fg={theme.text.base} onMouseUp={copyExternal}>
               c <span style={{ fg: theme.text.muted }}>copy</span>
             </text>

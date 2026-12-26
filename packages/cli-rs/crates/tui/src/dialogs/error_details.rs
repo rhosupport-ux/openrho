@@ -1,6 +1,6 @@
 //! Error details with copy and investigation actions.
 
-use opencode_ui::dialog::{DialogCx, FooterAction, FooterProps, footer};
+use openrho_ui::dialog::{DialogCx, FooterAction, FooterProps, footer};
 
 use crate::prelude::*;
 
@@ -52,7 +52,7 @@ pub fn view(tui: &Tui, cx: &Rc<DialogCx>, props: Props) -> View {
                 crate::features::location::navigate_home(&tui, location);
                 let composer = tui.prompt.current.borrow().upgrade();
                 if let Some(composer) = composer {
-                    let mut value = opencode_local::jsonl::empty_prompt();
+                    let mut value = openrho_local::jsonl::empty_prompt();
                     value["text"] = serde_json::Value::String(prompt);
                     composer.history.reset();
                     composer.restore(value);
@@ -146,7 +146,7 @@ pub fn view(tui: &Tui, cx: &Rc<DialogCx>, props: Props) -> View {
             .size()
             .width()
             .min(u32::from(cx.width()).saturating_sub(2))
-            .saturating_sub(2 * opencode_ui::dialog::DIALOG_INSET);
+            .saturating_sub(2 * openrho_ui::dialog::DIALOG_INSET);
         head.add(
             &Text::new(app, super::open::truncate_file_path(source, i64::from(width)))
                 .fg(theme.text.muted)
@@ -154,7 +154,7 @@ pub fn view(tui: &Tui, cx: &Rc<DialogCx>, props: Props) -> View {
                 .truncate(true),
         );
     }
-    opencode_ui::dialog::layout_view(cx, &head, &body, Some(&slot), opencode_ui::dialog::DIALOG_INSET, 1)
+    openrho_ui::dialog::layout_view(cx, &head, &body, Some(&slot), openrho_ui::dialog::DIALOG_INSET, 1)
 }
 
 pub struct Details {

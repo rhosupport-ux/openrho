@@ -6,7 +6,7 @@ import { createCommandPaletteSearch } from "@/shell/commands/search"
 const copy: CommandPaletteEntry = {
   id: "command:session.copyID",
   type: "command",
-  title: "Copy Session ID",
+  title: "Copy Chat ID",
   category: "Commands",
 }
 

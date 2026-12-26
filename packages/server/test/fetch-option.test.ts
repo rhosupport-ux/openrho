@@ -1,7 +1,7 @@
 import { expect } from "bun:test"
-import { Location } from "@opencode/core/location"
-import { LocationServiceMap } from "@opencode/core/location-service-map"
-import { Mcp } from "@opencode/core/mcp/index"
+import { Location } from "@openrho/core/location"
+import { LocationServiceMap } from "@openrho/core/location-service-map"
+import { Mcp } from "@openrho/core/mcp/index"
 import { Context, Effect, Layer } from "effect"
 import { HttpEffect, HttpRouter, HttpServer } from "effect/http"
 import { echoMcpHandler } from "../../core/test/fixture/mcp-echo"
@@ -15,7 +15,7 @@ const mcpServer = "https://mcp.invalid/mcp"
 
 it.live("sends remote MCP requests through the embedder's fetch", () =>
   Effect.gen(function* () {
-    const tmp = yield* tmpdirScoped("opencode-fetch-option-")
+    const tmp = yield* tmpdirScoped("openrho-fetch-option-")
     const methods: string[] = []
     const mcp = echoMcpHandler()
     yield* Effect.addFinalizer(() => Effect.promise(() => mcp.close()))
@@ -47,7 +47,7 @@ it.live("sends remote MCP requests through the embedder's fetch", () =>
       .pipe(HttpEffect.toWebHandlerWith(context))
     const request = (method: "GET" | "POST", route: string, body?: unknown) =>
       Effect.promise(async (signal) => {
-        const url = new URL(route, "http://opencode.local")
+        const url = new URL(route, "http://openrho.local")
         url.searchParams.set("location[directory]", tmp.path)
         const response = await handler(
           new Request(url, {

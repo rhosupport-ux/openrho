@@ -1,11 +1,11 @@
 export * as ShellTool from "./shell.js"
 
-import { ToolFailure } from "@opencode/ai/effect"
-import type { Context } from "@opencode/plugin/effect/plugin"
-import type { ShellCreateBefore } from "@opencode/plugin/effect/shell"
-import { ID } from "@opencode/schema/shell"
-import type { Shell as ShellSchema } from "@opencode/schema/shell"
-import { Tool } from "@opencode/schema/tool"
+import { ToolFailure } from "@openrho/ai/effect"
+import type { Context } from "@openrho/plugin/effect/plugin"
+import type { ShellCreateBefore } from "@openrho/plugin/effect/shell"
+import { ID } from "@openrho/schema/shell"
+import type { Shell as ShellSchema } from "@openrho/schema/shell"
+import { Tool } from "@openrho/schema/tool"
 import path from "path"
 import { Clock, Deferred, Effect, Exit, Fiber, Option, PlatformError, Schema, Stream, Struct } from "effect"
 import { Agent } from "../../agent.js"
@@ -60,14 +60,14 @@ const description = (shell?: string, codeMode = false) =>
           "Commands still running after their timeout move to the background.",
           "Background commands return immediately, and you will be notified when they complete.",
         ]),
-    "The current session ID is available in the OPENCODE_SESSION_ID environment variable.",
+    "The current session ID is available in the OPENRHO_SESSION_ID environment variable.",
   ].join(" ")
 
 export const Input = Schema.Struct({
   command: Schema.String.annotate({ description: "Shell command string to execute" }),
   description: Schema.optionalKey(Schema.String).annotate({
     description:
-      "What the command does, in 3 to 6 plain words starting with a verb, shown to the person (e.g. \"Run the tests\", \"Install the dependencies\").",
+      'What the command does, in 3 to 6 plain words starting with a verb, shown to the person (e.g. "Run the tests", "Install the dependencies").',
   }),
   workdir: Schema.optionalKey(Schema.String).annotate({
     description:
@@ -342,7 +342,7 @@ export const reattach = Effect.fnUntraced(function* (input: {
 })
 
 export const Plugin = {
-  id: "opencode.tool.shell",
+  id: "openrho.tool.shell",
   effect: Effect.fn("ShellTool.Plugin")(function* (ctx: Context) {
     const sessions = yield* Session.Service
     const agents = yield* Agent.Service
@@ -380,7 +380,7 @@ export const Plugin = {
     const prepare = Effect.fn("ShellTool.prepare")(function* (
       invocation: ShellCreateBefore,
       context: Tool.Context,
-      requested: { readonly cwd: string; readonly target: FileAccess.Target },
+      requested: { readonly cwd: string; readonly target: FileAccess.Target; readonly why?: string },
     ) {
       const workingDirectory = yield* currentWorkingDirectory
       // Resolved before the hooks ran; only a hook that moved the working directory needs it resolved again. It always
@@ -402,6 +402,7 @@ export const Plugin = {
         command: invocation.command,
         program: invocation.shell,
         target,
+        why: requested.why,
         policy: Effect.gen(function* () {
           const session = yield* sessions.get(context.sessionID)
           const agent = yield* agents.resolve(context.agent)
@@ -543,67 +544,72 @@ export const Plugin = {
             // The rg the grep and glob tools use, if already there; the shell never downloads it.
             const rg = target.environment.local ? yield* ripgrep.installed : undefined
             const preparedTarget: { value: FileAccess.Target | undefined } = { value: undefined }
-            const info = yield* shell.create(
-              {
-                command: input.command,
-                cwd,
-                // The environment a command runs in is settled from the requested working directory, before
-                // hooks run. A hook may move the directory; today that cannot change the environment.
-                environment: target.environment,
-                timeout,
-                shell: yield* compatibleShell,
-                // The call in the transcript that started the command, so clients can tell whose it is.
-                metadata: {
-                  sessionID: context.sessionID,
-                  callID: (yield* CodeModeTool.Parent) ?? context.id,
-                  ...(background ? { background: true } : {}),
+            const info = yield* shell
+              .create(
+                {
+                  command: input.command,
+                  cwd,
+                  // The environment a command runs in is settled from the requested working directory, before
+                  // hooks run. A hook may move the directory; today that cannot change the environment.
+                  environment: target.environment,
+                  timeout,
+                  shell: yield* compatibleShell,
+                  // The call in the transcript that started the command, so clients can tell whose it is.
+                  metadata: {
+                    sessionID: context.sessionID,
+                    callID: (yield* CodeModeTool.Parent) ?? context.id,
+                    ...(background ? { background: true } : {}),
+                  },
+                  waited: timeoutBackgrounds,
+                  // With full_codemode the call waits for the result, possibly in a later server after a restart.
+                  ...(flags.current().full_codemode.enabled ? { retain: true } : {}),
+                  toolCall: {
+                    sessionID: context.sessionID,
+                    assistantMessageID: context.messageID,
+                    callID: context.id,
+                  },
                 },
-                waited: timeoutBackgrounds,
-                // With full_codemode the call waits for the result, possibly in a later server after a restart.
-                ...(flags.current().full_codemode.enabled ? { retain: true } : {}),
-                toolCall: {
-                  sessionID: context.sessionID,
-                  assistantMessageID: context.messageID,
-                  callID: context.id,
-                },
-              },
-              (invocation) =>
-                Effect.gen(function* () {
-                  invocation.env.AGENT = "1"
-                  invocation.env.OPENCODE = "1"
-                  invocation.env.AI_AGENT ||= "opencode"
-                  invocation.env.OPENCODE_SESSION_ID = context.sessionID
-                  // Appended, so an rg already on the user's PATH still wins, as it does for the search tools.
-                  if (rg) {
-                    const key = Object.keys(invocation.env).find((name) => name.toUpperCase() === "PATH") ?? "PATH"
-                    invocation.env[key] = [invocation.env[key], path.dirname(rg)].filter(Boolean).join(path.delimiter)
-                  }
-                  // Asking for permission can take a while; a stop then ends the call before any command starts.
-                  const prepared = yield* restore(
-                    Effect.raceFirst(prepare(invocation, context, { cwd, target }), stoppedBeforeStart),
+                (invocation) =>
+                  Effect.gen(function* () {
+                    invocation.env.AGENT = "1"
+                    invocation.env.OPENRHO = "1"
+                    invocation.env.AI_AGENT ||= "openrho"
+                    invocation.env.OPENRHO_SESSION_ID = context.sessionID
+                    // Appended, so an rg already on the user's PATH still wins, as it does for the search tools.
+                    if (rg) {
+                      const key = Object.keys(invocation.env).find((name) => name.toUpperCase() === "PATH") ?? "PATH"
+                      invocation.env[key] = [invocation.env[key], path.dirname(rg)].filter(Boolean).join(path.delimiter)
+                    }
+                    // Asking for permission can take a while; a stop then ends the call before any command starts.
+                    const prepared = yield* restore(
+                      Effect.raceFirst(
+                        prepare(invocation, context, { cwd, target, why: input.description }),
+                        stoppedBeforeStart,
+                      ),
+                    )
+                    finalTimeout.value = prepared.timeout
+                    preparedTarget.value = prepared.target
+                    // A direct foreground timeout moves the command to the background instead of stopping it.
+                    if (timeoutBackgrounds) invocation.timeout = 0
+                  }),
+              )
+              .pipe(
+                Effect.catchTag("AppProcessError", (error) => {
+                  const remote = preparedTarget.value
+                  const cause = PlatformError.isPlatformError(error.cause) ? error.cause.reason.cause : error.cause
+                  if (
+                    remote === undefined ||
+                    !isPairedMachine(remote) ||
+                    cause instanceof Machine.NotSent ||
+                    cause instanceof Machine.Unknown
                   )
-                  finalTimeout.value = prepared.timeout
-                  preparedTarget.value = prepared.target
-                  // A direct foreground timeout moves the command to the background instead of stopping it.
-                  if (timeoutBackgrounds) invocation.timeout = 0
+                    return Effect.fail(error)
+                  return restore(Effect.raceFirst(validateWorkdir(remote), stoppedBeforeStart)).pipe(
+                    Effect.catchTag("Environment.Failed", () => Effect.fail(error)),
+                    Effect.andThen(Effect.fail(error)),
+                  )
                 }),
-            ).pipe(
-              Effect.catchTag("AppProcessError", (error) => {
-                const remote = preparedTarget.value
-                const cause = PlatformError.isPlatformError(error.cause) ? error.cause.reason.cause : error.cause
-                if (
-                  remote === undefined ||
-                  !isPairedMachine(remote) ||
-                  cause instanceof Machine.NotSent ||
-                  cause instanceof Machine.Unknown
-                )
-                  return Effect.fail(error)
-                return restore(Effect.raceFirst(validateWorkdir(remote), stoppedBeforeStart)).pipe(
-                  Effect.catchTag("Environment.Failed", () => Effect.fail(error)),
-                  Effect.andThen(Effect.fail(error)),
-                )
-              }),
-            )
+              )
             // Until start returns its data nothing else can release the shell, so a failure here stops it.
             const started = yield* Effect.gen(function* () {
               yield* context.progress({ shellID: info.id })
@@ -636,7 +642,7 @@ export const Plugin = {
       ).pipe(
         Effect.annotateSpans({
           "gen_ai.tool.call.id": context.id,
-          ...(background ? { "opencode.shell.background": true } : {}),
+          ...(background ? { "openrho.shell.background": true } : {}),
         }),
         Effect.mapError(toolFailure(`Unable to execute command: ${input.command}`)),
         Effect.onExit((exit) => (data === undefined || Exit.isSuccess(exit) ? Effect.void : cancel(data))),
@@ -656,7 +662,7 @@ export const Plugin = {
         // Shell spans, including the job that waits for a backgrounded command, name the call that started them.
         Effect.annotateSpans({
           "gen_ai.tool.call.id": context.id,
-          ...(data.background ? { "opencode.shell.background": true } : {}),
+          ...(data.background ? { "openrho.shell.background": true } : {}),
         }),
         Effect.mapError(toolFailure(`Unable to execute command: ${data.command}`)),
       )

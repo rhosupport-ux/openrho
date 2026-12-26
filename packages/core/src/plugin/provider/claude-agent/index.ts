@@ -1,4 +1,4 @@
-import { define } from "@opencode/plugin/effect/plugin"
+import { define } from "@openrho/plugin/effect/plugin"
 import { Effect, Option, Stream } from "effect"
 import { ClaudeAccounts } from "./claude/accounts.js"
 import { ClaudeIO } from "./claude/io.js"
@@ -7,24 +7,26 @@ import { ClaudeStatus } from "./claude/status.js"
 import { ClaudeAISDK } from "./aisdk.js"
 import { ClaudeInstructions } from "./instructions.js"
 import { ClaudeIntegration } from "./integration.js"
+import { ClaudeLocked } from "./locked.js"
 import { ClaudeProvider } from "./provider.js"
 import { ClaudeSessionHooks } from "./session.js"
 import { ClaudeWebSearchProvider } from "./websearch.js"
 import { Environment } from "../../../environment/index.js"
 import type { PluginInternal } from "../../internal.js"
 
-export const ID = "opencode.provider.claude-agent"
+export const ID = "openrho.provider.claude-agent"
 
 // Tests pass a fake ClaudeIO here. The registry lives outside setup's scope, so a reload can adopt its processes.
-// Restart tests pass their own and close it, as an exiting opencode would.
-export const make = (io: ClaudeIO.Interface, registry = ClaudeSessions.registry()) =>
+// Restart tests pass their own and close it, as an exiting openrho would. They test the unlocked plugin.
+export const make = (io: ClaudeIO.Interface, registry = ClaudeSessions.registry(), locked = false) =>
   define({
     id: ID,
     effect: Effect.fn("ClaudeAgent.Plugin")(function* (ctx) {
-      // Claude Agent runs the local `claude` binary, so skip it where opencode cannot start local processes.
+      // Claude Agent runs the local `claude` binary, so skip it where openrho cannot start local processes.
       const environment = yield* Effect.serviceOption(Environment.Service)
       const remote = Option.isSome(environment) && !environment.value.local
       if (remote) return
+      if (locked) return yield* ClaudeLocked.register(ctx)
 
       const status = yield* ClaudeStatus.make(
         io,
@@ -61,7 +63,7 @@ export const make = (io: ClaudeIO.Interface, registry = ClaudeSessions.registry(
         }),
       )
       yield* ClaudeProvider.register(ctx, status, io)
-      yield* ClaudeIntegration.register(ctx, status)
+      yield* ClaudeIntegration.register(ctx, status, io)
       yield* ClaudeAISDK.register(ctx, sessions)
       yield* ClaudeSessionHooks.register(ctx)
       yield* ClaudeInstructions.register(ctx)
@@ -69,4 +71,4 @@ export const make = (io: ClaudeIO.Interface, registry = ClaudeSessions.registry(
     }),
   } satisfies PluginInternal.InternalPlugin)
 
-export const ClaudeAgentPlugin = make(ClaudeIO.real)
+export const ClaudeAgentPlugin = make(ClaudeIO.real, undefined, ClaudeLocked.LOCKED)

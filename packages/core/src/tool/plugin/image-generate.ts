@@ -1,11 +1,11 @@
 export * as ImageGenerateTool from "./image-generate.js"
 
 import path from "path"
-import { ToolFailure } from "@opencode/ai/effect"
-import type { Context } from "@opencode/plugin/effect/plugin"
-import type { Document, Entry } from "@opencode/schema/config"
-import { Identifier } from "@opencode/schema/identifier"
-import { Global } from "@opencode/util/global"
+import { ToolFailure } from "@openrho/ai/effect"
+import type { Context } from "@openrho/plugin/effect/plugin"
+import type { Document, Entry } from "@openrho/schema/config"
+import { Identifier } from "@openrho/schema/identifier"
+import { Global } from "@openrho/util/global"
 import { Duration, Effect, Schema, Scope, Stream } from "effect"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { toolFailure } from "../runtime.js"
@@ -43,7 +43,7 @@ const EXTENSIONS: Record<string, string> = {
 
 export const description = [
   "Generates a new image, or edits existing ones.",
-  "Only call this when the user asks you to create or edit an image. If you think an image would help but the user didn't ask for one, ask them first instead of generating it.",
+  "Only call this when the user asks you to create or edit an image, or when a skill in the conversation says the page they asked for needs one. Otherwise, if you think an image would help, ask them first instead of generating it.",
   "Images you pass are used as the source to edit, or as references for style and subject.",
   "Each call makes one image. For several images, call it once per image.",
   "It runs in the background: the call starts a job and returns right away, and you are notified automatically when the image is saved, with its path. Never poll, sleep, or check for the file while you wait.",
@@ -74,7 +74,7 @@ export const Input = Schema.Struct({
 export const Output = Schema.String
 
 export const Plugin = {
-  id: "opencode.tool.image-generate",
+  id: "openrho.tool.image-generate",
   effect: Effect.fn("ImageGenerateTool.Plugin")(function* (ctx: Context) {
     const access = yield* FileAccess.Service
     const environment = yield* Environment.Service

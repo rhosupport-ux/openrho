@@ -15,6 +15,16 @@ export const REQUEST_STALL_COOLDOWN_MS = 10_000
 
 const slowRequestPaths = ["/api/vcs", "/api/worktree"]
 
+// Starting a browser sign-in, or finishing one with a pasted address.
+const signInRequest = /^\/api\/integration\/[^/]+\/connect\/oauth(\/[^/]+\/complete)?$/
+
+// The voice service builds a new voice, or a sample of a saved one, for up to two minutes; core waits 180 s for
+// either. The list and a delete are quick, so they keep the normal deadline.
+const voiceCloneBuild = /^\/api\/experimental\/rhobear\/voice\/clones(?:\/[^/]+\/sample)?$/
+
+// Drawing a picture and using one of our tools: core waits 180 s for the cloud.
+const paidMake = /^\/api\/experimental\/rhobear\/(?:picture|tools\/[^/]+)$/
+
 export type RequestQueueConfig = {
   readonly limit: number
   readonly slowLimit: number
@@ -149,7 +159,7 @@ export function isRequestInflight(state: RequestQueueState, id: number) {
 /**
  * The event stream bypasses the queue. Writes go first. Session lists and the first transcript page unblock
  * navigation, so they go ahead of location reads. Older pages and filtered indexes keep background priority.
- * `prefix` is the server URL's path, such as `/opencode`, when the server sits under one.
+ * `prefix` is the server URL's path, such as `/openrho`, when the server sits under one.
  */
 export function classifyRequest(method: string, url: URL, prefix = ""): RequestClassification {
   // A server behind a path prefix serves its API under it; classify the path the server sees.
@@ -168,7 +178,9 @@ export function classifyRequest(method: string, url: URL, prefix = ""): RequestC
   return {
     bypass: false,
     slow: slowRequestPaths.some((path) => pathname === path || pathname.startsWith(`${path}/`)),
-    setup: method === "POST" && pathname === "/api/worktree",
+    setup:
+      method === "POST" &&
+      (pathname === "/api/worktree" || signInRequest.test(pathname) || voiceCloneBuild.test(pathname) || paidMake.test(pathname)),
     priority: method !== "GET" ? 2 : pathname === "/api/session" || initialMessages ? 1 : 0,
   }
 }

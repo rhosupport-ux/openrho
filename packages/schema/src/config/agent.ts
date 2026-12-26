@@ -1,6 +1,7 @@
 export * as ConfigAgent from "./agent.js"
 
 import { Effect, Schema } from "effect"
+import { Agent } from "../agent.js"
 import { Permission } from "../permission.js"
 import { optional, PositiveInt } from "../schema.js"
 import { ConfigModel } from "./model.js"
@@ -12,15 +13,23 @@ export class Info extends Schema.Class<Info>("Config.Agent")({
   model: ConfigModel.Selection.pipe(optional),
   request: ConfigProvider.Request.pipe(optional),
   system: Schema.String.pipe(optional),
+  /** What people call it; the file's name stays its id. */
+  title: Schema.String.pipe(optional),
   description: Schema.String.pipe(optional),
   mode: Schema.Literals(["subagent", "primary", "all"]).pipe(optional),
   hidden: Schema.Boolean.pipe(optional),
+  voice: Agent.Voice.pipe(optional),
   // An unsupported color, such as a V1 theme name, should not drop the whole agent.
   color: Color.pipe(
     Schema.catchDecoding(() => Effect.succeedNone),
     optional,
   ),
   steps: PositiveInt.pipe(optional),
+  // A picture that does not fit should not drop the whole agent.
+  picture: Agent.Picture.pipe(
+    Schema.catchDecoding(() => Effect.succeedNone),
+    optional,
+  ),
   disabled: Schema.Boolean.pipe(optional),
   permissions: Permission.Ruleset.pipe(optional),
 }) {}

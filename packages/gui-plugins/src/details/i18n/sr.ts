@@ -54,9 +54,6 @@ export default {
   "mcp.error.status": "Повезивање није успело",
   "mcp.error.actionLabel": "Детаљи за {{name}}",
   "mcp.signIn.open": "Пријави се на {{name}}",
-  "mcp.signIn.description":
-    "Отвориће се прегледач да бисте се пријавили на {{name}}. Ако не може да приступи рачунару на коме ради OpenRho, испод налепите URL на који је преусмерен.",
-  "mcp.signIn.waiting": "Чека се ауторизација…",
   "mcp.signIn.failed": "Ауторизација није успела: {{error}}",
   "mcp.signIn.expired": "Ауторизација је истекла",
   "mcp.signIn.openBrowser": "Отвори прегледач",

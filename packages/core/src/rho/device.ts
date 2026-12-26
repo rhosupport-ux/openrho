@@ -102,6 +102,14 @@ export async function awaitDeviceApproval(
 export type BrowserMethod = "apple" | "google" | "github" | "email"
 export interface BrowserSignIn { handoff: string; secret: string; url?: string }
 
+/** The cloud's own sentence for the mail limit, which names the real wait. Only one short, plain line is shown. */
+async function limitWords(response: Response): Promise<string | undefined> {
+  const answer: unknown = await response.json().catch(() => undefined)
+  if (!answer || typeof answer !== "object" || !("error" in answer) || answer.error !== "too_many_sign_in_emails") return undefined
+  if (!("message" in answer) || typeof answer.message !== "string") return undefined
+  return /^[\x20-\x7e]{1,200}$/.test(answer.message) ? answer.message : undefined
+}
+
 async function postJson(cloud: string, path: string, body: unknown, send: Fetch, failure: string): Promise<Record<string, unknown>> {
   const response = await send(`${cloudBase(cloud)}${path}`, {
     method: "POST",
@@ -110,6 +118,8 @@ async function postJson(cloud: string, path: string, body: unknown, send: Fetch,
     redirect: "error",
     signal: AbortSignal.timeout(15_000),
   })
+  // The person reads this one: asking for several sign-in mails in a row is a thing people do.
+  if (response.status === 429) throw new Error((await limitWords(response)) ?? "Too many sign-ins in a row. Use another way to sign in, or try again later.")
   if (!response.ok) throw new Error(`${failure} (HTTP ${response.status})`)
   const value: unknown = await response.json()
   if (!value || typeof value !== "object") throw new Error("Invalid sign-in response")
@@ -119,7 +129,7 @@ async function postJson(cloud: string, path: string, body: unknown, send: Fetch,
 /** Start a browser sign-in that comes back to this computer's loopback port. The secret must never be shown. */
 export async function startBrowserSignIn(
   cloud: string,
-  ask: { method: BrowserMethod; port: number; label: string; email?: string },
+  ask: { method: BrowserMethod; port: number; label: string; email?: string; waits?: number },
   send: Fetch = fetch,
 ): Promise<BrowserSignIn> {
   const { handoff, secret, url } = await postJson(cloud, "/v1/auth/rhobear/start", { ...ask, returnTo: "rho" }, send, "The cloud did not start sign-in")
@@ -129,6 +139,11 @@ export async function startBrowserSignIn(
   const page = new URL(url)
   if (page.protocol !== "https:" || page.username || page.password) throw new Error("Invalid sign-in response")
   return { handoff, secret, url }
+}
+
+/** Tell the cloud nobody waits for this sign-in any more, so a link opened later gets a page that says so. */
+export async function cancelBrowserSignIn(cloud: string, proof: { handoff: string; secret: string }, send: Fetch = fetch): Promise<void> {
+  await postJson(cloud, "/v1/auth/rhobear/cancel", proof, send, "The cloud did not end the sign-in")
 }
 
 /** Trade the browser's one-use code and this attempt's secret for the account session. */

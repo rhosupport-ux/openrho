@@ -1,8 +1,9 @@
 import { Show } from "solid-js"
-import { Menu } from "@opencode/ui/menu"
+import { Menu } from "@openrho/ui/menu"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { ServerConnection } from "@/runtime/server/registry"
+import { reach } from "@/runtime/server/reach"
 import type { LocalProject } from "@/shell/state/layout"
 import { fileManagerApp } from "./file-manager"
 import type { ProjectBrowserTarget } from "./browse"
@@ -48,9 +49,12 @@ export function ProjectMenuItems(props: {
           {language.t("command.session.import")}
         </Menu.Item>
       </Show>
-      <Menu.Item onSelect={() => props.onEditProject(props.server, props.project)}>
-        {language.t("dialog.project.edit.title")}
-      </Menu.Item>
+      {/* A computer opened through the account's door keeps no project settings to edit here. */}
+      <Show when={reach(ServerConnection.key(props.server)).settings}>
+        <Menu.Item onSelect={() => props.onEditProject(props.server, props.project)}>
+          {language.t("dialog.project.edit.title")}
+        </Menu.Item>
+      </Show>
       <Show when={props.canRevealProject(props.server)}>
         <Menu.Item onSelect={() => props.onRevealProject(props.server, props.project)}>
           {language.t(

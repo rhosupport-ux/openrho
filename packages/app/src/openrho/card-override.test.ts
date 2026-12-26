@@ -1,38 +1,26 @@
 import { expect, test } from "bun:test"
 import { createRoot } from "solid-js"
 import {
-  GenericTool,
+  CurrentContextToolGroup,
   SessionErrorCard,
   sessionErrorComponent,
   setSessionErrorCard,
-  toolComponent,
+  toolGroupComponent,
   ToolRegistry,
-  type ToolProps,
-} from "@opencode/session-ui/message-part"
+} from "@openrho/session-ui/message-part"
 
-// session-ui's hooks for an app's own cards (OpenRho's tool and credit cards); tested here, where session-ui's
+// session-ui's hooks for an app's own cards (OpenRho's steps and credit card); tested here, where session-ui's
 // renderer loads under the browser build.
 
-const Card = (_: ToolProps) => null
 const ErrorCard = (_: { message: string }) => null
 
-test("a tool call keeps OpenCode's renderer until an app sets its card, and again after it clears it", () => {
-  const Registered = (_: ToolProps) => null
-  ToolRegistry.register({ name: "override-test", render: Registered })
-  createRoot((dispose) => {
-    const registered = toolComponent(() => "override-test")
-    const unknown = toolComponent(() => "no-such-tool")
-    expect(registered()).toBe(Registered)
-    expect(unknown()).toBe(GenericTool)
-    // Set after the parts mounted: they switch to the card, as a lazily loaded app would need.
-    ToolRegistry.card(Card)
-    expect(registered()).toBe(Card)
-    expect(unknown()).toBe(Card)
-    ToolRegistry.card(undefined)
-    expect(registered()).toBe(Registered)
-    expect(unknown()).toBe(GenericTool)
-    dispose()
-  })
+test("a run of steps keeps OpenRho's group until an app sets its own, and again after it clears it", () => {
+  const Group = () => null
+  expect(toolGroupComponent()).toBe(CurrentContextToolGroup)
+  ToolRegistry.group(Group)
+  expect(toolGroupComponent()).toBe(Group)
+  ToolRegistry.group(undefined)
+  expect(toolGroupComponent()).toBe(CurrentContextToolGroup)
 })
 
 test("a turn's error keeps SessionErrorCard until an app sets its card, and again after it clears it", () => {

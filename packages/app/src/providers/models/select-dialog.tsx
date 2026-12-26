@@ -17,21 +17,23 @@ import {
   untrack,
 } from "solid-js"
 import { createStore } from "solid-js/store"
+import { goesTo } from "@/openrho/goes-to"
 import { useLocal, type ModelSelection } from "@/providers/models/selection"
 import { isFreeModel } from "@/providers/models/models"
-import { useDialog } from "@opencode/ui/context/dialog"
+import { useDialog } from "@openrho/ui/context/dialog"
 import { popularProviders } from "@/providers/catalog/providers"
-import { Button } from "@opencode/ui/button"
-import { Badge } from "@opencode/ui/badge"
-import { Dialog, DialogBody, DialogTitle } from "@opencode/ui/dialog"
-import { Icon } from "@opencode/ui/icon"
-import { IconButton } from "@opencode/ui/icon-button"
-import { Keybind } from "@opencode/ui/keybind"
-import { MenuScroll } from "@opencode/ui/menu-scroll"
-import { SearchHighlight, SearchList, type SearchListHandle, type SearchListRow } from "@opencode/ui/search-list"
-import { Tooltip } from "@opencode/ui/tooltip"
-import { TextInput } from "@opencode/ui/text-input"
+import { Button } from "@openrho/ui/button"
+import { Badge } from "@openrho/ui/badge"
+import { Dialog, DialogBody, DialogTitle } from "@openrho/ui/dialog"
+import { Icon } from "@openrho/ui/icon"
+import { IconButton } from "@openrho/ui/icon-button"
+import { Keybind } from "@openrho/ui/keybind"
+import { MenuScroll } from "@openrho/ui/menu-scroll"
+import { SearchHighlight, SearchList, type SearchListHandle, type SearchListRow } from "@openrho/ui/search-list"
+import { Tooltip } from "@openrho/ui/tooltip"
+import { TextInput } from "@openrho/ui/text-input"
 import { ModelTooltip } from "./tooltip"
+import { modelPrice } from "./price"
 import { ModelDetails } from "./details"
 import { useLanguage } from "@/runtime/i18n/language"
 import { ExternalLink } from "@/runtime/platform/external-link"
@@ -67,6 +69,8 @@ import { pickerSections, splitFreeModels, type PickerSection } from "./picker-se
 import "@/settings/settings.css"
 import "@/shell/commands/dialog.css"
 import "./select-dialog.css"
+
+const CHATGPT_USAGE = "https://chatgpt.com/settings/usage"
 
 const MobilePanelDrawer = lazy(async () => {
   const { MobilePanelDrawer } = await import("@/shell/mobile-panel-drawer")
@@ -106,6 +110,7 @@ const ModelList: Component<{
 }> = (props) => {
   const language = useLanguage()
   const refused = useRefused()
+
   const controller = createModelSelectorController({
     model: props.model,
     provider: () => props.provider,
@@ -471,10 +476,10 @@ function ModelDrawer(props: {
                     <ProviderModelIcon provider={{ id: "openai", name: "OpenAI" }} class="shrink-0" />
                     <span class="min-w-0 flex-1 truncate">{language.t("dialog.model.chatgptPlan")}</span>
                     <ExternalLink
-                      href="https://chatgpt.com/settings/usage"
+                      href={CHATGPT_USAGE}
                       class="flex shrink-0 items-center gap-1 rounded-sm text-v2-text-text-muted no-underline hover:text-v2-text-text-base focus-visible:outline focus-visible:outline-2"
                     >
-                      {language.t("dialog.model.chatgptManageUsage")}
+                      {goesTo(language.t("dialog.model.chatgptManageUsage"), CHATGPT_USAGE)}
                       <Icon name="arrow-up-right" size="small" />
                     </ExternalLink>
                   </div>
@@ -580,10 +585,10 @@ function ChatgptPlanFooter() {
         <ProviderModelIcon provider={{ id: "openai", name: "OpenAI" }} class="shrink-0" />
         <span class="min-w-0 flex-1 truncate">{language.t("dialog.model.chatgptPlan")}</span>
         <ExternalLink
-          href="https://chatgpt.com/settings/usage"
+          href={CHATGPT_USAGE}
           class="flex shrink-0 items-center gap-1 rounded-sm text-v2-text-text-muted no-underline hover:text-v2-text-text-base focus-visible:outline focus-visible:outline-2"
         >
-          {language.t("dialog.model.chatgptManageUsage")}
+          {goesTo(language.t("dialog.model.chatgptManageUsage"), CHATGPT_USAGE)}
           <Icon name="arrow-up-right" size="small" />
         </ExternalLink>
       </div>
@@ -1087,7 +1092,7 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
         type="button"
         {...row.attrs}
         // The highlight moves with the arrow keys while the search field keeps focus, so Tab skips the rows and reaches
-        // the controls among them, such as the OpenCode account menu.
+        // the controls among them, such as the OpenRho account menu.
         tabIndex={-1}
         data-option-key={row.model.id}
         aria-current={selected() ? "true" : undefined}
@@ -1137,6 +1142,13 @@ export function DialogSelectModel(props: { provider?: string; model?: ModelState
             <Badge class="shrink-0">{language.t("model.tag.latest")}</Badge>
           </Show>
         </span>
+        <Show when={modelPrice(item().cost)}>
+          {(price) => (
+            <span data-slot="model-dialog-price" title={language.t("model.price.full", price())}>
+              {language.t("model.price.row", price())}
+            </span>
+          )}
+        </Show>
         <Show when={active()}>
           <span data-slot="model-dialog-variant">
             <span class="truncate capitalize">{controller.variant(item()) ?? language.t("common.default")}</span>

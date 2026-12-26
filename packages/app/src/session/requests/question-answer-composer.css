@@ -155,9 +155,12 @@
     background-color: var(--v2-background-bg-base);
   }
 
+  /* The answer Tab went to has the focus ring, so that it never looks like one the pointer only rests on. */
   [data-slot="question-option"][data-active]::before {
     background-color: var(--v2-background-bg-layer-01);
     opacity: 1;
+    outline: 2px solid var(--v2-border-border-focus);
+    outline-offset: -2px;
   }
 
   [data-slot="question-option"][data-active][data-picked="true"]::before {

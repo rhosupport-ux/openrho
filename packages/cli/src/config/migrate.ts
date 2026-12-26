@@ -1,8 +1,9 @@
 export * as ConfigMigration from "./migrate"
 
-import { TuiConfigV1 } from "@opencode/tui/config/v1"
-import { TuiKeybind } from "@opencode/tui/config/v1/keybind"
-import { Definitions } from "@opencode/tui/config/keybind"
+import { currentId } from "@openrho/util/legacy-name"
+import { TuiConfigV1 } from "@openrho/tui/config/v1"
+import { TuiKeybind } from "@openrho/tui/config/v1/keybind"
+import { Definitions } from "@openrho/tui/config/keybind"
 import { Effect, FileSystem, Option, Schema } from "effect"
 import { randomUUID } from "crypto"
 import { applyEdits, createScanner, modify, parse, parseTree, type Node, type ParseError } from "jsonc-parser"
@@ -67,6 +68,7 @@ export const run = Effect.fn("cli.config.migrate")(function* (input: {
             (text, name) => {
               const target =
                 TuiKeybind.CommandMap[name as keyof typeof TuiKeybind.CommandMap] ??
+                currentId(name, "openrho.") ??
                 (name in Definitions || LegacyKeybindTargets.has(name) ? name : undefined)
               if (target === undefined) return text
               const properties = findKeybindProperties(text, name)
@@ -91,6 +93,10 @@ export const run = Effect.fn("cli.config.migrate")(function* (input: {
               }, renamed),
           )
     if (updated === text) return
+
+    // The file as it was is kept beside the rewritten one.
+    if (Object.keys(keybinds ?? {}).some((name) => currentId(name, "openrho.")))
+      yield* fs.copyFile(input.file, `${input.file}.earlier`).pipe(Effect.ignore)
     const updatedErrors: ParseError[] = []
     const info = Option.getOrUndefined(decodeInfo(parse(updated, updatedErrors, { allowTrailingComma: true })))
     if (updatedErrors.length || info === undefined) return

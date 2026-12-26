@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import type { IntegrationInfo, ModelListOutput } from "@opencode/client/promise"
-import { keyProvider, pasteable, trialModels } from "./paste-key-model"
+import type { IntegrationInfo, ModelListOutput } from "@openrho/client/promise"
+import { firstToEnd, keyProvider, pasteable, trialModels } from "./paste-key-model"
 
 const model = (id: string, input: number, more: object = {}) =>
   // SAFETY: only the fields trialModels reads.
@@ -38,6 +38,7 @@ describe("a pasted key", () => {
       connections: [],
       metadata,
     })
+
     expect(
       pasteable([
         row("zebra", [{ type: "key" }]),
@@ -64,4 +65,63 @@ describe("a pasted key", () => {
       ]).map((item) => item.id),
     ).toEqual(["small", "mid", "big"])
   })
+})
+
+describe("trying a new key", () => {
+  const after = <T>(ms: number, value: T) => new Promise<T>((done) => setTimeout(() => done(value), ms))
+
+  test("a silent model does not hold the key: the next one answers beside it, and the silent one is called off", async () => {
+    let calledOff = false
+
+    const outcome = await firstToEnd(
+      ["silent", "quick"],
+      (name, signal) => {
+        if (name === "quick") return after(1, { end: name })
+        signal.addEventListener("abort", () => (calledOff = true))
+
+        return new Promise(() => {})
+      },
+      5,
+    )
+
+    expect(outcome).toEqual({ end: "quick" })
+    expect(calledOff).toBe(true)
+  })
+
+  test("a failure moves on at once, and the last failure is told when nothing answers", async () => {
+    const tried: string[] = []
+
+    const outcome = await firstToEnd(
+      ["a", "b"],
+      async (name) => {
+        tried.push(name)
+        throw new Error(name)
+      },
+      60_000,
+    )
+
+    expect(tried).toEqual(["a", "b"])
+    expect(outcome).toEqual({ failed: new Error("b") })
+  })
+
+  test("the first answer spares the rest", async () => {
+    const tried: string[] = []
+    await firstToEnd(["a", "b"], async (name) => (tried.push(name), { end: name }), 60_000)
+    expect(tried).toEqual(["a"])
+  })
+})
+
+test("a search service is no choice for a model key: there is nothing to try it on", () => {
+  const row = (id: string, source?: string) =>
+    // SAFETY: only the fields pasteable reads.
+    ({
+      id,
+      name: id,
+      methods: [{ type: "key" }],
+      ...(source && { metadata: { source } }),
+    }) as unknown as IntegrationInfo
+
+  expect(pasteable([row("exa", "websearch"), row("openai"), row("files", "mcp")]).map((item) => item.id)).toEqual([
+    "openai",
+  ])
 })

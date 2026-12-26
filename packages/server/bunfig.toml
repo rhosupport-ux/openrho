@@ -1,0 +1,3 @@
+# The same folders of its own as the engine tests: without it a test reads and writes the real data of whoever runs it.
+[test]
+preload = ["../core/test/preload.ts"]

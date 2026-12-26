@@ -7,6 +7,9 @@ const fallbackData = {
   session: {
     get: () => undefined,
     list: () => [],
+    message: {
+      list: () => [],
+    },
     form: {
       reply: async () => {},
       cancel: async () => {},
@@ -76,7 +79,7 @@ export function useServer() {
 
   if (active) return active
 
-  return { ctx: { data: fallbackData, handoff: fallbackHandoff } }
+  return { key: ServerConnection.Key.make("lab"), ctx: { data: fallbackData, handoff: fallbackHandoff } }
 }
 
 export function useData() {

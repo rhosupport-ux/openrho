@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { test } from "node:test"
 
 const requireFromApp = createRequire(new URL("../packages/app/package.json", import.meta.url))
-const skills = new URL("../.opencode/skills/", import.meta.url)
+const skills = new URL("../.openrho/skills/", import.meta.url)
 test("every recipe carries the same living loop and no stay-still advice", async () => {
   const life = (await readFile(new URL("background-design/life.js", skills), "utf8")).trim()
   const names = (await readdir(skills)).filter((name) => name.startsWith("background-"))

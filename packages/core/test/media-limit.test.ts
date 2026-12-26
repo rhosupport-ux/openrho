@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { Media, Message } from "@opencode/ai/effect"
+import { Media, Message } from "@openrho/ai/effect"
 import { Effect } from "effect"
 import { MediaLimit } from "../src/session/media-limit.js"
 import { boundMedia, measureMedia } from "../src/session/model-request.js"
@@ -17,6 +17,7 @@ describe("MediaLimit.parseMediaCountLimit", () => {
         50,
       ],
       ["Total number of images exceeds the maximum allowed of 20.", ["image"], 20],
+      ["Image count 24 exceeds limit 16 per request", ["image"], 16],
       ["too many images: maximum allowed for model gemini-4-neon is 10, got 12", ["image"], 10],
       ["At most 8 image(s) may be provided in one prompt.", ["image"], 8],
       ["[invalid_parameter] Image count exceeds limit: 101 (max: 100)", ["image"], 100],

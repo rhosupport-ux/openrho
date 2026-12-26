@@ -1,10 +1,10 @@
 # Push Notification Format
 
-Status: **Current contract.** Core builds these messages in `packages/core/src/push/watcher.ts`, `packages/core/src/plugin/host.ts` (for plugins) and `sender.ts`. This document is for anyone writing a phone client.
+Status: **Current contract.** Core builds these messages in `packages/core/src/push/watcher.ts`, `packages/core/src/push/agents.ts`, `packages/core/src/plugin/host.ts` (for plugins) and `sender.ts`. This document is for anyone writing a phone client.
 
 ## The Message
 
-A phone registers with `PUT /api/experimental/push/device/:deviceID`. The server then sends each notification through the relay as an encrypted box. Inside the box is one JSON object, the message. The relay never sees it.
+A phone registers with `PUT /api/experimental/push/device/:deviceID`. At home it can choose any lowercase UUID. A phone that the key door let in must use one id, which is the only one it can use from away: the first 32 hex digits of `sha256("OpenRho push id v1\n" + phoneKey + "\n" + computerKey)`, written as a UUID (`pushID` in `packages/core/src/rho/key-door.ts`, both keys as base64url). It should use that id at home too, or it is notified twice. The server then sends each notification through the relay as an encrypted box. Inside the box is one JSON object, the message. The relay never sees it.
 
 The callback URL a phone registers can be on any relay, as long as it is an https URL with no username or password. An app that runs its own relay registers that relay's URL.
 
@@ -13,17 +13,17 @@ Every message has `v` and `type`. A message that shows a notification has this e
 | Key         | Sent                       | Meaning                                                                                                                                                                |
 | ----------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `v`         | always                     | Format version, `1`.                                                                                                                                                   |
-| `type`      | always                     | `permission`, `form`, `turn` or `plugin`. A `clear` has [its own shape](#clear).                                                                                       |
+| `type`      | always                     | `permission`, `form`, `turn`, `plugin`, `agent` or `terminal`. A `clear` has [its own shape](#clear).                                                                  |
 | `id`        | always                     | The notification's name. A later message with the same `id` replaces it, and a `clear` removes it.                                                                     |
 | `time`      | always                     | When the event happened, in ms since the epoch.                                                                                                                        |
 | `sessionID` | when it is about a session | The session to open on tap, and the one bells apply to. The top-level session, except in a `plugin` message.                                                           |
 | `directory` | when it is about a session | The folder that session works in.                                                                                                                                      |
 | `attention` | when it needs the person   | `true`: the notification needs the person, as a permission or a form does; a server plugin may also set or clear it. Phones whose level is `attention` get only these. |
-| `title`     | always                     | A plain title to fall back on. Today the session's title or "OpenCode", unless a plugin set its own.                                                                   |
+| `title`     | always                     | A plain title to fall back on. Today the session's title or "OpenRho", an agent's own title, unless a plugin set its own.                                             |
 | `body`      | always                     | Plain text to fall back on, at most 200 Unicode code points and never empty.                                                                                           |
 | `data`      | always                     | Facts for the app to build its own text from, different for each type.                                                                                                 |
 
-`id` is opaque and unique only within one server, so a phone paired with several servers keeps each server's notifications and clears apart. Today it is a permission, form or session id, or one a plugin picked, but an app only compares it with other `id`s; the ids to reply with and open are in `sessionID` and `data`.
+`id` is opaque and unique only within one server, so a phone paired with several servers keeps each server's notifications and clears apart. Today it is a permission, form or session id, an agent's `<harness>:<externalID>`, or one a plugin picked, but an app only compares it with other `id`s; the ids to reply with and open are in `sessionID` and `data`.
 
 `title` and `body` are always a usable notification on their own. An app shows them when it doesn't understand a message's `type` or `v`. The server's own phrases are English; text it copies, such as a form's question or a provider's error, is in whatever language it was written. A message without `body`, as a `clear` is, is never shown.
 
@@ -167,6 +167,75 @@ A finished turn sends nothing while one of the session's own subagents is still 
 
 Sent by a server plugin. The plugin picks `id`, `body`, `attention` and optionally `title`. `sessionID` is the session it named, which can be a subagent's, and bells are looked up on that exact session. `data` is `{}` unless a server plugin's hook replaced it, and is cut like any other `data` (see [Size](#size)). A phone shows it as its plain `title` and `body`, and the plugin clears it.
 
+## Agent
+
+Sent when an agent the person runs outside OpenRho, in Claude Code, Codex or Grok Build, starts needing the person. The server reads the files those tools keep, every 5 seconds, and only while a phone is registered. It never reads a whole transcript, never answers for the person and puts nothing in the tools' folders.
+
+```json
+{
+  "v": 1,
+  "type": "agent",
+  "id": "claude:8f2c",
+  "time": 1795644290720,
+  "attention": true,
+  "title": "Fix the login bug",
+  "body": "Claude asks for your OK",
+  "data": { "harness": "claude", "reason": "permission", "externalID": "8f2c" }
+}
+```
+
+| Key               | Sent               | Meaning                                                                                                                    |
+| ----------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| `id`              | always             | `<harness>:<externalID>`, the agent's id.                                                                                  |
+| `title`           | always             | The tool's title for the chat, or the person's newest words; the tool's name when it has neither.                           |
+| `body`            | always             | `Claude asks for your OK`, `Codex has a question`, and so on: the tool, then what it needs. |
+| `data.harness`    | always             | `claude`, `codex` or `grok`.                                                                                              |
+| `data.reason`     | when the files say | `permission`, `question` or `sign-in`.                                                                                   |
+| `data.externalID` | always             | The tool's own session id, without the harness prefix.                                                                      |
+
+There is no `sessionID` and no `directory`: the agent is not a chat in OpenRho, so there is nothing here to open. A phone opens that tool's app on tap. Without a session the phone's own default level counts, and a session bell has nothing to say about it.
+
+One message is sent when an agent starts needing the person, or needs them for another reason than before. It is cleared when the agent stops needing the person or is gone. The first look after the server starts only remembers, so a restart does not repeat asks that were already shown.
+
+## Terminal
+
+Sent when one of the person's own terminals (`/api/experimental/terminals`) needs them: its program rang, or it is an agent that waits. Only for terminals they opened or gave a short name, and not while a phone has that terminal open: what still waits when the phone lets go of it is sent then.
+
+```json
+{
+  "v": 1,
+  "type": "terminal",
+  "id": "terminal:tmux:hq:@2",
+  "time": 1795644290720,
+  "attention": true,
+  "title": "claude-a",
+  "body": "Needs you",
+  "data": { "terminal": "tmux:hq:@2" }
+}
+```
+
+`title` is the short name, else the tmux session and window, else the program. `body` is `Needs you`, or an agent's line as in [Agent](#agent). Neither ever holds words from the screen or the title a program set. `data.terminal` is the `key` of the tile: on tap, find it in the list and open it.
+
+An agent that sits in such a terminal is told of here and not as `agent`, so one wait is one message. With two of the same tool in one folder nobody can say which is which; then `agent` is sent, and no `terminal`.
+
+A phone whose Terminals switch is off on the computer, or that came in through the account, gets no `terminal`, and neither does one that left the kind `terminals` out. When an agent in that terminal waits, such a phone gets the `agent` message instead, which says nothing of the terminal; of a bell alone it hears nothing. A phone that left out `other-agents` gets a `terminal` only when its bell rang.
+
+An agent that was already told of as `agent` stays that until its wait is over, also when its terminal gets a name meanwhile.
+
+## Kinds a phone can leave out
+
+A phone's `settings` may carry `off`, a list of the kinds it does not want:
+
+| Kind           | Messages                                 |
+| -------------- | ---------------------------------------- |
+| `needs-you`    | `permission` and `form`                 |
+| `finished`     | a `turn` whose `outcome` is `succeeded`  |
+| `failed`       | a `turn` whose `outcome` is `failed`     |
+| `other-agents` | `agent`                                  |
+| `terminals`    | `terminal`                               |
+
+Without `off` nothing is left out, so a phone saved before this list existed keeps getting everything. The server leaves a kind out for that phone only; other phones still get it. A `clear` still goes to every phone that got the message, whatever it has turned off since. `plugin` messages have no kind and are never left out.
+
 ## Clear
 
 ```json
@@ -206,7 +275,7 @@ A message is at most 2,600 bytes, so its box fits the relay's limit. When it is 
 4. `resources` are kept in order while they fit; the next one is shortened, or left out if even that won't fit, and the rest are left out.
 5. Option `description`s are left out.
 6. A field's `description` is cut from its end.
-7. `data` keeps only its ids (`requestID`, `formID`, `replySessionID`, `messageID`, `idleMessageID`), `kind`, `fieldCount`, `decisions`, `outcome`, `background` and `truncated`, and `directory` is left out. This is the one step that leaves out keys the tables above call always sent.
+7. `data` keeps only its ids (`requestID`, `formID`, `replySessionID`, `messageID`, `idleMessageID`), `kind`, `fieldCount`, `decisions`, `outcome`, `background`, `harness`, `reason`, `externalID` and `truncated`, and `directory` is left out. This is the one step that leaves out keys the tables above call always sent.
 
 Anything shortened ends in "…". A value is never sent as a bare "…": it is left out instead. When anything in `data` is cut or left out, `data.truncated` is `true`; otherwise it isn't sent. The server's choice of excerpt for `text` doesn't set it. Ids, `time`, `title` and `body` are never cut.
 

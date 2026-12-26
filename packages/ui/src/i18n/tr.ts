@@ -240,6 +240,7 @@ export const dict = {
   "ui.tool.shell.timeout": "Komut zaman aşımına uğradı",
   "ui.tool.shell.cancelled": "Komut iptal edildi",
   "ui.message.thought": "Düşünce",
+  "ui.message.thoughtFor": "Düşünce · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "{{model}} modeline geçildi",
   "ui.sessionTurn.retry.attemptLabel": "{{attempt}}'yu deneyin",
   "ui.sessionTurn.retry.attemptRetrying": "{{attempt}} - {{line}}'yu deneyin",

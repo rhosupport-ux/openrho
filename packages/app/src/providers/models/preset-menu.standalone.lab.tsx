@@ -33,7 +33,7 @@ function makeModel(input: {
     api: {
       id: input.id,
       url: `https://api.${input.provider.id}.example/v1`,
-      npm: `@opencode/ai/providers/${input.provider.id}`,
+      npm: `@openrho/ai/providers/${input.provider.id}`,
     },
     name: input.name,
     family: input.family,
@@ -65,9 +65,9 @@ const openai: Provider = { id: "openai", name: "OpenAI" }
 
 const anthropic: Provider = { id: "anthropic", name: "Anthropic" }
 
-const go: Provider = { id: "opencode-go", name: "Personal / OpenCode Go", integrationID: "opencode" }
+const go: Provider = { id: "opencode-go", name: "Personal / Upstream Go", integrationID: "opencode" }
 
-const consoleProvider: Provider = { id: "opencode", name: "Personal / OpenCode API", integrationID: "opencode" }
+const consoleProvider: Provider = { id: "opencode", name: "Personal / OpenRho API", integrationID: "opencode" }
 
 // Other providers a Console workspace serves through the same credits.
 const zai: Provider = { id: "console-z-ai", name: "Personal / Z.AI", integrationID: "opencode" }
@@ -236,7 +236,7 @@ const favoriteModels = [
   }),
 ]
 
-// The speeds each model is served at, as models.dev lists them for OpenCode's models, priced against the standard speed.
+// The speeds each model is served at, as models.dev lists them for OpenRho's models, priced against the standard speed.
 const fast = { id: "fast", faster: true, factor: 2 }
 
 const flex = { id: "flex", faster: false, factor: 0.5 }
@@ -414,7 +414,7 @@ const mixed = {
   ],
 }
 
-// The main case: a Claude plan through Claude Agent and OpenCode Go side by side, presets saved in no particular order.
+// The main case: a Claude plan through Claude Agent and Upstream Go side by side, presets saved in no particular order.
 const agentModels = [
   makeModel({ id: "opus", name: "Claude Opus 5.5", family: "claude-opus", provider: claudeAgent, variants: efforts }),
   makeModel({
@@ -451,7 +451,7 @@ const favorites = {
   recent: ["opencode:claude-fable-5-2", "opencode:claude-opus-5-5", "opencode:gemini-4-neon"],
 }
 
-// OpenCode's models that come at other speeds, beside Claude Agent's Opus with Fast.
+// OpenRho's models that come at other speeds, beside Claude Agent's Opus with Fast.
 const speedModels = [
   ...agentModels,
   makeModel({
@@ -520,7 +520,7 @@ export default {
   id: "app-composer-model-presets",
 }
 
-/** Claude Agent and OpenCode Go, grouped: which provider each preset runs on is never in doubt. Opus offers Fast. */
+/** Claude Agent and Upstream Go, grouped: which provider each preset runs on is never in doubt. Opus offers Fast. */
 export const GoAndClaudeAgent = page(goAndAgent)
 
 /** Every kind of speed: Flex, Fast and Ultrafast on GPT-6.1 Sol, Fast alone on Opus, none on Gemini. */

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, jest, test } from "bun:test"
-import type { OpenCodeClient } from "@opencode/client/promise"
+import type { OpenRhoClient } from "@openrho/client/promise"
 import { CLOSE_TIMEOUT, DISCONNECT_GRACE, JOIN_TIMEOUT } from "./transport-machine"
 import { VoiceFailure, VoiceTransport } from "./transport"
 
@@ -144,7 +144,7 @@ afterEach(() => {
   Object.defineProperty(navigator, "mediaDevices", savedMediaDevices ?? missing)
 })
 
-type Voice = OpenCodeClient["experimental"]["voice"]
+type Voice = Pick<OpenRhoClient["experimental"]["voice"], "models" | "session">
 
 const live = {
   model: "gpt-live-1",
@@ -155,12 +155,12 @@ const live = {
   transports: ["webrtc" as const],
 }
 
-function open(models: Voice["models"] = () => Promise.resolve({ models: [live] })) {
+function open(models: Voice["models"] = () => Promise.resolve({ models: [live] }), muted = false) {
   const session = jest.fn<Voice["session"]>(() => Promise.resolve({ transport: { type: "webrtc", sdp: "v=0 answer" } }))
   const voice: Voice = { models, session }
 
   const dropped = jest.fn()
-  const transport = new VoiceTransport({ voice, event: () => {}, levels: () => {}, dropped })
+  const transport = new VoiceTransport({ voice, muted, event: () => {}, levels: () => {}, dropped })
 
   return { transport, dropped, session, peer: FakePeer.last }
 }
@@ -203,6 +203,19 @@ test("a server without an available GPT-Live model fails the join as unavailable
 
   expect(await failure(result.transport.join({ id: "ses_1" }, ""))).toBe("unavailable")
   expect(result.session).not.toHaveBeenCalled()
+})
+
+// A muted call started again: the line is already up when the microphone arrives, so it must arrive silent.
+test("a muted call puts its microphone on the line silent", async () => {
+  const result = open(undefined, true)
+  void result.transport.join({ id: "ses_1" }, "")
+  await settle()
+  result.peer.channel.receive({ type: "session.started" })
+  const mic = track()
+  microphone.resolve(new FakeMediaStream([mic]))
+  await settle()
+
+  expect(mic.enabled).toBe(false)
 })
 
 test("a microphone granted after End is stopped at once, and the join fails as a connection failure", async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import type { SessionInfo, SessionMessageInfo } from "@opencode/client/promise"
+import type { SessionInfo, SessionMessageInfo } from "@openrho/client/promise"
 import type { ServerApi, ServerRequestOptions } from "@/runtime/server/api"
 import type { Platform } from "@/runtime/platform/platform"
 import { fetchSessionExport, saveSessionExport, sessionExportFilename } from "./export"
@@ -87,7 +87,7 @@ describe("fetchSessionExport", () => {
 
 describe("saveSessionExport", () => {
   test.each([true, false])("writes pretty JSON to the native save dialog and returns %p", async (saved) => {
-    const writes: string[][] = []
+    const writes: (string | Uint8Array)[][] = []
 
     const platform: Pick<Platform, "saveFile"> = {
       saveFile: async (options, content) => {

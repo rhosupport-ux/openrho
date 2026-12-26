@@ -1,4 +1,4 @@
-import type { SessionInfo } from "@opencode/client/promise"
+import type { SessionInfo } from "@openrho/client/promise"
 import { Key } from "@solid-primitives/keyed"
 import {
   children,
@@ -15,21 +15,22 @@ import {
   type JSX,
 } from "solid-js"
 import { createStore } from "solid-js/store"
-import { InlineInput } from "@opencode/ui/inline-input"
-import { Loader } from "@opencode/ui/loader"
-import { ActivityRing } from "@opencode/ui/activity-ring"
-import { Button } from "@opencode/ui/button"
-import { Icon } from "@opencode/ui/icon"
-import { IconButton } from "@opencode/ui/icon-button"
-import { Menu } from "@opencode/ui/menu"
-import { MenuScroll } from "@opencode/ui/menu-scroll"
-import { Tooltip } from "@opencode/ui/tooltip"
+import { InlineInput } from "@openrho/ui/inline-input"
+import { Loader } from "@openrho/ui/loader"
+import { ActivityRing } from "@openrho/ui/activity-ring"
+import { Button } from "@openrho/ui/button"
+import { Icon } from "@openrho/ui/icon"
+import { IconButton } from "@openrho/ui/icon-button"
+import { Menu } from "@openrho/ui/menu"
+import { MenuScroll } from "@openrho/ui/menu-scroll"
+import { Tooltip } from "@openrho/ui/tooltip"
 import { useLanguage } from "@/runtime/i18n/language"
 import { ServerConnection } from "@/runtime/server/registry"
 import { SessionTabAvatarView } from "@/shell/layout/session-tab-avatar"
 import { showToast } from "@/shell/notifications/toast"
 import { sessionLabel } from "@/session/title"
 import { SessionCopyMenu } from "@/session/session-copy-menu"
+import { useCopySessionChat } from "@/session/commands/copy-chat-session"
 import { SessionReadMenuItem } from "@/session/session-read-menu-item"
 import { shouldOpenSessionInBackground } from "./open"
 import { createAltHold } from "./alt-hold"
@@ -720,6 +721,7 @@ function HomeSessionRow(
   const sessionID = () => props.record.session.id
   const menu = () => selectRowMenu(props.rowState, sessionID())
   const editor = () => selectRowEditor(props.rowState, sessionID())
+  const copySessionChat = useCopySessionChat()
 
   const openMenu = (element: HTMLElement, clientX: number, clientY: number) => {
     const bounds = element.getBoundingClientRect()
@@ -938,6 +940,9 @@ function HomeSessionRow(
             <SessionReadMenuItem server={props.server} session={props.record.session} />
             <Menu.Separator />
             <SessionCopyMenu server={props.server} session={props.record.session} />
+            <Menu.Item onSelect={() => void copySessionChat({ server: props.server, sessionID: sessionID() })}>
+              {props.language.t("common.copyChat")}
+            </Menu.Item>
             <Menu.Item
               disabled={props.isExportingSession(props.server, props.record.session)}
               onSelect={() => props.onExportSession(props.server, props.record.session)}

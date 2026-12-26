@@ -1,7 +1,7 @@
-import type { SessionMessageAssistantTool, SessionMessageInfo } from "@opencode/client/promise"
+import type { SessionMessageAssistantTool, SessionMessageInfo } from "@openrho/client/promise"
 import { Option, Schema } from "effect"
 import { currentToolInput, currentToolMetadata } from "../message/current-tool-state"
-import { repeatCountOf } from "./codemode"
+import { repeatCountOf } from "../timeline/codemode"
 import { toolRule } from "./rules"
 
 export type TimelineEventKind = "subagent" | "shell"
@@ -86,6 +86,9 @@ export function noticeEvent(message: SessionMessageInfo): TimelineEvent | undefi
 
   if (source !== "subagent" && source !== "shell") return undefined
   const state = message.metadata?.state
+
+  // Nothing came from it for a while, but it goes on: no outcome yet.
+  if (state === "quiet") return undefined
 
   const item = {
     kind: source,

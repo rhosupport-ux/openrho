@@ -1,8 +1,9 @@
-import { useGlobal, useServerCtx } from "@/runtime/server/runtime"
+import { useGlobal, useServerCtx, type ServerCtx } from "@/runtime/server/runtime"
 import { useLayout } from "@/shell/state/layout"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { isServerFailed } from "@/runtime/server/health-machine"
 import { usePluginServers } from "@/runtime/plugin/servers"
+import { reach } from "@/runtime/server/reach"
 import { createProjectSessionActions } from "@/shell/tabs/project-sessions"
 import { batch, createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js"
 import { pathKey } from "@/workspaces/path-key"
@@ -37,7 +38,7 @@ export function createHomeController() {
           failed: isServerFailed(global.servers.health[key]),
           connected: ctx?.sdk.connection.status() === "connected",
           projectsReady: !!ctx?.sync.project.ready() && servers.projects.forServer(key).legacy() === undefined,
-          usedProjects: (ctx?.projects.used() ?? []).map((project) => ({ id: project.id, worktree: project.worktree })),
+          projects: listedProjects(key, ctx).map((project) => ({ id: project.id, worktree: project.worktree })),
         }
       }),
     }),
@@ -112,8 +113,10 @@ export function createHomeController() {
 
   const focusedServerCtx = useServerCtx(focusedServer)
   const focusedSync = () => focusedServerCtx()?.sync
-  // Home lists the server's projects this client has used.
-  const projects = createMemo(() => focusedServerCtx()?.projects.used() ?? [])
+
+  // Home lists the server's projects this client has used. A computer opened through the account's door has no
+  // folder picker over its disk, so it offers every project it knows instead.
+  const projects = createMemo(() => listedProjects(selection().server, focusedServerCtx()))
 
   const selectedProject = createMemo(() => {
     const directory = selection().directory
@@ -141,7 +144,8 @@ export function createHomeController() {
       list: projects,
       selected: selectedProject,
       newSession: newSessionProject,
-      forServer: (conn: ServerConnection.Any) => global.serverCtx(ServerConnection.key(conn))?.projects.used() ?? [],
+      forServer: (conn: ServerConnection.Any) =>
+        listedProjects(ServerConnection.key(conn), global.serverCtx(ServerConnection.key(conn))),
       select: (conn: ServerConnection.Any, directory: string) =>
         send({ type: "project.toggled", server: ServerConnection.key(conn), directory }),
       add: (conn: ServerConnection.Any, directories: string[]) =>
@@ -160,3 +164,13 @@ export function createHomeController() {
 }
 
 export type HomeController = ReturnType<typeof createHomeController>
+
+/**
+ * The projects Home lists for a server: the ones this client used, or, for a computer opened through the account's
+ * door, every project it knows. A computer has no folder picker over its disk, so its own list is all there is.
+ */
+function listedProjects(key: ServerConnection.Key | undefined, context: ServerCtx | undefined) {
+  if (!context) return []
+
+  return !key || reach(key).worktrees ? context.projects.used() : context.projects.unique()
+}

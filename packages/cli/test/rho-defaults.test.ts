@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import fs from "fs"
 import os from "os"
 import path from "path"
+import { oldConfigNames } from "@openrho/util/legacy-name"
 import { parse } from "jsonc-parser"
 import { RhoDefaults } from "../src/rho-defaults"
 
@@ -15,12 +16,12 @@ describe("rho defaults", () => {
 
     RhoDefaults.seed(directory)
 
-    const config = parse(fs.readFileSync(path.join(directory, "opencode.jsonc"), "utf8"))
-    expect(config.plugins).toEqual(["-opencode.provider.opencode"])
+    const config = parse(fs.readFileSync(path.join(directory, "openrho.jsonc"), "utf8"))
+    expect(config.plugins).toEqual(["-openrho.provider.openrho"])
   })
 
   test("leaves a folder that already has a config alone", () => {
-    for (const name of ["opencode.json", "opencode.jsonc"]) {
+    for (const name of [...oldConfigNames, "openrho.json", "openrho.jsonc"]) {
       const directory = folder()
       fs.writeFileSync(path.join(directory, name), "{}")
 

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { decodePrices, modelPage, readPrices } from "./model-prices"
+import { decodePrices, modelPage, readPrices, soldCount } from "./model-prices"
 
 const row = {
   id: "google/gemma-3-4b-it",
@@ -20,13 +20,35 @@ describe("the public price list", () => {
     ])
   })
 
+  test("a model that only comes with a plan says so, and every other one says nothing", () => {
+    expect(decodePrices({ models: [row, { ...row, planOnly: true }] }).models.map((item) => item.planOnly)).toEqual([
+      undefined,
+      true,
+    ])
+  })
+
   test("an answer that is not the list is a failure, never an empty list", async () => {
     // SAFETY: readPrices calls the fetch it is given with a URL and options only.
     const answer = (body: unknown, status = 200) =>
       (async () => Response.json(body, { status })) as unknown as typeof fetch
+
     expect(await readPrices(answer({ models: [row] }))).toHaveLength(1)
     await expect(readPrices(answer({ error: "unauthorized" }, 401))).rejects.toThrow("401")
     await expect(readPrices(answer({ error: "nope" }))).rejects.toThrow()
+  })
+
+  test("asks for the plan models too: the cloud lists them only to a reader that says it can call them", async () => {
+    const asked: string[] = []
+    await readPrices(
+      Object.assign(async (url: string | URL | Request) => (asked.push(String(url)), Response.json({ models: [] })), {
+        preconnect: fetch.preconnect,
+      }),
+    )
+    expect(asked).toEqual(["https://api.rhobear.ai/v1/models/prices?protocols=responses"])
+  })
+
+  test("a model that only comes with a plan is not counted as sold", () => {
+    expect(soldCount([{ planOnly: true }, { planOnly: false }, {}])).toBe(2)
   })
 
   test("a model's page keeps the maker's prefix", () => {

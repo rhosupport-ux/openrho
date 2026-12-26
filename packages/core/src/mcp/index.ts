@@ -1,11 +1,12 @@
 export * as Mcp from "./index.js"
 
-import { Mcp } from "@opencode/schema/mcp"
-import { McpEvent } from "@opencode/schema/mcp-event"
-import { ephemeral } from "@opencode/schema/event"
-import type { Session } from "@opencode/schema/session"
+import { Mcp } from "@openrho/schema/mcp"
+import { McpEvent } from "@openrho/schema/mcp-event"
+import { ephemeral } from "@openrho/schema/event"
+import type { Session } from "@openrho/schema/session"
 import type { Transport } from "@modelcontextprotocol/client"
 import { createHash } from "node:crypto"
+import path from "node:path"
 import { isDeepStrictEqual } from "node:util"
 import {
   Cause,
@@ -30,8 +31,8 @@ import {
   Types,
 } from "effect"
 import { FetchHttpClient } from "effect/http"
-import { makeLocationNode } from "@opencode/util/effect/app-node"
-import { httpFetch } from "@opencode/util/effect/app-node-platform"
+import { makeLocationNode } from "@openrho/util/effect/app-node"
+import { httpFetch } from "@openrho/util/effect/app-node-platform"
 import { Credential } from "../credential.js"
 import { Bus } from "../bus.js"
 import { Environment } from "../environment/index.js"
@@ -39,12 +40,13 @@ import { Flag } from "../flag.js"
 import { Form } from "../form.js"
 import { Identity } from "../identity.js"
 import { Integration } from "../integration.js"
+import { RhoConnector } from "../rho/connector.js"
 import { KV } from "../kv.js"
 import { KeyedMutex } from "../effect/keyed-mutex.js"
 import { Location } from "../location.js"
-import { Hash } from "@opencode/util/hash"
-import { isRecord } from "@opencode/util/record"
-import { waitForAbort } from "@opencode/util/process"
+import { Hash } from "@openrho/util/hash"
+import { isRecord } from "@openrho/util/record"
+import { waitForAbort } from "@openrho/util/process"
 import { State } from "../state.js"
 import type { McpClient } from "./client.js"
 import { EventStreamRejectedError, EventStreamTerminatedError, reopen } from "./event-stream.js"
@@ -66,13 +68,20 @@ export const Status = Mcp.Status
 export type Status = Mcp.Status
 export type ServerInfo = Mcp.Server
 
+/** How a call would find the RHOBEAR account's own connector, when the person has added it. */
+export interface AccountState {
+  readonly server: ServerName
+  /** `ready`: a call can reach it; `off`: switched off; `sign-in`: waiting for the person; `away`: failed for now. */
+  readonly state: "ready" | "off" | "sign-in" | "away"
+}
+
 export interface ServerInstructions {
   readonly server: ServerName
   readonly instructions: string
 }
 
 /** Checked MCP tool definition tagged with the server that owns it. */
-export type Tool = McpClient.Tool & { readonly server: ServerName; readonly codemode?: boolean }
+export type Tool = McpClient.Tool & { readonly server: ServerName; readonly codemode?: boolean; readonly url?: string }
 export type ToolResultContent = McpClient.CallToolContent
 export type ToolResult = McpClient.CallToolResult
 export type Prompt = McpClient.Prompt & { readonly server: ServerName }
@@ -108,12 +117,22 @@ export class ToolCallError extends Schema.TaggedError<ToolCallError>()("MCP.Tool
   message: Schema.String,
 }) {}
 
+/** Where a local server belongs whichever folder uses it: the person's home folder, or a project's. */
+export interface Place {
+  readonly directory: string
+  readonly project: boolean
+}
+
 type ServerEntry = {
   readonly config: Mcp.ServerConfig
   readonly target: Result.Result<McpTarget.Target, McpError.InvalidConfigError>
   phase: McpLifecycle.Phase
   readonly startup: Latch.Latch
   readonly connection: McpConnection.Connection
+  // When it was last asked for something.
+  usedAt: number
+  // What it lists beside its tools, once asked for that.
+  offers?: McpResilience.Offers
   // The connection's tool list tagged for this server, rebuilt only when the connection lists again.
   tagged?: { readonly source: ReadonlyArray<McpClient.Tool>; readonly tools: ReadonlyArray<Tool> }
   // Set when a remote server is registered as an OAuth integration; the credential lives in the global store, under
@@ -121,6 +140,7 @@ type ServerEntry = {
   integrationID?: Integration.ID
   // The identity whose token this server is sent instead of its own OAuth, while the identities flag is on.
   readonly identity?: string
+  readonly place: Place | undefined
   // The credential that authenticated this connection (null for anonymous, undefined before first selection).
   credentialID?: string | null
   registration?: State.Registration
@@ -155,6 +175,12 @@ const advance = (entry: ServerEntry, transition: McpLifecycle.Transition) => {
 const status = (entry: ServerEntry): Status =>
   entry.phase._tag === "Idle" && entry.connection.client ? { status: "connected" } : McpLifecycle.offline(entry.phase)
 
+/** A server a call can reach now: connected, starting, or failed with its tools kept and a retry. */
+const reachable = (entry: ServerEntry) =>
+  status(entry).status === "connected" ||
+  McpLifecycle.starting(entry.phase) !== undefined ||
+  (McpLifecycle.retained(entry.phase) !== undefined && McpLifecycle.retry(entry.phase) !== undefined)
+
 // A client-hosted MCP server attached over a connection the client opened. Internal: never listed,
 // never reconciled against config, and removed entirely once its scope or connection closes.
 // Connections attached under one name stack; the most recent live one serves the name's tools.
@@ -170,10 +196,16 @@ const STARTUP_GRACE_MS = 2_000
 // Bounds re-listing the tools of an attached connection that takes over the top of its stack.
 const FALLBACK_LIST_TIMEOUT = "5 seconds"
 
-// MCP elicitations are Location-scoped, not Session-scoped: the server cannot attribute them to a
-// persisted session row, so their forms are owned by this opaque sentinel session identifier.
+// A form asked by a chat's tool call belongs to that chat. One asked outside a call, or by a legacy server while
+// several chats use it, belongs to no session: this sentinel owns it, for every chat of the Location to show.
 const GLOBAL_ELICITATION_SESSION_ID = "global"
 const URL_ELICITATION_FIELD_KEY = "elicitation"
+
+/** The tool call a server's request for input comes from. */
+interface Caller {
+  readonly sessionID: Session.ID | undefined
+  readonly tool: string
+}
 
 const changes = {
   tools: McpEvent.ToolsChanged,
@@ -196,16 +228,36 @@ type Data = Map<ServerName, Types.DeepMutable<Mcp.ServerConfig>>
 export type Editor = {
   list: () => readonly [ServerName, Types.DeepMutable<Mcp.ServerConfig>][]
   get: (server: ServerName | string) => Types.DeepMutable<Mcp.ServerConfig> | undefined
-  set: (server: ServerName | string, config: Mcp.ServerConfig) => void
+  /**
+   * `own`: the person added this server themselves, so it may use the account they are signed in to. `place`: where a
+   * local server belongs, whichever folder uses it, so that one process serves them all.
+   */
+  set: (
+    server: ServerName | string,
+    config: Mcp.ServerConfig,
+    options?: { readonly own?: boolean; readonly place?: Place },
+  ) => void
   update: (server: ServerName | string, update: (config: Types.DeepMutable<Mcp.ServerConfig>) => void) => void
   remove: (server: ServerName | string) => void
 }
 
 const cloneConfig = (config: Mcp.ServerConfig) => structuredClone(config) as Types.DeepMutable<Mcp.ServerConfig>
 
+export type Probed =
+  | { readonly type: "works"; readonly tools: readonly string[] }
+  | { readonly type: "sign-in" }
+  | { readonly type: "failed"; readonly message: string }
+
+const PROBE_TIMEOUT = "40 seconds"
+
 export interface Interface extends State.Transformable<Editor> {
   readonly servers: () => Effect.Effect<ServerInfo[]>
   readonly add: (server: ServerName | string, config: Mcp.ServerConfig) => Effect.Effect<void>
+  /**
+   * Connects once to a server nobody has added, to say whether it would work: its tools' names. Nothing is kept and no
+   * chat sees it. Bounded, as a person waits for the answer.
+   */
+  readonly probe: (config: Mcp.ServerConfig) => Effect.Effect<Probed>
   readonly connect: (server: ServerName | string) => Effect.Effect<void, NotFoundError>
   readonly disconnect: (server: ServerName | string) => Effect.Effect<void, NotFoundError>
   readonly remove: (server: ServerName | string) => Effect.Effect<void, NotFoundError>
@@ -217,6 +269,16 @@ export interface Interface extends State.Transformable<Editor> {
   readonly attach: (name: string, transport: Transport) => Effect.Effect<void, McpClient.ConnectError, Scope.Scope>
   readonly tools: () => Effect.Effect<Tool[]>
   /**
+   * The RHOBEAR account's own connector, by its address and not by its name, when a call can reach it: connected,
+   * starting, or failed with its tools kept and a retry.
+   */
+  readonly account: () => Effect.Effect<ServerName | undefined>
+  /**
+   * The same connector, with how a call would find it: ready, switched off, waiting for sign-in, or away. Undefined
+   * when the person has not added it, so a picture's way out can say add, turn on, sign in, or check.
+   */
+  readonly accountState: () => Effect.Effect<AccountState | undefined>
+  /**
    * Waits for servers that are still connecting, each until it settles or until its startup grace
    * window ends. Servers past their window never wait.
    */
@@ -226,6 +288,8 @@ export interface Interface extends State.Transformable<Editor> {
     readonly name: string
     readonly args?: Record<string, unknown>
     readonly sessionID?: Session.ID
+    /** The prompt behind this call was typed at the computer (rho/asked). */
+    readonly atTheComputer?: boolean
   }) => Effect.Effect<ToolResult, NotFoundError | ToolCallError>
   readonly instructions: () => Effect.Effect<ServerInstructions[]>
   readonly prompts: () => Effect.Effect<Prompt[]>
@@ -291,9 +355,18 @@ export interface Interface extends State.Transformable<Editor> {
   readonly unsubscribe: (id: string) => Effect.Effect<void>
   /** Experimental: every subscription, with its status. */
   readonly subscriptions: () => Effect.Effect<ReadonlyArray<Subscription>>
+  /** The local servers whose program runs now, and whether one of them must stay. */
+  readonly running: () => Effect.Effect<
+    readonly { readonly name: ServerName; readonly usedAt: number; readonly needed: boolean }[]
+  >
+  /**
+   * Stops a local server that nobody uses until its next use. False when it is needed after all, or when its program
+   * goes on for another Location.
+   */
+  readonly rest: (server: ServerName) => Effect.Effect<boolean>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/MCP") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/MCP") {}
 
 /**
  * Why `subscribe` cannot follow a server's events.
@@ -447,6 +520,7 @@ export const layer = (options?: Options) =>
       const integration = yield* Integration.Service
       const credentials = yield* Credential.Service
       const identities = yield* Identity.Service
+      const connector = yield* RhoConnector.Service
       const flags = yield* Flag.Service
       const fetch = yield* FetchHttpClient.Fetch
       const pool = yield* McpPool.Service
@@ -464,6 +538,9 @@ export const layer = (options?: Options) =>
       fork(pool.maintenance)
 
       const entries = new Map<ServerName, ServerEntry>()
+      // The servers the person added themselves, as the config in use says.
+      const own = new Set<ServerName>()
+      const places = new Map<ServerName, Place>()
       const attached = new Map<ServerName, AttachedEntry[]>()
       // Serializes lifecycle operations per server. Anything taking this lock from a connection
       // callback must stay forked: lifecycle operations close scopes while holding it, firing onClose.
@@ -650,14 +727,36 @@ export const layer = (options?: Options) =>
         if (McpLifecycle.retry(entry.phase)) yield* transition(revive(entry).pipe(locks.withLock(name)))
         else if (McpLifecycle.needsAuth(entry.phase))
           yield* transition(reauthenticate(name, entry).pipe(locks.withLock(name)))
+        // A server that is just being replaced by one of this Location's own holds the lock until it is there.
+        else if (McpLifecycle.offline(entry.phase).status === "pending") yield* Effect.void.pipe(locks.withLock(name))
+        else if (McpLifecycle.asleep(entry.phase))
+          yield* transition(
+            Effect.suspend(() => (McpLifecycle.asleep(entry.phase) ? entry.connection.start : Effect.void)).pipe(
+              locks.withLock(name),
+            ),
+          )
       })
 
       const connected = Effect.fnUntraced(function* (name: ServerName) {
         const entry = yield* requireServer(name)
         yield* entry.startup.await
+        // Before the wait for it, so that it does not stop in the moment it is asked.
+        entry.usedAt = yield* Clock.currentTimeMillis
         yield* ensureReady(name, entry)
         return { entry, client: entry.connection.client }
       })
+
+      // Our own connector, added by the person and with no sign-in of its own, uses the RHOBEAR account's.
+      const usesAccount = (name: ServerName, entry: ServerEntry) => {
+        const target = entry.identity || !own.has(name) ? undefined : remoteTarget(entry)
+
+        return (
+          !!target &&
+          target.config.oauth === undefined &&
+          target.config.headers === undefined &&
+          connector.reaches(target.config.url)
+        )
+      }
 
       // The credential one start connects with: the integration's latest, or none. Read it once per start and
       // pass the result along, so anything keyed on it and the provider it builds agree on the account. If another
@@ -666,7 +765,8 @@ export const layer = (options?: Options) =>
         const owner = credentialsOf(entry)
         if (entry.config.type !== "remote" || !owner) return undefined
         const rows = yield* credentials.list(owner)
-        const credential = rows.at(-1)
+        const credential =
+          rows.at(-1) ?? (usesAccount(name, entry) ? (yield* credentials.list(RhoConnector.ACCOUNT)).at(-1) : undefined)
         const selected = credential?.id ?? null
         const previous = entry.credentialID
         entry.credentialID = selected
@@ -683,6 +783,8 @@ export const layer = (options?: Options) =>
         const target = remoteTarget(entry)
         if (!target || (!entry.integrationID && !entry.identity)) return undefined
         const { McpOAuth } = yield* Effect.promise(() => import("./oauth.js"))
+        if (credential?.integrationID === RhoConnector.ACCOUNT)
+          return McpOAuth.accountProvider({ url: target.config.url, token: connector.token })
         if (entry.identity)
           return yield* McpOAuth.identityProvider({ server: name, identity: entry.identity, identities })
         return yield* McpOAuth.connectProvider({ server: name, target, credential }).pipe(
@@ -725,7 +827,7 @@ export const layer = (options?: Options) =>
           })
         if (entry.config.type !== "local") return [key()]
         const configuredCwd = entry.config.cwd
-        const cwd = yield* Effect.promise(() => resolveCwd(location.directory, configuredCwd))
+        const cwd = yield* Effect.promise(() => resolveCwd(entry.place?.directory ?? location.directory, configuredCwd))
         return [key(cwd), key()]
       })
 
@@ -733,14 +835,20 @@ export const layer = (options?: Options) =>
       const readSaved = Effect.fnUntraced(function* (name: ServerName, entry: ServerEntry) {
         if (entry.config.disabled || entry.identity) return undefined
         const credential = yield* selectCredential(name, entry, false)
-        for (const key of yield* savedKeys(entry, credential?.id)) {
+        const keys = yield* savedKeys(entry, credential?.id)
+        for (const key of keys) {
           const saved = Option.getOrUndefined(McpResilience.decodeSaved(yield* kv.get(key)))
           if (!saved) continue
           // Saved skills are checked with the SDK's skill schema, so the SDK loads only when there are some to use.
-          if (!skills || saved.skills.length === 0)
-            return { tools: saved.tools, instructions: saved.instructions, skills: [] }
+          const listed = {
+            tools: saved.tools,
+            instructions: saved.instructions,
+            // A listing made in another directory may differ here, so it does not stand in for the server.
+            offers: key === keys[0] ? saved.offers : undefined,
+          }
+          if (!skills || saved.skills.length === 0) return { ...listed, skills: [] }
           const { McpClient } = yield* Effect.promise(() => import("./client.js"))
-          return { tools: saved.tools, instructions: saved.instructions, skills: McpClient.decodeSkills(saved.skills) }
+          return { ...listed, skills: McpClient.decodeSkills(saved.skills) }
         }
         return undefined
       })
@@ -748,6 +856,96 @@ export const layer = (options?: Options) =>
       const load = Effect.fnUntraced(function* (name: ServerName, entry: ServerEntry) {
         const saved = yield* readSaved(name, entry)
         if (saved && advance(entry, { _tag: "Retain", retained: saved })) yield* retainedChanged(name)
+      })
+
+      // How long a server may run unused, or undefined for one that stays: a remote one is no process of ours.
+      const idleFor = (entry: ServerEntry) => {
+        if (entry.config.type !== "local" || entry.config.timeout?.idle === 0) return undefined
+        if (entry.config.timeout?.idle !== undefined) return entry.config.timeout.idle
+        return McpPool.holds(entry.connection.tools ?? []) ? McpResilience.IDLE_HOLDING_MS : McpResilience.IDLE_MS
+      }
+
+      // A server whose listing is known does not start because its directory was opened, but when it is used.
+      const begin = Effect.fnUntraced(function* (name: ServerName, entry: ServerEntry) {
+        const saved = McpLifecycle.retained(entry.phase)
+        if (!saved || !McpResilience.wakeable(saved) || idleFor(entry) === undefined)
+          return yield* entry.connection.start
+        advance(entry, { _tag: "Sleep", retained: saved })
+        yield* entry.startup.open
+        yield* bus.publish(McpEvent.StatusChanged, { server: name })
+      })
+
+      // Runs under the server lock. Its tools stay, and the next use starts it.
+      const nap = Effect.fnUntraced(function* (name: ServerName, entry: ServerEntry, retained: McpResilience.Retained) {
+        advance(entry, { _tag: "Sleep", retained })
+        yield* Effect.logInfo("mcp server stopped until it is used", { server: name })
+        yield* entry.connection.stop
+      })
+
+      // Whoever listens to a server's events uses it without asking it for anything, and a page or a project it keeps
+      // open would be lost.
+      const needed = (name: ServerName, entry: ServerEntry) =>
+        entry.connection.client?.events !== undefined ||
+        idleFor(entry) === undefined ||
+        McpPool.holds(entry.connection.tools ?? []) !== undefined ||
+        calls.has(name)
+
+      // Stops a server nobody has used for a while. Its tools stay, and the next use starts it.
+      const doze = Effect.fnUntraced(function* (name: ServerName, entry: ServerEntry) {
+        const client = entry.connection.client
+        const limit = idleFor(entry)
+        // Whoever listens to a server's events uses it without asking it for anything.
+        if (!client || client.events || limit === undefined) return
+        while (true) {
+          const now = yield* Clock.currentTimeMillis
+          yield* Effect.sleep(calls.has(name) ? limit : Math.max(entry.usedAt + limit - now, 1))
+          if (entry.connection.client !== client) return
+          const stopped = yield* Effect.gen(function* () {
+            if (entry.connection.client !== client) return true
+            const idle = (yield* Clock.currentTimeMillis) - entry.usedAt >= limit
+            const retained = snapshotOf(entry)
+            if (!idle || calls.has(name) || !retained) return false
+            if (!McpResilience.wakeable(retained)) {
+              // One that lists nothing yet, before a sign-in for example, would never be asked again. Looked at later.
+              if (retained.offers) entry.usedAt = yield* Clock.currentTimeMillis
+              return false
+            }
+            yield* nap(name, entry, retained)
+            return true
+          }).pipe(locks.withLock(name))
+          if (stopped) return
+          if (entry.offers) continue
+          // It did not say what it offers beside its tools. Asked once more, silence counts as nothing.
+          yield* learn(name, entry, { prompts: [], resources: [], templates: [] })
+        }
+      })
+
+      // Asks a local server what it lists beside its tools, so that it can stop and still show it.
+      const learn = Effect.fnUntraced(function* (
+        name: ServerName,
+        entry: ServerEntry,
+        otherwise?: McpResilience.Offers,
+      ) {
+        const client = entry.connection.client
+        // One that offers events is listened to, so it does not stop and has nothing to remember.
+        if (!client || client.events || entry.config.type !== "local") return
+        const offers = yield* Effect.all(
+          { prompts: client.prompts(), catalog: McpConnection.readCatalog(client) },
+          { concurrency: "unbounded" },
+        ).pipe(
+          Effect.map((listed) => ({
+            prompts: listed.prompts,
+            resources: listed.catalog.resources,
+            templates: listed.catalog.templates,
+          })),
+          // One slow answer does not take away what is known.
+          Effect.orElseSucceed(() => entry.offers ?? McpLifecycle.retained(entry.phase)?.offers ?? otherwise),
+        )
+        yield* Effect.suspend(() => {
+          if (entry.connection.client !== client || !offers) return Effect.void
+          entry.offers = offers
+          return save(entry)
+        }).pipe(locks.withLock(name))
       })
 
       // Capture the listing and its credential identity before writing, so a later reconnect cannot save one
@@ -760,6 +958,7 @@ export const layer = (options?: Options) =>
           tools,
           instructions: entry.connection.client?.instructions,
           skills: entry.connection.skills ?? McpLifecycle.retained(entry.phase)?.skills ?? [],
+          offers: entry.offers,
         })
         const keys = yield* savedKeys(entry, entry.credentialID ?? undefined)
         // Connection callbacks are ordered. Awaiting both writes keeps a later skills/tools change from overtaking them.
@@ -778,7 +977,7 @@ export const layer = (options?: Options) =>
           ? snapshot.instructions
           : (entry.connection.client?.instructions ?? kept?.instructions)
         const skills = (snapshot ? snapshot.skills : entry.connection.skills) ?? kept?.skills ?? []
-        return tools ? { tools, instructions, skills } : undefined
+        return tools ? { tools, instructions, skills, offers: entry.offers ?? kept?.offers } : undefined
       }
 
       const fail = (
@@ -821,74 +1020,111 @@ export const layer = (options?: Options) =>
         yield* bus.publish(McpEvent.StatusChanged, { server: name })
       })
 
-      const elicitation: McpClient.ElicitationHandler = {
-        create: (input: {
-          readonly server: string
-          readonly params: McpClient.ElicitationParams
-          readonly signal: AbortSignal
-        }) =>
-          Effect.gen(function* () {
-            if (input.params.mode === "url") {
-              const formID = Form.ID.create()
-              // Legacy only: 2026-07-28 has no elicitationId and no completion notification, so the form
-              // settles when the user confirms and the SDK retries the tool call itself.
-              const elicitationID = input.params.elicitationId
-              const key = elicitationID === undefined ? undefined : input.server + "\u0000" + elicitationID
-              if (key) urlElicitations.set(key, formID)
-              return yield* forms
-                .ask({
-                  id: formID,
-                  sessionID: GLOBAL_ELICITATION_SESSION_ID,
-                  title: `${input.server} is requesting input`,
-                  metadata: {
-                    kind: "mcp-elicitation",
-                    server: input.server,
-                    ...(elicitationID === undefined ? {} : { elicitationID }),
-                    message: input.params.message,
-                  },
-                  fields: [{ key: URL_ELICITATION_FIELD_KEY, type: "external", url: input.params.url }],
-                })
-                .pipe(
-                  Effect.raceFirst(waitForAbort(input.signal)),
-                  Effect.ensuring(Effect.sync(() => key && urlElicitations.delete(key))),
-                  Effect.map(
-                    (state): McpClient.ElicitationResult => ({
-                      action: state.status === "answered" ? "accept" : "cancel",
-                    }),
-                  ),
-                )
-            }
-            const params = input.params
-            const [field, ...fields] = Object.entries(params.requestedSchema.properties).map(([key, property]) =>
-              toElicitationField(key, property, params.requestedSchema.required?.includes(key) === true),
-            )
-            if (!field) return { action: "accept" as const, content: {} }
+      // The tool calls now running on each server, so a form can stand in the chat whose call asks for it.
+      const calls = new Map<string, Set<Caller>>()
+      const clock = yield* Clock.Clock
+
+      const during = <A, E, R>(server: string, caller: Caller, effect: Effect.Effect<A, E, R>) =>
+        Effect.suspend(() => {
+          const running = calls.get(server) ?? new Set()
+          calls.set(server, running.add(caller))
+          return effect.pipe(
+            Effect.ensuring(
+              Effect.sync(() => {
+                running.delete(caller)
+                const entry = entries.get(ServerName.make(server))
+                if (entry) entry.usedAt = clock.currentTimeMillisUnsafe()
+                if (running.size === 0 && calls.get(server) === running) calls.delete(server)
+              }),
+            ),
+          )
+        })
+
+      // A legacy server does not say which call asks. What all its running calls share is certain; the rest stays unsaid.
+      const likely = (server: string): Partial<Caller> => {
+        const [one, ...others] = calls.get(server) ?? []
+        if (!one) return {}
+        return {
+          sessionID: others.every((other) => other.sessionID === one.sessionID) ? one.sessionID : undefined,
+          tool: others.every((other) => other.sessionID === one.sessionID && other.tool === one.tool)
+            ? one.tool
+            : undefined,
+        }
+      }
+
+      const ask = (
+        input: Parameters<McpClient.ElicitationHandler["create"]>[0],
+        caller: Partial<Caller> = likely(input.server),
+      ) =>
+        Effect.gen(function* () {
+          const place = {
+            sessionID: caller.sessionID ?? GLOBAL_ELICITATION_SESSION_ID,
+            title: `${input.server} is requesting input${caller.tool === undefined ? "" : ` for ${caller.tool}`}`,
+          }
+          const asker = caller.tool === undefined ? {} : { asker: caller.tool }
+          if (input.params.mode === "url") {
+            const formID = Form.ID.create()
+            // Legacy only: 2026-07-28 has no elicitationId and no completion notification, so the form
+            // settles when the user confirms and the SDK retries the tool call itself.
+            const elicitationID = input.params.elicitationId
+            const key = elicitationID === undefined ? undefined : input.server + "\u0000" + elicitationID
+            if (key) urlElicitations.set(key, formID)
             return yield* forms
               .ask({
-                sessionID: GLOBAL_ELICITATION_SESSION_ID,
-                title: `${input.server} is requesting input`,
-                metadata: { kind: "mcp-elicitation", server: input.server, message: params.message },
-                fields: [field, ...fields],
+                id: formID,
+                ...place,
+                metadata: {
+                  kind: "mcp-elicitation",
+                  server: input.server,
+                  ...asker,
+                  ...(elicitationID === undefined ? {} : { elicitationID }),
+                  message: input.params.message,
+                },
+                fields: [{ key: URL_ELICITATION_FIELD_KEY, type: "external", url: input.params.url }],
               })
               .pipe(
                 Effect.raceFirst(waitForAbort(input.signal)),
-                Effect.map((state): McpClient.ElicitationResult => {
-                  if (state.status !== "answered") return { action: "cancel" }
-                  return {
-                    action: "accept",
-                    content: Object.fromEntries(
-                      Object.entries(state.answer).map(
-                        ([key, value]): [string, NonNullable<McpClient.ElicitationResult["content"]>[string]] =>
-                          typeof value === "object" ? [key, Array.from(value)] : [key, value],
-                      ),
-                    ),
-                  }
-                }),
+                Effect.ensuring(Effect.sync(() => key && urlElicitations.delete(key))),
+                Effect.map(
+                  (state): McpClient.ElicitationResult => ({
+                    action: state.status === "answered" ? "accept" : "cancel",
+                  }),
+                ),
               )
-          }).pipe(
-            // A shared connection runs its handlers outside this Location; forms must still belong to it.
-            Effect.provideService(Location.Service, location),
-          ),
+          }
+          const params = input.params
+          const [field, ...fields] = Object.entries(params.requestedSchema.properties).map(([key, property]) =>
+            toElicitationField(key, property, params.requestedSchema.required?.includes(key) === true),
+          )
+          if (!field) return { action: "accept" as const, content: {} }
+          return yield* forms
+            .ask({
+              ...place,
+              metadata: { kind: "mcp-elicitation", server: input.server, ...asker, message: params.message },
+              fields: [field, ...fields],
+            })
+            .pipe(
+              Effect.raceFirst(waitForAbort(input.signal)),
+              Effect.map((state): McpClient.ElicitationResult => {
+                if (state.status !== "answered") return { action: "cancel" }
+                return {
+                  action: "accept",
+                  content: Object.fromEntries(
+                    Object.entries(state.answer).map(
+                      ([key, value]): [string, NonNullable<McpClient.ElicitationResult["content"]>[string]] =>
+                        typeof value === "object" ? [key, Array.from(value)] : [key, value],
+                    ),
+                  ),
+                }
+              }),
+            )
+        }).pipe(
+          // A shared connection runs its handlers outside this Location; forms must still belong to it.
+          Effect.provideService(Location.Service, location),
+        )
+
+      const elicitation: McpClient.ElicitationHandler = {
+        create: (input) => ask(input),
         complete: (input: { readonly server: string; readonly elicitationID: string }) =>
           Effect.gen(function* () {
             const formID = urlElicitations.get(input.server + "\u0000" + input.elicitationID)
@@ -901,15 +1137,29 @@ export const layer = (options?: Options) =>
       const identityOf = (config: Mcp.ServerConfig | undefined) =>
         config?.type === "remote" && config.identity && flags.current().identities.enabled ? config.identity : undefined
 
+      // Why a local server has no place of its own, and so runs once in each directory.
+      const placeless = (name: ServerName, config: Mcp.LocalConfig) => {
+        if (config.pool === false) return "its settings turn sharing off"
+        if (environment.local !== true) return "it does not run on this computer"
+        // A relative `cwd` names a folder in each project.
+        if (config.cwd && !path.isAbsolute(config.cwd) && !config.cwd.startsWith("~")) return "its cwd is relative"
+        if (!places.has(name)) return "it comes from no settings file"
+      }
+
+      const placeOf = (name: ServerName, config: Mcp.ServerConfig) =>
+        config.type !== "local" || placeless(name, config) ? undefined : places.get(name)
+
       const makeEntry = (name: ServerName, config: Mcp.ServerConfig, started: number): ServerEntry => {
         const identity = identityOf(config)
-        // Remote servers share unless they opt out. Local servers run on this Location's execution plane, so
-        // only Locations on the host share them, and only when they opt in. A server that uses an identity is never
-        // shared: the same identity name can stand for another account elsewhere.
+        const place = placeOf(name, config)
+        // Servers share unless they opt out. Local servers run on this Location's execution plane, so only Locations
+        // on the host share them, and only where they belong to one place or ask for it. A server that uses an identity
+        // is never shared: the same identity name can stand for another account elsewhere.
         const pooled =
           identity === undefined &&
-          config.protocol !== "legacy" &&
-          (config.type === "remote" ? config.pool !== false : config.pool === true && environment.local === true)
+          (config.type === "remote"
+            ? config.pool !== false && config.protocol !== "legacy"
+            : environment.local === true && (config.pool ?? place !== undefined))
         const base: Omit<McpConnection.Input, "endpointLoads" | "shared" | "spec"> = {
           authProvider: Effect.suspend(() =>
             selectCredential(name, entry).pipe(
@@ -944,11 +1194,19 @@ export const layer = (options?: Options) =>
               })
               yield* save(entry)
               yield* Effect.logInfo("mcp connected", { server: name, tools: entry.connection.tools?.length })
+              if (config.type === "local" && !place)
+                yield* Effect.logDebug("mcp server runs once per directory", {
+                  server: name,
+                  reason: placeless(name, config),
+                })
               // Announce every list a consumer may read, since each reads them only on these events. A
               // connection another Location already holds has loaded its prompts, and no later change
               // would tell this one; prompts still loading read empty now and announce themselves later.
               for (const kind of McpConnection.KINDS) yield* bus.publish(changes[kind], { server: name })
               yield* bus.publish(McpEvent.StatusChanged, { server: name })
+              entry.usedAt = yield* Clock.currentTimeMillis
+              fork(learn(name, entry))
+              fork(doze(name, entry))
             }),
             failed: (failure, refusal) =>
               Effect.gen(function* () {
@@ -985,6 +1243,7 @@ export const layer = (options?: Options) =>
               return entry.startup.open
             }),
             closed: (failure, snapshot) => drop(name, entry, failure, snapshot),
+            apart: Effect.suspend(() => restart(entry)),
             // The connection performs the recovery itself, which is important when a pool owns that connection.
             expired: Effect.gen(function* () {
               advance(entry, {
@@ -1000,6 +1259,8 @@ export const layer = (options?: Options) =>
                 if (kind === "skills" && entry.connection.skills && McpLifecycle.retained(entry.phase))
                   advance(entry, { _tag: "Retain" })
                 if (kind === "tools" || kind === "skills") yield* save(entry)
+                // The first time is on its way since it connected.
+                if ((kind === "prompts" || kind === "resources") && entry.offers) fork(learn(name, entry))
                 yield* bus.publish(changes[kind], { server: name })
               }),
           },
@@ -1009,6 +1270,7 @@ export const layer = (options?: Options) =>
             ? pool.connection({
                 ...base,
                 spec,
+                directory: location.directory,
                 select: Effect.gen(function* () {
                   if (spec.target.type === "remote") {
                     const credential = yield* selectCredential(name, entry)
@@ -1036,14 +1298,18 @@ export const layer = (options?: Options) =>
           config,
           target,
           identity,
+          place,
           phase: { _tag: "Starting", started, settled: Latch.makeUnsafe() },
           startup: Latch.makeUnsafe(),
+          usedAt: started,
           connection: Result.isFailure(target)
             ? McpConnection.invalid(base.events, target.failure)
             : connection({
                 name,
                 target: target.success,
-                directory: location.directory,
+                directory: place?.directory ?? location.directory,
+                fixed: place !== undefined,
+                root: place?.project ? place.directory : undefined,
                 clientInfo: options?.clientInfo,
                 skills,
                 apps,
@@ -1065,6 +1331,7 @@ export const layer = (options?: Options) =>
                 ...tool,
                 server: name,
                 codemode: entry.config.codemode,
+                url: remoteTarget(entry)?.config.url,
               }),
             ),
           }
@@ -1113,7 +1380,7 @@ export const layer = (options?: Options) =>
             yield* bus.publish(McpEvent.StatusChanged, { server: name })
             return
           }
-          yield* entry.connection.start
+          yield* begin(name, entry)
         }).pipe(
           // Settle startup even when registration fails or replacement is interrupted, so readers cannot hang.
           Effect.ensuring(
@@ -1258,7 +1525,7 @@ export const layer = (options?: Options) =>
               Effect.gen(function* () {
                 // connect() or disconnect() may have settled the server while this startup waited to run.
                 if (!McpLifecycle.starting(entry.phase)) return yield* entry.startup.open
-                yield* entry.connection.start
+                yield* begin(name, entry)
               }).pipe(locks.withLock(name)),
             )
           }
@@ -1268,7 +1535,13 @@ export const layer = (options?: Options) =>
         for (const [name, entry] of entries) {
           const updated = servers.get(name)
           // Turning the identities flag on or off changes how a server signs in without changing its config.
-          if (isDeepStrictEqual(entry.config, updated) && entry.identity === identityOf(updated)) continue
+          if (
+            updated &&
+            isDeepStrictEqual(entry.config, updated) &&
+            entry.identity === identityOf(updated) &&
+            isDeepStrictEqual(entry.place, placeOf(name, updated))
+          )
+            continue
           yield* (updated ? replaceServer(name, updated) : removeServer(name, entry)).pipe(locks.withLock(name))
         }
         for (const [name, updated] of servers) {
@@ -1288,13 +1561,21 @@ export const layer = (options?: Options) =>
       // Every server that uses one identity follows its sign-in.
       const reconnect = (integrationID: Integration.ID) =>
         Effect.forEach(
-          Array.from(entries).flatMap(([name, entry]) => (credentialsOf(entry) === integrationID ? [name] : [])),
+          Array.from(entries).flatMap(([name, entry]) =>
+            credentialsOf(entry) === integrationID || integrationID === RhoConnector.ACCOUNT ? [name] : [],
+          ),
           (name) =>
             Effect.gen(function* () {
               // add() or remove() may have replaced or deleted the entry while we waited for the lock.
               const entry = entries.get(name)
-              if (!entry || credentialsOf(entry) !== integrationID) return
-              if (McpLifecycle.disabled(entry.phase)) return
+              if (!entry || McpLifecycle.disabled(entry.phase)) return
+              if (credentialsOf(entry) !== integrationID) {
+                // The RHOBEAR account changed: only a server that uses it, or did until now, is touched.
+                if (integrationID !== RhoConnector.ACCOUNT || !own.has(name) || entry.config.type !== "remote") return
+                const previous = entry.credentialID
+                if (((yield* selectCredential(name, entry, false))?.id ?? null) === (previous ?? null)) return
+                entry.credentialID = previous
+              }
               yield* switchCredential(name, entry)
             }).pipe(locks.withLock(name)),
           { discard: true },
@@ -1319,9 +1600,13 @@ export const layer = (options?: Options) =>
         editor: (servers) => ({
           list: () => Array.from(servers),
           get: (server) => servers.get(ServerName.make(server)),
-          set: (server, serverConfig) => {
+          set: (server, serverConfig, options) => {
             const name = ServerName.make(server)
             if (overrides.get(name) === false) return
+            if (options?.own) own.add(name)
+            else own.delete(name)
+            if (options?.place) places.set(name, options.place)
+            else places.delete(name)
             servers.set(name, cloneConfig(serverConfig))
           },
           update: (server, update) => {
@@ -1332,6 +1617,22 @@ export const layer = (options?: Options) =>
           remove: (server) => servers.delete(ServerName.make(server)),
         }),
         notify: () => State.reconcile(root, fork, () => reconcileLock.withPermit(reconcile())),
+      })
+
+      // The first reachable one wins, as account() did; otherwise the first one that is theirs, for the sentence that
+      // says why no picture goes. A server only a project lists is not ours and is skipped.
+      const accountState = Effect.fn("MCP.accountState")(function* () {
+        let away: AccountState | undefined
+        for (const [name, entry] of entries) {
+          if (attached.has(name) || !usesAccount(name, entry)) continue
+          if (reachable(entry)) return { server: name, state: "ready" as const }
+          const offline = status(entry)
+          away ??= {
+            server: name,
+            state: offline.status === "disabled" ? "off" : offline.status === "needs_auth" ? "sign-in" : "away",
+          }
+        }
+        return away
       })
 
       return Service.of({
@@ -1346,13 +1647,47 @@ export const layer = (options?: Options) =>
                 status: status(entry),
                 title: entry.connection.client?.title,
                 integrationID: entry.integrationID,
+                ...(entry.config.type === "remote" && URL.canParse(entry.config.url)
+                  ? { origin: new URL(entry.config.url).origin }
+                  : {}),
+                ...(status(entry).status === "connected" ? { tools: serverTools(name, entry).length } : {}),
               }),
             )
         }),
         add: Effect.fn("MCP.add")(function* (server, config) {
           const name = ServerName.make(server)
           overrides.set(name, config)
+          // It no longer comes from the settings that said where it belongs.
+          places.delete(name)
           yield* state.reload()
+        }),
+        probe: Effect.fn("MCP.probe")(function* (config) {
+          const name = "this connector"
+          const target = McpTarget.parse(name, config)
+          if (Result.isFailure(target)) return { type: "failed", message: target.failure.message }
+          const { McpClient } = yield* Effect.promise(() => import("./client.js"))
+          return yield* McpClient.connect({
+            server: name,
+            target: target.success,
+            directory: location.directory,
+            clientInfo: options?.clientInfo,
+          }).pipe(
+            Effect.flatMap((connection) => connection.tools()),
+            Effect.map((tools): Probed => ({ type: "works", tools: tools.map((tool) => tool.name) })),
+            Effect.timeoutOrElse({
+              duration: PROBE_TIMEOUT,
+              orElse: () => Effect.succeed<Probed>({ type: "failed", message: "It did not answer within 40 seconds." }),
+            }),
+            Effect.catch((error) =>
+              Effect.succeed<Probed>(
+                error instanceof McpClient.NeedsAuthError
+                  ? { type: "sign-in" }
+                  : { type: "failed", message: error.message },
+              ),
+            ),
+            Effect.provideService(Environment.Service, environment),
+            Effect.scoped,
+          )
         }),
         connect: Effect.fn("MCP.connect")(function* (server) {
           const name = ServerName.make(server)
@@ -1397,6 +1732,11 @@ export const layer = (options?: Options) =>
             compare,
           )
         }),
+        accountState,
+        account: Effect.fn("MCP.account")(function* () {
+          const found = yield* accountState()
+          return found?.state === "ready" ? found.server : undefined
+        }),
         awaitStartup: Effect.fn("MCP.awaitStartup")(function* () {
           const now = yield* Clock.currentTimeMillis
           // Servers without retained tools have nothing a call could revive, so a due cold-start retry runs here.
@@ -1418,8 +1758,19 @@ export const layer = (options?: Options) =>
         }),
         callTool: Effect.fn("MCP.callTool")(function* (input) {
           const server = ServerName.make(input.server)
+          const caller: Caller = { sessionID: input.sessionID, tool: input.name }
           const call = (connection: McpClient.Connection) =>
-            connection.callTool({ name: input.name, args: input.args, sessionID: input.sessionID })
+            during(
+              server,
+              caller,
+              connection.callTool({
+                name: input.name,
+                args: input.args,
+                sessionID: input.sessionID,
+                atTheComputer: input.atTheComputer,
+                elicitation: (request) => ask({ ...request, server }, caller),
+              }),
+            )
           // A lost reply is final: the call had been sent and may have run, so it is not sent again.
           const failed = (owner: string) =>
             Effect.mapError((error: Error) =>
@@ -1481,7 +1832,9 @@ export const layer = (options?: Options) =>
         prompts: Effect.fn("MCP.prompts")(function* () {
           return Array.from(entries)
             .flatMap(([server, entry]) =>
-              (entry.connection.prompts ?? []).map((prompt): Prompt => ({ ...prompt, server })),
+              (entry.connection.prompts ?? McpLifecycle.asleep(entry.phase)?.retained.offers?.prompts ?? []).map(
+                (prompt): Prompt => ({ ...prompt, server }),
+              ),
             )
             .toSorted((a, b) => a.server.localeCompare(b.server) || a.name.localeCompare(b.name))
         }),
@@ -1496,13 +1849,16 @@ export const layer = (options?: Options) =>
           const empty = ResourceCatalog.make({ resources: [], templates: [] })
           const catalogs = yield* Effect.forEach(
             Array.from(entries),
-            ([name, entry]) =>
-              entry.connection.client
+            ([name, entry]) => {
+              const offers = McpLifecycle.asleep(entry.phase)?.retained.offers
+              if (offers) return Effect.succeed(toCatalog(name, offers))
+              return entry.connection.client
                 ? entry.connection.catalog(entry.connection.client).pipe(
                     Effect.map((catalog) => toCatalog(name, catalog)),
                     Effect.orElseSucceed(() => empty),
                   )
-                : Effect.succeed(empty),
+                : Effect.succeed(empty)
+            },
             { concurrency: "unbounded" },
           )
           return mergeCatalogs(catalogs)
@@ -1537,7 +1893,10 @@ export const layer = (options?: Options) =>
           if (!skills) return []
           return Array.from(entries).flatMap(([server, entry]) =>
             (entry.connection.skills ?? McpLifecycle.retained(entry.phase)?.skills ?? []).map(
-              (skill): Skill => ({ server, entry: skill }),
+              (skill): Skill => ({
+                server,
+                entry: skill,
+              }),
             ),
           )
         }),
@@ -1596,6 +1955,26 @@ export const layer = (options?: Options) =>
         subscriptions: Effect.fn("MCP.subscriptions")(function* () {
           return Array.from(followed.values(), view)
         }),
+        running: () =>
+          Effect.sync(() =>
+            Array.from(entries).flatMap(([name, entry]) =>
+              entry.config.type === "local" && entry.connection.client
+                ? [{ name, usedAt: entry.usedAt, needed: needed(name, entry) }]
+                : [],
+            ),
+          ),
+        rest: Effect.fn("MCP.rest")(function* (name) {
+          return yield* Effect.gen(function* () {
+            const entry = entries.get(name)
+            if (!entry?.connection.client || needed(name, entry)) return false
+            const retained = snapshotOf(entry)
+            // One that has not said what it offers would be started again to be asked.
+            if (!retained?.offers || !McpResilience.wakeable(retained)) return false
+            const others = entry.connection.others === true
+            yield* nap(name, entry, retained)
+            return !others
+          }).pipe(locks.withLock(name))
+        }),
       })
     }),
   )
@@ -1630,6 +2009,7 @@ export function configured(options?: Options) {
       Integration.node,
       Credential.node,
       Identity.node,
+      RhoConnector.node,
       Flag.node,
       KV.node,
       httpFetch,

@@ -45,8 +45,14 @@ export function useProviderAccountActions(directory: () => string | undefined) {
           title: language.t("settings.providers.account.switched.title", { provider: input.provider }),
           description: language.t("settings.providers.account.switched.description", { account: input.account.label }),
         })
+
+        return true
       },
-      (error) => fail(formatServerError(error, language.t)),
+      (error) => {
+        fail(formatServerError(error, language.t))
+
+        return false
+      },
     )
 
   const remove = (input: { integrationID: string; provider: string; account: ProviderAccount; final: boolean }) =>

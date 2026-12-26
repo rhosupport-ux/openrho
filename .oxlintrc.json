@@ -136,7 +136,7 @@
             ],
             "patterns": [
               {
-                "regex": "^@opencode/(app|desktop)(/|$)",
+                "regex": "^@openrho/(app|desktop)(/|$)",
                 "message": "GUI plugins never import the app or desktop packages. Use the SDK."
               },
               {
@@ -164,11 +164,11 @@
           {
             "patterns": [
               {
-                "regex": "^@opencode/(app|desktop)(/|$)",
+                "regex": "^@openrho/(app|desktop)(/|$)",
                 "message": "The GUI SDK never imports the app or desktop packages; the hosts implement it."
               },
               {
-                "regex": "^@opencode/gui-plugins(/|$)",
+                "regex": "^@openrho/gui-plugins(/|$)",
                 "message": "The GUI SDK never imports the built-in plugins; they import the SDK."
               },
               {
@@ -189,6 +189,9 @@
     "**/*.d.ts",
     "**/sdk.gen.ts",
     "packages/cli-rs/**",
+    "packages/app/vendor/rhobear-design/**",
+    "packages/gui-plugins/vendor/rho-backdrop/*.js",
+    "packages/gui-plugins/vendor/shaperho-editor/**",
     "packages/app/public/visual-widgets/**/*.mjs",
     "packages/plugins/figma/skills/**",
     ".agent/**",
@@ -198,7 +201,7 @@
     ".continue/**",
     ".cursor/**",
     ".gemini/**",
-    ".opencode/**",
+    ".openrho/**",
     ".pi/**",
     ".roo/**",
     ".windsurf/**",

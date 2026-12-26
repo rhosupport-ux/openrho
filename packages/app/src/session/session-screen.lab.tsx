@@ -13,11 +13,11 @@ import {
   LAB_TIME,
   subagentDocument,
   terminalPassedDocument,
-} from "@opencode/session-ui/lab"
+} from "@openrho/session-ui/lab"
 import { SessionPreview } from "./lab-model"
 import type { SubagentStatus } from "./composer/subagent-bar"
 
-const description = "opencode · modular-session-ui"
+const description = "openrho · modular-session-ui"
 
 const retryAfterInterruption = {
   ...retryDocument,
@@ -49,7 +49,7 @@ const implementAndVerify = () => (
 )
 
 export default {
-  title: "OpenCode/Session/Complete workspace",
+  title: "OpenRho/Session/Complete workspace",
   id: "app-current-session-surface",
   component: SessionPreview,
   parameters: {
@@ -100,7 +100,7 @@ export const MixedDirectionRtl = {
   render: () => (
     <SessionPreview
       title="مراجعة واجهة Session"
-      description="opencode · packages/app/src/session/screen.tsx"
+      description="openrho · packages/app/src/session/screen.tsx"
       document={attachmentsAndCommentsDocument}
       draft="راجع المسار packages/app/src/session/screen.tsx ثم شغّل bun test"
     />

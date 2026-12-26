@@ -1,14 +1,14 @@
 import { expect } from "bun:test"
 import { Context, Effect, Fiber, Layer, Scope, Stream } from "effect"
-import { Bus } from "@opencode/core/bus"
-import { Credential } from "@opencode/core/credential"
-import { Integration } from "@opencode/core/integration"
-import { Location } from "@opencode/core/location"
-import { Model } from "@opencode/core/model"
-import { Plugin } from "@opencode/core/plugin"
-import { Provider } from "@opencode/core/provider"
-import { State } from "@opencode/core/state"
-import { fromPromise } from "@opencode/plugin/promise/adapter"
+import { Bus } from "@openrho/core/bus"
+import { Credential } from "@openrho/core/credential"
+import { Integration } from "@openrho/core/integration"
+import { Location } from "@openrho/core/location"
+import { Model } from "@openrho/core/model"
+import { Plugin } from "@openrho/core/plugin"
+import { Provider } from "@openrho/core/provider"
+import { State } from "@openrho/core/state"
+import { fromPromise } from "@openrho/plugin/promise/adapter"
 import { testEffect } from "./lib/effect"
 import { PluginTestLayer } from "./plugin/fixture"
 
@@ -22,11 +22,12 @@ it.effect("composes source, configuration, and restriction plugins across reload
     const providerID = Provider.ID.make("company")
     const chat = Model.ID.make("chat")
     const fast = Model.ID.make("fast")
+    const known = (id: Model.ID) => ({
+      ...Model.Info.default(providerID, id),
+      limit: { context: 200_000, output: 32_000 },
+    })
     const inventory = {
-      models: [
-        { ...Model.Info.default(providerID, chat), settings: { temperature: 0.7 } },
-        Model.Info.default(providerID, fast),
-      ],
+      models: [{ ...known(chat), settings: { temperature: 0.7 } }, known(fast)],
     }
     const source: Plugin.Generation = {
       id: "model-source",
@@ -93,7 +94,7 @@ it.effect("composes source, configuration, and restriction plugins across reload
 
     const previous = yield* models.available()
     const replacement = Model.ID.make("replacement")
-    inventory.models = [Model.Info.default(providerID, replacement)]
+    inventory.models = [known(replacement)]
     yield* providers.reload()
     expect((yield* models.available()).map((model) => model.id)).toEqual([replacement, chat])
     expect(yield* models.get(providerID, replacement)).toMatchObject({ limit: { context: 4096 } })
@@ -161,10 +162,10 @@ it.effect("shares a plugin's definitions across locations while keeping model ed
     expect(yield* models.get(providerID, modelID)).toBe(first[0])
     expect(first[0]).toMatchObject({ limit: { context: 4096 }, capabilities: { input: ["text", "image", "pdf"] } })
     expect(yield* otherModels.get(providerID, modelID)).toMatchObject({
-      limit: { context: 200_000 },
+      limit: { context: 0 },
       capabilities: { input: ["text", "image"] },
     })
-    expect(definitions[0]?.limit.context).toBe(200_000)
+    expect(definitions[0]?.limit.context).toBe(0)
     expect(definitions[0]?.capabilities.input).toEqual(["text", "image"])
   }),
 )
@@ -457,7 +458,7 @@ it.effect(
         settings: { baseURL: "https://custom.example/v1" },
       })
       expect((yield* providers.snapshot()).records.get(upstream)?.models.get(modelID)).toBe(definition)
-      expect(definition.limit.context).toBe(200_000)
+      expect(definition.limit.context).toBe(0)
 
       yield* credentials.create({
         integrationID: Integration.ID.make("upstream"),

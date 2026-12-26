@@ -7,7 +7,7 @@ const config = {
   providers: {
     "example-primary": {
       name: "Example Primary",
-      package: "@opencode/ai/providers/openai-compatible",
+      package: "@openrho/ai/providers/openai-compatible",
       settings: {
         baseURL: "https://models.example.com/v1",
         apiKey: "{env:TOKEN}",
@@ -37,7 +37,7 @@ const config = {
     },
     "example-secondary": {
       name: "Example Secondary",
-      package: "@opencode/ai/providers/openai-compatible",
+      package: "@openrho/ai/providers/openai-compatible",
       settings: {
         baseURL: "https://inference.example.org/v1",
         apiKey: "{env:TOKEN}",
@@ -84,19 +84,19 @@ const server = Bun.serve({
   port,
   async fetch(request) {
     const url = new URL(request.url)
-    if (url.pathname === "/.well-known/opencode") {
+    if (url.pathname === "/.well-known/openrho") {
       return Response.json({
         auth: {
           command: ["bun", "-e", `await Bun.sleep(5000); process.stdout.write(${JSON.stringify(token)})`],
           env: "TOKEN",
         },
         remote_config: {
-          url: `${url.origin}/config/opencode.json`,
+          url: `${url.origin}/config/openrho.json`,
           headers: { authorization: "Bearer {env:TOKEN}" },
         },
       })
     }
-    if (url.pathname === "/config/opencode.json") {
+    if (url.pathname === "/config/openrho.json") {
       if (request.headers.get("authorization") !== `Bearer ${token}`) {
         return new Response("Unauthorized", { status: 401 })
       }

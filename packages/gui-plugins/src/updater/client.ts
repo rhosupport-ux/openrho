@@ -22,3 +22,10 @@ export function configureClient(
   client.autoDownload = false
   client.autoInstallOnAppQuit = options.installOnQuit
 }
+
+/**
+ * Whether a downloaded update installs when the app quits, for people who never chose. On, so an update nobody
+ * noticed still arrives; off for a Linux package (deb, rpm), where installing asks for an administrator's password.
+ */
+export const installsOnQuitByDefault = (platform: string, env: { readonly [key: string]: string | undefined }) =>
+  platform !== "linux" || !!env.APPIMAGE

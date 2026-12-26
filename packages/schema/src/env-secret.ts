@@ -28,6 +28,14 @@ export const Name = Schema.String.check(
 )
 export type Name = typeof Name.Type
 
+/**
+ * A value that came out of a chat's text. No program reads a name like this by itself, so a pasted address never takes
+ * the place of one the project uses; a command gets the value only when it names it.
+ */
+export const PASTED = "PASTED_"
+
+export const pasted = (name: string) => (name.startsWith(PASTED) ? name : `${PASTED}${name.slice(0, 110)}`)
+
 export const Scope = Schema.Literals(["global", "project"]).annotate({ identifier: "EnvSecret.Scope" })
 export type Scope = typeof Scope.Type
 
@@ -42,11 +50,7 @@ export const Summary = Schema.Struct({
   timeUpdated: NonNegativeInt,
 }).annotate({ identifier: "EnvSecret.Summary" })
 
-const SecretValue = Schema.String.check(
-  Schema.isMinLength(1),
-  Schema.isMaxLength(65536),
-  Schema.isPattern(/^[^\0]+$/),
-)
+const SecretValue = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(65536), Schema.isPattern(/^[^\0]+$/))
 
 export interface SetInput extends Schema.Schema.Type<typeof SetInput> {}
 export const SetInput = Schema.Struct({
@@ -54,6 +58,12 @@ export const SetInput = Schema.Struct({
   value: SecretValue,
   scope: Scope,
   projectID: optional(ProjectID),
+  unique: optional(
+    Schema.Boolean.annotate({
+      description:
+        "For a value pasted into a chat. It gets a name of its own, PASTED_ and the name asked for, and only a command that names it gets the value. Never overwrites: a value that is kept already answers with its own entry, and a name that is taken gets the next free number.",
+    }),
+  ),
 }).annotate({ identifier: "EnvSecret.SetInput" })
 
 export interface RemoveInput extends Schema.Schema.Type<typeof RemoveInput> {}
@@ -62,7 +72,6 @@ export const RemoveInput = Schema.Struct({
   scope: Scope,
   projectID: optional(ProjectID),
 }).annotate({ identifier: "EnvSecret.RemoveInput" })
-
 
 const Updated = ephemeral({
   type: "env_secret.updated",

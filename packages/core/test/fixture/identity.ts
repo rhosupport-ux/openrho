@@ -1,4 +1,4 @@
-import { Identity } from "@opencode/core/identity"
+import { Identity } from "@openrho/core/identity"
 import { Effect, Layer } from "effect"
 
 /** No identities configured, as with the identities flag off: headers pass through unchanged. */

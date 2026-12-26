@@ -1,6 +1,6 @@
 import { batch, onCleanup } from "solid-js"
 import { createStore } from "solid-js/store"
-import type { OpenCodeClient, OpenCodeEvent } from "../promise"
+import type { OpenRhoClient, OpenRhoEvent } from "../promise"
 
 export type ClientConnectionStatus = "connected" | "connecting" | "reconnecting"
 export type ClientConnectionEvent = {
@@ -14,16 +14,22 @@ export type ClientConnectionEvent = {
 }
 
 export type ClientConnectionOptions = {
-  readonly reconnect?: (signal: AbortSignal) => Promise<OpenCodeClient>
-  readonly onEvent: (event: OpenCodeEvent) => void
+  readonly reconnect?: (signal: AbortSignal) => Promise<OpenRhoClient>
+  readonly onEvent: (event: OpenRhoEvent) => void
   readonly flushInterval?: number
   readonly reconnectDelay?: number
   readonly pageLifecycle?: boolean
   /**
    * Abort and reconnect a stream that receives no bytes for this long. The server writes a keepalive
-   * comment every 15 seconds, so a quiet but healthy stream never trips this.
+   * comment every 5 seconds (15 in older ones), so a quiet but healthy stream never trips this.
    */
   readonly idleTimeout?: number
+  /**
+   * Ask the server for a sign of life once the stream has been silent this long, and again after each answer; reconnect
+   * when none comes within `probeTimeout`. A dead connection shows within seconds, and a slow server is not cut off.
+   */
+  readonly probeAfter?: number
+  readonly probeTimeout?: number
   readonly log?: {
     readonly debug?: (message: string, data?: Readonly<Record<string, unknown>>) => void
     readonly info?: (message: string, data?: Readonly<Record<string, unknown>>) => void
@@ -34,22 +40,27 @@ const connectTimeout = 2_000
 const defaultReconnectDelay = 1_000
 const connectionHistoryLimit = 50
 export const defaultIdleTimeout = 45_000
+export const defaultProbeAfter = 8_000
+export const defaultProbeTimeout = 8_000
 // Longer than one server keepalive interval: a stream that is silent this long when the page
 // returns to the foreground is probably half-open after the device slept.
 export const foregroundIdleThreshold = 20_000
 
-export function createClientConnection(initialApi: OpenCodeClient, options: ClientConnectionOptions) {
+export function createClientConnection(initialApi: OpenRhoClient, options: ClientConnectionOptions) {
   const abort = new AbortController()
   const history: ClientConnectionEvent[] = []
   const idleTimeout = options.idleTimeout ?? defaultIdleTimeout
   const reconnectDelay = options.reconnectDelay ?? defaultReconnectDelay
+  const probeAfter = options.probeAfter ?? defaultProbeAfter
+  const probeTimeout = options.probeTimeout ?? defaultProbeTimeout
   const [connection, setConnection] = createStore<{
     status: ClientConnectionStatus
     attempt: number
     error?: string
+    quiet?: number
   }>({ status: "connecting", attempt: 0 })
   let api = initialApi
-  let pending: OpenCodeEvent[] = []
+  let pending: OpenRhoEvent[] = []
   let flushTimer: ReturnType<typeof setTimeout> | undefined
   let stream: AbortController | undefined
   let current: AbortController | undefined
@@ -64,7 +75,7 @@ export function createClientConnection(initialApi: OpenCodeClient, options: Clie
     if (history.length > connectionHistoryLimit) history.shift()
   }
 
-  function publish(event: OpenCodeEvent) {
+  function publish(event: OpenRhoEvent) {
     pending.push(event)
     if (flushTimer) return
     flushTimer = setTimeout(() => {
@@ -86,9 +97,29 @@ export function createClientConnection(initialApi: OpenCodeClient, options: Clie
     // Any received bytes, including keepalive comments, push the stall deadline out. A timer whose
     // deadline passed while the page was suspended fires as soon as the page resumes.
     let watchdog: ReturnType<typeof setTimeout> | undefined
+    let quiet: ReturnType<typeof setTimeout> | undefined
+    const probe = async () => {
+      const asked = Date.now()
+      setConnection("quiet", lastActivity)
+      const alive = await api.server
+        .info({ signal: AbortSignal.any([request.signal, AbortSignal.timeout(probeTimeout)]) })
+        .then(
+          () => true,
+          () => false,
+        )
+      // Anything the stream brought meanwhile is a sign of life too, and set the next probe itself.
+      if (request.signal.aborted || lastActivity > asked) return
+      setConnection("quiet", undefined)
+      if (alive) return void (quiet = setTimeout(probe, probeAfter))
+      forced = true
+      request.abort(new Error("Server did not answer"))
+    }
     const touch = () => {
       lastActivity = Date.now()
+      if (connection.quiet !== undefined) setConnection("quiet", undefined)
       if (connectedAt === undefined) return
+      clearTimeout(quiet)
+      quiet = setTimeout(probe, probeAfter)
       clearTimeout(watchdog)
       watchdog = setTimeout(() => request.abort(new Error("Event stream stalled")), idleTimeout)
     }
@@ -142,6 +173,8 @@ export function createClientConnection(initialApi: OpenCodeClient, options: Clie
       if (current === request) current = undefined
       clearTimeout(timeout)
       clearTimeout(watchdog)
+      clearTimeout(quiet)
+      setConnection("quiet", undefined)
       signal.removeEventListener("abort", cancel)
     }
   }
@@ -253,6 +286,8 @@ export function createClientConnection(initialApi: OpenCodeClient, options: Clie
     status: () => connection.status,
     attempt: () => connection.attempt,
     error: () => connection.error,
+    /** When the last sign of life came, while the server is asked for a new one. Undefined while all is well. */
+    quiet: () => connection.quiet,
     internal: {
       history: () => history.slice(),
       resync,

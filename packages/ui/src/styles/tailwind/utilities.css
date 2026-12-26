@@ -15,3 +15,13 @@
     opacity: 1;
   }
 }
+
+/* The side room of a chat's column (max-w-session). Its rows, its cards and the message box all take it from here,
+   so they share one left and one right edge. */
+@utility px-session {
+  padding-inline: 16px;
+
+  @media (width >= 48rem) {
+    padding-inline: 24px;
+  }
+}

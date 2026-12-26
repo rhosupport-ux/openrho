@@ -1,6 +1,6 @@
-import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
-import { MenuScroll } from "@opencode/ui/menu-scroll"
-import { useTheme } from "@opencode/ui/theme/context"
+import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@openrho/ui/dialog"
+import { MenuScroll } from "@openrho/ui/menu-scroll"
+import { useTheme } from "@openrho/ui/theme/context"
 import { createMemo, createSignal, For, Match, onCleanup, onMount, Show, Switch } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -220,7 +220,10 @@ export function ServerMarketplace() {
             <Match when={loading()} keyed>
               {(pending) => (
                 <>
-                  <p role="status">{t(pending.slow ? "openrho.market.slow" : "openrho.market.loading")}</p>
+                  {/* The cards below are the shapes; the words stay for a screen reader only. */}
+                  <p class="sr-only" role="status">
+                    {t(pending.slow ? "openrho.market.slow" : "openrho.market.loading")}
+                  </p>
                   <div class="server-market-grid" aria-hidden="true">
                     <For each={[1, 2]}>
                       {() => (

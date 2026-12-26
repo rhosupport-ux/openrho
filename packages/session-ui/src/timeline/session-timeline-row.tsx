@@ -1,14 +1,14 @@
 import type {
   SessionMessageAssistant,
+  SessionMessageCompaction,
   SessionMessageInfo,
   SessionMessageUser,
   SessionStatus,
-} from "@opencode/client/promise"
-import { useI18n } from "@opencode/ui/context/i18n"
-import { SessionTurn } from "@opencode/util/session-turn"
+} from "@openrho/client/promise"
+import { useI18n } from "@openrho/ui/context/i18n"
+import { SessionTurn } from "@openrho/util/session-turn"
 import { Option, Predicate, Schema } from "effect"
 import {
-  For,
   Match,
   Show,
   Switch,
@@ -21,13 +21,14 @@ import {
   type Accessor,
   type JSX,
 } from "solid-js"
-import { DiffChanges } from "@opencode/ui/diff-changes"
-import { Icon } from "@opencode/ui/icon"
-import { Spring, frameLoop, prefersReducedMotion } from "@opencode/ui/motion"
-import { springStyle } from "@opencode/ui/motion/solid"
+import { DiffChanges } from "@openrho/ui/diff-changes"
+import { Icon } from "@openrho/ui/icon"
+import { Spring, frameLoop, prefersReducedMotion } from "@openrho/ui/motion"
+import { springStyle } from "@openrho/ui/motion/solid"
 import { Dynamic } from "solid-js/web"
 import type { SessionUserActions, SessionUserAttachmentReference, SessionUserComment } from "../actions"
 import { useData } from "../context"
+import { useMarkdown } from "../context/markdown"
 import { useSources } from "../context/sources"
 import { turnSources } from "../sources/sources"
 import { mediaExperiment } from "../media/experiment"
@@ -77,6 +78,7 @@ import {
   type ReasoningMode,
 } from "./projection"
 import { IDLE_TURN_PHASE, sameRef, viewTurnPhase } from "./turn-phase-machine"
+import { ownInstructions } from "./instructions-notice"
 import {
   DISPOSED_STEER_ARRIVAL_EVENT,
   INITIAL_STEER_ARRIVAL_STATE,
@@ -104,7 +106,11 @@ export type SessionUserPresentation = {
   references?: SessionUserAttachmentReference[]
   /** A voice call's agent sent it on the user's behalf. */
   voice?: boolean
+  /** Another chat sent it, not the person: the line above it, which opens that chat. */
+  from?: { readonly sessionID: string; readonly label: string }
 }
+
+const liveKey = (partID: string) => `${partID}:live`
 
 export function createSessionTimelineRowRenderer(input: {
   sessionID: Accessor<string>
@@ -127,9 +133,12 @@ export function createSessionTimelineRowRenderer(input: {
   anchor?: (messageID: string) => string | undefined
   /** Scrolls to and expands the tool call named by its ID or by the shell ID a backgrounded shell call reports. */
   revealPart?: (target: string) => boolean
+  /** A line the app has for a compaction it named, such as a picture clean-up. */
+  compactionLabel?: (message: SessionMessageCompaction) => string | undefined
 }) {
   const i18n = useI18n()
   const data = useData()
+  const markdown = useMarkdown()
   const sourcesHost = useSources()
   // Cached timelines retain file-change subgroup identities alongside their disclosure choices.
   const patchGroupKeys = input.disclosure.patchGroupKeys ?? new Map<string, string>()
@@ -185,7 +194,7 @@ export function createSessionTimelineRowRenderer(input: {
 
       return {
         kind: status === "steering" || status === "stranded" || status === "sending" ? "pending" : "sent",
-        agent: user.agent,
+        agent: presentation?.from ? `${user.agent} ${presentation.from.sessionID}` : user.agent,
         model: user.model,
         text: !!(presentation?.displayText ?? message.text),
         attachments: (message.files ?? []).some(attached) || !!presentation?.references?.length,
@@ -341,7 +350,7 @@ export function createSessionTimelineRowRenderer(input: {
     Array.from(input.projection.assistantMessagesByParent().keys()).findLast((id) => !!copyContentID(id)),
   )
 
-  const padding = () => input.padding?.() ?? "px-4 md:px-6"
+  const padding = () => input.padding?.() ?? "px-session"
 
   const indexGroupContents = (refs: PartRef[]) => {
     const result = new Map<string, Map<string, SessionMessageAssistant["content"][number]>>()
@@ -381,15 +390,17 @@ export function createSessionTimelineRowRenderer(input: {
             return [content]
           }
 
+          const message = input.projection.messageByID().get(ref.messageID)
+
           if (content?.type === "reasoning")
             return [
               {
                 ...content,
                 id: ref.partID,
                 streaming: sameRef(streaming, ref),
+                model: message?.type === "assistant" ? message.model : undefined,
               },
             ]
-          const message = input.projection.messageByID().get(ref.messageID)
 
           if (content?.type === "text" && message?.type === "assistant")
             return [
@@ -429,7 +440,14 @@ export function createSessionTimelineRowRenderer(input: {
             return [{ type: "shell", id: ref.partID, render: () => <Shell messageID={ref.messageID} grouped /> }]
 
           if (message.type !== "assistant" && message.type !== "user")
-            return [{ type: "notice", id: ref.partID, render: () => <Notice messageID={ref.messageID} grouped /> }]
+            return [
+              {
+                type: "notice",
+                id: ref.partID,
+                notice: message.type === "synthetic" ? message.metadata?.notice : undefined,
+                render: () => <Notice messageID={ref.messageID} grouped />,
+              },
+            ]
 
           return []
         })
@@ -471,6 +489,7 @@ export function createSessionTimelineRowRenderer(input: {
             }
             onFileOpenChange={(path, open) => input.disclosure.set(`patch:${path}`, open)}
             open={input.disclosure.value(key()) === true}
+            live={phase(row().userMessageID).live}
             busy={
               phase(row().userMessageID).live &&
               input.projection.lastAssistantGroupKey().get(row().userMessageID) === row().group.key
@@ -730,6 +749,13 @@ export function createSessionTimelineRowRenderer(input: {
     )
   }
 
+  // A thought opened while the model writes it folds with the answer; one closed meanwhile stays closed.
+  function discloseLive(partID: string, open: boolean) {
+    input.disclosure.set(liveKey(partID), open)
+
+    if (!open) input.disclosure.set(partID, false)
+  }
+
   function contentDefaultOpen(item: SessionMessageAssistant["content"][number]) {
     if (item.type === "tool" && item.name === "execute") return true
 
@@ -759,7 +785,7 @@ export function createSessionTimelineRowRenderer(input: {
         : undefined
 
       if (message.metadata?.notice === "instructions" && sources?.length)
-        return { label: i18n.t("ui.sessionTimeline.notice.instructionsUpdated"), items: sources }
+        return ownInstructions(sources) ? { label: i18n.t("ui.sessionTimeline.notice.instructionsUpdated") } : undefined
       const prefix = "Instructions updated: "
 
       if (message.description?.startsWith(prefix)) {
@@ -769,10 +795,7 @@ export function createSessionTimelineRowRenderer(input: {
           .map((s) => s.trim())
           .filter(Boolean)
 
-        return {
-          label: i18n.t("ui.sessionTimeline.notice.instructionsUpdated"),
-          items: keys,
-        }
+        return ownInstructions(keys) ? { label: i18n.t("ui.sessionTimeline.notice.instructionsUpdated") } : undefined
       }
 
       return { label: message.description ?? message.text }
@@ -784,9 +807,13 @@ export function createSessionTimelineRowRenderer(input: {
 
     if (message.description === "Continuing after restart")
       return { label: i18n.t("ui.sessionTimeline.notice.restart") }
+
+    // The server's own name for it (core's plugin/fork-notice.ts).
+    if (message.description === "Fork notice") return { label: i18n.t("ui.sessionTimeline.notice.fork") }
     const source = message.metadata?.source
 
-    if (source === "subagent" || source === "shell") {
+    // A quiet helper is still at work: its line says so in its own words.
+    if ((source === "subagent" && message.metadata?.state !== "quiet") || source === "shell") {
       const agent = message.metadata?.agent
 
       const actor =
@@ -809,11 +836,9 @@ export function createSessionTimelineRowRenderer(input: {
     if (source === "codemode") {
       const state = message.metadata?.state
       const outcome: Outcome = state === "error" || state === "cancelled" ? state : "completed"
-      const jobID = message.metadata?.jobID
 
       return {
         label: i18n.t(outcomeNoticeKey(outcome), { actor: "Script" }),
-        data: Predicate.isString(jobID) ? jobID : undefined,
         outcome,
         icon: outcomeNoticeIcon(outcome),
       }
@@ -979,7 +1004,11 @@ export function createSessionTimelineRowRenderer(input: {
           {(message) => (
             <div data-slot="session-turn-message-container" class={`w-full ${inset()}`}>
               <div data-slot="session-turn-compaction">
-                <SessionCompactionMessage message={message()} error={compactionError()} />
+                <SessionCompactionMessage
+                  message={message()}
+                  error={compactionError()}
+                  label={input.compactionLabel?.(message())}
+                />
               </div>
             </div>
           )}
@@ -992,69 +1021,43 @@ export function createSessionTimelineRowRenderer(input: {
               fallback={
                 <Show when={content()}>
                   {(content) => (
-                    <Show
-                      when={content().items?.length}
-                      fallback={
-                        <Dynamic
-                          component={href() ? "a" : "div"}
-                          data-slot="session-timeline-notice"
-                          data-outcome={content().outcome}
-                          class={`block w-full truncate ${props.grouped ? "py-1" : message()?.type === "synthetic" ? "pt-4" : "pt-3 pb-1"} text-13-regular leading-text-compact text-v2-text-text-faint ${inset()}`}
-                          classList={{ "cursor-pointer hover:text-v2-text-text-base": clickable() }}
-                          href={href()}
-                          role={clickable() && !href() ? (shellID() ? "button" : "link") : undefined}
-                          tabIndex={clickable() && !href() ? 0 : undefined}
-                          onClick={navigate}
-                          onKeyDown={navigateKey}
-                        >
-                          <Show when={content().icon}>
-                            {(icon) => (
-                              <Icon
-                                name={icon()}
-                                size="normal"
-                                class={`inline-block align-top me-1.5 ${outcomeNoticeColor(content().outcome)}`}
-                              />
-                            )}
-                          </Show>
-                          <bdi
-                            dir="auto"
-                            class={`font-[530] ${outcomeNoticeColor(content().outcome)}`}
-                            classList={{ "text-v2-text-text-faint": message()?.type === "agent-switched" }}
-                          >
-                            {content().label}
-                          </bdi>
-                          <Show when={content().data}>
-                            {(data) => (
-                              <span classList={{ "ms-2": message()?.type === "agent-switched" }}>
-                                <Show when={message()?.type !== "agent-switched"}>{" · "}</Show>
-                                <bdi dir="auto">{data()}</bdi>
-                              </span>
-                            )}
-                          </Show>
-                        </Dynamic>
-                      }
+                    <Dynamic
+                      component={href() ? "a" : "div"}
+                      data-slot="session-timeline-notice"
+                      data-outcome={content().outcome}
+                      class={`block w-full truncate ${props.grouped ? "py-1" : message()?.type === "synthetic" ? "pt-4" : "pt-3 pb-1"} text-13-regular leading-text-compact text-v2-text-text-faint ${inset()}`}
+                      classList={{ "cursor-pointer hover:text-v2-text-text-base": clickable() }}
+                      href={href()}
+                      role={clickable() && !href() ? (shellID() ? "button" : "link") : undefined}
+                      tabIndex={clickable() && !href() ? 0 : undefined}
+                      onClick={navigate}
+                      onKeyDown={navigateKey}
                     >
-                      <div data-slot="session-timeline-notice" class={`w-full py-1 ${inset()}`}>
-                        <div class="flex min-h-5 min-w-0 items-center gap-2 overflow-hidden">
-                          <bdi
-                            dir="auto"
-                            class="shrink-0 text-[13px] font-[530] leading-text-compact tracking-[-0.04px] text-v2-text-text-faint"
-                          >
-                            {content().label}
-                          </bdi>
-                          <For each={content().items}>
-                            {(item) => (
-                              <bdi
-                                dir="auto"
-                                class="min-w-0 truncate text-[13px] font-[440] leading-text-compact tracking-[-0.04px] text-v2-text-text-faint"
-                              >
-                                {item}
-                              </bdi>
-                            )}
-                          </For>
-                        </div>
-                      </div>
-                    </Show>
+                      <Show when={content().icon}>
+                        {(icon) => (
+                          <Icon
+                            name={icon()}
+                            size="normal"
+                            class={`inline-block align-top me-1.5 ${outcomeNoticeColor(content().outcome)}`}
+                          />
+                        )}
+                      </Show>
+                      <bdi
+                        dir="auto"
+                        class={`font-[530] ${outcomeNoticeColor(content().outcome)}`}
+                        classList={{ "text-v2-text-text-faint": message()?.type === "agent-switched" }}
+                      >
+                        {content().label}
+                      </bdi>
+                      <Show when={content().data}>
+                        {(data) => (
+                          <span classList={{ "ms-2": message()?.type === "agent-switched" }}>
+                            <Show when={message()?.type !== "agent-switched"}>{" · "}</Show>
+                            <bdi dir="auto">{data()}</bdi>
+                          </span>
+                        )}
+                      </Show>
+                    </Dynamic>
                   )}
                 </Show>
               }
@@ -1257,7 +1260,22 @@ export function createSessionTimelineRowRenderer(input: {
                   class={`w-full ${padding()}`}
                   {...hoverZone(message().id)}
                 >
-                  <div data-slot="session-turn-message-content" aria-live="off">
+                  <div
+                    data-slot="session-turn-message-content"
+                    data-from-chat={presentation()?.from ? "" : undefined}
+                    aria-live="off"
+                  >
+                    <Show when={!joined()?.above && presentation()?.from}>
+                      {(from) => (
+                        <button
+                          type="button"
+                          data-slot="user-message-from"
+                          onClick={() => markdown?.openSession?.(from().sessionID)}
+                        >
+                          {from().label}
+                        </button>
+                      )}
+                    </Show>
                     <SessionUserMessage
                       sessionID={input.sessionID()}
                       message={message()}
@@ -1417,10 +1435,10 @@ export function createSessionTimelineRowRenderer(input: {
                         : input.reasoningMode() === "full"
                     }
                     open={
-                      input.disclosure.value(current().ref.partID) ??
+                      input.disclosure.value(liveKey(current().ref.partID)) ??
                       (input.timelineDetail ? input.timelineDetail().thinking.details === "expanded" : undefined)
                     }
-                    onOpenChange={(open) => input.disclosure.set(current().ref.partID, open)}
+                    onOpenChange={(open) => discloseLive(current().ref.partID, open)}
                     onContentRendered={onSizeChange}
                   />
                 )}
@@ -1464,6 +1482,10 @@ export function createSessionTimelineRowRenderer(input: {
             <SessionRetry
               status={{ type: "retry", attempt: current().attempt, message: current().message, next: current().next }}
               show={input.projection.activeMessageID() === current().userMessageID}
+              cause={current().cause}
+              provider={current().provider}
+              at={current().at}
+              onStop={input.actions?.interrupt}
             />
           </div>
         </Frame>
@@ -1540,7 +1562,23 @@ export function createSessionTimelineRowRenderer(input: {
     return (
       <Frame row={current()}>
         <div data-slot="session-turn-message-container" class={`w-full ${padding()}`}>
-          <Switch fallback={<SessionError message={current().text} />}>
+          <Switch
+            fallback={
+              <SessionError
+                message={current().text}
+                cause={current().cause}
+                provider={current().provider}
+                at={current().at}
+                {...(input.projection.activeMessageID() === current().userMessageID
+                  ? {
+                      onRetry: input.actions?.retry,
+                      onGoOn: input.actions?.goOnWith,
+                      onChooseModel: input.actions?.chooseModel,
+                    }
+                  : {})}
+              />
+            }
+          >
             <Match when={budgetLimit()}>
               {(notice) => (
                 <div

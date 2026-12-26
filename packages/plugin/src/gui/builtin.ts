@@ -163,8 +163,22 @@ export interface BuiltinSlotMap extends SlotMap {
    * pane from here replaces the New tab, as a launcher's does.
    */
   readonly "session.panel.new": NewTabSlotInput
+  /** One terminal alone, black and without anything around it, on the page that shows several beside each other. */
+  readonly "terminals.pane": TerminalPaneInput
   /** In the side panel's New tab view, under its launchers and above the recently closed tabs. */
   readonly "session.panel.new.list": NewTabSlotInput
+}
+
+/** What the page of terminals passes to the one it shows. Fixed for a pane: another terminal is another pane. */
+export type TerminalPaneInput = {
+  /** The id of the server it runs on. */
+  readonly server: string
+  /** The persistent terminal's id. */
+  readonly ptyID: string
+  /** It takes the keys once it is open. */
+  readonly focus: boolean
+  /** Its connection failed or closed. The pane stays until the page takes it away. */
+  failed(): void
 }
 
 /** What the slots of the side panel's New tab view pass to `render`. */
@@ -443,7 +457,7 @@ export function builtinContext(ctx: Context): BuiltinContext {
  * builtinMainContext(ctx).storage.store("keepScreenActive", {
  *   schema: Schema.Boolean,
  *   initial: false,
- *   from: { state: ["opencode.settings", "keepScreenActive"] },
+ *   from: { state: ["openrho.settings", "keepScreenActive"] },
  * })
  * ```
  */
@@ -451,11 +465,11 @@ export type MainStoreFrom =
   | {
       /** The key in the settings file, e.g. `ssh.servers`. */
       readonly settings: string
-      /** Another settings file of the desktop app, e.g. `opencode.updater`. Defaults to the app's settings file. */
+      /** Another settings file of the desktop app, e.g. `openrho.updater`. Defaults to the app's settings file. */
       readonly file?: string
     }
   | {
-      /** The storage namespace and the key in it, e.g. `["opencode.settings", "keepScreenActive"]`. */
+      /** The storage namespace and the key in it, e.g. `["openrho.settings", "keepScreenActive"]`. */
       readonly state: readonly [namespace: string, key: string]
     }
 
@@ -512,6 +526,10 @@ export interface Lifecycle {
    * ```
    */
   restart(handoff?: () => void | Promise<void>): Promise<void>
+  /** Whether the background service goes on running after the app quits, as the person set it. */
+  keepsService(): boolean
+  /** Whether the app is stopping for a quit. A quit the person took back, a relaunch and an update are none. */
+  quitting(): boolean
 }
 
 /** The main context as the desktop host builds it for every plugin, with the members only built-ins use. */

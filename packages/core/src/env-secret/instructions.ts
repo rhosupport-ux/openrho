@@ -1,6 +1,6 @@
 export * as EnvSecretInstructions from "./instructions.js"
 
-import { makeLocationNode } from "@opencode/util/effect/app-node"
+import { makeLocationNode } from "@openrho/util/effect/app-node"
 import { Context, Effect, Layer, Schema } from "effect"
 import { EnvSecret } from "../env-secret.js"
 import { Flag } from "../flag.js"
@@ -15,16 +15,25 @@ const SecretEntry = Schema.Struct({
 const formatSecrets = (entries: ReadonlyArray<typeof SecretEntry.Type>) =>
   [
     "<env-secrets>",
-    "The following environment secrets are configured and injected automatically into shell command process.env (values are hidden and best-effort scrubbed from tool output):",
-    ...entries.map((entry) => `  - ${entry.name} (${entry.scope})`),
+    ...listed(
+      "The following environment secrets are configured and injected automatically into shell command process.env (values are hidden and best-effort scrubbed from tool output):",
+      entries.filter((entry) => !entry.name.startsWith(EnvSecret.PASTED)),
+    ),
+    ...listed(
+      `The user pasted these into a chat. ${EnvSecret.PASTED_USE}`,
+      entries.filter((entry) => entry.name.startsWith(EnvSecret.PASTED)),
+    ),
     "</env-secrets>",
   ].join("\n")
+
+const listed = (title: string, entries: ReadonlyArray<typeof SecretEntry.Type>) =>
+  entries.length === 0 ? [] : [title, ...entries.map((entry) => `  - ${entry.name} (${entry.scope})`)]
 
 export interface Interface {
   readonly load: () => Effect.Effect<Instructions.List>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/EnvSecretInstructions") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/EnvSecretInstructions") {}
 
 const layer = Layer.effect(
   Service,
@@ -43,7 +52,9 @@ const layer = Layer.effect(
               if (!(yield* flags.enabled("env_secrets"))) return Instructions.removed
               const list = yield* envSecrets.list({ projectID: location.project.id })
               const effective = new Map<EnvSecret.Name, EnvSecret.Scope>([
-                ...list.filter((item) => item.scope === "global").map((item) => [item.name, "global" as const] as const),
+                ...list
+                  .filter((item) => item.scope === "global")
+                  .map((item) => [item.name, "global" as const] as const),
                 ...list
                   .filter((item) => item.scope === "project")
                   .map((item) => [item.name, "project" as const] as const),

@@ -1,3 +1,6 @@
+import type { DictationEvent, DictationState } from "@openrho/app/dictation-platform"
+import type { EarReply, EarState } from "@openrho/app/ear-platform"
+import type { VoiceChunk, VoiceReply } from "@openrho/app/voice-platform"
 import type { ElectronAPI } from "./api-types"
 import { cancellable, invoke, listen, send } from "./ipc-client"
 
@@ -28,6 +31,9 @@ export const api: ElectronAPI = {
     invoke("AppFinishFirstLaunchOnboarding", { createDefaultProject }),
   checkAppExists: (appName) => invoke("AppCheckAppExists", { appName }),
   resolveAppPath: (appName) => invoke("AppResolveAppPath", { appName }),
+  slicers: () => invoke("AppSlicers"),
+  // The bytes move to the other side, so it gets its own.
+  slice: (file, slicer) => invoke("AppSlice", { name: file.name, bytes: file.bytes.slice(), slicer }),
   getStorageSnapshot: () => window.electron.storageSnapshot,
   storeItems: (name) => invoke("StorageItems", { name }).then(mutable),
   storeUpdate: (name, insert, remove) => invoke("StorageUpdate", { name, insert, remove }),
@@ -63,9 +69,45 @@ export const api: ElectronAPI = {
     ),
   writeClipboardText: (text) => invoke("FilesWriteClipboardText", { text }),
   getWindowFocused: () => invoke("WindowGetFocused"),
+  captureWindow: () => invoke("WindowCapture"),
+  shareableWindows: () => invoke("WindowShareable"),
+  captureSharedWindow: (id) => invoke("WindowShareCapture", { id }),
+  openScreenSettings: () => invoke("WindowShareSettings"),
   requestAttention: () => invoke("WindowRequestAttention"),
   requestMicrophone: () => invoke("WindowRequestMicrophone"),
   setVoiceCallActive: (active) => invoke("WindowSetVoiceCallActive", { active }),
+  // SAFETY: main answers with the VoiceReply shape; the contract carries its state untyped.
+  voice: {
+    state: () => invoke("VoiceState").then((reply) => mutable(reply) as VoiceReply),
+    choose: (change) => invoke("VoiceChoose", { change }).then((reply) => mutable(reply) as VoiceReply),
+    saveKey: (id, value) => invoke("VoiceSaveKey", { id, value }).then((reply) => mutable(reply) as VoiceReply),
+    speakStart: (text, voice) => invoke("VoiceSpeakStart", { text, voice }),
+    speakNext: (id) => invoke("VoiceSpeakNext", { id }).then((chunk) => mutable(chunk) as VoiceChunk),
+    stop: () => invoke("VoiceStop"),
+  },
+  // SAFETY: main answers with these shapes; the contract carries them untyped.
+  dictation: {
+    state: () => invoke("DictationState").then((state) => mutable(state) as DictationState),
+    choose: (source) => invoke("DictationChoose", { source }).then((state) => mutable(state) as DictationState),
+    download: () => invoke("DictationDownload"),
+    cancelDownload: () => invoke("DictationCancelDownload"),
+    start: (settings) => invoke("DictationStart", { settings }),
+    hear: (id, samples) => invoke("DictationHear", { id, samples }),
+    finish: (id) => invoke("DictationFinish", { id }),
+    cancel: (id) => invoke("DictationCancel", { id }),
+    next: (id) => invoke("DictationNext", { id }).then((reply) => mutable(reply.event) as DictationEvent | undefined),
+  },
+  // SAFETY: main answers with these shapes; the contract carries them untyped.
+  ear: {
+    state: () => invoke("EarState").then((state) => mutable(state) as EarState),
+    setEnabled: (enabled) => invoke("EarSetEnabled", { enabled }).then((reply) => mutable(reply) as EarReply),
+    setTalking: (active) => invoke("EarSetTalking", { active }),
+    setReading: (active) => invoke("EarSetReading", { active }),
+    hear: (samples) => invoke("EarHear", { samples }),
+    fail: (reason) => invoke("EarFail", { reason }).then((reply) => mutable(reply) as EarReply),
+    onState: (listener) => listen("EarStateChanged", (event) => listener(mutable(event.state) as EarState)),
+    onHeard: (listener) => listen("EarHeard", () => listener()),
+  },
   getWindowFullscreen: () => invoke("WindowGetFullscreen"),
   onWindowFullscreenChanged: (cb) => listen("WindowFullscreenChanged", (event) => cb(event.fullscreen)),
   setWindowFocus: () => invoke("WindowSetFocus"),
@@ -92,12 +134,22 @@ export const api: ElectronAPI = {
   setBackgroundColor: (color) => invoke("AppSetBackgroundColor", { color }),
   exportDebugLogs: () => invoke("AppExportDebugLogs"),
   setForceFocus: (enabled) => invoke("AppSetForceFocus", { enabled }),
+  shareCommand: () => invoke("AppShareCommand"),
+  commandLinkStatus: () => invoke("AppCommandLinkStatus"),
+  addCommandLink: () => invoke("AppAddCommandLink"),
+  removeCommandLink: () => invoke("AppRemoveCommandLink"),
+  modelFeedback: (feedback) => invoke("AppModelFeedback", feedback),
   getSpellcheckEnabled: () => invoke("AppGetSpellcheckEnabled"),
   setSpellcheckEnabled: (enabled) => invoke("AppSetSpellcheckEnabled", { enabled }),
   getSmoothScrollingEnabled: () => invoke("AppGetSmoothScrollingEnabled"),
   setSmoothScrollingEnabled: (enabled) => invoke("AppSetSmoothScrollingEnabled", { enabled }),
   getKeepServiceRunning: () => invoke("AppGetKeepServiceRunning"),
   setKeepServiceRunning: (enabled) => invoke("AppSetKeepServiceRunning", { enabled }),
+  getKeepComputerAwake: () => invoke("AppGetKeepComputerAwake"),
+  setKeepComputerAwake: (enabled) => invoke("AppSetKeepComputerAwake", { enabled }),
+  setWorking: (working) => invoke("WindowSetWorking", { working }),
+  getPhoneReady: () => invoke("AppGetPhoneReady"),
+  setPhoneReady: (value) => invoke("AppSetPhoneReady", value),
   recordFatalRendererError: (error) => invoke("AppRecordFatalRendererError", { error }),
   setNativeTranslations: (bundle) => invoke("AppSetNativeTranslations", { value: bundle }),
 }

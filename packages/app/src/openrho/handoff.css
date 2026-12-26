@@ -1,5 +1,3 @@
-@import "../../vendor/rhobear-design/tokens.css";
-@import "../../vendor/rhobear-design/components.css";
 
 .openrho-handoff {
   display: flex;
@@ -9,6 +7,7 @@
   min-width: 0;
   max-width: 100%;
   overflow-wrap: anywhere;
+  padding: 0 var(--rb-space-4) var(--rb-space-4);
   background: var(--rb-ground);
 }
 .openrho-handoff-job,

@@ -35,6 +35,7 @@ export const dict = {
   "ui.tool.shell.timeout": "Time-out voor opdracht",
   "ui.tool.shell.cancelled": "Opdracht geannuleerd",
   "ui.message.thought": "Gedachte",
+  "ui.message.thoughtFor": "Gedachte · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "Overgeschakeld naar {{model}}",
   "ui.sessionReview.title": "Sessiewijzigingen",
   "ui.sessionReview.title.git": "Git-wijzigingen",

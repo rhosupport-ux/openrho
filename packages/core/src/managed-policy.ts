@@ -1,9 +1,10 @@
 export * as ManagedPolicy from "./managed-policy.js"
 
-import { Document, type Entry } from "@opencode/schema/config"
+import { Document, type Entry } from "@openrho/schema/config"
 import { ConfigIntegration } from "./config/integration.js"
 import { Wildcard } from "./util/wildcard.js"
-import { ConfigPolicy } from "@opencode/schema/config/policy"
+import { ConfigPolicy } from "@openrho/schema/config/policy"
+import { currentId } from "@openrho/util/legacy-name"
 import type { Credential } from "./credential.js"
 import { type EvaluateOptions, ignoresCase } from "./permission/policy.js"
 
@@ -34,7 +35,10 @@ export function match<Policy extends ConfigPolicy.Info>(
   options?: { readonly ignoreCase?: boolean },
 ) {
   return policies.findLast(
-    (policy) => policy.action === action && Wildcard.match(resource, policy.resource, options?.ignoreCase),
+    (policy) =>
+      policy.action === action &&
+      // A tool may stand there under an earlier release's name for it.
+      Wildcard.match(resource, currentId(policy.resource, "openrho_") ?? policy.resource, options?.ignoreCase),
   )
 }
 
@@ -102,7 +106,7 @@ export function saveDenied(policies: readonly ConfigPolicy.Info[], request: Tool
 /**
  * The `integration.use` resource for what an integration supplies: `<integration>#<account>` when a connection with
  * a known account backs it, otherwise the bare integration ID (env keys, local config, the signed-out free tier).
- * A bare-ID pattern such as `opencode` therefore matches only connectionless use, never an org account. `#`
+ * A bare-ID pattern such as `openrho` therefore matches only connectionless use, never an org account. `#`
  * separates the two because integration IDs can be URLs.
  */
 export function integrationResource(integrationID: string, account?: string) {

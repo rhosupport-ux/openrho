@@ -1,24 +1,24 @@
 import { NodeHttpServerRequest } from "@effect/platform-node"
 import { type WebSocket, WebSocketServer } from "@effect/platform-node-shared/NodeWS"
-import { App } from "@opencode/core/app"
-import { Config } from "@opencode/core/config"
-import { Environment } from "@opencode/core/environment/index"
-import { EnvironmentPath } from "@opencode/core/environment/path"
-import { Environments } from "@opencode/core/environments"
-import { Flag } from "@opencode/core/flag"
-import { Location } from "@opencode/core/location"
-import { LocationServiceMap } from "@opencode/core/location-service-map"
-import { describeRefusal, NotSent } from "@opencode/core/machine/driver"
-import { Frames } from "@opencode/core/machine/frames"
-import { Identity } from "@opencode/core/machine/identity"
-import { Iroh } from "@opencode/core/machine/iroh"
+import { App } from "@openrho/core/app"
+import { Config } from "@openrho/core/config"
+import { Environment } from "@openrho/core/environment/index"
+import { EnvironmentPath } from "@openrho/core/environment/path"
+import { Environments } from "@openrho/core/environments"
+import { Flag } from "@openrho/core/flag"
+import { Location } from "@openrho/core/location"
+import { LocationServiceMap } from "@openrho/core/location-service-map"
+import { describeRefusal, NotSent } from "@openrho/core/machine/driver"
+import { Frames } from "@openrho/core/machine/frames"
+import { Identity } from "@openrho/core/machine/identity"
+import { Iroh } from "@openrho/core/machine/iroh"
 import { IdleExit } from "../idle-exit"
-import { Join } from "@opencode/core/machine/join"
-import { Link } from "@opencode/core/machine/link"
-import { Machines } from "@opencode/core/machine/machines"
-import { AbsolutePath } from "@opencode/core/schema"
-import { Workspace } from "@opencode/core/workspace"
-import { WorkspaceDriver } from "@opencode/core/workspace/driver"
+import { Join } from "@openrho/core/machine/join"
+import { Link } from "@openrho/core/machine/link"
+import { Machines } from "@openrho/core/machine/machines"
+import { AbsolutePath } from "@openrho/core/schema"
+import { Workspace } from "@openrho/core/workspace"
+import { WorkspaceDriver } from "@openrho/core/workspace/driver"
 import {
   ConflictError,
   FileNotFoundError,
@@ -27,21 +27,22 @@ import {
   MachineNotFoundError,
   ServiceUnavailableError,
   UnauthorizedError,
-} from "@opencode/protocol/errors"
+} from "@openrho/protocol/errors"
 import {
   isWebSocketUpgrade,
   MACHINE_FILE_READ_PATH,
   MACHINE_FILE_TICKET_QUERY,
-} from "@opencode/protocol/groups/machine"
-import type { Machine } from "@opencode/schema/machine"
-import { makeGlobalNode } from "@opencode/util/effect/app-node"
-import { FSUtil } from "@opencode/util/fs-util"
-import { Global } from "@opencode/util/global"
+} from "@openrho/protocol/groups/machine"
+import type { Machine } from "@openrho/schema/machine"
+import { makeGlobalNode } from "@openrho/util/effect/app-node"
+import { FSUtil } from "@openrho/util/fs-util"
+import { Global } from "@openrho/util/global"
 import { Clock, Context, Effect, Latch, Layer, Option, Schedule, Schema, Scope, Semaphore, Stream } from "effect"
 import { HttpMiddleware, type HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiSchema } from "effect/http-api"
 import { Socket } from "effect/socket"
 import { IncomingMessage } from "node:http"
+import { PairedDevices } from "../paired-devices"
 import { ServerAuth } from "../auth"
 import { authorizedRequest } from "../middleware/authorization"
 import { ContentHeaders } from "../content-headers"
@@ -83,7 +84,7 @@ export const CLOSE = 1008
  * Only for tests, as `Link.Fixed` is: called with the endpoint's `ws` server when it is made, so a test can count its
  * clients and watch a socket from the home's side. Production never sets it.
  */
-export const Watch = Context.Reference<(sockets: WebSocketServer) => void>("@opencode/MachineLink/Watch", {
+export const Watch = Context.Reference<(sockets: WebSocketServer) => void>("@openrho/MachineLink/Watch", {
   defaultValue: () => () => {},
 })
 
@@ -111,7 +112,7 @@ const baseConfigMachineRelays = Effect.gen(function* () {
   ).pipe(
     Effect.provide(locations.get(Location.Ref.make({ directory: AbsolutePath.make(global.config) }))),
     Effect.tapError((error) =>
-      Effect.logWarning("Failed to read experimental.machine_relays config; using default relays", error),
+      Effect.logWarning("Failed to read experimental.machine_relays config; using no relays", error),
     ),
     Effect.orElseSucceed(() => undefined),
   )
@@ -128,7 +129,7 @@ export namespace MachinesFlag {
     readonly relays?: Effect.Effect<ReadonlyArray<string> | false | undefined>
   }
 
-  export class Service extends Context.Service<Service, Interface>()("@opencode/MachineLink/MachinesFlag") {}
+  export class Service extends Context.Service<Service, Interface>()("@openrho/MachineLink/MachinesFlag") {}
 
   export const node = makeGlobalNode({
     service: Service,
@@ -393,7 +394,8 @@ export const makeMachineLink = Effect.gen(function* () {
  *
  * The home's Iroh endpoint is bound the first time it is needed and kept for the routes' scope: when a join string is
  * made, and at start when the flag is on and there are machines to come back. Until then the binding is not imported.
- * Without it, logged once, join strings carry only their URLs.
+ * Without it, logged once, join strings carry only their URLs. It is bound only on relay servers the person named: with
+ * none this server dials nobody, and machines connect over WebSockets to its addresses.
  */
 export const makeMachine = Effect.gen(function* () {
   const enabled = yield* machinesEnabled
@@ -407,19 +409,23 @@ export const makeMachine = Effect.gen(function* () {
     if (yield* enabled) return
     return yield* new ForbiddenError({ message: "Machines are disabled; enable experimental.machines" })
   })
+  const offlineTest = (yield* Iroh.Testing).offline
   const iroh = yield* Effect.cached(
-    Effect.flatMap(relays, (configured) =>
-      Iroh.listen(enabled, { relays: configured, ...(release ? { hold: release.hold } : {}) }).pipe(
-        Effect.map((endpoint) => ({
-          endpoint,
-          relays: Array.isArray(configured) && configured.length > 0 ? configured : undefined,
-        })),
-      ),
-    ).pipe(
+    Effect.gen(function* () {
+      const configured = (yield* relays) || []
+      // The ordinary case, and no fault: nobody else's server is asked for a way in.
+      if (configured.length === 0 && !offlineTest) return undefined
+      const endpoint = yield* Iroh.listen(enabled, {
+        relays: configured,
+        ...(release ? { hold: release.hold } : {}),
+      })
+      return { endpoint, relays: configured.length > 0 ? configured : undefined }
+    }).pipe(
       Effect.tapError((error) =>
         Effect.logWarning("Machines connect over WebSockets only: Iroh is unavailable", error),
       ),
       Effect.option,
+      Effect.map(Option.filter((bound) => bound !== undefined)),
       Scope.provide(yield* Effect.scope),
       Effect.provide(yield* Effect.context<Machines.Service | Identity.Service>()),
     ),
@@ -553,7 +559,9 @@ export const makeMachine = Effect.gen(function* () {
     fileTicket: Effect.fn("MachineHandler.fileTicket")(function* (text: string) {
       yield* parse(text)
       // Without a password the read takes no credentials, so the URL needs no ticket.
-      const issued = ServerAuth.required(auth) ? ServerAuth.issueFileTicket(auth, text) : undefined
+      const issued = ServerAuth.required(auth)
+        ? ServerAuth.issueFileTicket(auth, text, undefined, yield* PairedDevices.Current)
+        : undefined
       if (!issued) return { data: { url: `${MACHINE_FILE_READ_PATH}?${new URLSearchParams({ path: text })}` } }
       const query = new URLSearchParams({ path: text, [MACHINE_FILE_TICKET_QUERY]: issued.ticket })
       return { data: { url: `${MACHINE_FILE_READ_PATH}?${query}`, expires: issued.expires } }
@@ -683,7 +691,7 @@ export const makeMachine = Effect.gen(function* () {
       }
       yield* ensureJoinFits(payload.reach)
       // Explicit URLs come first (direct LAN/tunnel/wss) with Iroh appended; roaming laptops don't hang on stale LAN
-      // URLs because opencode-worker's dial() opens all candidates concurrently in FuturesUnordered.
+      // URLs because openrho-worker's dial() opens all candidates concurrently in FuturesUnordered.
       const bound = yield* iroh
       const reach = Option.isSome(bound)
         ? [...payload.reach, { type: "iroh" as const, ...(bound.value.relays ? { relays: bound.value.relays } : {}) }]

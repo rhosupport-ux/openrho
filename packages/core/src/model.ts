@@ -1,9 +1,9 @@
-import { Model } from "@opencode/schema/model"
+import { Model } from "@openrho/schema/model"
 import { Provider } from "./provider.js"
 import type { DeepMutable } from "./schema.js"
 import { Context, Effect, Layer, Schema, Stream } from "effect"
 import { and, desc, isNotNull, isNull } from "drizzle-orm"
-import { makeLocationNode } from "@opencode/util/effect/app-node"
+import { makeLocationNode } from "@openrho/util/effect/app-node"
 import { Bus } from "./bus.js"
 import { State } from "./state.js"
 import { Location } from "./location.js"
@@ -12,6 +12,7 @@ import { SessionTable } from "./session/sql.js"
 import { freeze } from "immer"
 import { AISDKNative } from "./aisdk-native.js"
 import { ProviderStanding } from "./provider-standing.js"
+import { thoughtsOf } from "./variant.js"
 
 export const ID = Model.ID
 export type ID = typeof ID.Type
@@ -62,7 +63,7 @@ export type RuntimeInfo = Omit<Info, "settings"> & { readonly settings?: Provide
 
 export type MutableInfo = DeepMutable<Info>
 
-export { Event } from "@opencode/schema/model"
+export { Event } from "@openrho/schema/model"
 
 export interface Editor {
   /** Includes disabled candidates so later transforms can re-enable them. */
@@ -90,7 +91,7 @@ export interface Interface extends State.Transformable<Editor> {
   readonly small: (providerID: Provider.ID) => Effect.Effect<Info | undefined>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/Model") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/Model") {}
 
 export class ResolveRefError extends Schema.TaggedError<ResolveRefError>()("Model.ResolveRefError", {
   reason: Schema.String,
@@ -143,7 +144,7 @@ const layer = Layer.effect(
     const location = yield* Location.Service
     const { db } = yield* Database.Service
     const standing = yield* ProviderStanding.Service
-    const disableFree = ["1", "true"].includes(process.env.OPENCODE_DISABLE_FREE_MODELS?.toLowerCase() ?? "")
+    const disableFree = ["1", "true"].includes(process.env.OPENRHO_DISABLE_FREE_MODELS?.toLowerCase() ?? "")
     let input: Provider.Snapshot | undefined
     const state: State.Interface<Data, Editor> = State.create<Data, Editor>({
       name: "model",
@@ -252,6 +253,11 @@ const layer = Layer.effect(
                 Array.from(models, ([id, model]) => {
                   const reusable = merged.get(model)
                   if (reusable && reusable.provider === provider) return [id, reusable.model]
+                  const settings = Provider.mergeOverlay(
+                    Provider.modelSettings(provider?.settings),
+                    Provider.modelSettings(model.settings),
+                  )
+                  const thoughts = model.thoughts ?? thoughtsOf({ settings, variants: model.variants })
                   const value = {
                     ...model,
                     ...(provider?.canonical === undefined ? {} : { canonical: provider.canonical }),
@@ -260,12 +266,10 @@ const layer = Layer.effect(
                       provider?.compatibility === undefined
                         ? model.compatibility
                         : { ...provider.compatibility, ...model.compatibility },
-                    settings: Provider.mergeOverlay(
-                      Provider.modelSettings(provider?.settings),
-                      Provider.modelSettings(model.settings),
-                    ),
+                    settings,
                     headers: Provider.mergeHeaders(provider?.headers, model.headers),
                     body: Provider.mergeOverlay(provider?.body, model.body),
+                    ...(thoughts === undefined ? {} : { thoughts }),
                   } satisfies Info
                   merged.set(model, { provider, model: value })
                   return [id, value]
@@ -407,7 +411,7 @@ export const node = makeLocationNode({
   deps: [Provider.node, Bus.node, Location.node, Database.node, ProviderStanding.node],
 })
 
-// Signed out, only free OpenCode models are enabled. Clients default to the first available model, so keep
+// Signed out, only free OpenRho models are enabled. Clients default to the first available model, so keep
 // these free models ahead of each new free launch instead of letting release order pick the default.
 const PREFERRED_FREE = [
   "big-pickle",

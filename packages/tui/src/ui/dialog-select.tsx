@@ -1,4 +1,11 @@
-import { CliRenderEvents, InputRenderable, RGBA, ScrollBoxRenderable, TextAttributes } from "@opentui/core"
+import {
+  type BoxRenderable,
+  CliRenderEvents,
+  InputRenderable,
+  RGBA,
+  ScrollBoxRenderable,
+  TextAttributes,
+} from "@opentui/core"
 import { Keymap, type KeymapCommand } from "../context/keymap"
 import { useTheme } from "../context/theme"
 import { entries, filter, flatMap, groupBy, pipe } from "remeda"
@@ -19,6 +26,7 @@ import {
   type DialogContext,
 } from "./dialog"
 import { Locale } from "../util/locale"
+import { createAnswerGuard } from "../util/answer-guard"
 import { getScrollAcceleration } from "../util/scroll"
 import { useConfig, useCursorStyle, useNewDesigns } from "../config"
 import { moveSelection, reconcileSelection } from "./select-controller"
@@ -39,6 +47,8 @@ export interface DialogSelectProps<T> {
   options: DialogSelectOption<T>[]
   flat?: boolean
   filterThreshold?: number
+  /** A search leaves the groups in the order of `options`. Without it the group with the best hit comes first. */
+  keepGroupOrder?: boolean
   ref?: (ref: DialogSelectRef<T>) => void
   onMove?: (option: DialogSelectOption<T>) => void
   onFilter?: (query: string) => void
@@ -47,6 +57,10 @@ export interface DialogSelectProps<T> {
   skipFilter?: boolean
   search?: (query: string) => readonly DialogSelectOption<T>[]
   renderFilter?: boolean
+  /** A question that opened by itself, with No first: see `createAnswerGuard`. Only Tab walks to the other answers. */
+  asks?: boolean
+  /** What a question is about, shown whole above the answers. A disabled option is never drawn, so it cannot say it. */
+  facts?: { title: string; lines: readonly string[] }
   locked?: boolean
   preserveSelection?: boolean
   actions?: DialogSelectAction<T>[]
@@ -165,9 +179,18 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
   const [store, setStore] = createStore({
     selected: 0,
     filter: "",
+    /** The rows the facts take once wrapped. */
+    facts: 0,
   })
   let selection: { value: T; category?: string } | undefined
   let resetSelection = false
+  let factsBox: ScrollBoxRenderable | undefined
+  // The answers stay on screen however much there is to say.
+  const factsRoom = () => Math.max(4, dimensions().height - 17)
+  const factsHidden = () => store.facts > factsRoom()
+  // One row less when a line below says that there is more.
+  const factsHeight = () =>
+    factsHidden() ? factsRoom() - 1 : Math.min(store.facts || (props.facts?.lines.length ?? 0), factsRoom())
   let pendingScroll: (() => void) | undefined
 
   function scrollAfterLayout(center: boolean, value: T) {
@@ -256,7 +279,9 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
       // mapValues((x) => x.sort((a, b) => a.title.localeCompare(b.title))),
       entries(),
     )
-    return result
+    if (!props.keepGroupOrder) return result
+    const order = [...new Set(props.options.map((x) => x.category ?? ""))]
+    return result.toSorted(([a], [b]) => order.indexOf(a) - order.indexOf(b))
   })
 
   // Headers and rows are rendered as one list so a row is kept, not mounted again, when the filter changes or the
@@ -426,11 +451,13 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
   function move(direction: number) {
     if (props.locked) return
     if (flat().length === 0) return
+    // In a question an arrow goes to the first answer, No, and stays there; only Tab walks on.
+    if (props.asks) return moveTo(0, true)
     moveTo(moveSelection(store.selected, { count: flat().length, delta: direction, policy: "wrap" }), true)
   }
 
   function moveSection(direction: 1 | -1) {
-    if (props.locked) return
+    if (props.locked || props.asks) return
     const sections = grouped().filter(([_, options]) => options.length > 0)
     if (sections.length === 0) return
     const current = sections.findIndex(([category]) => category === selected()?.category)
@@ -490,8 +517,29 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
     }
   }
 
+  const guard = createAnswerGuard()
+  if (props.asks)
+    onCleanup(
+      Keymap.use().intercept("key", ({ event }) => {
+        guard.key(event)
+        if (guard.letsGo(event)) moveTo(0)
+      }),
+    )
+
+  const walk = (delta: number) => {
+    if (guard.ready()) moveTo(moveSelection(store.selected, { count: flat().length, delta, policy: "clamp" }), true)
+  }
+  Keymap.createLayer(() => ({
+    mode: "modal",
+    enabled: props.asks === true,
+    commands: [
+      { bind: "tab", title: "Next answer", group: "Dialog", run: () => walk(1) },
+      { bind: "shift+tab", title: "Previous answer", group: "Dialog", run: () => walk(-1) },
+    ],
+  }))
+
   function submit() {
-    if (props.locked) return
+    if (props.locked || (props.asks && !guard.ready())) return
     const option = selected()
     if (!option) return
     option.onSelect?.(dialog)
@@ -525,6 +573,7 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
           title: "Page up",
           group: "Dialog",
           run() {
+            if (props.facts) return factsBox?.scrollBy(-3)
             move(-10)
           },
         },
@@ -533,6 +582,7 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
           title: "Page down",
           group: "Dialog",
           run() {
+            if (props.facts) return factsBox?.scrollBy(3)
             move(10)
           },
         },
@@ -551,7 +601,7 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
           group: "Dialog",
           run() {
             if (props.locked) return
-            moveTo(flat().length - 1)
+            moveTo(props.asks ? 0 : flat().length - 1)
           },
         },
         {
@@ -777,6 +827,46 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
         </Show>
       }
     >
+      <Show when={props.facts}>
+        {(facts) => (
+          <box
+            paddingLeft={DIALOG_LIST_INSET - DIALOG_INSET}
+            paddingRight={DIALOG_LIST_INSET - DIALOG_INSET}
+            paddingBottom={1}
+          >
+            <text fg={theme.text.base} attributes={TextAttributes.BOLD}>
+              {facts().title}
+            </text>
+            <scrollbox
+              ref={(box: ScrollBoxRenderable) => {
+                factsBox = box
+              }}
+              height={factsHeight()}
+              scrollbarOptions={{ visible: false }}
+            >
+              <box
+                flexShrink={0}
+                onSizeChange={function (this: BoxRenderable) {
+                  setStore("facts", this.height)
+                }}
+              >
+                <For each={facts().lines}>
+                  {(line) => (
+                    <text fg={theme.text.base} wrapMode="word">
+                      {line}
+                    </text>
+                  )}
+                </For>
+              </box>
+            </scrollbox>
+            <Show when={factsHidden()}>
+              <text fg={theme.text.muted} flexShrink={0}>
+                There is more: page down
+              </text>
+            </Show>
+          </box>
+        )}
+      </Show>
       <DialogBleed>
         <Show
           when={grouped().length > 0}
@@ -832,13 +922,14 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
                     flexDirection="column"
                     position="relative"
                     onMouseMove={() => {
-                      if (props.locked) return
+                      // A mouse that passes over the yes does not choose it for the next Enter.
+                      if (props.locked || props.asks) return
                       const index = flat().findIndex((x) => isDeepEqual(x.value, option.value))
                       if (index === -1 || index === store.selected) return
                       moveTo(index)
                     }}
                     onMouseUp={() => {
-                      if (props.locked) return
+                      if (props.locked || (props.asks && !guard.open())) return
                       option.onSelect?.(dialog)
                       props.onSelect?.(option)
                     }}
@@ -901,7 +992,7 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
 
 /**
  * Trailing value of a row that can be changed, under the "new-designs" experiment. The selected row shows how:
- * `‹ dark ›` cycles with ←/→, `opencode ↵` opens a picker. Other rows pad the value to the same width so it does
+ * `‹ dark ›` cycles with ←/→, `openrho ↵` opens a picker. Other rows pad the value to the same width so it does
  * not shift as the selection moves. Pass it with `footerOverhang: 2` so the value itself ends where plain footers do.
  */
 export function DialogSelectChoice(props: { value: string; active: boolean; open?: boolean }) {

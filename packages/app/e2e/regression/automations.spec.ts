@@ -1,4 +1,4 @@
-import type { AutomationInfo } from "@opencode/client/promise"
+import type { AutomationInfo } from "@openrho/client/promise"
 import { expect, test } from "@playwright/test"
 import { project, provider, REMOTE_SERVER, seed, SERVER, sessionHref } from "../utils/app"
 import { runCommand } from "../utils/command-palette"
@@ -10,7 +10,7 @@ skipWhatTheFrameReplaces()
 
 test("inspects event and timer automations and manages the selected row", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  const directory = "C:/OpenCode/Atlas"
+  const directory = "C:/OpenRho/Atlas"
   const now = Date.UTC(2026, 10, 17, 9, 10)
 
   const base = {
@@ -77,6 +77,37 @@ test("inspects event and timer automations and manages the selected row", async 
       { id: "ses_brief", title: "Release notes" },
     ],
     automations,
+    automationRuns: ({ automationID }) => {
+      if (automationID === "aut_smoke")
+        return {
+          runs: [
+            {
+              run: 2,
+              at: now,
+              outcome: "fired",
+              usage: {
+                tokens: { input: 1_200, output: 300, reasoning: 0, cache: { read: 0, write: 0 } },
+                cost: 0.02,
+              },
+            },
+            { run: 1, at: now - 86_400_000, outcome: "failed" },
+          ],
+          unknown: 1,
+          earlier: 0,
+        }
+
+      const row = automations.find((item) => item.id === automationID)
+
+      // A fixture that ran before this version answers like the server: counted, not kept, and no total.
+      if (row && row.runCount > 0) return { runs: [], unknown: 0, earlier: row.runCount }
+
+      return {
+        runs: [],
+        total: { tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } }, cost: 0 },
+        unknown: 0,
+        earlier: 0,
+      }
+    },
     seed: {
       theme: { id: "oc-2", scheme: "dark" },
       settings: { appearance: { tabLayout: "vertical", sidebarOpen: true } },
@@ -85,9 +116,9 @@ test("inspects event and timer automations and manages the selected row", async 
   await page.goto(sessionHref("ses_release"))
   await runCommand(page, "Automations")
   const detail = page.getByRole("article")
-  await expect(page.getByRole("button", { name: /Morning release brief/ })).toContainText("Weekdays at 9:00 AM")
+  await expect(page.getByRole("button", { name: /Morning release brief/ })).toContainText("Weekdays at 9 AM")
   await page.getByRole("button", { name: /Morning release brief/ }).click()
-  await expect(detail).toContainText("Weekdays at 9:00 AM")
+  await expect(detail).toContainText("Weekdays at 9 AM")
   await page.getByRole("button", { name: /Release health watch/ }).click()
   await expect(detail.getByRole("heading", { name: "Release health watch" })).toBeVisible()
   await expect(detail.getByText("deployment.finished from deployments", { exact: true })).toBeVisible()
@@ -96,15 +127,17 @@ test("inspects event and timer automations and manages the selected row", async 
   await expect(page.getByRole("tooltip")).toContainText('environment = "staging"')
   await expect(detail.getByText("Next run")).toHaveCount(0)
   await expect(
-    detail.getByText("Runs a script and messages the session if it returns send", { exact: false }),
+    detail.getByText("Runs a script and messages the chat if it returns send", { exact: false }),
   ).toBeVisible()
   await expect(detail.getByText(`${directory}/release`, { exact: true })).toBeVisible()
   await expect(detail.getByText("Deployment status: succeeded", { exact: true })).toBeVisible()
+  // Its three runs came before costs were kept: the total says so rather than counting them as spending nothing.
+  await expect(detail.getByText("Not kept for runs before this version", { exact: true })).toBeVisible()
   await page.screenshot({ path: test.info().outputPath("automation-inspector.png"), animations: "disabled" })
-  await detail.getByRole("button", { name: "Pause", exact: true }).click()
+  await detail.getByRole("button", { name: "Stop", exact: true }).click()
   await expect(detail.getByRole("button", { name: "Resume", exact: true })).toBeVisible()
   await detail.getByRole("button", { name: "Resume", exact: true }).click()
-  await expect(detail.getByRole("button", { name: "Pause", exact: true })).toBeVisible()
+  await expect(detail.getByRole("button", { name: "Stop", exact: true })).toBeVisible()
   await detail.getByRole("button", { name: "Delete", exact: true }).click()
   await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click()
   await expect(page.getByRole("button", { name: /Release health watch/ })).toHaveCount(0)
@@ -113,6 +146,10 @@ test("inspects event and timer automations and manages the selected row", async 
   await expect(detail.getByRole("button", { name: "Release notes" })).toBeVisible()
   await page.getByRole("button", { name: /Nightly smoke test/ }).click()
   await expect(detail.getByText("bun run test:smoke --reporter=dot", { exact: true })).toBeVisible()
+  // What each run spent, and a run nobody could count leaves the total not known.
+  await expect(detail.getByText("What it spent", { exact: true })).toBeVisible()
+  await expect(detail.getByText("$0.02", { exact: true })).toBeVisible()
+  await expect(detail.getByText("Unknown", { exact: true })).toHaveCount(1)
 
   const run = page.waitForRequest(
     (request) => request.method() === "POST" && request.url().endsWith("/api/experimental/automation/aut_smoke/run"),
@@ -120,7 +157,7 @@ test("inspects event and timer automations and manages the selected row", async 
 
   await detail.getByRole("button", { name: "Run now", exact: true }).click()
   await run
-  await expect(detail.getByRole("button", { name: "Running…", exact: true })).toBeVisible()
+  await expect(detail.getByRole("button", { name: "Stop", exact: true })).toBeVisible()
   await expect(detail.getByText("Running", { exact: true })).toBeVisible()
   await expect(page.getByRole("button", { name: /Nightly smoke test/ })).toContainText("Running")
 
@@ -153,7 +190,8 @@ test("keeps the entry for an empty server and withdraws New automation when the 
   ])
   await expect(page.getByRole("button", { name: "New automation" })).toHaveCount(0)
   await expect(page.getByRole("heading", { name: "No automations yet" })).toBeVisible()
-  await expect(page.getByRole("button", { name: "Automations", exact: true })).toBeVisible()
+  await page.getByRole("button", { name: /^Places/ }).click()
+  await expect(page.getByRole("option", { name: "Automations" })).toBeVisible()
 })
 
 test("manages a watch outside open locations and opens the recipient instead of its last viewed child", async ({
@@ -185,7 +223,7 @@ test("manages a watch outside open locations and opens the recipient instead of 
     ],
     seed: {
       storage: {
-        "opencode.window.browser.dat:tabs": [
+        "openrho.window.browser.dat:tabs": [
           {
             type: "session",
             sessionId: "ses_parent",
@@ -207,6 +245,41 @@ test("manages a watch outside open locations and opens the recipient instead of 
   await detail.getByRole("button", { name: /Docs planning|ses_parent/ }).click()
   await expect(page).toHaveURL(sessionHref("ses_parent"))
   await expect(page.locator('[data-component="composer-editor"]')).toBeEditable()
+})
+
+test("says a row's runs came before their cost was kept, not that they spent nothing", async ({ page }) => {
+  const now = Date.UTC(2026, 10, 17, 9, 10)
+  await mockWorkspace(page, {
+    name: "Old",
+    directory: "/projects/old",
+    commands: [{ name: "automation" }],
+    sessions: [{ id: "ses_old", title: "Old work" }],
+    automations: [
+      {
+        id: "aut_old",
+        name: "Old brief",
+        projectID: "proj_old",
+        directory: "/projects/old",
+        tz: "UTC",
+        sessionID: "ses_old",
+        status: "active",
+        runCount: 3,
+        lastRunAt: now,
+        lastOutcome: "fired",
+        trigger: { type: "every", every: "1 day" },
+        action: { type: "prompt", prompt: "Summarize the day.", to: { session: "ses_old" } },
+        nextDueAt: now + 86_400_000,
+        time: { created: now, updated: now },
+      },
+    ],
+  })
+  await page.goto("/automations")
+  await page.getByRole("button", { name: /Old brief/ }).click()
+  const detail = page.getByRole("article")
+  // The harness answers this row from its default fixture, which knows the count and no kept runs.
+  await expect(detail.getByText("What it spent", { exact: true })).toBeVisible()
+  await expect(detail.getByText("Not kept for runs before this version", { exact: true })).toBeVisible()
+  await expect(detail.getByText(/runs: nothing/)).toHaveCount(0)
 })
 
 test("keeps identically keyed automations on separate servers and starts the draft in the row’s saved directory", async ({
@@ -261,7 +334,7 @@ test("keeps identically keyed automations on separate servers and starts the dra
   const detail = page.getByRole("article")
   await expect(detail.getByText("Remote project", { exact: true })).toBeVisible()
   await expect(detail.getByText("Created by")).toHaveCount(0)
-  await expect(detail.getByRole("button", { name: "another session" })).toBeVisible()
+  await expect(detail.getByRole("button", { name: "another chat" })).toBeVisible()
   const directory = "/projects/remote/worktrees/docs"
   await expect(detail.getByText(directory, { exact: true })).toBeVisible()
   await page.getByRole("button", { name: "New automation" }).click()
@@ -275,4 +348,65 @@ test("keeps identically keyed automations on separate servers and starts the dra
     .toMatchObject([
       { server: REMOTE_SERVER, body: { name: "automation", text: "Review the release notes on Friday" } },
     ])
+})
+
+test("says nothing about a cost until it is read, and that a run still going is counted when it is done", async ({
+  page,
+}) => {
+  const now = Date.UTC(2026, 10, 17, 9, 10)
+  const tokens = { input: 1_200, output: 300, reasoning: 0, cache: { read: 0, write: 0 } }
+  const status = { ses_run: { type: "running" } }
+  let done = false
+
+  await mockWorkspace(page, {
+    name: "Counted",
+    directory: "/projects/counted",
+    commands: [{ name: "automation" }],
+    sessions: [{ id: "ses_run", title: "Counted work" }],
+    sessionStatus: () => status,
+    automations: [
+      {
+        id: "aut_counted",
+        name: "Do the work",
+        projectID: "proj_counted",
+        directory: "/projects/counted",
+        tz: "UTC",
+        sessionID: "ses_run",
+        status: "active",
+        runCount: 1,
+        lastRunAt: now,
+        lastOutcome: "fired",
+        trigger: { type: "every", every: "1 day" },
+        action: { type: "prompt", prompt: "Do the work.", to: { session: "ses_run" } },
+        nextDueAt: now + 86_400_000,
+        time: { created: now, updated: now },
+      },
+    ],
+    automationRuns: () => {
+      const run = { run: 1, at: now, outcome: "fired" as const, sessionID: "ses_run" }
+
+      return done
+        ? { runs: [{ ...run, usage: { tokens, cost: 0.11 } }], total: { tokens, cost: 0.11 }, unknown: 0, earlier: 0 }
+        : { runs: [run], unknown: 1, earlier: 0 }
+    },
+  })
+  const read = Promise.withResolvers<void>()
+  await page.route(/\/automation\/aut_counted\/runs/, async (route) => {
+    await read.promise
+    await route.fallback()
+  })
+
+  await page.goto("/automations")
+  await page.getByRole("button", { name: /Do the work/ }).click()
+  const detail = page.getByRole("article")
+  await expect(detail.getByText("Do the work.", { exact: true })).toBeVisible()
+  await expect(detail.getByText("Not known", { exact: true })).toHaveCount(0)
+
+  read.resolve()
+  // The total, and the newest run in the list below it.
+  await expect(detail.getByText("Counted when this run is done", { exact: true })).toHaveCount(2)
+  await expect(detail.getByText("Not known", { exact: true })).toHaveCount(0)
+
+  done = true
+  await expect(detail.getByText("1 run: $0.11", { exact: true })).toBeVisible({ timeout: 15_000 })
 })

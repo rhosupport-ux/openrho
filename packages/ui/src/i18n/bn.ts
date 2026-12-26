@@ -216,6 +216,7 @@ export const dict = {
   "ui.tool.shell.timeout": "কমান্ডের সময়সীমা শেষ হয়েছে",
   "ui.tool.shell.cancelled": "কমান্ড বাতিল করা হয়েছে",
   "ui.message.thought": "চিন্তা",
+  "ui.message.thoughtFor": "চিন্তা · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "{{model}}-এ পরিবর্তন করা হয়েছে",
 
   "ui.sessionTurn.retry.attemptLabel": "প্রচেষ্টা {{attempt}}",

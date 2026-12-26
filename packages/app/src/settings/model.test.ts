@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { Schema } from "effect"
-import { timelinePresets } from "@opencode/session-ui/timeline/detail"
+import { timelinePresets } from "@openrho/session-ui/timeline/detail"
 import { Persistence } from "@/runtime/persistence/schema"
 import { DEFAULT_NAVIGATION } from "@/shell/navigation/model"
 import {
@@ -121,6 +121,10 @@ describe("settings schema", () => {
       permissions: { autoApprove: false, autoApproveProjects: {} },
       workspaces: { defaultDestination: "last-used", lastUsed: {} },
       notifications: { agent: false, permissions: true, questions: true, errors: false },
+      call: { turns: "pause", threshold: 0.5, pauseMs: 800, interruptMs: 120, cutIn: true },
+      speech: { rate: 1, explained: false, heyRho: false },
+      look: { picture: "orb", ink: "grey", grain: 9, wave: "bars", colour: "grey", lively: 55, buttons: "black" },
+      voice: { readAloud: false, working: false, otherChats: true, chats: {}, agents: {} },
       sounds: {
         agentEnabled: true,
         agent: "staplebops-01",
@@ -130,7 +134,10 @@ describe("settings schema", () => {
         questions: "staplebops-05",
         errorsEnabled: true,
         errors: "nope-03",
-        interfaceEnabled: true,
+        mergedEnabled: true,
+        merged: "yup-01",
+        stuckEnabled: true,
+        stuck: "nope-01",
       },
     })
   })
@@ -198,6 +205,19 @@ describe("settings schema", () => {
     expect(settings.notifications).toEqual({ agent: false, permissions: true, questions: true, errors: true })
     expect(settings.sounds).toMatchObject({ agent: "custom", agentEnabled: false, permissions: "staplebops-02" })
     expect(decode(encode(settings))).toEqual(settings)
+  })
+
+  test("keeps a notice choice per kind and reads an old file as with the words", () => {
+    const old = decode({ notifications: { agent: true, permissions: false, questions: true, errors: false } })
+
+    expect(old.notifications.say).toBeUndefined()
+
+    const changed = decode({
+      notifications: { agent: true, permissions: true, questions: true, errors: false, say: { agent: "waits" } },
+    })
+
+    expect(changed.notifications.say).toEqual({ agent: "waits" })
+    expect(decode(encode(changed))).toEqual(changed)
   })
 
   test.each([undefined, null, false, 7, "invalid", []].map((invalid) => [invalid]))(

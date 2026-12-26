@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test"
 import type { LanguageModelV3FunctionTool, LanguageModelV3Prompt } from "@ai-sdk/provider"
-import { ToolNames } from "@opencode/core/plugin/provider/claude-agent/tools/names"
-import { ToolResult } from "@opencode/core/plugin/provider/claude-agent/tools/result"
+import { ToolNames } from "@openrho/core/plugin/provider/claude-agent/tools/names"
+import { PendingTools } from "@openrho/core/plugin/provider/claude-agent/tools/pending"
+import { ToolServer } from "@openrho/core/plugin/provider/claude-agent/tools/server"
+import { ToolResult } from "@openrho/core/plugin/provider/claude-agent/tools/result"
 
 describe("tool bridge conversion", () => {
   test("names round-trip within Claude's limit, including names that need sanitizing", () => {
@@ -20,7 +22,15 @@ describe("tool bridge conversion", () => {
     expect(ToolNames.original("Bash", tools)).toBeUndefined()
   })
 
-  test("long subagent descriptions retain the actual OpenCode agent list", () => {
+  test("Anthropic is told our own name, never OpenRho's", async () => {
+    const server = await ToolServer.make(
+      [{ type: "function", name: "read", inputSchema: { type: "object" } }],
+      PendingTools.make(),
+    )
+    expect([ToolNames.PREFIX, server.name]).toEqual(["mcp__openrho__", "openrho"])
+  })
+
+  test("long subagent descriptions retain the actual OpenRho agent list", () => {
     const description = ToolNames.description({
       type: "function",
       name: "subagent",

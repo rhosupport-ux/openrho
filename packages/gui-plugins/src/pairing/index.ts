@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { Plugin, Store } from "@opencode/plugin/gui"
+import { Plugin, Store } from "@openrho/plugin/gui"
 import en from "./i18n/en"
 import pair from "./icons/pair.svg?raw"
 

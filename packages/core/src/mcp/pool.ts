@@ -1,10 +1,10 @@
 export * as McpPool from "./pool.js"
 
 import type { AuthProvider } from "@modelcontextprotocol/client"
-import type { Mcp } from "@opencode/schema/mcp"
-import { CrossSpawnSpawner } from "@opencode/util/cross-spawn-spawner"
-import { makeGlobalNode } from "@opencode/util/effect/app-node"
-import { httpFetch } from "@opencode/util/effect/app-node-platform"
+import type { Mcp } from "@openrho/schema/mcp"
+import { CrossSpawnSpawner } from "@openrho/util/cross-spawn-spawner"
+import { makeGlobalNode } from "@openrho/util/effect/app-node"
+import { httpFetch } from "@openrho/util/effect/app-node-platform"
 import {
   Cause,
   Context,
@@ -40,6 +40,8 @@ export interface Input extends Omit<McpConnection.Input, "endpointLoads" | "shar
    * account it connects as can't disagree.
    */
   readonly select: Effect.Effect<Selection>
+  /** Where the server runs when it will not be shared: this Location's directory. */
+  readonly directory: string
 }
 
 export interface Selection {
@@ -51,9 +53,10 @@ export interface Interface {
   /**
    * A Location's connection to a server that may be shared. Each start joins the connection other
    * Locations hold under the same key, or opens it, and each stop lets go of it; the last to let go
-   * closes it. A server that negotiates the legacy protocol, or that answers but refuses or breaks the
-   * pooled handshake, is never shared: the Location connects on its own, exactly as it would unpooled,
-   * and every later start for that key skips straight to that.
+   * closes it. A remote server that negotiates the legacy protocol, or any that answers but refuses or
+   * breaks the pooled handshake, is never shared: the Location connects on its own, exactly as it would
+   * unpooled, and every later start for that key skips straight to that. So does a local server that is
+   * shared only because of where its settings are, once it asks for roots or lists tools that hold a page.
    */
   readonly connection: (input: Input) => McpConnection.Connection
   /** Prunes expired saved tool listings once for this pool. */
@@ -62,7 +65,7 @@ export interface Interface {
   readonly endpointLoads: KeyedMutex.KeyedMutex<string>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/McpPool") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/McpPool") {}
 
 /**
  * Everything that could make two connections behave differently, so only identical ones are shared.
@@ -87,13 +90,18 @@ export const key = (input: RemoteKey | LocalKey) => {
     clientInfo: input.clientInfo ?? null,
     skills: input.skills ?? false,
     apps: input.apps ?? false,
+    // The directory it runs in already tells places apart.
+    fixed: null,
+    root: input.root ?? null,
   } satisfies Record<keyof Omit<McpConnection.Spec, "name" | "directory" | "target">, Schema.Json>
   const timeout = {
     startup: input.config.timeout?.startup ?? null,
     catalog: input.config.timeout?.catalog ?? null,
     execution: input.config.timeout?.execution ?? null,
+    // Each Location decides for itself when it lets go.
+    idle: null,
   } satisfies Record<keyof Mcp.TimeoutConfig, Schema.Json>
-  // `disabled` and `pool` decide whether this connection opens, not how it behaves.
+  // `disabled` and, for a remote server, `pool` decide whether this connection opens, not how it behaves.
   const common = {
     type: input.config.type,
     timeout,
@@ -129,6 +137,8 @@ export const key = (input: RemoteKey | LocalKey) => {
   return canonicalJson({
     ...spec,
     ...common,
+    // One that asks to be shared stays shared where one that does not may be split up.
+    pool: input.config.pool === true,
     plane: "host",
     command: input.config.command,
     // Where the configured `cwd` resolves to, so equal paths written differently still match.
@@ -149,6 +159,15 @@ function fingerprint(secret: string | Readonly<Record<string, string>> | undefin
 interface Holder {
   readonly authProvider: Effect.Effect<AuthProvider | undefined>
   readonly elicitation: McpClient.ElicitationHandler["create"]
+  readonly complete: McpClient.ElicitationHandler["complete"]
+  readonly directory: string
+  /** Whether somebody else holds the connection too, once this one has it. */
+  others?: () => boolean
+  /** Requests of this Location the server has not answered yet. */
+  waiting: number
+  /** The server is to run on its own for this Location, as soon as nothing waits for an answer. */
+  leaving: boolean
+  readonly apart: () => void
   readonly closed: (failure: McpConnection.Failure, snapshot: McpConnection.Snapshot) => void
   readonly changed: (kind: McpConnection.Kind) => void
 }
@@ -156,12 +175,17 @@ interface Holder {
 type Outcome = "connected" | "private" | { readonly failure: McpConnection.Failure; readonly refusal?: "missing" }
 
 interface Slot {
+  /** Shared because of where its settings are, not because they ask for it, so it may still turn out to be wrong. */
+  readonly separable: boolean
   readonly connection: McpConnection.Connection
+  readonly name: string
   readonly holders: Set<Holder>
   readonly lock: Semaphore.Semaphore
   readonly outcome: Deferred.Deferred<Outcome>
   start?: Fiber.Fiber<void>
   connected: boolean
+  /** Why this server can not be shared after all. */
+  apart?: string
 }
 
 type Mode =
@@ -178,6 +202,40 @@ type Mode =
     }
   | { readonly _tag: "Private"; readonly connection: McpConnection.Connection }
 
+/**
+ * What a server keeps between two calls, as far as the names of its tools tell. In one process for several directories
+ * a chat would click on the page another has just opened, or write into the project another has just chosen.
+ */
+export const holds = (tools: ReadonlyArray<McpClient.Tool>) => {
+  // `startProcess` and `start-process` are `start_process`.
+  const names = tools.map((tool) =>
+    tool.name
+      .replace(/([a-z])([A-Z])/g, "$1_$2")
+      .replaceAll("-", "_")
+      .toLowerCase(),
+  )
+  const some = (pattern: RegExp) => names.some((name) => pattern.test(name))
+  if (
+    some(/^(browser|puppeteer|playwright)_/) ||
+    // `page_edit` and `page_publish` write a page of a site or a board; only these work on one that stays open.
+    some(
+      /^page_(back|click|evaluate|fill|forward|goto|hover|navigate|press|reload|screenshot|scroll|select|snapshot|type|wait)/,
+    ) ||
+    some(/(^|_)(open|close|new|switch|select)_(\w+_)?(page|tab|browser)$/) ||
+    (some(/navigate/) && some(/click/))
+  )
+    return "an open page"
+  if (some(/(activate|set|switch|change|open)_(\w+_)?(project|working_?dir|directory|cwd|workspace|root)/))
+    return "a chosen project"
+  if (
+    some(/(^|_)(connect(_|$)|(spawn|launch)$)/) ||
+    some(
+      /(^|_)(start|create|open|begin|new|spawn|launch|attach)_(\w+_)?(process|session|terminal|shell|connection|repl|kernel|transaction|debug)/,
+    )
+  )
+    return "something it started"
+}
+
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
@@ -191,16 +249,19 @@ export const layer = Layer.effect(
     const maintenance = yield* Effect.cached(McpResilience.prune(database))
     const slots = new Map<string, Slot>()
     const endpointLoads = KeyedMutex.makeUnsafe<string>()
-    // Keys whose server refused the pooled handshake or negotiated legacy. Kept for the life of the process.
-    // Legacy ones' private connections skip the 2026-07-28 probe; a refusal proves nothing about the
-    // protocol, so those keep the configured one.
-    const unpoolable = new Map<string, "refused" | "legacy">()
+    // Keys whose server refused the pooled handshake, negotiated legacy, or needs a process for each directory. Kept
+    // for the life of the process. Legacy ones' private connections skip the 2026-07-28 probe; the others prove
+    // nothing about the protocol, so those keep the configured one.
+    const unpoolable = new Map<string, "refused" | "legacy" | "apart">()
     // Names of local servers already warned about for having no cwd, which keeps each project's folder in the key.
     const unfixed = new Set<string>()
 
     // Takes only the spec from the Location that opens it: the connection outlives that Location's claim.
     const open = (key: string, spec: McpConnection.Spec) => {
+      const separable = spec.fixed === true && spec.target.type === "local" && spec.target.config.pool !== true
       const slot: Slot = {
+        separable,
+        name: spec.name,
         holders: new Set(),
         lock: Semaphore.makeUnsafe(1),
         outcome: Deferred.makeUnsafe(),
@@ -209,19 +270,33 @@ export const layer = Layer.effect(
           spec,
           endpointLoads,
           shared: true,
+          // Asking means that the directory matters to the server, so from here on each gets its own.
+          roots:
+            separable && spec.root === undefined
+              ? () => {
+                  const all = Array.from(slot.holders)
+                  const waiting = all.filter((holder) => holder.waiting > 0)
+                  const askers = waiting.length > 0 ? waiting : all
+                  separate(key, slot, "it asks which directory it is for")
+                  return askers.length === 1 ? askers[0]?.directory : undefined
+                }
+              : undefined,
           // Every holder of a key presents the same credential, so any of them can build the provider.
           authProvider: Effect.suspend(() => slot.holders.values().next().value?.authProvider ?? Effect.undefined),
           elicitation: {
             // Elicitations a request carries reach that request's Location. Any other one, which the
-            // server could not tie to a request, goes to every holder and the first answer wins; the
-            // others are interrupted, which cancels their forms.
+            // server could not tie to a request, goes to the holders that wait for an answer, or to every one when
+            // none does. The first answer wins; the others are interrupted, which cancels their forms.
             create: (request) =>
               Effect.suspend(() => {
-                const holders = Array.from(slot.holders)
+                const all = Array.from(slot.holders)
+                const waiting = all.filter((holder) => holder.waiting > 0)
+                const holders = waiting.length > 0 ? waiting : all
                 if (holders.length === 0) return Effect.succeed({ action: "cancel" as const })
                 return Effect.raceAll(holders.map((holder) => holder.elicitation(request)))
               }),
-            complete: () => Effect.void,
+            complete: (input) =>
+              Effect.forEach(Array.from(slot.holders), (holder) => holder.complete(input), { discard: true }),
           },
           environment: host,
           fetch,
@@ -286,6 +361,9 @@ export const layer = Layer.effect(
         yield* slot.connection.start
         // A failed or legacy start already settled the outcome.
         if (!slot.connection.client) return
+        const held = slot.separable ? holds(slot.connection.tools ?? []) : undefined
+        if (held) separate(key, slot, `it keeps ${held}`)
+        if (slot.apart) return yield* Deferred.succeed(slot.outcome, "private")
         slot.connected = true
         yield* Deferred.succeed(slot.outcome, "connected")
       }).pipe(
@@ -303,6 +381,20 @@ export const layer = Layer.effect(
 
     const detach = (key: string, slot: Slot) => {
       if (slots.get(key) === slot) slots.delete(key)
+    }
+
+    const separate = (key: string, slot: Slot, reason: string) => {
+      if (slot.apart) return
+      slot.apart = reason
+      unpoolable.set(key, "apart")
+      detach(key, slot)
+      run(Effect.logInfo("mcp server runs once per directory", { server: slot.name, reason }))
+      // Before it connected, the outcome tells the holders.
+      if (!slot.connected) return
+      for (const holder of slot.holders) {
+        holder.leaving = true
+        if (holder.waiting === 0) holder.apart()
+      }
     }
 
     // Closes as soon as the last holder lets go, interrupting a start nobody waits for anymore.
@@ -323,6 +415,7 @@ export const layer = Layer.effect(
         Effect.sync(() => {
           const slot = slots.get(key) ?? open(key, spec)
           slot.holders.add(holder)
+          holder.others = () => slot.holders.size > 1
           return slot
         }),
         (slot) => release(key, slot, holder),
@@ -358,11 +451,11 @@ export const layer = Layer.effect(
 
       // Requests through a shared connection bring this Location's elicitation handler along, and any
       // event stream opened on it stops as soon as this Location releases its claim.
-      const bind = (client: McpClient.Connection, released: Latch.Latch): McpClient.Connection => ({
+      const bind = (client: McpClient.Connection, released: Latch.Latch, holder: Holder): McpClient.Connection => ({
         ...client,
-        callTool: (request) => client.callTool({ elicitation: elicit, ...request }),
-        prompt: (request) => client.prompt({ elicitation: elicit, ...request }),
-        readResource: (request) => client.readResource({ elicitation: elicit, ...request }),
+        callTool: (request) => waiting(holder, client.callTool({ elicitation: elicit, ...request })),
+        prompt: (request) => waiting(holder, client.prompt({ elicitation: elicit, ...request })),
+        readResource: (request) => waiting(holder, client.readResource({ elicitation: elicit, ...request })),
         events: client.events
           ? {
               ...client.events,
@@ -370,6 +463,17 @@ export const layer = Layer.effect(
             }
           : undefined,
       })
+
+      const waiting = <A, E>(holder: Holder, request: Effect.Effect<A, E>) =>
+        Effect.acquireUseRelease(
+          Effect.sync(() => holder.waiting++),
+          () => request,
+          () =>
+            Effect.sync(() => {
+              holder.waiting--
+              if (holder.leaving && holder.waiting === 0) holder.apart()
+            }),
+        )
 
       const unwrap = (client: McpClient.Connection) =>
         mode._tag === "Shared" && client === mode.client && mode.raw ? mode.raw : client
@@ -384,6 +488,11 @@ export const layer = Layer.effect(
           const holder: Holder = {
             authProvider: selected.authProvider,
             elicitation: elicit,
+            complete: (request) => input.elicitation.complete({ ...request, server: input.spec.name }),
+            directory: input.directory,
+            waiting: 0,
+            leaving: false,
+            apart: () => current(holder, () => input.events.apart ?? Effect.void),
             closed: (failure, snapshot) => current(holder, () => input.events.closed(failure, snapshot)),
             changed: (kind) => current(holder, () => input.events.changed(kind)),
           }
@@ -409,7 +518,7 @@ export const layer = Layer.effect(
             holder,
             connection: outcome,
             raw,
-            client: raw ? bind(raw, released) : undefined,
+            client: raw ? bind(raw, released, holder) : undefined,
           }
           yield* input.events.connected
           return true
@@ -423,6 +532,9 @@ export const layer = Layer.effect(
         get tools() {
           return live()?.tools
         },
+        get others() {
+          return mode._tag === "Shared" && mode.holder.others?.() === true
+        },
         get prompts() {
           return live()?.prompts
         },
@@ -433,6 +545,7 @@ export const layer = Layer.effect(
           if (
             input.spec.target.type === "local" &&
             input.spec.target.config.cwd === undefined &&
+            !input.spec.fixed &&
             !unfixed.has(input.spec.name)
           ) {
             unfixed.add(input.spec.name)
@@ -451,7 +564,7 @@ export const layer = Layer.effect(
               : input.spec.target
           const own = McpConnection.make({
             ...input,
-            spec: { ...input.spec, target },
+            spec: { ...input.spec, target, directory: input.directory },
             authProvider: selected.authProvider,
             endpointLoads,
           })
@@ -470,8 +583,8 @@ export const layer = Layer.effect(
         }),
         recovering: (client, request) => {
           if (mode._tag === "Shared") {
-            const released = mode.released
-            return mode.connection.recovering(unwrap(client), (client) => request(bind(client, released)))
+            const { released, holder } = mode
+            return mode.connection.recovering(unwrap(client), (client) => request(bind(client, released, holder)))
           }
           if (mode._tag === "Private") return mode.connection.recovering(client, request)
           return request(client)

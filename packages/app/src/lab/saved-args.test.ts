@@ -19,7 +19,7 @@ test("keeps each state's changed args per page, and forgets a state once nothing
 test("reads nothing from a missing or unreadable record", () => {
   expect(loadSavedArgs("rows.lab.tsx")).toEqual({})
 
-  localStorage.setItem("opencode.lab.args.v1:rows.lab.tsx", "{not json")
+  localStorage.setItem("openrho.lab.args.v1:rows.lab.tsx", "{not json")
 
   expect(loadSavedArgs("rows.lab.tsx")).toEqual({})
 })

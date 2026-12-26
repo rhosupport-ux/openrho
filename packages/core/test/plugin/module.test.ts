@@ -2,20 +2,20 @@ import { expect } from "bun:test"
 import { cp, mkdir } from "node:fs/promises"
 import path from "node:path"
 import { Brand, Cause, Deferred, Effect, Exit, Fiber, Layer, Option, Schedule, Schema, Scope, Stream } from "effect"
-import { Agent } from "@opencode/schema/agent"
-import { Session } from "@opencode/schema/session"
-import { SessionMessage } from "@opencode/schema/session-message"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { Watcher } from "@opencode/core/filesystem/watcher"
-import { Plugin } from "@opencode/core/plugin"
-import { PluginModule } from "@opencode/core/plugin/module"
-import { Rpc } from "@opencode/core/rpc"
-import { Tool } from "@opencode/core/tool"
-import { execute } from "@opencode/core/tool/runtime"
-import { Global } from "@opencode/util/global"
-import { Npm } from "@opencode/util/npm"
-import { createForeignPackageFilter, ensurePluginRuntime } from "@opencode/plugin/runtime"
-import { createLoader, discoverPluginRuntimeSpecifiers, pluginRuntimeLoaderCode } from "@opencode/plugin/runtime-modules"
+import { Agent } from "@openrho/schema/agent"
+import { Session } from "@openrho/schema/session"
+import { SessionMessage } from "@openrho/schema/session-message"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { Watcher } from "@openrho/core/filesystem/watcher"
+import { Plugin } from "@openrho/core/plugin"
+import { PluginModule } from "@openrho/core/plugin/module"
+import { Rpc } from "@openrho/core/rpc"
+import { Tool } from "@openrho/core/tool"
+import { execute } from "@openrho/core/tool/runtime"
+import { Global } from "@openrho/util/global"
+import { Npm } from "@openrho/util/npm"
+import { createForeignPackageFilter, ensurePluginRuntime } from "@openrho/plugin/runtime"
+import { createLoader, discoverPluginRuntimeSpecifiers, pluginRuntimeLoaderCode } from "@openrho/plugin/runtime-modules"
 import { tempGlobalLayer } from "../fixture/global"
 import { setOrganizationPolicy } from "../fixture/policy"
 import { tmpdirScoped } from "../fixture/tmpdir"
@@ -116,7 +116,7 @@ it.live("interrupts pending watcher setup when the loader scope closes during mo
   }),
 )
 
-it.live("loads plugins and their transitive dependencies against the host's Effect and @opencode/plugin instances", () =>
+it.live("loads plugins and their transitive dependencies against the host's Effect and @openrho/plugin instances", () =>
   Effect.gen(function* () {
     const directory = yield* tmpdirScoped()
     const pluginDir = path.join(directory.path, "plugin")
@@ -163,12 +163,12 @@ export const depToolInput = Schema.Struct({
   code: Schema.Trim.check(Schema.isPattern(/^v[0-9]+$/)),
 })
 export const depCaptured = { Effect, Schema, some }`,
-        "node_modules/@opencode/plugin/package.json":
-          '{"name":"@opencode/plugin","type":"module","exports":{"./effect":"./effect.js","./rpc":"./rpc.js"}}',
-        "node_modules/@opencode/plugin/effect.js": "export const Plugin = { define: (p) => p }",
-        "node_modules/@opencode/plugin/rpc.js": "export const Rpc = { define: (d) => d }",
-        "index.ts": `import { Plugin } from "@opencode/plugin/effect"
-import { Rpc } from "@opencode/plugin/rpc"
+        "node_modules/@openrho/plugin/package.json":
+          '{"name":"@openrho/plugin","type":"module","exports":{"./effect":"./effect.js","./rpc":"./rpc.js"}}',
+        "node_modules/@openrho/plugin/effect.js": "export const Plugin = { define: (p) => p }",
+        "node_modules/@openrho/plugin/rpc.js": "export const Rpc = { define: (d) => d }",
+        "index.ts": `import { Plugin } from "@openrho/plugin/effect"
+import { Rpc } from "@openrho/plugin/rpc"
 import { Effect, Schema } from "effect"
 import { some } from "effect/Option"
 import { nominal } from "effect/Brand"
@@ -335,8 +335,8 @@ it.live("discovers exported specifiers from the resolved tree even when dist/ ex
 
     yield* Effect.promise(() =>
       writeFiles(directory.path, {
-        "consumer/node_modules/@opencode/plugin/package.json": JSON.stringify({
-          name: "@opencode/plugin",
+        "consumer/node_modules/@openrho/plugin/package.json": JSON.stringify({
+          name: "@openrho/plugin",
           type: "module",
           exports: {
             ".": "./src/promise/index.ts",
@@ -345,25 +345,25 @@ it.live("discovers exported specifiers from the resolved tree even when dist/ ex
             "./gui/*": "./src/gui/*.ts",
           },
         }),
-        "consumer/node_modules/@opencode/plugin/src/promise/index.ts": "export const root = 'src'",
-        "consumer/node_modules/@opencode/plugin/src/effect/index.ts": "export * as plugin from './plugin.ts'",
-        "consumer/node_modules/@opencode/plugin/src/effect/plugin.ts": "export const leaf = 'src'",
-        "consumer/node_modules/@opencode/plugin/src/unexported.ts": "export const secret = true",
-        "consumer/node_modules/@opencode/plugin/src/gui/sdk/index.ts": "export const window = true",
-        "consumer/node_modules/@opencode/plugin/dist/promise/index.js": "export const root = 'dist'",
-        "consumer/node_modules/@opencode/plugin/dist/effect/index.js": "export const index = 'dist'",
-        "consumer/node_modules/@opencode/plugin/dist/effect/plugin.js": "export const leaf = 'dist'",
+        "consumer/node_modules/@openrho/plugin/src/promise/index.ts": "export const root = 'src'",
+        "consumer/node_modules/@openrho/plugin/src/effect/index.ts": "export * as plugin from './plugin.ts'",
+        "consumer/node_modules/@openrho/plugin/src/effect/plugin.ts": "export const leaf = 'src'",
+        "consumer/node_modules/@openrho/plugin/src/unexported.ts": "export const secret = true",
+        "consumer/node_modules/@openrho/plugin/src/gui/sdk/index.ts": "export const window = true",
+        "consumer/node_modules/@openrho/plugin/dist/promise/index.js": "export const root = 'dist'",
+        "consumer/node_modules/@openrho/plugin/dist/effect/index.js": "export const index = 'dist'",
+        "consumer/node_modules/@openrho/plugin/dist/effect/plugin.js": "export const leaf = 'dist'",
         "async-mod.ts": "await new Promise((r) => setTimeout(r, 20)); export const nonce = Math.random()",
       }),
     )
 
-    const discovered = discoverPluginRuntimeSpecifiers(consumerDir, ["@opencode/plugin"])
-    expect(discovered.get("@opencode/plugin")?.replaceAll("\\", "/")).toEndWith("src/promise/index.ts")
-    expect(discovered.get("@opencode/plugin/effect")?.replaceAll("\\", "/")).toEndWith("src/effect/index.ts")
-    expect(discovered.get("@opencode/plugin/effect/plugin")?.replaceAll("\\", "/")).toEndWith("src/effect/plugin.ts")
-    expect(discovered.has("@opencode/plugin/unexported")).toBe(false)
+    const discovered = discoverPluginRuntimeSpecifiers(consumerDir, ["@openrho/plugin"])
+    expect(discovered.get("@openrho/plugin")?.replaceAll("\\", "/")).toEndWith("src/promise/index.ts")
+    expect(discovered.get("@openrho/plugin/effect")?.replaceAll("\\", "/")).toEndWith("src/effect/index.ts")
+    expect(discovered.get("@openrho/plugin/effect/plugin")?.replaceAll("\\", "/")).toEndWith("src/effect/plugin.ts")
+    expect(discovered.has("@openrho/plugin/unexported")).toBe(false)
     // The GUI SDK runs in the app; the server and TUI runtime never load it.
-    expect([...discovered.keys()].filter((specifier) => specifier.startsWith("@opencode/plugin/gui"))).toEqual([])
+    expect([...discovered.keys()].filter((specifier) => specifier.startsWith("@openrho/plugin/gui"))).toEqual([])
 
     const hostDiscovered = discoverPluginRuntimeSpecifiers()
     expect(hostDiscovered.has("effect/schema/SchemaJITCompiler")).toBe(true)
@@ -390,16 +390,16 @@ it.live("discovers exported specifiers from the resolved tree even when dist/ ex
     expect(res1).toBe(res2)
 
     const winFilter = createForeignPackageFilter([
-      "C:\\runner\\_work\\opencode\\node_modules\\.bun\\effect@4.0.0-rc.112\\node_modules\\effect",
+      "C:\\runner\\_work\\openrho\\node_modules\\.bun\\effect@4.0.0-rc.112\\node_modules\\effect",
     ])
     expect(
       winFilter.test(
-        "C:\\runner\\_work\\opencode\\node_modules\\.bun\\effect@4.0.0-rc.112\\node_modules\\effect\\dist\\index.js",
+        "C:\\runner\\_work\\openrho\\node_modules\\.bun\\effect@4.0.0-rc.112\\node_modules\\effect\\dist\\index.js",
       ),
     ).toBe(false)
     expect(
       winFilter.test(
-        "C:/runner/_work/opencode/node_modules/.bun/effect@4.0.0-rc.112/node_modules/effect/dist/index.js",
+        "C:/runner/_work/openrho/node_modules/.bun/effect@4.0.0-rc.112/node_modules/effect/dist/index.js",
       ),
     ).toBe(false)
     expect(winFilter.test("C:\\Users\\plugin\\node_modules\\effect\\dist\\index.js")).toBe(true)
@@ -446,7 +446,7 @@ it.live("loads a GUI-only package under its package name without running it, and
     yield* Effect.promise(() =>
       writeFiles(directory.path, {
         "gui/package.json": JSON.stringify({
-          name: "opencode-acme-gui",
+          name: "openrho-acme-gui",
           exports: { "./gui-experimental": "./dist/gui-experimental.cjs" },
         }),
         "gui/dist/gui-experimental.cjs": evaluated,
@@ -458,7 +458,7 @@ it.live("loads a GUI-only package under its package name without running it, and
 
     const loaded = yield* modules.load({ type: "add", target: gui, options: { region: "eu" } })
     expect(loaded).toMatchObject({
-      id: "opencode-acme-gui",
+      id: "openrho-acme-gui",
       features: { gui: true },
       gui: { options: { region: "eu" } },
       source: { type: "local", path: gui },
@@ -472,7 +472,7 @@ it.live("loads a GUI-only package under its package name without running it, and
     yield* plugins.awaitActivation
     expect((yield* plugins.list()).filter((plugin) => plugin.source.type === "local")).toEqual([
       {
-        id: Plugin.ID.make("opencode-acme-gui"),
+        id: Plugin.ID.make("openrho-acme-gui"),
         source: { type: "local", path: gui },
         state: { status: "active" },
         features: { gui: true },
@@ -550,8 +550,8 @@ it.live("blocks a Git plugin by a deny on its URL as written", () =>
 it.live("blocks a denied package installed under an alias", () =>
   Effect.gen(function* () {
     const modules = yield* PluginModule.make()
-    yield* setOrganizationPolicy([{ action: "plugin.use", resource: "opencode-acme-cli", effect: "deny" }])
-    const operation = { type: "add" as const, target: "my-alias@npm:opencode-acme-cli", options: {} }
+    yield* setOrganizationPolicy([{ action: "plugin.use", resource: "openrho-acme-cli", effect: "deny" }])
+    const operation = { type: "add" as const, target: "my-alias@npm:openrho-acme-cli", options: {} }
     expect(yield* modules.load(operation, { install: false })).toEqual({ blocked: true })
   }),
 )

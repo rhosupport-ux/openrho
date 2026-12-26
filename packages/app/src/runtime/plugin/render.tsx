@@ -21,11 +21,11 @@ import {
   type MarkdownCodeAction,
   type MarkdownCodeBlock,
   type MarkdownCodeBlocks,
-} from "@opencode/session-ui/context/markdown"
-import { SourcesProvider } from "@opencode/session-ui/context/sources"
-import { sourcesExperiment } from "@opencode/session-ui/sources/experiment"
-import { useTheme } from "@opencode/ui/theme/context"
-import type { DesktopTheme } from "@opencode/ui/theme/types"
+} from "@openrho/session-ui/context/markdown"
+import { SourcesProvider } from "@openrho/session-ui/context/sources"
+import { sourcesExperiment } from "@openrho/session-ui/sources/experiment"
+import { useTheme } from "@openrho/ui/theme/context"
+import type { DesktopTheme } from "@openrho/ui/theme/types"
 import {
   CodeBlock,
   CodeBlockAction,
@@ -33,13 +33,14 @@ import {
   Theme,
   type CodeBlockProps,
   type MountedSession,
-} from "@opencode/plugin/gui"
-import { BuiltinAppLink, BuiltinSlot, type BuiltinSlotMap } from "@opencode/plugin/gui/builtin"
+} from "@openrho/plugin/gui"
+import { BuiltinAppLink, BuiltinSlot, type BuiltinSlotMap } from "@openrho/plugin/gui/builtin"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useLanguage } from "@/runtime/i18n/language"
+import { openSettingsDoor, settingsDoor } from "@/openrho/settings-door"
 import { showToast } from "@/shell/notifications/toast"
 import { appLinkRoute, createAppLinks } from "./app-links"
-import { PluginContext } from "@opencode/plugin/gui/host"
+import { PluginContext } from "@openrho/plugin/gui/host"
 import { usePluginHost, type Item } from "./host"
 import { createLinkCheck } from "./link-check"
 import { webHref } from "./web-href"
@@ -78,13 +79,15 @@ export function PluginSlot<At extends keyof BuiltinSlotMap>(props: {
   at: At
   input: BuiltinSlotMap[At]
   fallback?: JSX.Element
+  /** Plugins whose part stands somewhere else in this frame. */
+  without?: readonly string[]
 }) {
   const host = usePluginHost()
 
   const items = createMemo(() =>
     host
       .items(BuiltinSlot)
-      .filter((item) => item.value.at === props.at)
+      .filter((item) => item.value.at === props.at && !props.without?.includes(item.plugin))
       .toSorted((a, b) => (a.value.order ?? 0) - (b.value.order ?? 0)),
   )
 
@@ -165,14 +168,14 @@ export function PluginLinks(props: ParentProps<{ session: MountedSession; active
   // Checks untracked: markdown calls this inside its render effect, which must not follow the routed session.
   const localFileExists = createLinkCheck(
     () => props.active !== false,
-    (href) => host.links.exists({ href, session: props.session }),
+    (href) => settingsDoor(href) !== undefined || host.links.exists({ href, session: props.session }),
   )
 
   const Links = (inner: ParentProps<{ codeBlocks: MarkdownCodeBlocks | false }>) => (
     <MarkdownProvider
       appLinks={desktop}
       readImage={markdown?.readImage}
-      openLocalFile={(href) => void host.links.open({ href, session: props.session })}
+      openLocalFile={(href) => void (openSettingsDoor(href) || host.links.open({ href, session: props.session }))}
       localFileExists={localFileExists}
       codeBlocks={inner.codeBlocks}
     >
@@ -205,18 +208,19 @@ export function createWebLinks(session: () => MountedSession) {
   const language = useLanguage()
   const platform = usePlatform()
 
-  if (platform.platform === "desktop") createAppLinks((href) => {
-    const handler = host.items(BuiltinAppLink)[0]
-    const route = appLinkRoute(href, !!handler)
+  if (platform.platform === "desktop")
+    createAppLinks((href) => {
+      const handler = host.items(BuiltinAppLink)[0]
+      const route = appLinkRoute(href, !!handler)
 
-    if (route === "mail") return platform.openExternal(href)
+      if (route === "mail") return platform.openExternal(href)
 
-    if (route === "review") return handler?.value.review(href)
-    void navigator.clipboard.writeText(href).then(
-      () => showToast({ title: language.t("common.copied") }),
-      () => showToast({ title: language.t("common.requestFailed") }),
-    )
-  })
+      if (route === "review") return handler?.value.review(href)
+      void navigator.clipboard.writeText(href).then(
+        () => showToast({ title: language.t("common.copied") }),
+        () => showToast({ title: language.t("common.requestFailed") }),
+      )
+    })
 
   makeEventListener(document, "click", (event) => {
     const href = webLink(event, session)

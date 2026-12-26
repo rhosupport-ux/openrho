@@ -10,8 +10,8 @@ import {
   Suspense,
   untrack,
 } from "solid-js"
-import { Icon } from "@opencode/ui/icon"
-import type { FileDiffInfo } from "@opencode/client/promise"
+import { Icon } from "@openrho/ui/icon"
+import type { FileDiffInfo } from "@openrho/client/promise"
 import {
   Command,
   createKeyed,
@@ -24,9 +24,9 @@ import {
   type MountedSession,
   type Plugin,
   type ClosedPanelTab,
-} from "@opencode/plugin/gui"
-import { BuiltinPanel, onIdle, type BuiltinPanelTab } from "@opencode/plugin/gui/builtin"
-import { Changes, type ChangeKind } from "@opencode/plugin/gui/review"
+} from "@openrho/plugin/gui"
+import { BuiltinPanel, onIdle, type BuiltinPanelTab } from "@openrho/plugin/gui/builtin"
+import { Changes, type ChangeKind } from "@openrho/plugin/gui/review"
 import type Review from "./index"
 import { ReviewDetails, type ReviewDetailsView } from "./contract"
 import { createReviewModel, type Demand, type ReviewModel } from "./model"
@@ -201,6 +201,14 @@ const setup: Plugin.Setup<typeof Review> = (ctx) => {
 
   onCleanup(onIdle(() => void (layout.narrow() ? MobileReview : ReviewPanel).preload()))
 
+  const mobile = {
+    get title() {
+      return ctx.plural("mobile.title", 0)
+    },
+    order: 10,
+    kind: "tab",
+  } satisfies NonNullable<BuiltinPanel["mobile"]>
+
   ctx.add(BuiltinPanel, {
     id: "main",
     region: "side",
@@ -209,14 +217,11 @@ const setup: Plugin.Setup<typeof Review> = (ctx) => {
       return diff.value.diffStyle === "split"
     },
     legacy: { review: TAB },
-    mobile: {
-      get title() {
-        return ctx.plural("mobile.title", 0)
-      },
-      order: 10,
-      kind: "tab",
+    // A computer opened through the account's door has no changes to review, so narrow screens do not offer one.
+    get mobile() {
+      return sessions.current()?.server.reach.changes ? mobile : undefined
     },
-    list: (input) => (!layout.narrow() && input.session.project ? [tab] : []),
+    list: (input) => (!layout.narrow() && input.session.project && input.session.server.reach.changes ? [tab] : []),
     // Lists as "Review" rather than the tab's change count.
     closed: (): ClosedPanelTab => ({ title: ctx.t("tab.title"), icon: "review" }),
     render: (props) => {
@@ -282,7 +287,8 @@ const setup: Plugin.Setup<typeof Review> = (ctx) => {
   const show = () => {
     const session = sessions.current()
 
-    if (session?.project && !layout.narrow()) layout.open(KEY, session, { tab: "select" })
+    if (session?.project && session.server.reach.changes && !layout.narrow())
+      layout.open(KEY, session, { tab: "select" })
   }
 
   const mac = /(Mac|iPhone|iPad)/.test(navigator.platform)
@@ -295,7 +301,7 @@ const setup: Plugin.Setup<typeof Review> = (ctx) => {
       group: ctx.t("command.category.view"),
       bind: mac ? "ctrl+meta+r" : "ctrl+alt+r",
       editable: true,
-      enabled: !!sessions.current()?.project && !layout.narrow(),
+      enabled: !!sessions.current()?.project && !!sessions.current()?.server.reach.changes && !layout.narrow(),
       run: show,
     }),
   )
@@ -303,7 +309,7 @@ const setup: Plugin.Setup<typeof Review> = (ctx) => {
   ctx.add(MenuItem, (): MenuItem | undefined => {
     const session = sessions.current()
 
-    if (!session?.project || layout.narrow()) return undefined
+    if (!session?.project || !session.server.reach.changes || layout.narrow()) return undefined
 
     return {
       menu: "session.panel",
@@ -379,6 +385,7 @@ const setup: Plugin.Setup<typeof Review> = (ctx) => {
     },
     focus: (session, path) => modelFor(session)?.focusFile(path),
     open(session) {
+      if (!session.server.reach.changes) return
       // The session details' changes row: narrow screens switch to the Changes view; wide ones open the review tab.
       layout.open(KEY, session)
     },

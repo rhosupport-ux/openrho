@@ -1,0 +1,67 @@
+.openrho-keep {
+  display: grid;
+  gap: var(--rb-space-4);
+  padding: var(--rb-space-3) var(--rb-space-4) var(--rb-space-4);
+  text-align: start;
+}
+
+.openrho-keep h3 {
+  font-size: inherit;
+  font-weight: 600;
+  margin: 0 0 var(--rb-space-1);
+}
+
+.openrho-keep p,
+.openrho-keep ul,
+.openrho-keep-standing p,
+.openrho-keep-standing ul {
+  margin: 0;
+  /* A folder's path is one long word. */
+  overflow-wrap: anywhere;
+}
+
+.openrho-keep ul,
+.openrho-keep-standing ul {
+  display: grid;
+  gap: var(--rb-space-1);
+  list-style: disc;
+  padding-inline-start: var(--rb-space-5);
+}
+
+.openrho-keep-where,
+.openrho-keep-none,
+.openrho-keep-keys {
+  display: grid;
+  gap: var(--rb-space-2);
+  justify-items: start;
+}
+
+.openrho-keep-standing {
+  display: grid;
+  gap: var(--rb-space-3);
+}
+
+.openrho-keep-standing > [role="status"],
+.openrho-keep-sure {
+  display: grid;
+  gap: var(--rb-space-2);
+}
+
+.openrho-keep-standing [data-slot="progress-track"] {
+  background: var(--rb-ground-2);
+  border-color: transparent;
+}
+
+.openrho-keep-standing [data-slot="progress-fill"] {
+  background: var(--rb-fill);
+}
+
+.openrho-keep-dock {
+  padding: var(--rb-space-4);
+}
+
+/* At the top left, as wide as what stands below it. */
+.openrho-switch {
+  display: grid;
+  margin-block-end: var(--rb-space-2);
+}

@@ -214,6 +214,7 @@ export const dict = {
   "ui.tool.shell.timeout": "Tíðin hjá boðnum gekk út",
   "ui.tool.shell.cancelled": "Boðið varð avlýst",
   "ui.message.thought": "Hugsan",
+  "ui.message.thoughtFor": "Hugsan · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "Skifti til {{model}}",
   "ui.sessionTurn.retry.attemptLabel": "Roynd {{attempt}}",
   "ui.sessionTurn.retry.attemptRetrying": "Roynd {{attempt}} - {{line}}",

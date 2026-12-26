@@ -44,10 +44,10 @@ test("unfavoriting from the keyboard follows the model to its group", async ({ m
   expect(await scrollTop(list)).toBeGreaterThan(0)
 })
 
-test("Paste a key is in the picker, and a key that works becomes the chat's model", async ({ mount, page }) => {
+test("Add an API key is in the picker, and a key that works becomes the chat's model", async ({ mount, page }) => {
   await mount("app-dialog-model-selector--dialog")
-  await page.getByRole("dialog").getByRole("button", { name: "Paste a key" }).click()
-  const paste = page.getByRole("dialog", { name: "Paste a key" })
+  await page.getByRole("dialog").getByRole("button", { name: "Add an API key" }).click()
+  const paste = page.getByRole("dialog", { name: "Add an API key" })
   await paste.getByLabel("Paste an API key").fill("sk-ant-lab-works")
   await paste.getByRole("button", { name: "Test and use" }).click()
   await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 20_000 })
@@ -56,4 +56,14 @@ test("Paste a key is in the picker, and a key that works becomes the chat's mode
 test("a provider whose account has no credit says so beside its name", async ({ mount, page }) => {
   await mount("app-dialog-model-selector--no-credit")
   await expect(page.getByRole("dialog").getByText("No credit")).toHaveCount(1)
+})
+
+test("every model with a listed price shows it beside its name, in and out", async ({ mount, page }) => {
+  await mount("app-dialog-model-selector--dialog")
+  const rows = page.locator('[data-slot="search-list-row"]')
+  await expect(rows.first()).toBeVisible()
+  const price = rows.locator('[data-slot="model-dialog-price"]').first()
+
+  await expect(price).toHaveText(/^\$\d+\.\d+ in · \$\d+\.\d+ out$/)
+  await expect(price).toHaveAttribute("title", /per 1M tokens$/)
 })

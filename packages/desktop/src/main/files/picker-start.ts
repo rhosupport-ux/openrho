@@ -11,6 +11,6 @@ export function pickerStarts(requested: string | undefined, home: string, save: 
 
   return [
     ...(named ? [{ check: save ? path.dirname(named) : named, use: named }] : []),
-    { check: home, use: save && named ? path.join(home, path.basename(named)) : home },
+    { check: home, use: save && requested?.trim() ? path.join(home, path.basename(requested)) : home },
   ]
 }

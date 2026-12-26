@@ -1,5 +1,5 @@
-import { useDialog } from "@opencode/ui/context/dialog"
-import { Icon } from "@opencode/ui/icon"
+import { useDialog } from "@openrho/ui/context/dialog"
+import { Icon } from "@openrho/ui/icon"
 import { For, Show } from "solid-js"
 import { createStore } from "solid-js/store"
 import { parseClientSlashCommand } from "@/composer/client-slash-command"

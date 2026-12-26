@@ -1,11 +1,18 @@
-import type { SessionInfo } from "@opencode/client/promise"
+import type { SessionInfo } from "@openrho/client/promise"
 import type { ServerCtx } from "@/runtime/server/runtime"
 import type { Platform } from "@/runtime/platform/platform"
 import { TranscriptTail } from "./tail"
-import { VoiceTools } from "./tools"
+import { VoiceTools, type WindowLook } from "./tools"
+import { askFirst } from "./confirm"
 import { VoiceFailure, VoiceTransport } from "./transport"
 import { delegatorInstructions } from "./spec"
 import type { VoiceEvent } from "./protocol"
+import { HouseTransport } from "./house-transport"
+import type { Lowered } from "./kept-levels"
+import { takeRing } from "./dial"
+import { ASKS_MS, SessionTransport, type Beside, type BesideLine } from "./session-transport"
+import { seesPictures, type ShownPicture } from "./shown"
+import type { SoonEvent } from "./soon"
 import {
   isConnecting,
   isMuted,
@@ -14,6 +21,7 @@ import {
   type VoiceCallState,
   type VoiceFailureReason,
   type VoiceViewedSession,
+  type VoiceTransportChoice,
 } from "./call-machine"
 import {
   createVoiceDelegationState,
@@ -40,17 +48,57 @@ export function createVoiceCall(input: {
   open: (session: SessionInfo, signal: AbortSignal) => Promise<void>
   /** Session IDs with an open tab. */
   tabs: () => string[]
+  computer?: () => string
+  page?: () => string
+  capture?: (signal: AbortSignal) => Promise<{ data: string; mime: string } | undefined>
+  /** A picture of the window the person picked. */
+  window?: (signal: AbortSignal) => Promise<WindowLook>
+  /** The folders the talk may look into, as chosen in Settings, Voice. */
+  folders?: () => readonly string[]
   call: () => VoiceCallState<ServerCtx>
   dispatch: (event: VoiceCallEvent<ServerCtx>) => void
+  transport?: VoiceTransportChoice
+  /** Local mouth shared with dictation and the orb. Realtime carries its own audio. */
+  speak?: (key: string, text: string, follow?: boolean) => void
+  /** What a talk through a chat may say while it waits, and what ends that. */
+  soon?: (event: SoonEvent) => void
+  stopSpeaking?: () => void
+  /** What the talk says when its model cannot read the picture the person showed. */
+  words: { cannotSee: string; beside: (line: BesideLine, params: { name: string; words?: string }) => string }
+  /** The chat a talk stands beside while it works, and its side chat. */
+  beside?: (beside: Beside | undefined) => void
+  /** Keeps the level a chat has to get back, also when the window closes in the middle. */
+  lowered?: (sessionID: string, lowered: Lowered | undefined) => void
 }) {
   const tail = new TranscriptTail()
   let gates = INITIAL_VOICE_GATE_STATE
   // Reused by every meter tick, so a quiet tick allocates nothing.
   const speech = { type: "speech" as const, user: false, assistant: false, now: 0 }
-  const tools = new VoiceTools(input.ctx, { open: input.open, tabs: input.tabs })
+
+  // The picture the person showed, while it is still the one the talk is about.
+  let shown: ShownPicture | undefined
+  // The picture the talk already said its model cannot read, so it says so once.
+  let announced: string | undefined
+
+  const tools = new VoiceTools(
+    input.ctx,
+    {
+      open: input.open,
+      tabs: input.tabs,
+      computer: input.computer,
+      page: input.page,
+      capture: input.capture,
+      window: input.window,
+      // The card is only on the screen, and the person who is talking is often in another window.
+      allow: (act, signal) =>
+        askFirst(act, signal, () => void input.platform.requestAttention?.().catch(() => undefined)),
+    },
+    () => shown,
+    { folders: input.folders, fetch: input.platform.fetch },
+  )
 
   // The attempt's transport, from the start of its join until it drops or the call ends.
-  let connection: { attempt: number; transport: VoiceTransport } | undefined
+  let connection: { attempt: number; transport: VoiceTransport | HouseTransport | SessionTransport } | undefined
   let delegations = createVoiceDelegationState()
   // Timers and tool aborts of open delegations; the machine decides when each ends.
   const handles = new Map<string, { timer?: ReturnType<typeof setTimeout>; abort?: AbortController }>()
@@ -59,22 +107,54 @@ export function createVoiceCall(input: {
   let replyTimer: ReturnType<typeof setTimeout> | undefined
   let replyAbort: AbortController | undefined
 
-  const unlisten = input.ctx.sdk.event.on("session.idle", (event) => {
+  const settled = (event: { readonly data: { readonly sessionID: string } }) => {
     if (tools.replies.sessions.includes(event.data.sessionID))
       dispatchReply({ type: "sessions.dirty", sessionIDs: [event.data.sessionID] })
-  })
+  }
+
+  const unlisten = [
+    input.ctx.sdk.event.on("session.execution.succeeded", settled),
+    input.ctx.sdk.event.on("session.execution.failed", settled),
+    input.ctx.sdk.event.on("session.execution.interrupted", settled),
+    input.ctx.sdk.event.on("permission.asked", (event) =>
+      asks(event.data.sessionID, () =>
+        input.ctx.data.session.permission.list(event.data.sessionID)?.some((item) => item.id === event.data.id),
+      ),
+    ),
+    input.ctx.sdk.event.on("form.created", (event) =>
+      asks(event.data.form.sessionID, () =>
+        input.ctx.data.session.form.list(event.data.form.sessionID)?.some((item) => item.id === event.data.form.id),
+      ),
+    ),
+  ]
+
+  /** The chat on screen waits for the person's own press: a voice with its own mind says so too. */
+  function asks(sessionID: string, pending: () => boolean | undefined) {
+    const viewing = viewedSession(input.call())
+
+    if (!viewing || !connection || connection.transport instanceof SessionTransport) return
+
+    if (input.ctx.data.session.root(sessionID) !== viewing.id) return
+    const { attempt } = connection
+    setTimeout(() => {
+      if (!pending()) return
+      const content = input.words.beside("asks", { name: input.ctx.data.session.get(viewing.id)?.title ?? "" })
+      send(attempt, "dropped", (transport) =>
+        transport.send({ type: "session.commentary.append", delegation_id: null, content }),
+      )
+    }, ASKS_MS)
+  }
 
   async function join(attempt: number, viewing: VoiceViewedSession, muted: boolean) {
     // The call may have dropped or ended while the previous transport closed.
     if (!isConnecting(input.call(), attempt)) throw new VoiceFailure("connection")
     gates = transitionVoiceGate(gates, { type: "reset" })
 
-    const transport = new VoiceTransport({
-      voice: input.ctx.sdk.api.experimental.voice,
-      event: (event) => {
+    const handlers = {
+      event: (event: VoiceEvent) => {
         if (connection?.transport === transport) eventReceived(attempt, event)
       },
-      levels: (mic, speaker) => {
+      levels: (mic: number, speaker: number) => {
         if (connection?.transport !== transport) return
         speech.user = !isMuted(input.call()) && mic > 0.015
         speech.assistant = speaker > 0.005
@@ -85,11 +165,61 @@ export function createVoiceCall(input: {
       dropped: () => {
         if (connection?.transport === transport) input.dispatch({ type: "call.dropped", attempt, failure: "dropped" })
       },
-    })
+      speak: (key: string, text: string, follow?: boolean) => input.speak?.(key, text, follow),
+    }
+
+    const transport = (() => {
+      if (input.transport?.type === "house") {
+        const model = input.transport.model
+
+        return new HouseTransport({
+          ...handlers,
+          model,
+          tools: input.transport.tools ?? "full",
+          windows: !!input.window,
+          folders: input.folders,
+          // Read at each use: a catalog that lands while the talk is open decides for itself.
+          sees: () => {
+            const id = viewedSession(input.call())?.id ?? viewing.id
+            const session = input.ctx.data.session.get(id)
+            const models = session
+              ? input.ctx.data.location.model.list({ directory: session.location.directory })
+              : undefined
+
+            return seesPictures(models, model)
+          },
+          generate: (request, options) => input.ctx.sdk.api.experimental.generate.text(request, options),
+        })
+      }
+
+      if (input.transport?.type === "session")
+        return new SessionTransport({
+          ...handlers,
+          ctx: input.ctx,
+          tools,
+          soon: input.soon ?? (() => {}),
+          words: input.words.beside,
+          beside: input.beside ?? (() => {}),
+          lowered: input.lowered ?? (() => {}),
+          called: takeRing,
+        })
+
+      const realtime = { ...handlers, muted, voice: input.ctx.sdk.api.experimental.voice }
+
+      // Only a model that was named goes in; the transport picks its own otherwise.
+      if (input.transport?.model)
+        return new VoiceTransport({ ...realtime, model: input.transport.model, folders: input.folders })
+
+      return new VoiceTransport({ ...realtime, folders: input.folders })
+    })()
 
     connection = { attempt, transport }
 
-    if (input.platform.requestMicrophone && !(await input.platform.requestMicrophone()))
+    if (
+      input.transport?.type !== "house" &&
+      input.platform.requestMicrophone &&
+      !(await input.platform.requestMicrophone())
+    )
       throw new VoiceFailure("microphone")
     transport.signal.throwIfAborted()
     await input.platform.setVoiceCallActive?.(true)
@@ -100,7 +230,11 @@ export function createVoiceCall(input: {
   }
 
   /** Sends on the attempt's transport; a send that fails drops that attempt. */
-  function send(attempt: number, failure: VoiceFailureReason, write: (transport: VoiceTransport) => void) {
+  function send(
+    attempt: number,
+    failure: VoiceFailureReason,
+    write: (transport: VoiceTransport | HouseTransport | SessionTransport) => void,
+  ) {
     const transport = connection?.attempt === attempt ? connection.transport : undefined
 
     if (!transport) return
@@ -110,6 +244,9 @@ export function createVoiceCall(input: {
   }
 
   function instructions(attempt: number, viewing: VoiceViewedSession) {
+    if (connection?.attempt === attempt && connection.transport instanceof SessionTransport)
+      return connection.transport.follow(viewing)
+
     send(attempt, "connection", (transport) => transport.instructions(delegatorInstructions(viewing, tail.lines)))
   }
 
@@ -302,12 +439,32 @@ export function createVoiceCall(input: {
 
     if (!connection) return
     const reply = effect.reply
+    const transport = connection.transport
+
+    if (transport instanceof SessionTransport) {
+      transport.answer(reply)
+      tools.replies.heard(reply.sessionID, [reply.messageID])
+      gates = transitionVoiceGate(gates, { type: "announced", now: Date.now() })
+      dispatchReply({ type: "announce.succeeded", attempt: effect.attempt, reply })
+
+      return
+    }
+
     send(connection.attempt, "dropped", (transport) => {
       transport.send({ type: "session.commentary.append", delegation_id: null, content: replyCommentary(reply) })
       tools.replies.heard(reply.sessionID, [reply.messageID])
       gates = transitionVoiceGate(gates, { type: "announced", now: Date.now() })
       dispatchReply({ type: "announce.succeeded", attempt: effect.attempt, reply })
     })
+  }
+
+  /** Says once that the talk's model cannot read the picture the person showed. */
+  function announce(attempt: number) {
+    const transport = connection?.attempt === attempt ? connection.transport : undefined
+
+    if (!transport || !shown || announced === shown.data || transport.canSee()) return
+    announced = shown.data
+    transport.line(input.words.cannotSee)
   }
 
   /** Closes the transport and releases the active-call IPC; delegations cannot outlive their transport. */
@@ -317,6 +474,7 @@ export function createVoiceCall(input: {
     dispatchReply({ type: "call.disconnected" })
     dispatch({ type: "call.reset" })
     tail.clearReservations()
+    input.stopSpeaking?.()
 
     if (!transport) return Promise.resolve()
 
@@ -338,13 +496,65 @@ export function createVoiceCall(input: {
           }),
       )
     },
+    say(attempt: number, text: string) {
+      const transport = connection?.attempt === attempt ? connection.transport : undefined
+
+      if (transport instanceof HouseTransport || transport instanceof SessionTransport)
+        transport.say(text, shown && transport.canSee() ? shown : undefined)
+    },
+    /** The person showed a picture, or took it away: it rides with their next words and every follow-up. */
+    show(attempt: number, picture: ShownPicture | undefined) {
+      shown = picture
+
+      if (!picture) {
+        announced = undefined
+
+        if (connection?.transport instanceof HouseTransport) connection.transport.removePicture()
+      }
+
+      announce(attempt)
+    },
+    removePicture() {
+      shown = undefined
+      announced = undefined
+
+      if (connection?.transport instanceof HouseTransport) connection.transport.removePicture()
+    },
+    /** The two presses of the card, for somebody whose words are not understood as an order. */
+    stopMain(attempt: number) {
+      if (connection?.attempt === attempt && connection.transport instanceof SessionTransport)
+        void connection.transport.stopMain()
+    },
+    passOn(attempt: number) {
+      if (connection?.attempt === attempt && connection.transport instanceof SessionTransport)
+        connection.transport.passOn()
+    },
+    cut(attempt: number) {
+      if (connection?.attempt === attempt && connection.transport instanceof SessionTransport)
+        connection.transport.cut()
+    },
+    /** Who is heard now. The realtime line measures this itself; on the others the app's own ears and mouth know. */
+    sounds(attempt: number, user: boolean, assistant: boolean) {
+      if (connection?.attempt !== attempt || connection.transport instanceof VoiceTransport) return
+      speech.user = user
+      speech.assistant = assistant
+      speech.now = Date.now()
+      gates = transitionVoiceGate(gates, speech)
+    },
     activate(attempt: number, sync?: VoiceViewedSession) {
       if (sync) instructions(attempt, sync)
       dispatchReply({ type: "call.connected", sessionIDs: tools.replies.sessions })
+      announce(attempt)
     },
     instructions,
     mute(attempt: number, muted: boolean) {
       send(attempt, "dropped", (transport) => transport.mute(muted))
+    },
+    /** The chats this talk speaks for itself, so the window does not announce them again. */
+    speaksFor(): readonly string[] {
+      const transport = connection?.transport
+
+      return transport instanceof SessionTransport ? transport.speaksFor() : []
     },
     disconnect(attempt: number) {
       if (connection?.attempt !== attempt) return Promise.resolve()
@@ -352,7 +562,9 @@ export function createVoiceCall(input: {
       return release()
     },
     dispose() {
-      unlisten()
+      unlisten.forEach((stop) => stop())
+      shown = undefined
+      announced = undefined
       const released = release()
       dispatchReply({ type: "disposed" })
 

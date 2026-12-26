@@ -3,7 +3,7 @@ export * as PersistentPty from "./index.js"
 import { stat } from "node:fs/promises"
 import path from "node:path"
 import { Context, Effect, FiberSet, Layer, Schema, Stream } from "effect"
-import { makeGlobalNode } from "@opencode/util/effect/app-node"
+import { makeGlobalNode } from "@openrho/util/effect/app-node"
 import {
   Added,
   Handoff,
@@ -12,12 +12,12 @@ import {
   Removed,
   Updated,
   type ReadResult,
-} from "@opencode/schema/persistent-pty"
-import { Session } from "@opencode/schema/session"
-import { SessionEvent } from "@opencode/schema/session-event"
+} from "@openrho/schema/persistent-pty"
+import { Session } from "@openrho/schema/session"
+import { SessionEvent } from "@openrho/schema/session-event"
 import { Bus } from "../bus.js"
-import { Pty } from "@opencode/schema/pty"
-import { Global } from "@opencode/util/global"
+import { Pty } from "@openrho/schema/pty"
+import { Global } from "@openrho/util/global"
 import { ShellSelect } from "../shell/select.js"
 import {
   makeDaemonTransport,
@@ -34,7 +34,7 @@ import {
 } from "./daemon.js"
 import { resolveBinary } from "#persistent-pty-binary"
 
-export { Handoff } from "@opencode/schema/persistent-pty"
+export { Handoff } from "@openrho/schema/persistent-pty"
 export { available } from "#persistent-pty-binary"
 
 export const Options = Schema.Struct({
@@ -120,6 +120,9 @@ export type CreatePipeInput = {
   readonly metadata: Metadata
 }
 
+/** Where the person's own terminals are kept (`terminals/index.ts`): no chat has this id. */
+export const OWN = Session.ID.make("ses_terminals")
+
 export interface Interface {
   readonly list: (sessionID?: Session.ID) => Effect.Effect<Info[], UnavailableError>
   readonly get: (id: Pty.ID) => Effect.Effect<Info, NotFoundError | UnavailableError>
@@ -154,6 +157,11 @@ export interface Interface {
     rows: number,
     data: Uint8Array,
   ) => Effect.Effect<void, NotFoundError | UnavailableError>
+  /**
+   * Calls `listener` after each input a person's window or phone sent, with the time it was sent: the program may have
+   * answered before this is called. The returned function ends it.
+   */
+  readonly onInput: (listener: (id: Pty.ID, sentAt: number) => void) => () => void
   readonly rename: (id: Pty.ID, title: string | null) => Effect.Effect<Info, NotFoundError | UnavailableError>
   readonly snapshot: (id: Pty.ID) => Effect.Effect<Snapshot, NotFoundError | UnavailableError>
   readonly read: (sessionID: Session.ID, lines?: number) => Effect.Effect<ReadResult | null, UnavailableError>
@@ -180,7 +188,7 @@ export interface Interface {
   readonly listPipes: () => Effect.Effect<PipeInfo[], UnavailableError | RequestError>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/PersistentPty") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/PersistentPty") {}
 
 const makeLayer = (options: Options = {}) =>
   Layer.effect(
@@ -201,6 +209,10 @@ const makeLayer = (options: Options = {}) =>
         options.handoff,
       ).pipe(Effect.mapError(unavailable))
       const removing = new Set<Pty.ID>()
+      /** Every device hears events, and these hold the whole command. The person's own terminals tell of themselves. */
+      const tell = <A, E>(sessionID: Session.ID, event: Effect.Effect<A, E>) =>
+        sessionID === OWN ? Effect.void : Effect.asVoid(event)
+      const typed = new Set<(id: Pty.ID, sentAt: number) => void>()
       // Controller activity selects a terminal; observer reads and pane visibility do not.
       const current = new Map<Session.ID, Pty.ID>()
 
@@ -227,7 +239,7 @@ const makeLayer = (options: Options = {}) =>
         input: Parameters<Interface["create"]>[1],
       ) {
         const cwd = path.resolve(input.cwd ?? "/")
-        // opencode-pty's PTY library silently falls back to $HOME when the cwd is not a directory.
+        // openrho-pty's PTY library silently falls back to $HOME when the cwd is not a directory.
         const directory = yield* Effect.promise(() =>
           stat(cwd).then(
             (info) => info.isDirectory(),
@@ -252,7 +264,7 @@ const makeLayer = (options: Options = {}) =>
         )
         if (response.type !== "created") return yield* unexpected(response)
         const terminal = toInfo(response.process)
-        yield* bus.publish(Added, { sessionID, terminal })
+        yield* tell(sessionID, bus.publish(Added, { sessionID, terminal }))
         return terminal
       })
 
@@ -272,19 +284,27 @@ const makeLayer = (options: Options = {}) =>
         command(id, "control", { attachment_id: attachmentID, cols, rows })
 
       const input = (id: Pty.ID, attachmentID: string, cols: number, rows: number, data: Uint8Array) =>
-        command(id, "input", {
-          attachment_id: attachmentID,
-          cols,
-          rows,
-          data_base64: Buffer.from(data).toString("base64"),
+        Effect.suspend(() => {
+          const sentAt = Date.now()
+          return command(id, "input", {
+            attachment_id: attachmentID,
+            cols,
+            rows,
+            data_base64: Buffer.from(data).toString("base64"),
+          }).pipe(Effect.tap(() => Effect.sync(() => typed.forEach((listener) => listener(id, sentAt)))))
         })
+
+      const onInput = (listener: (id: Pty.ID, sentAt: number) => void) => {
+        typed.add(listener)
+        return () => void typed.delete(listener)
+      }
 
       const rename = Effect.fn("PersistentPty.rename")(function* (id: Pty.ID, title: string | null) {
         const terminal = yield* get(id)
         const response = yield* request(daemon, { op: "rename", id: fromID(id), title })
         if (response.type !== "ok") return yield* unexpected(response)
         const renamed = yield* get(id)
-        yield* bus.publish(Updated, { sessionID: terminal.sessionID, terminal: renamed })
+        yield* tell(terminal.sessionID, bus.publish(Updated, { sessionID: terminal.sessionID, terminal: renamed }))
         return renamed
       })
 
@@ -333,7 +353,7 @@ const makeLayer = (options: Options = {}) =>
         const response = yield* request(daemon, { op: "terminate", id: fromID(id) })
         if (response.type !== "ok") return yield* unexpected(response)
         if (current.get(terminal.sessionID) === id) current.delete(terminal.sessionID)
-        yield* bus.publish(Removed, { sessionID: terminal.sessionID, ptyID: id })
+        yield* tell(terminal.sessionID, bus.publish(Removed, { sessionID: terminal.sessionID, ptyID: id }))
         return undefined
       })
 
@@ -483,6 +503,7 @@ const makeLayer = (options: Options = {}) =>
         resize,
         control,
         input,
+        onInput,
         rename,
         snapshot,
         read,
@@ -527,13 +548,13 @@ const lookup = (daemon: DaemonTransport, id: number) =>
     Effect.flatMap((response) => {
       if (!response) return Effect.succeed(undefined)
       if (response.type !== "process")
-        return Effect.fail(new Error(`unexpected opencode-pty response: ${response.type}`))
+        return Effect.fail(new Error(`unexpected openrho-pty response: ${response.type}`))
       return Effect.succeed(response.process)
     }),
   )
 
 const unexpected = (response: WireResponse) =>
-  Effect.fail(new UnavailableError({ message: `unexpected opencode-pty response: ${response.type}` }))
+  Effect.fail(new UnavailableError({ message: `unexpected openrho-pty response: ${response.type}` }))
 
 const unavailable = (error: unknown) =>
   new UnavailableError({ message: error instanceof Error ? error.message : String(error) })
@@ -545,10 +566,10 @@ const pipeError = (error: DaemonError) =>
     : new UnavailableError({ message: error.message })
 
 const unexpectedPipe = (response: WireResponse) =>
-  Effect.fail(new RequestError({ message: `unexpected opencode-pty response: ${response.type}` }))
+  Effect.fail(new RequestError({ message: `unexpected openrho-pty response: ${response.type}` }))
 
 function toInfo(value: ProcessInfo): Info {
-  if (!value.pty) throw new Error(`opencode-pty process ${value.id} is not a terminal`)
+  if (!value.pty) throw new Error(`openrho-pty process ${value.id} is not a terminal`)
   const status = value.lifecycle.status
   return {
     ...Pty.Info.make({
@@ -571,7 +592,7 @@ function toInfo(value: ProcessInfo): Info {
 }
 
 function toPipeInfo(value: ProcessInfo): PipeInfo {
-  if (!value.pipe) throw new Error(`opencode-pty process ${value.id} is not a pipe process`)
+  if (!value.pipe) throw new Error(`openrho-pty process ${value.id} is not a pipe process`)
   return {
     id: value.id,
     pid: value.pid ?? undefined,

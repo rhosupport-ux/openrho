@@ -67,6 +67,7 @@ test('schema: every widget type in its good shape passes', () => {
       license: 'CC BY-SA 4.0', creator: 'Ann'}]},
     calculator,
   ];
+
   for (const widget of good) {
     const result = validateWidget(widget);
     assert.equal(result.ok, true, `${widget.type}: ${result.error}`);
@@ -90,6 +91,7 @@ test('schema: unknown types, unknown keys and wrong kinds are refused', () => {
     {...calculator, inputs: [{...calculator.inputs[0], default: 5}]},
     {...calculator, compare: {output: 'raw', over: 'ghost'}},
   ];
+
   for (const widget of bad) assert.equal(validateWidget(widget).ok, false, JSON.stringify(widget));
 });
 
@@ -101,7 +103,9 @@ test('schema: oversized widgets are refused', () => {
   assert.equal(validateWidget(huge).ok, false);
   const deep = {type: 'card', title: 't'};
   let cursor = deep;
+
   for (let i = 0; i < 50; i += 1) { cursor.items = [{label: 'l', value: 'v'}]; cursor = cursor.items[0]; }
+
   assert.equal(validateWidget(deep).ok, false);
 });
 
@@ -120,6 +124,7 @@ test('schema: script and URL injection are refused', () => {
     JSON.parse('{"type":"card","title":"x","__proto__":{"polluted":true}}'),
     {type: 'card', title: 'bad\u0000char'},
   ];
+
   for (const widget of injections) assert.equal(validateWidget(widget).ok, false, JSON.stringify(widget));
   assert.equal({}.polluted, undefined);
 });
@@ -143,10 +148,13 @@ test('calculator: an output may use an earlier output; a later one may not', () 
   const ok = validateWidget({...calculator, outputs: [
     {id: 'raw', label: 'Raw', formula: 'passages * dims * bytes', format: 'bytes'},
     {id: 'indexed', label: 'With HNSW index', formula: 'raw * 1.5', format: 'bytes'}]});
+
   assert.equal(ok.ok, true, ok.error);
   assert.equal(computeCalculator(ok.widget).indexed, 230_400_000);
+
   const later = validateWidget({...calculator, outputs: [
     {id: 'a', label: 'A', formula: 'b * 2'}, {id: 'b', label: 'B', formula: 'passages'}]});
+
   assert.equal(later.ok, false);
 });
 
@@ -154,6 +162,7 @@ test('calculator: a number input is clamped to its declared range', () => {
   const {widget} = validateWidget({type: 'calculator', title: 'Monthly cost',
     inputs: [{id: 'users', label: 'Users', kind: 'number', default: 10, min: 1, max: 1000}],
     outputs: [{id: 'cost', label: 'Cost', formula: 'users * 0.09', format: 'usd'}]});
+
   assert.equal(computeCalculator(widget, {users: 1e9}).cost, 90);
   assert.equal(formatValue(computeCalculator(widget, {users: 'x'}).cost, {format: 'usd'}), '$0.90');
 });

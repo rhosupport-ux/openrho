@@ -8,6 +8,10 @@ import { MessageGroup } from "./groups/message.js"
 import { ModelGroup } from "./groups/model.js"
 import { ProviderGroup } from "./groups/provider.js"
 import { makeSessionGroup } from "./groups/session.js"
+import { GuardGroup } from "./groups/guard.js"
+import { NoticeRulesGroup } from "./groups/notice-rules.js"
+import { QuestionGroup } from "./groups/question.js"
+import { RoomGroup } from "./groups/room.js"
 import { makePermissionGroup } from "./groups/permission.js"
 import { FileSystemGroup } from "./groups/fs.js"
 import { makeFormGroup } from "./groups/form.js"
@@ -15,10 +19,15 @@ import { CommandGroup } from "./groups/command.js"
 import { SkillGroup } from "./groups/skill.js"
 import { RpcGroup } from "./groups/rpc.js"
 import { EventGroup, makeEventGroup } from "./groups/event.js"
-import type { Definition } from "@opencode/schema/event"
+import type { Definition } from "@openrho/schema/event"
 import { AgentGroup } from "./groups/agent.js"
 import { PluginGroup } from "./groups/plugin.js"
 import { ServerGroup } from "./groups/server.js"
+import { KeyDoorGroup } from "./groups/key-door.js"
+import { GitHubGroup } from "./groups/github.js"
+import { LocalModelGroup } from "./groups/local-model.js"
+import { MachineMemoryGroup } from "./groups/machine-memory.js"
+import { SharingGroup } from "./groups/sharing.js"
 import { DebugGroup } from "./groups/debug.js"
 import { makePtyGroup } from "./groups/pty.js"
 import { ShellGroup } from "./groups/shell.js"
@@ -38,6 +47,7 @@ import { VcsGroup } from "./groups/vcs.js"
 import { MigrationGroup } from "./groups/migration.js"
 import { RhobearGroup } from "./groups/rhobear.js"
 import { ConfigGroup } from "./groups/config.js"
+import { NextAsksGroup } from "./groups/next-asks.js"
 
 type LocationGroups<LocationId extends HttpApiMiddleware.AnyId> =
   | HttpApiGroup.AddMiddleware<typeof AgentGroup, LocationId>
@@ -100,6 +110,11 @@ type ApiGroups<
   Event extends HttpApiGroup.Constraint,
 > =
   | typeof ServerGroup
+  | typeof KeyDoorGroup
+  | typeof GitHubGroup
+  | typeof SharingGroup
+  | typeof LocalModelGroup
+  | typeof MachineMemoryGroup
   | typeof DebugGroup
   | typeof MigrationGroup
   | typeof RhobearGroup
@@ -107,7 +122,12 @@ type ApiGroups<
   | typeof GenerateGroup
   | typeof VoiceGroup
   | typeof ExperimentalGroup
+  | typeof NextAsksGroup
   | typeof CredentialGroup
+  | typeof GuardGroup
+  | typeof NoticeRulesGroup
+  | typeof QuestionGroup
+  | typeof RoomGroup
   | typeof ProjectGroup
   | LocationGroups<LocationId>
   | LocationGroup<LocationId, LocationService>
@@ -187,6 +207,10 @@ const makeApiFromGroup = <
     .add(ProjectGroup)
     .add(makeFormGroup(locationMiddleware))
     .add(makePermissionGroup(locationMiddleware, sessionLocationMiddleware))
+    .add(GuardGroup)
+    .add(NoticeRulesGroup)
+    .add(QuestionGroup)
+    .add(RoomGroup)
     .add(FileSystemGroup.middleware(locationMiddleware))
     .add(CommandGroup.middleware(locationMiddleware))
     .add(SkillGroup.middleware(locationMiddleware))
@@ -194,6 +218,12 @@ const makeApiFromGroup = <
     .add(eventGroup)
     .add(makePtyGroup(locationMiddleware))
     .add(ExperimentalGroup)
+    .add(NextAsksGroup)
+    .add(KeyDoorGroup)
+    .add(GitHubGroup)
+    .add(SharingGroup)
+    .add(LocalModelGroup)
+    .add(MachineMemoryGroup)
     .add(ShellGroup.middleware(locationMiddleware))
     .add(ReferenceGroup.middleware(locationMiddleware))
     .add(WorktreeGroup)
@@ -208,7 +238,7 @@ const makeApiFromGroup = <
     .add(ConfigGroup.middleware(locationMiddleware))
     .annotateMerge(
       OpenApi.annotations({
-        title: "opencode HttpApi",
+        title: "openrho HttpApi",
         version: "0.0.1",
         description: "Experimental HttpApi surface for selected instance routes.",
       }),

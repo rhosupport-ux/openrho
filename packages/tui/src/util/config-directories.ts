@@ -1,15 +1,17 @@
 import path from "node:path"
 import { stat } from "node:fs/promises"
+import { oldProjectFolder } from "@openrho/util/legacy-name"
+
+/** A project's own folder, the older name first: what the newer one says wins. */
+export const own = (directory: string) => [oldProjectFolder, ".openrho"].map((name) => path.join(directory, name))
 
 export function configDirectories(config: string, cwd: string) {
-  return [...new Set([config, ...ancestors(cwd).map((directory) => path.join(directory, ".opencode"))])]
+  return [...new Set([config, ...ancestors(cwd).flatMap(own)])]
 }
 
 export function projectConfigDirectories(project: string, cwd: string) {
   const directories = ancestors(cwd)
-  return directories
-    .slice(directories.indexOf(path.resolve(project)))
-    .map((directory) => path.join(directory, ".opencode"))
+  return directories.slice(directories.indexOf(path.resolve(project))).flatMap(own)
 }
 
 export async function localProjectDirectory(cwd: string) {

@@ -132,6 +132,34 @@ export function titleFrom(text: string, max = 80): string | undefined {
   return line.length <= max ? line : line.slice(0, max - 1).trimEnd() + "…"
 }
 
+/** What the tool files under the person's name without them having typed it. */
+const WRAPPER = /^<(task-notification|system-reminder|local-command-[a-z]+|command-[a-z]+)[\s>]/
+
+/** A user line without the reminders put in front of it; undefined when nothing in it was typed by the person. */
+export function spoken(value: string) {
+  const rest = value.replace(/^\s*(?:<system-reminder>[\s\S]*?<\/system-reminder>\s*)+/, "")
+  // A slash command is wrapped too; what the person typed after it is theirs.
+  const command = /<command-name>\s*(\/?[^<]*?)\s*<\/command-name>/.exec(rest)?.[1]
+  const args = /<command-args>([\s\S]*?)<\/command-args>/.exec(rest)?.[1]?.trim()
+  if (command && args) return `${command} ${args}`
+  if (!rest.trim() || WRAPPER.test(rest.trimStart())) return
+  return rest
+}
+
+/** What a person typed, not the wrappers the tool writes around commands, reminders and interrupts. */
+export function typed(content: unknown) {
+  const blocks = typeof content === "string" ? [content] : Array.isArray(content) ? content : []
+  for (const block of blocks) {
+    const part = typeof block === "object" && block !== null ? (block as Record<string, unknown>) : undefined
+    const value: unknown = typeof block === "string" ? block : part?.type === "text" ? part.text : undefined
+    if (typeof value !== "string") continue
+    const own = spoken(value)?.trim()
+    if (!own || /^(<(bash-|ide_|cross-session-message)|Caveat:|\[Request interrupted)/.test(own)) continue
+    const title = titleFrom(own)
+    if (title) return title
+  }
+}
+
 /** Parses an ISO-8601 timestamp, tolerating junk. */
 export function timestamp(value: unknown): number | undefined {
   if (typeof value !== "string") return undefined

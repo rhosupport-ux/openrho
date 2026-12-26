@@ -15,7 +15,7 @@ const { data, cache, config, state, tmp } = roots(app)
 
 const paths = {
   get home() {
-    return process.env.OPENCODE_TEST_HOME ?? os.homedir()
+    return process.env.OPENRHO_TEST_HOME ?? os.homedir()
   },
   data,
   bin: path.join(cache, "bin"),
@@ -31,7 +31,7 @@ export const Path = paths
 
 Flock.setGlobal({ state })
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/Global") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/Global") {}
 
 export interface Interface {
   readonly home: string
@@ -61,23 +61,32 @@ export function make(input: Partial<Interface> = {}): Interface {
   }
 }
 
+// What a person puts into a chat lies here, and on Linux everybody on the computer sees /tmp. A folder an older version
+// made was open to them; one that a caller named is not ours to close.
+async function makeTmp(directory: string, own: boolean) {
+  await fs.promises.mkdir(directory, { recursive: true, mode: 0o700 })
+  if (!own || process.getuid === undefined) return
+  if ((await fs.promises.lstat(directory)).uid === process.getuid()) await fs.promises.chmod(directory, 0o700)
+}
+
 const acquire = (input: Partial<Interface>) =>
   Effect.gen(function* () {
     const service = Service.of(make(input))
     yield* Effect.promise(() =>
       Promise.all(
-        [service.data, service.config, service.state, service.log, service.bin, service.repos, service.tmp].map(
-          (directory) => fs.promises.mkdir(directory, { recursive: true }),
+        [service.data, service.config, service.state, service.log, service.bin, service.repos].map((directory) =>
+          fs.promises.mkdir(directory, { recursive: true }),
         ),
       ),
     )
+    yield* Effect.promise(() => makeTmp(service.tmp, input.tmp === undefined))
     const canonicalTmp = yield* Effect.promise(() => fs.promises.realpath(service.tmp))
     return Service.of({ ...service, tmp: input.tmp ?? canonicalTmp })
   })
 
 const layer = Layer.effect(
   Service,
-  Effect.suspend(() => acquire({ config: process.env.OPENCODE_CONFIG_DIR ?? Path.config })),
+  Effect.suspend(() => acquire({ config: process.env.OPENRHO_CONFIG_DIR ?? Path.config })),
 )
 
 export const node = makeGlobalNode({ service: Service, layer: layer, deps: [] })

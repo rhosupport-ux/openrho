@@ -9,23 +9,22 @@ for (const scheme of ["light", "dark"] as const) {
       await page.setViewportSize({ width: 390, height: 844 })
       await mockStressTimeline(page)
       await page.addInitScript((scheme) => {
-        localStorage.setItem("opencode-color-scheme", scheme)
-        localStorage.setItem("settings.v3", JSON.stringify({ general: { mobileTitlebarPosition: "bottom" } }))
+        localStorage.setItem("openrho-color-scheme", scheme)
       }, scheme)
       const warnings: string[] = []
       page.on("console", (event) => {
         if (event.text().includes("computations created outside")) warnings.push(event.text())
       })
       await openWithDirection(page, sessionHref(fixture.targetID), direction)
-      const tabs = page.getByRole("tablist", { name: "Session view", exact: true })
+      const tabs = page.getByRole("tablist", { name: "Chat view", exact: true })
       const more = tabs.getByRole("tab", { name: "More...", exact: true })
-      await expect(tabs.getByRole("tab", { selected: true })).toHaveText("Session")
+      await expect(tabs.getByRole("tab", { selected: true })).toHaveText("Chat")
       await more.click()
       await page
         .getByRole("dialog", { name: "More options", exact: true })
-        .getByRole("button", { name: "Session details", exact: true })
+        .getByRole("button", { name: "Chat details", exact: true })
         .click()
-      const details = page.getByRole("dialog", { name: "Session details", exact: true })
+      const details = page.getByRole("dialog", { name: "Chat details", exact: true })
       await expect(details.getByRole("button", { name: "MCP", exact: true })).toBeVisible()
       await details.evaluate((element) => element.setAttribute("data-drawer-probe", "single"))
 
@@ -144,14 +143,14 @@ test("mobile plugin drawers keep configured lists, retry, refresh, and MCP statu
     },
   )
   await openWithDirection(page, sessionHref(fixture.targetID), "ltr")
-  const tabs = page.getByRole("tablist", { name: "Session view", exact: true })
-  await expect(tabs.getByRole("tab", { selected: true })).toHaveText("Session")
+  const tabs = page.getByRole("tablist", { name: "Chat view", exact: true })
+  await expect(tabs.getByRole("tab", { selected: true })).toHaveText("Chat")
   await tabs.getByRole("tab", { name: "More...", exact: true }).click()
   await page
     .getByRole("dialog", { name: "More options", exact: true })
-    .getByRole("button", { name: "Session details", exact: true })
+    .getByRole("button", { name: "Chat details", exact: true })
     .click()
-  const details = page.getByRole("dialog", { name: "Session details", exact: true })
+  const details = page.getByRole("dialog", { name: "Chat details", exact: true })
   await details.getByRole("button", { name: "Plugins", exact: true }).click()
   const plugins = page.getByRole("dialog", { name: "Plugins", exact: true })
   await expect(plugins.getByRole("alert")).toContainText("Request failed")

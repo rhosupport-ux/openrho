@@ -6,6 +6,7 @@ import { createEffect, createMemo, onCleanup, type Accessor } from "solid-js"
 import type { ProviderListResponse } from "@/runtime/server/types"
 import { useIntegrations } from "./integrations"
 import { popularProviders } from "./order"
+import { modelConnections } from "@/openrho/first-run"
 import { retryCatalog } from "./retry"
 
 export { popularProviders } from "./order"
@@ -88,12 +89,12 @@ export function useProviders(directory: Accessor<string | undefined>) {
         (v) => Array.from(v),
       )
     },
-    // Any stored or detected connection, or a provider with models beyond the keyless OpenCode catalog.
+    // Any stored or detected connection that can bring a model, or a provider with models beyond the keyless OpenRho catalog.
     // Undefined until both catalogs load, so callers never mistake loading for a first run.
     anyConnection: () => {
       if (!integrations.ready() || !ready()) return undefined
 
-      if (integrations.list().some((integration) => integration.connections.length > 0)) return true
+      if (modelConnections(integrations.list()).length > 0) return true
 
       return providers().connected.some(
         (id) => id !== "opencode" && Object.keys(providers().all.get(id)?.models ?? {}).length > 0,

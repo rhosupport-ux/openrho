@@ -235,6 +235,7 @@ export const dict = {
   "ui.tool.shell.timeout": "コマンドがタイムアウトしました",
   "ui.tool.shell.cancelled": "コマンドがキャンセルされました",
   "ui.message.thought": "思考",
+  "ui.message.thoughtFor": "思考 · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "{{model}}に切り替えました",
   "ui.sessionTurn.retry.attemptLabel": "試行 {{attempt}}",
   "ui.sessionTurn.retry.attemptRetrying": "試行 {{attempt}} - {{line}}",

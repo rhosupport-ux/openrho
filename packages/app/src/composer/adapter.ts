@@ -1,5 +1,5 @@
-import type { Data } from "@opencode/client/solid"
-import type { SessionMessageUser } from "@opencode/client/promise"
+import type { Data } from "@openrho/client/solid"
+import type { SessionMessageUser } from "@openrho/client/promise"
 import type { Accessor } from "solid-js"
 import type { ModelSelection } from "@/providers/models/selection"
 import type { ServerSDK } from "@/runtime/server/client"
@@ -100,9 +100,7 @@ export type ComposerSession = {
     }
   }
   file: {
-    list: (
-      input: Parameters<ServerSDK["api"]["file"]["list"]>[0],
-    ) => Promise<{ data: readonly { path: string }[] }>
+    list: (input: Parameters<ServerSDK["api"]["file"]["list"]>[0]) => Promise<{ data: readonly { path: string }[] }>
   }
   data: {
     location: { command: Pick<Data["location"]["command"], "list"> }
@@ -133,6 +131,8 @@ type ComposerAdapterBase = {
   ready: Accessor<boolean>
   controls: Accessor<ComposerControls>
   working: Accessor<boolean>
+  /** The chat shows Working, for a helper of its own too: there is something to stop. */
+  stoppable?: Accessor<boolean>
   beforeSubmit?: () => void
   submitted: () => void
 }

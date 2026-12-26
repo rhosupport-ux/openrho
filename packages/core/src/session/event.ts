@@ -1,2 +1,2 @@
-export * from "@opencode/schema/session-event"
-export * as SessionEvent from "@opencode/schema/session-event"
+export * from "@openrho/schema/session-event"
+export * as SessionEvent from "@openrho/schema/session-event"

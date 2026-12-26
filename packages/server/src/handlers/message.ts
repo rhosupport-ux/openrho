@@ -1,12 +1,12 @@
-import { SessionMessage } from "@opencode/core/session/message"
-import { Session } from "@opencode/core/session"
+import { SessionMessage } from "@openrho/core/session/message"
+import { Session } from "@openrho/core/session"
 import { Effect, Option, Schema } from "effect"
 import { HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { Api } from "../api"
 import { wantsMediaRefs } from "../media-uri"
-import { InvalidCursorError } from "@opencode/protocol/errors"
-import { SessionMediaMessagesResponse } from "@opencode/protocol/groups/message"
+import { InvalidCursorError } from "@openrho/protocol/errors"
+import { SessionMediaMessagesResponse } from "@openrho/protocol/groups/message"
 import { failedMessageDecode, missingSession } from "./session-error"
 
 const DefaultMessagesLimit = 50

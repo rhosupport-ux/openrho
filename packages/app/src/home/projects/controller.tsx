@@ -4,6 +4,8 @@ import { useSettingsCommand } from "@/settings/command"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { ServerConnection } from "@/runtime/server/registry"
+import { reach } from "@/runtime/server/reach"
+import { useGlobal } from "@/runtime/server/runtime"
 import { isServerFailed } from "@/runtime/server/health-machine"
 import { homeProjectDirectories } from "@/shell/layout/helpers"
 import { Persist, persisted } from "@/runtime/persistence/storage"
@@ -25,6 +27,8 @@ export const HomeServersSchema = Schema.Struct({
 export function createHomeProjectsController(home: HomeController, options?: { automations?: HomeAutomationsEntry }) {
   const platform = usePlatform()
 
+  const global = useGlobal()
+
   const pickDirectory = useDirectoryPicker()
 
   const language = useLanguage()
@@ -44,6 +48,21 @@ export function createHomeProjectsController(home: HomeController, options?: { a
   )
 
   function choose(conn: ServerConnection.Any) {
+    const key = ServerConnection.key(conn)
+
+    // A computer opened through the account's door offers the projects it knows, not a picker over its disk.
+    if (!reach(key).worktrees) {
+      const known = global.serverCtx(key)?.projects.unique() ?? []
+
+      if (known.length)
+        home.project.add(
+          conn,
+          known.map((project) => project.worktree),
+        )
+
+      return
+    }
+
     pickDirectory({
       server: conn,
       title: language.t("command.project.open"),

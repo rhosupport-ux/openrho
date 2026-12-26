@@ -1,5 +1,13 @@
-import { ServerConnection, useCurrentRoute, useGlobal, useLanguage, useServers, useTabs } from "@opencode/app/desktop"
-import { showToast } from "@opencode/ui/toast"
+import {
+  isRetryableCatalogError,
+  ServerConnection,
+  useCurrentRoute,
+  useGlobal,
+  useLanguage,
+  useServers,
+  useTabs,
+} from "@openrho/app/desktop"
+import { showToast } from "@openrho/ui/toast"
 import { createEffect, createSignal, onCleanup, untrack } from "solid-js"
 import type { ElectronAPI } from "../api-types"
 import type { StartupEvent } from "../startup/machine"
@@ -10,6 +18,9 @@ import {
   type OnboardingEffect,
   type OnboardingEvent,
 } from "./machine"
+import { addFirstFolder, seedProject } from "./seed"
+
+const RETRY_MS = 1_000
 
 export function DesktopFirstLaunchOnboarding(props: {
   api: ElectronAPI
@@ -26,7 +37,7 @@ export function DesktopFirstLaunchOnboarding(props: {
   const language = useLanguage()
   const sidecar = ServerConnection.Key.make("sidecar")
 
-  type Draft = Awaited<ReturnType<typeof tabs.newDraft>>
+  type Draft = Awaited<ReturnType<typeof tabs.startChat>>
 
   // Read once: the window runs onboarding or it does not.
   const [state, setState] = createSignal(createOnboardingState(untrack(() => props.pending)))
@@ -89,11 +100,19 @@ export function DesktopFirstLaunchOnboarding(props: {
 
           if (!ctx) return
 
-          return Promise.all([
-            ctx.projects.add(directory),
-            ctx.data.location.provider.sync({ directory }),
-            ctx.data.location.model.sync({ directory }),
-          ])
+          return seedProject({
+            add: () =>
+              addFirstFolder({
+                register: () => ctx.projects.register(directory),
+                add: () => ctx.projects.add(directory),
+                retryable: isRetryableCatalogError,
+                wait: () => new Promise((resolve) => setTimeout(resolve, RETRY_MS)),
+              }),
+            lists: [
+              () => ctx.data.location.provider.sync({ directory }),
+              () => ctx.data.location.model.sync({ directory }),
+            ],
+          })
         }).then(
           () => dispatch({ type: "seed.succeeded", revealed: revealed(), canOpenDraft: canOpenDraft() }),
           (error) => dispatch({ type: "seed.failed", error, revealed: revealed() }),
@@ -101,7 +120,7 @@ export function DesktopFirstLaunchOnboarding(props: {
       }
 
       case "open-draft":
-        return void tabs.newDraft({ server: sidecar, directory: effect.directory }).then(
+        return void tabs.startChat({ server: sidecar, directory: effect.directory }).then(
           (tab) => dispatch({ type: "draft.succeeded", tab, revealed: revealed() }),
           (error) => dispatch({ type: "draft.failed", error, revealed: revealed() }),
         )

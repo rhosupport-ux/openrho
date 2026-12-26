@@ -4,7 +4,7 @@ import type {
   SessionMessageInfo,
   SessionMessageUser,
   SessionStatus,
-} from "@opencode/client/promise"
+} from "@openrho/client/promise"
 import { Predicate } from "effect"
 import { createRoot } from "solid-js"
 import { commentaryRuns, subagentReport } from "../lab/current-session-fixtures"
@@ -28,6 +28,34 @@ const step = (id: string, created: number, rest: Partial<SessionMessageAssistant
 })
 
 describe("New timeline projection", () => {
+  test("keeps structured provider failures and retries on timeline rows", () => {
+    const rowsFor = (message: SessionMessageAssistant, status: SessionStatus) =>
+      createRoot((dispose) => {
+        const projection = createNextTimelineProjection({
+          sessionMessages: () => [{ id: "user", type: "user", text: "Go", time: { created: 0 } }, message],
+          status: () => status,
+          timelineDetail: () => detailed,
+        })
+
+        const rows = projection.rows()
+        dispose()
+
+        return rows
+      })
+
+    const failure = { type: "provider.rate-limit", message: "Too many requests", status: 429 }
+    const failed = rowsFor(step("failed", 2, { error: failure, time: { created: 2, completed: 3 } }), { type: "idle" })
+    expect(failed.at(-1)).toMatchObject({ cause: failure, provider: "provider", at: 3 })
+
+    const retrying = rowsFor(step("retrying", 2, { retry: { attempt: 2, at: 10, error: failure } }), {
+      type: "retry",
+      attempt: 2,
+      next: 10,
+      message: failure.message,
+    })
+
+    expect(retrying.at(-1)).toMatchObject({ cause: failure, provider: "provider", at: 2 })
+  })
   test("a stopped turn says how long it worked where the work stopped, above Interrupted and what followed", () => {
     const document = replayScript(scenarios["Feature work"], Number.MAX_SAFE_INTEGER, 0).document
 

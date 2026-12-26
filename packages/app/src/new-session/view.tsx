@@ -1,9 +1,35 @@
 import { useAboutYou } from "@/openrho/about-you-context"
-import { Tooltip } from "@opencode/ui/tooltip"
-import { Icon } from "@opencode/ui/icon"
-import { Keybind } from "@opencode/ui/keybind"
+import { inOrbBar } from "@/runtime/orb-bar"
+import { OrbChats } from "@/runtime/orb-chats"
+import { ChatWith, useChatAgent } from "@/openrho/chat-agent"
+import { EmptyChat } from "@/openrho/box/empty"
+import { FirstAsk, useNeverChatted } from "@/openrho/box/first-ask"
+import { NextAsks } from "@/openrho/box/next-asks"
+import { useNextAsks } from "@/openrho/box/next-asks-model"
+import { GuardFirst } from "@/openrho/guard/sign"
+import { ReachQuestion } from "@/openrho/reach"
+import { PlaceChip } from "@/openrho/box/place-chip"
+import { PlaceLine } from "@/openrho/box/place-line"
+import { usePlaceWords } from "@/openrho/use-place"
+import { WhereRow } from "@/openrho/box/where"
+import { useServers } from "@/runtime/server/registry"
+import { Tooltip } from "@openrho/ui/tooltip"
+import { Icon } from "@openrho/ui/icon"
+import { Keybind } from "@openrho/ui/keybind"
 import { useCommand } from "@/shell/commands/command"
-import { Match, Show, Switch, createComputed, createMemo, createSignal, onCleanup, untrack } from "solid-js"
+import {
+  For,
+  Match,
+  Show,
+  Switch,
+  createComputed,
+  createEffect,
+  createMemo,
+  createSignal,
+  on,
+  onCleanup,
+  untrack,
+} from "solid-js"
 import { createStore } from "solid-js/store"
 import { createResizeObserver } from "@solid-primitives/resize-observer"
 import {
@@ -12,7 +38,7 @@ import {
   getProjectAvatarSource,
   getProjectAvatarVariant,
   ProjectAvatar,
-} from "@opencode/ui/project-avatar"
+} from "@openrho/ui/project-avatar"
 import { Schema } from "effect"
 import { Composer } from "@/composer/composer"
 import { ComposerDropzone } from "@/composer/dropzone"
@@ -32,11 +58,11 @@ import { useMachineName, useOpenRhoFrame } from "@/openrho/frame"
 import { useServer } from "@/runtime/server/current"
 import { RefusedNotice } from "@/openrho/refused-notice"
 import { OpenRhoSignIn } from "@/openrho/sign-in"
+import { LookAround } from "@/openrho/look-around"
 import { useLocal } from "@/providers/models/selection"
 import { NEW_SESSION_CONTENT_WIDTH } from "@/new-session/layout"
 import { Persist, persisted } from "@/runtime/persistence/storage"
 import { Persistence } from "@/runtime/persistence/schema"
-import { useSettings } from "@/settings/model"
 import type { NewSessionWorkspaceController } from "./workspace/controller"
 import {
   CHECKOUT_PLACEHOLDER_DELAY_MS,
@@ -46,16 +72,19 @@ import {
   type CheckoutLabelEvent,
 } from "./workspace/checkout-machine"
 import { BaseBranchPicker } from "./workspace/selector"
-import { NewSessionBrickBreaker } from "./brick-breaker"
-import { NewSessionPinBoard } from "./pin-board"
-import { NewSessionWordmark } from "./wordmark"
-import {
-  createWordmarkState,
-  selectBrickBreaker,
-  selectPinBoard,
-  transitionWordmark,
-  type WordmarkEvent,
-} from "./wordmark-machine"
+
+/** How long a folder that was just picked may take to say which models it has. */
+const LIST_FILLS_MS = 4_000
+
+/**
+ * Three good first things to ask in Chat. The last one puts its words in the box and opens the picker, so the letter
+ * goes with them; the rest ask themselves.
+ */
+const CHAT_ASKS = [
+  { key: "openrho.chat.ask.cook", file: false },
+  { key: "openrho.chat.ask.remind", file: false },
+  { key: "openrho.chat.ask.letter", file: true },
+] as const
 
 export const WorkspaceOnboardingSchema = Persistence.struct({
   used: Schema.Boolean,
@@ -65,6 +94,10 @@ export function NewSessionView(props: {
   composer: ComposerModel
   project: PromptProjectController
   workspace: NewSessionWorkspaceController
+  /** A chat of the Chat side: one big box and three good first asks, with no word of code or folders anywhere. */
+  chat?: boolean
+  /** Moves this new chat to a folder. */
+  select: (directory: string) => void
   location: ReturnType<typeof useNewSessionLocationDialog>
 }) {
   const [onboarding, setOnboarding, , onboardingReady] = persisted(
@@ -73,7 +106,6 @@ export function NewSessionView(props: {
     { used: false },
   )
 
-  const settings = useSettings()
   const aboutYou = useAboutYou()
   const local = useLocal()
   const place = useWorkspaceLocation()
@@ -82,22 +114,44 @@ export function NewSessionView(props: {
   // the catalogs answer (or if they never do) it is the usual new chat, never a blank screen.
   // A key being tried is already a connection, so the start screen stays until it has answered.
   const [trying, setTrying] = createSignal(false)
-  const stage = createMemo(() => (trying() ? "sign-in" : firstRun(providers.anyConnection())))
+  const known = createMemo(() => (trying() ? "sign-in" : firstRun(providers.anyConnection(), aboutYou.looking())))
+  // A folder picked just now has no models for a moment: the chat stays, and only then is it a start without a model.
+  const [stage, setStage] = createSignal(untrack(known))
+
+  createEffect(
+    on(known, (next) => {
+      if (next !== "sign-in" || trying() || untrack(stage) !== "chat") return setStage(next)
+      const timer = setTimeout(() => setStage(next), LIST_FILLS_MS)
+      onCleanup(() => clearTimeout(timer))
+    }),
+  )
+
+  const neverChatted = useNeverChatted()
+  /** The first chat ever, with a model that can answer. */
+  const fresh = () => neverChatted() && stage() === "chat" && !!props.composer.model.selection.current()
   const language = useLanguage()
   const openrho = useOpenRhoFrame()
   const server = useServer()
+  const servers = useServers()
   const machine = useMachineName()
+  const chatAgent = useChatAgent()
+  const words = usePlaceWords()
 
-  const [wordmark, setWordmark] = createSignal(createWordmarkState(false))
-  const [logo, setLogo] = createSignal<HTMLDivElement>()
+  // The asks kept for this side of the app, made from the last chat there. Only in OpenRho's own start page.
+  // Every Chat chat has a folder of its own, so Chat asks without one.
+  const nextAsks = useNextAsks(
+    () => (openrho() ? (props.chat ? "chat" : "code") : undefined),
+    createMemo(() => (props.chat ? undefined : place().directory)),
+  )
 
-  const dispatchWordmark = (event: WordmarkEvent) =>
-    untrack(() => {
-      const next = transitionWordmark(wordmark(), event)
-      setWordmark(next.state)
+  // The machine is named only when it is not the one the person sits at.
+  const who = () => {
+    const agent = props.composer.startIn?.current()?.name ?? chatAgent.name(local.agent.current()?.name)
 
-      if (next.effects.some((effect) => effect.type === "focus.composer")) props.composer.restoreFocus()
-    })
+    return servers.current(server.conn)
+      ? agent
+      : language.t("openrho.agentOn", { agent, machine: machine(server.conn) })
+  }
 
   const location = (project?: PromptProject) =>
     props.location({
@@ -107,12 +161,30 @@ export function NewSessionView(props: {
       },
     })
 
-  let panel!: HTMLDivElement
+  /** The folder the chat will start in: the chosen worktree, else the project's own. */
+  const startsIn = () => {
+    const chosen = props.workspace.selection.value()
+
+    return chosen === "main" || chosen === "create" ? props.workspace.project.root() : chosen
+  }
+
+  const gone = () => !!place().missing
+
+  /** Puts a first ask in the box; the letter's also opens the picker, so the file goes with it. */
+  const ask = (text: string, withFile = false) => {
+    props.composer.dictation.replace(0, props.composer.value().length, text)
+
+    if (withFile) return props.composer.attach()
+
+    props.composer.view.submit.onSubmit()
+  }
+
+  /** Puts a suggestion in the box with the caret after it, and sends nothing. */
+  const fill = (text: string) => props.composer.fill(text)
 
   return (
     <div class="@container relative flex flex-col min-h-0 h-full flex-1">
       <div
-        ref={panel}
         data-component="new-session"
         data-openrho={openrho() ? "" : undefined}
         data-focus-scope
@@ -122,94 +194,171 @@ export function NewSessionView(props: {
           active={props.composer.state.drag === "active"}
           input={props.composer.model.selection.current()?.capabilities.input}
         />
+        <Show when={stage() === "look" && openrho()}>
+          <LookAround onStart={() => aboutYou.setLooking(false)} />
+        </Show>
         <Show when={stage() === "sign-in"}>
           <OpenRhoSignIn
             directory={place().directory}
             selection={props.composer.model.selection}
             onBusy={setTrying}
-            onDone={() => { aboutYou.refresh(); props.composer.restoreFocus() }}
+            onDone={() => {
+              aboutYou.refresh()
+              props.composer.restoreFocus()
+            }}
           />
         </Show>
-        <div
-          class="absolute inset-x-0 top-[25.375%] flex justify-center px-6"
-          classList={{ hidden: stage() === "sign-in" }}
-        >
-          <div class={NEW_SESSION_CONTENT_WIDTH}>
-            <Show
-              when={openrho()}
-              fallback={
-                <NewSessionWordmark
-                  ref={setLogo}
-                  state={wordmark}
-                  onEvent={dispatchWordmark}
-                  play
-                  sound={settings.sounds.interfaceEnabled}
+        <Show
+          when={!openrho()}
+          fallback={
+            <div class="rb-app or-new" classList={{ hidden: stage() === "sign-in" || stage() === "look" }}>
+              <EmptyChat
+                title={
+                  props.chat
+                    ? language.t("openrho.chat.title")
+                    : fresh()
+                      ? language.t("openrho.first.ask.title")
+                      : undefined
+                }
+                // A Chat chat keeps no folder.
+                place={
+                  <Show when={!props.chat && startsIn()}>
+                    <PlaceLine directory={startsIn()} gone={gone()} />
+                  </Show>
+                }
+                ready={
+                  // Only once a model can answer.
+                  stage() === "chat" && props.composer.model.selection.current()
+                    ? language.t("openrho.hero.ready", { agent: who() })
+                    : undefined
+                }
+              >
+                {/* Chat asks three everyday things first; Code asks the one thing a builder came to do. The kept
+                    asks from the last chat of that side stand in their place when there are any. */}
+                <Show
+                  when={props.chat}
+                  fallback={
+                    <Show when={!props.composer.value().trim()}>
+                      <Show
+                        when={nextAsks().length > 0}
+                        fallback={
+                          <Show when={fresh()}>
+                            <FirstAsk text={language.t("openrho.first.ask.suggestion")} onAsk={(text) => ask(text)} />
+                          </Show>
+                        }
+                      >
+                        <NextAsks asks={nextAsks()} fill={fill} />
+                      </Show>
+                    </Show>
+                  }
+                >
+                  <Show when={stage() === "chat"}>
+                    <ChatWith />
+                  </Show>
+                  <Show when={!props.composer.value().trim()}>
+                    <Show
+                      when={nextAsks().length > 0}
+                      fallback={
+                        <For each={CHAT_ASKS}>
+                          {(item) => <FirstAsk text={language.t(item.key)} onAsk={(text) => ask(text, !!item.file)} />}
+                        </For>
+                      }
+                    >
+                      <NextAsks asks={nextAsks()} fill={fill} />
+                    </Show>
+                  </Show>
+                </Show>
+              </EmptyChat>
+              <div class="or-dock">
+                <RefusedNotice
+                  directory={place().directory}
+                  provider={props.composer.model.selection.current()?.provider}
+                  selection={props.composer.model.selection}
+                  reason={local.refused.reason}
                 />
-              }
-            >
-              <div data-component="openrho-hero">
-                <h1>{language.t("openrho.hero.title")}</h1>
-                <p>
-                  {language.t("openrho.hero.ready", {
-                    agent: language.t("openrho.agentOn", {
-                      agent: language.t("openrho.agent.rho"),
-                      machine: machine(server.conn),
-                    }),
-                  })}
-                </p>
-              </div>
-            </Show>
-            <div class="mt-8 flex flex-col gap-3">
-              <RefusedNotice
-                directory={place().directory}
-                provider={props.composer.model.selection.current()?.provider}
-                selection={props.composer.model.selection}
-                reason={local.refused.reason}
-              />
-              <div data-slot="new-session-composer" class="flex flex-col gap-1">
-                <div class="relative z-10">
-                  <Composer model={props.composer} />
+                <div data-slot="new-session-composer">
+                  <Composer
+                    model={props.composer}
+                    // A Chat chat keeps no folder, so there is none to pick and no branch or copy to choose.
+                    lead={
+                      <Show when={!props.chat}>
+                        <PlaceChip
+                          project={props.project}
+                          directory={startsIn()}
+                          gone={gone()}
+                          select={props.select}
+                          onClose={props.composer.restoreFocus}
+                        />
+                      </Show>
+                    }
+                  />
                 </div>
-                <Show when={!openrho() && props.project.selected()}>
-                  {(project) => (
-                    <NewSessionLocation
-                      project={project()}
-                      workspace={props.workspace}
-                      onDone={props.composer.restoreFocus}
-                      onboarding={onboardingReady() && !onboarding.used && props.workspace.bar.visible()}
-                      onProjects={() => location()}
-                      onWorktree={project().id && project().vcs === "git" ? () => location(project()) : undefined}
-                    />
-                  )}
+                <Show when={inOrbBar}>
+                  <OrbChats />
+                </Show>
+                <Show when={!props.chat}>
+                  <WhereRow workspace={props.workspace} onClose={props.composer.restoreFocus} />
                 </Show>
               </div>
-              <Show when={props.project.empty()}>
-                <PromptProjectAddButton controller={props.project} />
+              {/* About this computer, so not while the window works on another one; and never in Chat. */}
+              <Show when={!props.chat && stage() === "chat" && servers.current(server.conn)}>
+                <GuardFirst sdk={server.ctx.sdk}>
+                  <ReachQuestion />
+                </GuardFirst>
               </Show>
             </div>
+          }
+        >
+          <div
+            class="absolute inset-x-0 top-[25.375%] flex justify-center px-6"
+            classList={{ hidden: stage() === "sign-in" }}
+          >
+            <div class={NEW_SESSION_CONTENT_WIDTH}>
+              <div class="mt-8 flex flex-col gap-3">
+                <RefusedNotice
+                  directory={place().directory}
+                  provider={props.composer.model.selection.current()?.provider}
+                  selection={props.composer.model.selection}
+                  reason={local.refused.reason}
+                />
+                <div data-slot="new-session-composer" class="flex flex-col gap-1">
+                  <div class="relative z-10">
+                    <Composer model={props.composer} />
+                  </div>
+                  <Show when={props.project.selected()}>
+                    {(project) => (
+                      <NewSessionLocation
+                        project={project()}
+                        workspace={props.workspace}
+                        onDone={props.composer.restoreFocus}
+                        onboarding={onboardingReady() && !onboarding.used && props.workspace.bar.visible()}
+                        onProjects={() => location()}
+                        onWorktree={
+                          props.workspace.bar.visible() && project().id && project().vcs === "git"
+                            ? () => location(project())
+                            : undefined
+                        }
+                      />
+                    )}
+                  </Show>
+                  {/* A phone's window shows a folder by name only, and two folders can have one name. */}
+                  <Show when={!props.chat && startsIn()}>
+                    <div class="or-place-narrow">
+                      <PlaceLine
+                        directory={startsIn()}
+                        gone={gone()}
+                        lead={words.home(server, startsIn()) ? language.t("openrho.where.home") : undefined}
+                        letters={30}
+                      />
+                    </div>
+                  </Show>
+                </div>
+                <Show when={props.project.empty()}>
+                  <PromptProjectAddButton controller={props.project} />
+                </Show>
+              </div>
+            </div>
           </div>
-        </div>
-        <Show when={selectPinBoard(wordmark(), logo())}>
-          {(board) => (
-            <NewSessionPinBoard
-              logo={board().logo}
-              sound={settings.sounds.interfaceEnabled}
-              entrance={board().entrance}
-              closing={board().closing}
-              ref={(handle) => dispatchWordmark({ type: "board.mounted", board: handle })}
-            />
-          )}
-        </Show>
-        <Show when={selectBrickBreaker(wordmark())}>
-          {(game) => (
-            <NewSessionBrickBreaker
-              panel={panel}
-              board={game().board}
-              ball={game().ball}
-              sound={settings.sounds.interfaceEnabled}
-              onDone={() => dispatchWordmark({ type: "game.done" })}
-            />
-          )}
         </Show>
         <Show when={stage() !== "sign-in" && !openrho()}>
           <NewSessionTips selection={props.composer.model.selection} onDone={props.composer.restoreFocus} />

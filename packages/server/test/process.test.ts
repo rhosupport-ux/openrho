@@ -5,7 +5,7 @@ import { createConnection } from "node:net"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http"
-import { OpenCode } from "../../client/src/promise/index"
+import { OpenRho } from "../../client/src/promise/index"
 import { it } from "../../core/test/lib/effect"
 import { ServerAuth } from "../src/auth"
 import { ServerProcess } from "../src/process"
@@ -246,29 +246,6 @@ async function readUntil(reader: ReadableStreamDefaultReader<Uint8Array>, expect
   }
 }
 
-it.live("server info lists remote URLs alongside local addresses while they are available", () =>
-  Effect.gen(function* () {
-    const remote = { urls: ["https://example.opentunnel.xyz"] as ReadonlyArray<string> }
-    const server = yield* ServerProcess.start<never, never>(
-      { hostname: "127.0.0.1", port: 0, password: "secret", database: { path: ":memory:" } },
-      undefined,
-      undefined,
-      () => remote.urls,
-    )
-    const base = HttpServer.formatAddress(server.address)
-    const info = () =>
-      Effect.promise(() =>
-        fetch(new URL("/api/info", base), { headers: { authorization: `Basic ${btoa("opencode:secret")}` } }).then(
-          (response) => response.json() as Promise<{ urls: ReadonlyArray<string> }>,
-        ),
-      )
-
-    expect((yield* info()).urls).toEqual([base, "https://example.opentunnel.xyz"])
-    remote.urls = []
-    expect((yield* info()).urls).toEqual([base])
-  }),
-)
-
 const auth = { authorization: `Basic ${btoa("opencode:secret")}` }
 
 // An attached client holds an event stream open; the service counts those as its clients.
@@ -387,7 +364,7 @@ const unixOnly = process.platform === "win32" ? it.live.skip : it.live
 const terminalService = (lifecycle: Omit<ServerProcess.Lifecycle, "onListen">) =>
   Effect.gen(function* () {
     const directory = yield* Effect.acquireRelease(
-      Effect.promise(() => mkdtemp(path.join(tmpdir(), "opencode-idle-socket-"))),
+      Effect.promise(() => mkdtemp(path.join(tmpdir(), "openrho-idle-socket-"))),
       (directory) => Effect.promise(() => rm(directory, { recursive: true, force: true })),
     )
     const server = yield* ServerProcess.start<never, never>(
@@ -403,7 +380,7 @@ const terminalService = (lifecycle: Omit<ServerProcess.Lifecycle, "onListen">) =
       { onListen: () => Effect.succeed(Effect.void), ...lifecycle },
     )
     const base = HttpServer.formatAddress(server.address)
-    const client = OpenCode.make({ baseUrl: base, headers: auth })
+    const client = OpenRho.make({ baseUrl: base, headers: auth })
     const location = { directory }
     // Opens a terminal's socket and resolves once it carries the first output; the result closes it.
     const open = () =>

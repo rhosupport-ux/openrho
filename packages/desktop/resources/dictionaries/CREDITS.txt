@@ -1,0 +1,3 @@
+English spelling dictionaries (en-US, en-GB, en-GB-oxendict, en-AU, en-CA), unchanged, as Chromium ships them in
+Electron's hunspell_dictionaries.zip. Made from SCOWL by Kevin Atkinson and others; each dictionary's authors and
+terms are in the README beside it.

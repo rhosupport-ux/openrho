@@ -3,18 +3,19 @@ import { createStore } from "solid-js/store"
 import { Predicate } from "effect"
 import { makeEventListener } from "@solid-primitives/event-listener"
 import { createResizeObserver } from "@solid-primitives/resize-observer"
-import { ActivityRing } from "@opencode/ui/activity-ring"
-import { IconButton } from "@opencode/ui/icon-button"
-import { Icon } from "@opencode/ui/icon"
-import { Menu } from "@opencode/ui/menu"
+import { ActivityRing } from "@openrho/ui/activity-ring"
+import { IconButton } from "@openrho/ui/icon-button"
+import { Icon } from "@openrho/ui/icon"
+import { Menu } from "@openrho/ui/menu"
 import { useServerCtx } from "@/runtime/server/runtime"
 import { useLanguage } from "@/runtime/i18n/language"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
-import { displayName, ProjectAvatar } from "@opencode/ui/project-avatar"
+import { displayName, ProjectAvatar } from "@openrho/ui/project-avatar"
 import { SessionTabAvatarView } from "@/shell/layout/session-tab-avatar"
-import type { SessionInfo } from "@opencode/client/promise"
+import type { SessionInfo } from "@openrho/client/promise"
 import { showToast } from "@/shell/notifications/toast"
 import { createSessionExporter } from "@/session/commands/export-session"
+import { useCopySessionChat } from "@/session/commands/copy-chat-session"
 import { useSessionTitleRegenerator } from "@/session/commands/regenerate-title"
 import { SessionCopyMenu } from "@/session/session-copy-menu"
 import { SessionReadMenuItem } from "@/session/session-read-menu-item"
@@ -122,6 +123,7 @@ export function TabNavItem(
   const serverCtx = useServerCtx(() => servers.list.find((item) => ServerConnection.key(item) === props.server))
 
   const exporter = createSessionExporter()
+  const copySessionChat = useCopySessionChat()
   const titleRegenerator = useSessionTitleRegenerator()
 
   const regeneratingTitle = () =>
@@ -691,6 +693,16 @@ export function TabNavItem(
               <SessionReadMenuItem server={props.server} session={props.session} />
               <Menu.Separator />
               <SessionCopyMenu server={props.server} session={props.session} />
+              <Menu.Item
+                disabled={!props.session}
+                onSelect={() => {
+                  const session = props.session
+
+                  if (session) void copySessionChat({ server: props.server, sessionID: session.id })
+                }}
+              >
+                {language.t("common.copyChat")}
+              </Menu.Item>
               <Menu.Item
                 disabled={!props.session || exporter.exporting({ server: props.server, sessionID: props.session.id })}
                 onSelect={() => {

@@ -3,22 +3,22 @@ import { Deferred, Effect, Fiber, Layer, PlatformError, PubSub, Stream } from "e
 import { HttpClient, HttpClientResponse } from "effect/http"
 import fs from "fs/promises"
 import path from "path"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { Bus } from "@opencode/core/bus"
-import { Config } from "@opencode/core/config"
-import { ConfigInstructionPlugin } from "@opencode/core/config/plugin/instruction"
-import { Environment } from "@opencode/core/environment/index"
-import { Watcher } from "@opencode/core/filesystem/watcher"
-import { InstructionDiscovery } from "@opencode/core/instruction-discovery"
-import { SessionInstructions } from "@opencode/core/session/instructions"
-import { Location } from "@opencode/core/location"
-import { AbsolutePath } from "@opencode/core/schema"
-import { Workspace } from "@opencode/core/workspace"
-import { Document, Info } from "@opencode/schema/config"
-import { Event } from "@opencode/schema/event"
-import { FSUtil } from "@opencode/util/fs-util"
-import { Global } from "@opencode/util/global"
-import { LayerNode } from "@opencode/util/effect/layer-node"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { Bus } from "@openrho/core/bus"
+import { Config } from "@openrho/core/config"
+import { ConfigInstructionPlugin } from "@openrho/core/config/plugin/instruction"
+import { Environment } from "@openrho/core/environment/index"
+import { Watcher } from "@openrho/core/filesystem/watcher"
+import { InstructionDiscovery } from "@openrho/core/instruction-discovery"
+import { SessionInstructions } from "@openrho/core/session/instructions"
+import { Location } from "@openrho/core/location"
+import { AbsolutePath } from "@openrho/core/schema"
+import { Workspace } from "@openrho/core/workspace"
+import { Document, Info } from "@openrho/schema/config"
+import { Event } from "@openrho/schema/event"
+import { FSUtil } from "@openrho/util/fs-util"
+import { Global } from "@openrho/util/global"
+import { LayerNode } from "@openrho/util/effect/layer-node"
 import { tempGlobalLayer } from "./fixture/global"
 import { location } from "./fixture/location"
 import { tmpdirScoped } from "./fixture/tmpdir"
@@ -652,7 +652,7 @@ describe("ConfigInstructionPlugin.Plugin", () => {
       ),
   )
 
-  it.effect("isolates transient environment failure without failing activation", () =>
+  it.live("isolates transient environment failure without failing activation", () =>
     Effect.gen(function* () {
       const discovery = yield* start()
       expect(
@@ -928,6 +928,108 @@ describe("ConfigInstructionPlugin.Plugin", () => {
               environmentLayer: memoryLocalEnvironment((filepath) =>
                 Effect.fail(new Environment.Failed({ path: filepath, cause: new Error("EIO") })),
               ),
+              locationServiceLayer: Layer.succeed(
+                Location.Service,
+                Location.Service.of(location({ directory: AbsolutePath.make(tmp.path) })),
+              ),
+            }),
+          ),
+        )
+      }),
+    ),
+  )
+
+  const unreadable = (tmp: string, failures: () => boolean) => {
+    const files = Environment.make(Environment.localID, Environment.makeMemoryDriver(), { local: true, path }).files
+    return instructionLayer({
+      global: false,
+      project: false,
+      instructions: [path.join(tmp, "custom.md")],
+      environmentLayer: memoryLocalEnvironment((filepath, options) =>
+        Effect.suspend(() =>
+          failures()
+            ? Effect.fail(new Environment.Failed({ path: filepath, cause: new Error("EBUSY") }))
+            : Effect.succeed({
+                info: { type: "file" as const, size: 5, mtime: 0 },
+                bytes: bytes("rules"),
+              } as unknown as Effect.Success<ReturnType<typeof files.read>>),
+        ),
+      ),
+      locationServiceLayer: Layer.succeed(
+        Location.Service,
+        Location.Service.of(location({ directory: AbsolutePath.make(tmp) })),
+      ),
+    })
+  }
+
+  // 2.5.10 on Windows, 23 Dec 2026: one failed read at the start blocked every new chat until a file changed.
+  it.live("reads instructions again by itself when a chat needs them", () =>
+    tmpdirScoped().pipe(
+      Effect.flatMap((tmp) => {
+        let failing = 2
+        return Effect.gen(function* () {
+          yield* Effect.promise(() => fs.writeFile(path.join(tmp.path, "custom.md"), "rules"))
+          const discovery = yield* start()
+          expect((yield* readInitial(yield* discovery.load())).text).toContain("rules")
+        }).pipe(Effect.provide(unreadable(tmp.path, () => failing-- > 0)))
+      }),
+    ),
+  )
+
+  it.live("keeps the last good text while a file is being rewritten", () =>
+    tmpdirScoped().pipe(
+      Effect.flatMap((tmp) => {
+        let failing = false
+        return Effect.gen(function* () {
+          yield* Effect.promise(() => fs.writeFile(path.join(tmp.path, "custom.md"), "rules"))
+          const discovery = yield* start()
+          expect((yield* readInitial(yield* discovery.load())).text).toContain("rules")
+          for (let round = 0; round < 20; round++) {
+            failing = round % 3 !== 0
+            yield* discovery.retry()
+            expect((yield* readInitial(yield* discovery.load())).text).toContain("rules")
+          }
+        }).pipe(Effect.provide(unreadable(tmp.path, () => failing)))
+      }),
+    ),
+  )
+
+  it.live("goes on without instructions that stay unreadable, and takes them once they can be read", () =>
+    tmpdirScoped().pipe(
+      Effect.flatMap((tmp) => {
+        let failing = true
+        return Effect.gen(function* () {
+          yield* Effect.promise(() => fs.writeFile(path.join(tmp.path, "custom.md"), "rules"))
+          const discovery = yield* start()
+          const first = yield* readInitial(yield* discovery.load())
+          expect(first.text).toBe("")
+          expect(yield* discovery.retry()).toBe(false)
+          failing = false
+          expect(yield* discovery.retry()).toBe(true)
+          expect((yield* readUpdate(yield* discovery.load(), state({}))).text).toContain("rules")
+        }).pipe(Effect.provide(unreadable(tmp.path, () => failing)))
+      }),
+    ),
+  )
+
+  it.live("a global file whose path cannot be resolved is read once it can be", () =>
+    tmpdirScoped().pipe(
+      Effect.flatMap((tmp) => {
+        const file = path.join(tmp.path, "AGENTS.md")
+        return Effect.gen(function* () {
+          yield* Effect.promise(() => fs.symlink("AGENTS.md", file))
+          const discovery = yield* start()
+          expect((yield* readInitial(yield* discovery.load())).text).toBe("")
+          expect(yield* discovery.retry()).toBe(false)
+          yield* Effect.promise(() => fs.rm(file).then(() => fs.writeFile(file, "rules")))
+          expect(yield* discovery.retry()).toBe(true)
+          expect((yield* readUpdate(yield* discovery.load(), state({}))).text).toContain("rules")
+        }).pipe(
+          Effect.provide(
+            instructionLayer({
+              config: tmp.path,
+              home: tmp.path,
+              project: false,
               locationServiceLayer: Layer.succeed(
                 Location.Service,
                 Location.Service.of(location({ directory: AbsolutePath.make(tmp.path) })),

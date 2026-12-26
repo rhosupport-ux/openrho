@@ -214,6 +214,7 @@ export const dict = {
   "ui.tool.shell.timeout": "Komandës i mbaroi koha",
   "ui.tool.shell.cancelled": "Komanda u anulua",
   "ui.message.thought": "Mendim",
+  "ui.message.thoughtFor": "Mendim · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "U kalua te {{model}}",
   "ui.sessionTurn.retry.attemptLabel": "Përpjekje {{attempt}}",
   "ui.sessionTurn.retry.attemptRetrying": "Përpjekje {{attempt}} - {{line}}",

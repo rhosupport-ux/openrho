@@ -1,6 +1,9 @@
 import { Route, useLocation, useParams } from "@solidjs/router"
 import { createMemo, lazy, Show, Suspense, type ParentProps } from "solid-js"
 import { AutomationSourceProvider } from "@/automations/source"
+import { KeepComputerAwake } from "@/shell/keep-awake"
+import { JobSourceProvider } from "@/jobs/source"
+import { QuestionSourceProvider } from "@/openrho/questions/source"
 import { Home } from "@/home/route"
 import { ServerProvider } from "@/runtime/server/current"
 import { useGlobal } from "@/runtime/server/runtime"
@@ -17,16 +20,13 @@ import { requireServerKey } from "./session"
 import { PluginAttachment } from "@/runtime/plugin/root"
 import { DisconnectedChat } from "@/servers/marketplace/disconnected"
 import { registerServerMarketplace } from "@/servers/marketplace/command"
+import { DeferredChat } from "@/shell/loading-fallback"
 
-export const File = lazy(() => import("@opencode/session-ui/file").then((module) => ({ default: module.File })))
+export const File = lazy(() => import("@openrho/session-ui/file").then((module) => ({ default: module.File })))
 
 const loadSessionRoute = () => Promise.all([import("@/session/route"), File.preload()]).then(([module]) => module)
 
 const DraftRoute = lazy(() => import("@/new-session/route").then((module) => ({ default: module.DraftRoute })))
-
-const MarketplaceScreen = lazy(() =>
-  import("@/marketplace/route").then((module) => ({ default: module.MarketplaceScreen })),
-)
 
 const SettingsScreen = lazy(() => import("@/settings/shell").then((module) => ({ default: module.SettingsScreen })))
 
@@ -34,10 +34,12 @@ const AutomationsScreen = lazy(() =>
   import("@/automations/route").then((module) => ({ default: module.AutomationsScreen })),
 )
 
+const TerminalsScreen = lazy(() => import("@/terminals/route").then((module) => ({ default: module.TerminalsScreen })))
+
 // The dev server and Beta only. Both are fixed at build time, so other builds, prod included, drop the import and never
 // contain the lab, its pages or knobs. Beta loads it as its own chunk, only when /components opens.
 const Lab =
-  import.meta.env.DEV || import.meta.env.VITE_OPENCODE_CHANNEL === "beta" ? lazy(() => import("@/lab/lab")) : undefined
+  import.meta.env.DEV || import.meta.env.VITE_OPENRHO_CHANNEL === "beta" ? lazy(() => import("@/lab/lab")) : undefined
 
 const TargetSessionRouteContent = lazy(() =>
   loadSessionRoute().then((module) => ({ default: module.TargetSessionRouteContent })),
@@ -48,11 +50,11 @@ export function preloadRoute(url: string) {
 
   if (pathname === "/new-session") return DraftRoute.preload().then(() => undefined)
 
-  if (pathname === "/market") return MarketplaceScreen.preload().then(() => undefined)
-
   if (pathname === "/settings") return SettingsScreen.preload().then(() => undefined)
 
   if (pathname === "/automations") return AutomationsScreen.preload().then(() => undefined)
+
+  if (pathname === "/terminals") return TerminalsScreen.preload().then(() => undefined)
 
   if (/^\/server\/[^/]+\/session\/[^/]+$/.test(pathname))
     return TargetSessionRouteContent.preload().then(() => undefined)
@@ -65,8 +67,8 @@ export function AppRoutes() {
     <Route component={AppLayout}>
       <Route path="/" component={Home} />
       <Route path="/automations" component={AutomationsScreen} />
+      <Route path="/terminals" component={TerminalsScreen} />
       <Route path="/settings" component={SettingsScreen} />
-      <Route path="/market" component={MarketplaceScreen} />
       <Route
         path="/server/:serverKey/session/:id"
         component={() => (
@@ -74,7 +76,9 @@ export function AppRoutes() {
             <Suspense
               fallback={
                 <div class="flex min-h-0 flex-1 px-[var(--shell-inline-inset,8px)] pb-[var(--shell-bottom-inset,8px)] pt-[var(--shell-top-inset,8px)]">
-                  <SessionPanelFrame raised />
+                  <SessionPanelFrame raised>
+                    <DeferredChat />
+                  </SessionPanelFrame>
                 </div>
               }
             >
@@ -157,11 +161,16 @@ function AppLayout(props: ParentProps) {
       <SettingsSurfaceProvider>
         <PluginAttachment>
           <AutomationSourceProvider>
-            <Shell>
-              <Show when={!disconnected()} fallback={<DisconnectedChat server={signedOut()} />}>
-                {props.children}
-              </Show>
-            </Shell>
+            <KeepComputerAwake />
+            <JobSourceProvider>
+              <QuestionSourceProvider>
+                <Shell>
+                  <Show when={!disconnected()} fallback={<DisconnectedChat server={signedOut()} />}>
+                    {props.children}
+                  </Show>
+                </Shell>
+              </QuestionSourceProvider>
+            </JobSourceProvider>
           </AutomationSourceProvider>
         </PluginAttachment>
       </SettingsSurfaceProvider>

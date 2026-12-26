@@ -4,7 +4,7 @@ import { pickerPlugin } from "./script/picker"
 import { nodePtyPackage } from "./script/utils"
 
 function resolveChannel() {
-  const raw = process.env.OPENCODE_CHANNEL
+  const raw = process.env.OPENRHO_CHANNEL
 
   if (raw === "local" || raw === "dev" || raw === "beta" || raw === "prod") return raw
 
@@ -13,7 +13,7 @@ function resolveChannel() {
   return "dev"
 }
 
-const appPlugin = (await import("@opencode/app/vite")).default
+const appPlugin = (await import("@openrho/app/vite")).default
 
 // Every module the entry reaches through static imports lands in one chunk. Automatic splitting
 // otherwise fragments the initial graph into ~50 files shared with lazy routes, and each file costs
@@ -22,7 +22,7 @@ const appPlugin = (await import("@opencode/app/vite")).default
 const initialGraph = new Set<string>()
 
 const initialChunk: Plugin = {
-  name: "opencode-desktop:initial-chunk",
+  name: "openrho-desktop:initial-chunk",
   renderStart() {
     const entries = [...this.getModuleIds()].filter((id) => this.getModuleInfo(id)?.isEntry)
     initialGraph.clear()
@@ -44,12 +44,18 @@ export default defineConfig(({ command }) => {
       },
       define: {
         // Local renderer/server mode still uses the dev application identity and updater policy.
-        "import.meta.env.OPENCODE_CHANNEL": JSON.stringify(channel === "local" ? "dev" : channel),
+        "import.meta.env.OPENRHO_CHANNEL": JSON.stringify(channel === "local" ? "dev" : channel),
       },
       build: {
         minify: command === "build",
         rolldownOptions: {
-          input: { index: "src/main/index.ts" },
+          input: {
+            index: "src/main/index.ts",
+            "voice-engine": "src/main/voice/engine-child.ts",
+            "dictation-engine": "src/main/voice/dictation-child.ts",
+            "turn-engine": "src/main/voice/turn-child.ts",
+            "ear-engine": "src/main/voice/ear-child.ts",
+          },
           output: {
             format: "es",
             // DesktopPaths resolves resources from the main output directory,
@@ -60,12 +66,12 @@ export default defineConfig(({ command }) => {
         externalizeDeps: {
           // Bundle the Effect family together.
           exclude: ["effect", "@effect/platform-node", "@effect/platform-node-shared", "drizzle-orm"],
-          include: [nodePtyPkg],
+          include: [nodePtyPkg, "sherpa-onnx-node"],
         },
       },
       plugins: [
         {
-          name: "opencode:node-pty-narrower",
+          name: "openrho:node-pty-narrower",
           enforce: "pre",
           resolveId(s) {
             if (s === "@lydell/node-pty") return nodePtyPkg
@@ -77,7 +83,7 @@ export default defineConfig(({ command }) => {
           // Rolldown emits its own scoped createRequire runtime for CommonJS dependencies.
           // electron-vite's post-bundle regex shim injects a top-level `const require` that collides
           // with bundled ESM modules declaring their own `require` (such as @effect/platform-node).
-          name: "opencode:disable-esm-shim",
+          name: "openrho:disable-esm-shim",
           configResolved(config) {
             const shim = config.plugins.find((plugin) => plugin.name === "vite:esm-shim")
 
@@ -106,10 +112,10 @@ export default defineConfig(({ command }) => {
         bundledDev: true,
       },
       define: {
-        "import.meta.env.OPENCODE_VERSION": JSON.stringify(process.env.OPENCODE_VERSION),
-        "import.meta.env.VITE_OPENCODE_CHANNEL": JSON.stringify(channel),
-        "import.meta.env.OPENCODE_TEST_ONBOARDING": JSON.stringify(
-          command === "serve" && process.env.OPENCODE_TEST_ONBOARDING === "1",
+        "import.meta.env.OPENRHO_VERSION": JSON.stringify(process.env.OPENRHO_VERSION),
+        "import.meta.env.VITE_OPENRHO_CHANNEL": JSON.stringify(channel),
+        "import.meta.env.OPENRHO_TEST_ONBOARDING": JSON.stringify(
+          command === "serve" && process.env.OPENRHO_TEST_ONBOARDING === "1",
         ),
       },
       plugins: [pickerPlugin(), appPlugin, initialChunk],

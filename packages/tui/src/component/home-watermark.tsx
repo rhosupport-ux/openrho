@@ -46,7 +46,7 @@ const mock = {
   light: [RGBA.fromHex("#ffffff"), RGBA.fromHex("#1d1d1f")],
 } as const
 
-function luminance(color: RGBA) {
+export function luminance(color: RGBA) {
   const linear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
   return 0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b)
 }

@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm"
 import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core"
-import type { BlobStore } from "@opencode/schema/blob-store"
+import type { BlobStore } from "@openrho/schema/blob-store"
 import type { SessionSchema } from "../session/schema.js"
 import { Timestamps } from "../database/schema.sql.js"
 

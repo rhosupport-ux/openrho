@@ -216,6 +216,7 @@ export const dict = {
   "ui.tool.shell.timeout": "Lệnh đã hết thời gian chờ",
   "ui.tool.shell.cancelled": "Lệnh đã bị hủy",
   "ui.message.thought": "Suy nghĩ",
+  "ui.message.thoughtFor": "Suy nghĩ · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "Đã chuyển sang {{model}}",
   "ui.sessionTurn.retry.attemptLabel": "Lần thử {{attempt}}",
   "ui.sessionTurn.retry.attemptRetrying": "Lần thử {{attempt}} - {{line}}",

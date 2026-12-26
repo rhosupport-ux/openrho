@@ -1,4 +1,4 @@
-import type { ConfigEntry } from "@opencode/client/promise"
+import type { ConfigEntry } from "@openrho/client/promise"
 import { Predicate } from "effect"
 import { batch, createMemo } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"

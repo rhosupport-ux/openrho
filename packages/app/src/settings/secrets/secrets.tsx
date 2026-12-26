@@ -1,15 +1,18 @@
-import { Badge } from "@opencode/ui/badge"
-import { Button } from "@opencode/ui/button"
-import { Icon } from "@opencode/ui/icon"
-import { displayName } from "@opencode/ui/project-avatar"
-import type { EnvSecretScope, EnvSecretSummary, ExperimentalSecretRemoveInput } from "@opencode/client/promise"
+import { Badge } from "@openrho/ui/badge"
+import { Button } from "@openrho/ui/button"
+import { useDialog } from "@openrho/ui/context/dialog"
+import { Icon } from "@openrho/ui/icon"
+import { displayName } from "@openrho/ui/project-avatar"
+import type { EnvSecretScope, EnvSecretSummary, ExperimentalSecretRemoveInput } from "@openrho/client/promise"
 import { createEffect, createMemo, For, onCleanup, Show, type Component, type JSX } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useLanguage } from "@/runtime/i18n/language"
+import { PluginConfirmDialog } from "@/runtime/plugin/dialogs"
 import { useServerSDK } from "@/runtime/server/client"
 import { useServer } from "@/runtime/server/current"
 import { formatServerError } from "@/runtime/server/errors"
 import { InlineSecretBar, type SecretProjectOption } from "@/secrets/inline-secret-bar"
+import { KeyStoreNote } from "@/settings/key-store-note"
 import { SettingsList } from "@/settings/list"
 import { SettingsRow } from "@/settings/row"
 import { showToast } from "@/shell/notifications/toast"
@@ -25,6 +28,7 @@ export const SettingsSecrets: Component<{
   const language = useLanguage()
   const sdk = useServerSDK()
   const server = useServer()
+  const dialog = useDialog()
 
   const [state, setState] = createStore<{
     items: EnvSecretSummary[]
@@ -109,6 +113,24 @@ export const SettingsSecrets: Component<{
     )
   }
 
+  /** A key goes for good and nobody can read it back, so a person says it twice. */
+  const askRemove = (item: EnvSecretSummary) =>
+    void dialog.push(() => (
+      <PluginConfirmDialog
+        options={{
+          title: language.t("settings.secrets.delete.ask", { name: item.name }),
+          description: language.t("settings.secrets.delete.text"),
+          confirm: language.t("settings.secrets.delete.yes"),
+          danger: true,
+        }}
+        done={(yes) => {
+          dialog.close()
+
+          if (yes) removeSecret(item)
+        }}
+      />
+    ))
+
   const renderRows = (list: EnvSecretSummary[]) => (
     <SettingsList>
       <For each={list}>
@@ -158,7 +180,7 @@ export const SettingsSecrets: Component<{
                   size="normal"
                   variant="ghost-muted"
                   disabled={state.removing === rowKey}
-                  onClick={() => removeSecret(item)}
+                  onClick={() => askRemove(item)}
                 >
                   {language.t("common.delete")}
                 </Button>
@@ -177,6 +199,7 @@ export const SettingsSecrets: Component<{
           <div class="flex min-w-0 flex-col gap-1">
             <h2 class="settings-tab-title">{language.t("settings.secrets.title")}</h2>
             <p class="settings-tab-description">{language.t("settings.secrets.description")}</p>
+            <KeyStoreNote class="settings-tab-description" />
           </div>
           <div class="flex items-center gap-2 shrink-0">
             {props.headerAction}
@@ -214,7 +237,13 @@ export const SettingsSecrets: Component<{
                   <Icon name="lock" size="small" />
                   <span>{language.t("settings.secrets.empty.description")}</span>
                 </div>
-                <Button size="normal" variant="neutral" icon="plus" onClick={() => setState("editor", { mode: "add" })}>
+                <Button
+                  size="normal"
+                  variant="neutral"
+                  icon="plus"
+                  class="shrink-0"
+                  onClick={() => setState("editor", { mode: "add" })}
+                >
                   {language.t("settings.secrets.action.add")}
                 </Button>
               </div>

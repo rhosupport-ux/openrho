@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, jest, spyOn, test } from "bun:test"
 import { createEffect, createMemo, createRoot, createSignal } from "solid-js"
 import { createStore } from "solid-js/store"
-import { OpenCode, type SessionInfo } from "@opencode/client/promise"
-import { createData, type CreateDataInput } from "@opencode/client/solid"
+import { OpenRho, type SessionInfo } from "@openrho/client/promise"
+import { createData, type CreateDataInput } from "@openrho/client/solid"
 import { ServerConnection } from "@/runtime/server/registry"
 import { tabKey, type SessionTab, type Tab, type TabInfo } from "@/shell/tabs/tabs"
 import { createTabStripModel, HIDDEN_SESSION_TAB_VIEW, type TabStripServerCtx } from "./tab-strip-model"
@@ -29,8 +29,8 @@ function createTestServer(options?: { readyLocation?: boolean; sync?: TabStripSe
   const [status, setStatus] = createSignal<"connected" | "connecting" | "reconnecting">("connected")
   const [locationReady, setLocationReady] = createSignal(options?.readyLocation ?? true)
 
-  const api = OpenCode.make({
-    baseUrl: "http://opencode.local",
+  const api = OpenRho.make({
+    baseUrl: "http://openrho.local",
     fetch: Object.assign(
       async () => Response.json({ data: [] }),
       { preconnect: () => {} },

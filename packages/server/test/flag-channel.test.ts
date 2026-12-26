@@ -1,20 +1,20 @@
 import { TestAI } from "../../ai/src/testing"
 import { expect } from "bun:test"
-import { Agent } from "@opencode/core/agent"
-import { App } from "@opencode/core/app"
-import { Database } from "@opencode/core/database/database"
-import { aiClient } from "@opencode/core/effect/app-node-platform"
-import { Flag } from "@opencode/core/flag"
-import { Image } from "@opencode/core/image"
-import { LocationServiceMap } from "@opencode/core/location-service-map"
-import { Session } from "@opencode/core/session"
-import { SessionBlob } from "@opencode/core/session/blob"
-import { SessionRunnerModel } from "@opencode/core/session/runner/model"
-import { BlobTable, SessionMessageTable } from "@opencode/core/session/sql"
-import { SessionStored } from "@opencode/core/session/stored"
-import { Location } from "@opencode/schema/location"
-import { AbsolutePath } from "@opencode/schema/schema"
-import { Global } from "@opencode/util/global"
+import { Agent } from "@openrho/core/agent"
+import { App } from "@openrho/core/app"
+import { Database } from "@openrho/core/database/database"
+import { aiClient } from "@openrho/core/effect/app-node-platform"
+import { Flag } from "@openrho/core/flag"
+import { Image } from "@openrho/core/image"
+import { LocationServiceMap } from "@openrho/core/location-service-map"
+import { Session } from "@openrho/core/session"
+import { SessionBlob } from "@openrho/core/session/blob"
+import { SessionRunnerModel } from "@openrho/core/session/runner/model"
+import { BlobTable, SessionMessageTable } from "@openrho/core/session/sql"
+import { SessionStored } from "@openrho/core/session/stored"
+import { Location } from "@openrho/schema/location"
+import { AbsolutePath } from "@openrho/schema/schema"
+import { Global } from "@openrho/util/global"
 import { Context, Effect, Layer } from "effect"
 import { HttpServer } from "effect/http"
 import { LanguageModel } from "../../ai/src/effect"
@@ -31,7 +31,7 @@ const pngHash = SessionBlob.hashBytes(Buffer.from(pngBase64, "base64"))
 
 const runChannel = (channel: "dev" | "latest") =>
   Effect.gen(function* () {
-    const dir = yield* tmpdirScoped(`opencode-flag-channel-${channel}-`)
+    const dir = yield* tmpdirScoped(`openrho-flag-channel-${channel}-`)
     const location = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
     const llm = yield* TestLLM.Test.pipe(Effect.provide(TestLLM.testLayer()))
     const model = SessionRunnerModel.resolved(

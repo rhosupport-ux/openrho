@@ -21,7 +21,7 @@
     margin-bottom: var(--rb-space-3);
 
     legend { margin-bottom: var(--rb-space-2); color: var(--rb-muted); }
-    button[aria-pressed="true"] { background: var(--rb-accent-soft); color: var(--rb-accent); border-color: var(--rb-accent); }
+    button[aria-pressed="true"] { background: var(--rb-accent-soft); color: var(--rb-accent); border-color: transparent; }
   }
 
   .server-market-filters,

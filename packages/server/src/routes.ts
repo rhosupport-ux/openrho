@@ -1,62 +1,79 @@
-import { Database } from "@opencode/core/database/database"
-import { V1Migration } from "@opencode/core/database/v1-migration"
-import { App } from "@opencode/core/app"
-import { CodeModeApi } from "@opencode/core/codemode/api"
-import { ServerHandoff } from "@opencode/core/codemode/handoff-signal"
-import { CodeModeSnapshotFile } from "@opencode/core/codemode/snapshot-file"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { Node } from "@opencode/util/effect/app-node"
-import { fetchLayer, httpClient, httpFetch } from "@opencode/util/effect/app-node-platform"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { Bus } from "@opencode/core/bus"
-import { EventLogger } from "@opencode/core/event-logger"
-import { FileSystemSearch } from "@opencode/core/filesystem/search"
-import { Credential } from "@opencode/core/credential"
-import { EnvSecret } from "@opencode/core/env-secret"
-import { Config } from "@opencode/core/config"
-import { PermissionSaved } from "@opencode/core/permission/saved"
-import { BrowserTunnelGateway } from "@opencode/core/experimental/browser-tunnel"
-import { PtyTicket } from "@opencode/core/pty/ticket"
-import { PersistentPty } from "@opencode/core/persistent-pty"
-import { ProviderStanding } from "@opencode/core/provider-standing"
-import { Project } from "@opencode/core/project"
-import { BlobStore } from "@opencode/core/blob-store"
-import { VideoGeneration } from "@opencode/core/video-generation"
-import { Worktree } from "@opencode/core/worktree"
-import { Session } from "@opencode/core/session"
-import { Instance } from "@opencode/core/instance/service"
-import { SessionTransfer } from "@opencode/core/session/transfer"
-import { SessionHarness } from "@opencode/core/session/harness/service"
-import { InstructionEntry } from "@opencode/core/session/instruction-entry"
-import { ShellSelect } from "@opencode/core/shell/select"
-import { Shell } from "@opencode/core/shell"
-import { Job } from "@opencode/core/job"
-import { KV } from "@opencode/core/kv"
-import { Mcp } from "@opencode/core/mcp/index"
-import { Global } from "@opencode/util/global"
-import { FSUtil } from "@opencode/util/fs-util"
-import { InstructionDiscovery } from "@opencode/core/instruction-discovery"
-import { LocationServiceMap } from "@opencode/core/location-service-map"
-import { LocationActivity } from "@opencode/core/location-activity"
-import { Identity } from "@opencode/core/machine/identity"
-import { Machines } from "@opencode/core/machine/machines"
-import { SessionMemory } from "@opencode/core/rho/memory"
-import { SessionSearchBuild } from "@opencode/core/session/search-build"
-import { ModelsDev } from "@opencode/core/models-dev"
-import { SessionRestart } from "@opencode/core/session/execution/restart"
-import { SessionExecution } from "@opencode/core/session/execution"
-import { Automation } from "@opencode/core/automation"
-import { PluginUpdate } from "@opencode/core/plugin/update"
-import { SdkPlugins } from "@opencode/core/plugin/sdk"
-import { WellKnown } from "@opencode/core/wellknown"
-import { PushList } from "@opencode/core/push/list"
-import { PushSender } from "@opencode/core/push/sender"
-import { PushWatcher } from "@opencode/core/push/watcher"
-import { Workspace } from "@opencode/core/workspace"
-import { Environments } from "@opencode/core/environments"
-import { WorkspaceConnector } from "@opencode/core/environment/workspace-connector"
-import { Watcher } from "@opencode/core/filesystem/watcher"
-import { FileWatch } from "@opencode/core/filesystem/file-watch"
+import { CredentialSeal } from "@openrho/core/credential/seal"
+import { Database } from "@openrho/core/database/database"
+import { systemVault } from "@openrho/core/rho/credential-vault"
+import { rhoHome } from "@openrho/core/rho/session"
+import { V1Migration } from "@openrho/core/database/v1-migration"
+import { App } from "@openrho/core/app"
+import { CodeModeApi } from "@openrho/core/codemode/api"
+import { ServerHandoff } from "@openrho/core/codemode/handoff-signal"
+import { CodeModeSnapshotFile } from "@openrho/core/codemode/snapshot-file"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { Node } from "@openrho/util/effect/app-node"
+import { fetchLayer, httpClient, httpFetch } from "@openrho/util/effect/app-node-platform"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { Bus } from "@openrho/core/bus"
+import { EventLogger } from "@openrho/core/event-logger"
+import { FileSystemSearch } from "@openrho/core/filesystem/search"
+import { Credential } from "@openrho/core/credential"
+import { EnvSecret } from "@openrho/core/env-secret"
+import { Config } from "@openrho/core/config"
+import { Guard } from "@openrho/core/guard"
+import { GuardFolder } from "@openrho/core/guard/folder"
+import { NoticeRules } from "@openrho/core/notice-rules"
+import { Room } from "@openrho/core/room"
+import { PermissionSaved } from "@openrho/core/permission/saved"
+import { BrowserTunnelGateway } from "@openrho/core/experimental/browser-tunnel"
+import { PtyTicket } from "@openrho/core/pty/ticket"
+import { PersistentPty } from "@openrho/core/persistent-pty"
+import { ProviderStanding } from "@openrho/core/provider-standing"
+import { Project } from "@openrho/core/project"
+import { BlobStore } from "@openrho/core/blob-store"
+import { VideoGeneration } from "@openrho/core/video-generation"
+import { Worktree } from "@openrho/core/worktree"
+import { FolderCopies } from "@openrho/core/rho/folder-copies"
+import { MemoryDisk } from "@openrho/core/rho/memory-disk"
+import { Session } from "@openrho/core/session"
+import { NextAsks } from "@openrho/core/session/next-asks"
+import { Instance } from "@openrho/core/instance/service"
+import { SessionTransfer } from "@openrho/core/session/transfer"
+import { SessionHarness } from "@openrho/core/session/harness/service"
+import { InstructionEntry } from "@openrho/core/session/instruction-entry"
+import { ShellSelect } from "@openrho/core/shell/select"
+import { Shell } from "@openrho/core/shell"
+import { Job } from "@openrho/core/job"
+import { KV } from "@openrho/core/kv"
+import { Mcp } from "@openrho/core/mcp/index"
+import { Global } from "@openrho/util/global"
+import { FSUtil } from "@openrho/util/fs-util"
+import { InstructionDiscovery } from "@openrho/core/instruction-discovery"
+import { LocationServiceMap } from "@openrho/core/location-service-map"
+import { LocationActivity } from "@openrho/core/location-activity"
+import { QuietCommands } from "@openrho/core/quiet-commands"
+import { MemoryShort } from "@openrho/core/memory-short"
+import { Identity } from "@openrho/core/machine/identity"
+import { Machines } from "@openrho/core/machine/machines"
+import { ChatConnectors } from "@openrho/core/rho/chat-connectors"
+import { SessionMemory } from "@openrho/core/rho/memory"
+import { SessionSearchBuild } from "@openrho/core/session/search-build"
+import { ModelsDev } from "@openrho/core/models-dev"
+import { SessionRestart } from "@openrho/core/session/execution/restart"
+import { SessionExecution } from "@openrho/core/session/execution"
+import { Automation } from "@openrho/core/automation"
+import { PluginUpdate } from "@openrho/core/plugin/update"
+import { SdkPlugins } from "@openrho/core/plugin/sdk"
+import { WellKnown } from "@openrho/core/wellknown"
+import { PushAgents } from "@openrho/core/push/agents"
+import { PushList } from "@openrho/core/push/list"
+import { PushSender } from "@openrho/core/push/sender"
+import { PushWatcher } from "@openrho/core/push/watcher"
+import { QuestionList } from "@openrho/core/question-list"
+import { QuestionDesk } from "@openrho/core/question-list/desk"
+import { TerminalService } from "@openrho/core/terminals"
+import { Workspace } from "@openrho/core/workspace"
+import { Environments } from "@openrho/core/environments"
+import { WorkspaceConnector } from "@openrho/core/environment/workspace-connector"
+import { Watcher } from "@openrho/core/filesystem/watcher"
+import { FileWatch } from "@openrho/core/filesystem/file-watch"
 import { HttpEffect, HttpRouter, UrlParams } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { Context, Effect, Layer, Option } from "effect"
@@ -66,12 +83,16 @@ import { ServerAuth } from "./auth"
 import { SpaceStore } from "./space-store"
 import { EventFeed } from "./event-feed"
 import { IdleExit } from "./idle-exit"
+import { ComputersRoute } from "./computers-route"
+import { KeepRunningRoute } from "./keep-running-route"
+import { KeepRunning } from "@openrho/core/keep-running/service"
 import { CorsConfig } from "./cors"
 import { handlers } from "./handlers"
 import { MachinesFlag } from "./handlers/machine"
 import { authorizationLayer } from "./middleware/authorization"
 import { schemaErrorLayer } from "./middleware/schema-error"
 import { defectResponseLayer } from "./middleware/defect-response"
+import { PairedDevices } from "./paired-devices"
 import { ServerPairing } from "./pairing"
 import { RemoteAccess } from "./remote-access"
 import { layer } from "./location"
@@ -92,6 +113,8 @@ const applicationServiceNodes = [
   Database.node,
   KV.node,
   Bus.node,
+  // Read by "Ask again" on a provider's page.
+  ModelsDev.node,
   ProviderStanding.node,
   // Before the jobs and sessions, so they are released after them: a shutdown's interrupted shell calls and jobs
   // still reach the daemon to stop their commands, and a command being created never falls back to spawning.
@@ -104,7 +127,11 @@ const applicationServiceNodes = [
   Project.node,
   Project.sweepNode,
   Worktree.node,
+  // The Memory and disk page, and the daily look at old folder copies it switches on.
+  MemoryDisk.node,
+  FolderCopies.node,
   Session.node,
+  NextAsks.node,
   Instance.node,
   SessionTransfer.node,
   SessionHarness.node,
@@ -112,27 +139,38 @@ const applicationServiceNodes = [
   SdkPlugins.node,
   PluginUpdate.node,
   PermissionSaved.node,
+  Guard.node,
+  GuardFolder.node,
+  NoticeRules.node,
+  Room.node,
   PtyTicket.node,
   BrowserTunnelGateway.node,
   Credential.node,
+  CredentialSeal.node,
   EnvSecret.node,
   WellKnown.node,
   ServerPairing.node,
+  PairedDevices.node,
   // A background service's release, shared by its route and its idle exit.
   IdleExit.releaseNode,
   SpaceStore.node,
   LocationServiceMap.node,
   LocationActivity.node,
+  QuietCommands.node,
+  MemoryShort.node,
   SessionRestart.node,
   // Read by a background service's idle exit, with Automation: it stays up while a session runs.
   SessionExecution.node,
   Automation.node,
+  // A chat that works on another computer, or came from one: its move goes on after a restart.
+  KeepRunning.node,
   // Read by the blob route.
   BlobStore.node,
   // Started with the server, so its leader election and polling resume jobs even before anyone calls the video API.
   VideoGeneration.node,
   SessionSearchBuild.node,
   SessionMemory.node,
+  ChatConnectors.node,
   Workspace.node,
   // Where the machine file routes find a workspace's files.
   Environments.node,
@@ -145,6 +183,10 @@ const applicationServiceNodes = [
   PushList.node,
   PushSender.node,
   PushWatcher.node,
+  QuestionList.node,
+  QuestionDesk.node,
+  PushAgents.node,
+  TerminalService.node,
 ] as const
 const applicationServices = LayerNode.group(applicationServiceNodes)
 
@@ -184,7 +226,7 @@ function makeRoutes(
   overrides: LayerNode.Replacements,
 ) {
   const auth = ServerAuth.Config.configLayer({ password })
-  // Code Mode `opencode://` fetches go straight to this router, set once the router below is built. They carry the
+  // Code Mode `openrho://` fetches go straight to this router, set once the router below is built. They carry the
   // server's own credential, added here after the script handed the request over, so the script never sees it.
   const credential = Option.map(password, (value) => `Basic ${Base64.encode(`opencode:${value}`)}`)
   let internal: ((request: Request) => Promise<Response>) | undefined
@@ -207,6 +249,14 @@ function makeRoutes(
       ),
     ),
     Database.node.replace(Database.configured(options.database)),
+    PairedDevices.node.replace(PairedDevices.configured(password)),
+    ...(options.credentials?.store === "system"
+      ? [
+          CredentialSeal.node.replace(
+            CredentialSeal.configured({ vault: systemVault({ home: rhoHome() }), home: rhoHome() }),
+          ),
+        ]
+      : []),
     WorkspaceConnector.node.replace(Workspace.connectorNode),
     PersistentPty.node.replace(PersistentPty.configured(options.pty)),
     Bus.node.replace(Bus.configured({ persist: options.events?.persist })),
@@ -246,7 +296,7 @@ function makeRoutes(
   const serviceLayer = options.simulation
     ? Layer.unwrap(
         Effect.gen(function* () {
-          const { simulationReplacements } = yield* Effect.promise(() => import("@opencode/simulation/backend"))
+          const { simulationReplacements } = yield* Effect.promise(() => import("@openrho/simulation/backend"))
           const simulation = yield* simulationReplacements({ version: App.make(options.app).version })
           return build([...overrides, ...simulation])
         }),
@@ -284,9 +334,13 @@ function makeRoutes(
         Layer.provide(authorizationLayer),
         Layer.provide(schemaErrorLayer),
         Layer.provide(auth),
+        Layer.provide(PairedDevices.terminalGate),
         HttpRouter.provideRequest(requestServices),
         Layer.merge(defectResponseLayer),
         Layer.merge(RemoteAccess.layer.pipe(Layer.provide(auth))),
+        Layer.merge(PairedDevices.layer.pipe(Layer.provide(auth))),
+        Layer.merge(ComputersRoute.layer.pipe(Layer.provide(auth))),
+        Layer.merge(KeepRunningRoute.layer.pipe(Layer.provide(auth))),
         Layer.provideMerge(services),
         Layer.provideMerge(feed),
         // MCP server names are path parameters, and clients name servers longer than find-my-way's default 100 characters.

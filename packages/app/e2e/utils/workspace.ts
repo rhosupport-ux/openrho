@@ -1,3 +1,4 @@
+import { ALL_CHATS } from "../../src/openrho/home-start"
 import { expect, type Page } from "@playwright/test"
 import type { Schema } from "effect"
 import {
@@ -13,11 +14,12 @@ import {
   type SeedInput,
   type TabSeed,
 } from "./app"
-import { mockOpenCodeServer, type MockServerConfig } from "./mock-server"
+import { mockOpenRhoServer, type MockServerConfig } from "./mock-server"
+import { openSideBar } from "./openrho-frame"
 import { APP_READY_TIMEOUT, expectSessionTitle } from "./waits"
 
 export type WorkspaceInput = Partial<Omit<MockServerConfig, "directory" | "project" | "sessions" | "server">> & {
-  // Names the directory `C:/OpenCode/<name>`, project `proj_<slug>`, and default session `ses_<slug>`.
+  // Names the directory `C:/OpenRho/<name>`, project `proj_<slug>`, and default session `ses_<slug>`.
   name: string
   directory?: string
   // Merged over the default project.
@@ -31,14 +33,14 @@ export type WorkspaceInput = Partial<Omit<MockServerConfig, "directory" | "proje
 // One project with sessions on the default mock server, plus the storage a returning user would have.
 export async function mockWorkspace(page: Page, input: WorkspaceInput) {
   const slug = input.name.toLowerCase().replace(/[^a-z0-9]+/g, "_")
-  const directory = input.directory ?? `C:/OpenCode/${input.name}`
+  const directory = input.directory ?? `C:/OpenRho/${input.name}`
   const projectID = input.project?.id ?? `proj_${slug}`
 
   const sessions = (input.sessions ?? [{ id: `ses_${slug}`, title: input.name }]).map((item) =>
     session({ directory, projectID, ...item }),
   )
 
-  const mock = await mockOpenCodeServer(page, {
+  const mock = await mockOpenRhoServer(page, {
     provider: provider(),
     pageMessages: () => ({ items: [] }),
     ...input,
@@ -76,7 +78,7 @@ export async function openDraft(
   input: WorkspaceInput & { draftID?: string; beforeOpen?: () => Promise<void> },
 ) {
   const draftID = input.draftID ?? `draft_${input.name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`
-  const directory = input.directory ?? `C:/OpenCode/${input.name}`
+  const directory = input.directory ?? `C:/OpenRho/${input.name}`
   const sessions = input.sessions ?? []
   const tabs: TabSeed[] = [...sessions.map((item) => item.id), { draft: draftID, directory }]
   const workspace = await mockWorkspace(page, { ...input, directory, sessions, seed: { tabs, ...input.seed } })
@@ -92,6 +94,10 @@ export async function openDraft(
 export function newSessionLocation(page: Page) {
   return page.locator('[data-component="new-session"] [data-action="prompt-project"]')
 }
+
+/** The switch under OpenRho's box that starts a new chat in a copy (a worktree). */
+export const workInACopy = (page: Page) =>
+  page.locator(".or-where").getByRole("button", { name: /^Work in a copy: (on|off)$/ })
 
 // The selected checkout's branch opens the project's worktree step.
 export function newSessionWorktree(page: Page) {
@@ -125,7 +131,7 @@ export async function openWorktreeDraft(page: Page, input: WorkspaceInput & { dr
     if (/^\/api\/session\/[^/]+\/prompt$/.test(url.pathname)) calls.push("prompt")
   })
   const draftID = input.draftID ?? `draft_${input.name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`
-  const directory = input.directory ?? `C:/OpenCode/${input.name}`
+  const directory = input.directory ?? `C:/OpenRho/${input.name}`
   const sessions = input.sessions ?? []
 
   const workspace = await mockWorkspace(page, {
@@ -152,10 +158,8 @@ export async function openWorktreeDraft(page: Page, input: WorkspaceInput & { dr
   await page.goto(draftHref(draftID))
   const editor = page.locator('[data-component="composer-editor"]')
   await expect(editor).toBeVisible({ timeout: APP_READY_TIMEOUT })
-  await newSessionWorktree(page).click()
-  await expect(page.getByRole("combobox", { name: "Search worktrees", exact: true })).toBeFocused()
-  await page.getByRole("option", { name: /^New worktree/ }).click()
-  await expect(newSessionBaseBranch(page)).toBeVisible()
+  await workInACopy(page).click()
+  await expect(workInACopy(page)).toHaveAttribute("aria-pressed", "true")
   await expect(editor).toBeEditable()
 
   return { ...workspace, draftID, editor, worktree, calls, worktreeRequests, creates, prompts }
@@ -170,7 +174,7 @@ export async function mockRemoteServer(
   const server = input.server ?? REMOTE_SERVER
   const directory = input.directory ?? "/remote/project"
 
-  const mock = await mockOpenCodeServer(page, {
+  const mock = await mockOpenRhoServer(page, {
     project: project({ id: "proj_remote", directory }),
     provider: NO_PROVIDER,
     sessions: [],
@@ -185,13 +189,14 @@ export async function mockRemoteServer(
   return mock
 }
 
-// Opens Settings from Home (through the Tabs drawer below 800px) and waits until it has focus.
+// Opens Settings from Home (through the side bar in a phone-width window) and waits until it has focus.
 export async function openSettings(page: Page, input: WorkspaceInput) {
   const workspace = await mockWorkspace(page, { sessions: [], ...input })
-  await page.goto("/")
+  await page.goto(ALL_CHATS)
 
-  if ((page.viewportSize()?.width ?? 1280) < 800) await page.getByRole("button", { name: "Tabs", exact: true }).click()
-  await page.getByRole("button", { name: "Settings", exact: true }).click()
+  if ((page.viewportSize()?.width ?? 1280) < 768) await openSideBar(page)
+  // The page with all chats has a Settings button beside the one in OpenRho's frame; both open the same screen.
+  await page.getByRole("button", { name: "Settings", exact: true }).first().click()
   const settings = page.getByTestId("settings-screen")
   await expect(settings).toBeFocused({ timeout: APP_READY_TIMEOUT })
 

@@ -1,6 +1,6 @@
 //! Preserve the in-progress prompt for each session and for home across navigation.
 
-use opencode_ui::prompt_input::parse::measure;
+use openrho_ui::prompt_input::parse::measure;
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::prelude::*;

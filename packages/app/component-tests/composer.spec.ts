@@ -1,7 +1,7 @@
 import { expect, test } from "../../lab/playwright/test"
 
 test("outsets the Send ring without changing the scrolling toolbar rings", async ({ mount, page }) => {
-  const component = await mount("opencode-composer-flow--toolbar-overflow", { args: { alternate: "none" } })
+  const component = await mount("openrho-composer-flow--toolbar-overflow", { args: { alternate: "none" } })
 
   const send = component.locator('[data-action="composer-submit"]')
 
@@ -18,7 +18,7 @@ test("outsets the Send ring without changing the scrolling toolbar rings", async
 })
 
 test("cycles full prompts with plain arrows without opening the picker", async ({ mount, page }) => {
-  const component = await mount("opencode-composer-flow--prompt-history")
+  const component = await mount("openrho-composer-flow--prompt-history")
   const input = component.getByRole("textbox", { name: "Prompt", exact: true })
   const options = component.getByRole("option")
   const composer = component.locator('[data-component="composer"]')
@@ -103,145 +103,145 @@ test("cycles full prompts with plain arrows without opening the picker", async (
   await expect(component.getByRole("status")).toHaveText("Submitted: bun typecheck")
 })
 
-test(
-  "previews history in the composer, accepts without sending, and cancels back to the original draft",
-  async ({ mount, page }) => {
-    const component = await mount("opencode-composer-flow--prompt-history")
-    const input = component.getByRole("textbox", { name: "Prompt", exact: true })
-    const search = component.getByRole("combobox", { name: "Prompt history", exact: true })
-    const options = component.getByRole("option")
-    const composer = component.locator('[data-component="composer"]')
-    const content = component.locator('[data-slot="composer-content"]')
-    const viewport = component.locator('[data-component="composer-scroll"]')
-    await page.evaluate(() => document.fonts.ready.then(() => undefined))
-    const height = await composer.evaluate((element) => element.getBoundingClientRect().height)
+test("previews history in the composer, accepts without sending, and cancels back to the original draft", async ({
+  mount,
+  page,
+}) => {
+  const component = await mount("openrho-composer-flow--prompt-history")
+  const input = component.getByRole("textbox", { name: "Prompt", exact: true })
+  const search = component.getByRole("combobox", { name: "Prompt history", exact: true })
+  const options = component.getByRole("option")
+  const composer = component.locator('[data-component="composer"]')
+  const content = component.locator('[data-slot="composer-content"]')
+  const viewport = component.locator('[data-component="composer-scroll"]')
+  await page.evaluate(() => document.fonts.ready.then(() => undefined))
+  const height = await composer.evaluate((element) => element.getBoundingClientRect().height)
 
-    await input.press("Shift+ArrowUp")
-    await expect(search).toBeFocused()
-    await expect(input).toHaveText("Explain the latest changes")
-    await expect(composer).toHaveCSS("height", `${height}px`)
-    const menu = await component.locator('[data-component="composer-suggestions"]').boundingBox()
+  await input.press("Shift+ArrowUp")
+  await expect(search).toBeFocused()
+  await expect(input).toHaveText("Explain the latest changes")
+  await expect(composer).toHaveCSS("height", `${height}px`)
+  const menu = await component.locator('[data-component="composer-suggestions"]').boundingBox()
 
-    if (!menu) throw new Error("Missing history menu")
-    await expect(options).toHaveText([
-      "Explain the latest changes",
-      "Review the composer layout Keep keyboard navigation accessible",
-      "Run the focused tests",
-    ])
-    await expect(component.getByRole("option", { selected: true })).toHaveText("Explain the latest changes")
-    await expect(
-      component.getByRole("option", { name: "Explain the latest changes", exact: true }).locator("bdi"),
-    ).toHaveCSS("font-weight", "440")
-    await search.press("ArrowDown")
-    await expect(component.getByRole("option", { selected: true })).toHaveText(
-      "Review the composer layout Keep keyboard navigation accessible",
+  if (!menu) throw new Error("Missing history menu")
+  await expect(options).toHaveText([
+    "Explain the latest changes",
+    "Review the composer layout Keep keyboard navigation accessible",
+    "Run the focused tests",
+  ])
+  await expect(component.getByRole("option", { selected: true })).toHaveText("Explain the latest changes")
+  await expect(
+    component.getByRole("option", { name: "Explain the latest changes", exact: true }).locator("bdi"),
+  ).toHaveCSS("font-weight", "440")
+  await search.press("ArrowDown")
+  await expect(component.getByRole("option", { selected: true })).toHaveText(
+    "Review the composer layout Keep keyboard navigation accessible",
+  )
+  await expect(input).toHaveText("Review the composer layout\nKeep keyboard navigation accessible")
+  await expect(composer).toHaveCSS("height", `${height}px`)
+  await expect
+    .poll(() => component.locator('[data-slot="composer-content"]').evaluate((element) => element.scrollTop))
+    .toBeGreaterThan(0)
+  await expect(input).toBeInViewport()
+  await expect
+    .poll(() =>
+      input.evaluate(
+        (element) =>
+          element.getBoundingClientRect().top -
+          element.closest('[data-slot="composer-content"]')!.getBoundingClientRect().top,
+      ),
     )
-    await expect(input).toHaveText("Review the composer layout\nKeep keyboard navigation accessible")
-    await expect(composer).toHaveCSS("height", `${height}px`)
-    await expect
-      .poll(() => component.locator('[data-slot="composer-content"]').evaluate((element) => element.scrollTop))
-      .toBeGreaterThan(0)
-    await expect(input).toBeInViewport()
-    await expect
-      .poll(() =>
-        input.evaluate(
-          (element) =>
-            element.getBoundingClientRect().top -
-            element.closest('[data-slot="composer-content"]')!.getBoundingClientRect().top,
-        ),
-      )
-      .toBe(0)
-    await expect(content).not.toHaveCSS("mask-image", "none")
-    await expect(viewport).toHaveCSS("mask-image", "none")
-    await expect(content).toHaveCSS("--composer-fade-bottom", "16px")
-    await content.evaluate((element) => {
-      element.scrollTop = element.scrollHeight
-    })
-    await expect(content).toHaveCSS("--composer-fade-bottom", "0px")
-    await expect
-      .poll(async () => (await component.locator('[data-component="composer-suggestions"]').boundingBox())?.y)
-      .toBe(menu.y)
-    await expect(component.getByRole("img", { name: "layout.png", exact: true })).toBeVisible()
-    await expect(component.getByText("Keep the search separate from the draft", { exact: true })).toBeVisible()
-    await search.press("ArrowDown")
-    await expect(input).toHaveText("Run the focused tests")
-    await expect(composer).toHaveCSS("height", `${height}px`)
-    await search.press("ArrowDown")
-    await expect(input).toHaveText("Run the focused tests")
-    await search.press("ArrowUp")
-    await expect(input).toHaveText("Review the composer layout\nKeep keyboard navigation accessible")
-    await expect(search).toBeFocused()
-    await search.fill("ACCESSIBLE")
-    await expect(composer).toHaveCSS("height", `${height}px`)
-    await expect
-      .poll(() =>
-        component
-          .locator('[data-slot="composer-content"]')
-          .evaluate((element) => element.scrollHeight > element.clientHeight),
-      )
-      .toBe(true)
-    await search.press("Enter")
-    await expect(options).toHaveCount(0)
-    await expect(content).toHaveCSS("mask-image", "none")
-    await expect(viewport).not.toHaveCSS("mask-image", "none")
-    await expect(content).toHaveCSS("--composer-fade-bottom", "0px")
-    await expect(input).toBeFocused()
-    await expect(input).toHaveText("Review the composer layout\nKeep keyboard navigation accessible")
-    await expect(component.getByRole("status")).toHaveText("Ready")
-    await expect
-      .poll(() => composer.evaluate((element) => element.getBoundingClientRect().height))
-      .toBeGreaterThan(height)
+    .toBe(0)
+  await expect(content).not.toHaveCSS("mask-image", "none")
+  await expect(viewport).toHaveCSS("mask-image", "none")
+  await expect(content).toHaveCSS("--composer-fade-bottom", "16px")
+  await content.evaluate((element) => {
+    element.scrollTop = element.scrollHeight
+  })
+  await expect(content).toHaveCSS("--composer-fade-bottom", "0px")
+  await expect
+    .poll(async () => (await component.locator('[data-component="composer-suggestions"]').boundingBox())?.y)
+    .toBe(menu.y)
+  await expect(component.getByRole("img", { name: "layout.png", exact: true })).toBeVisible()
+  await expect(component.getByText("Keep the search separate from the draft", { exact: true })).toBeVisible()
+  await search.press("ArrowDown")
+  await expect(input).toHaveText("Run the focused tests")
+  await expect(composer).toHaveCSS("height", `${height}px`)
+  await search.press("ArrowDown")
+  await expect(input).toHaveText("Run the focused tests")
+  await search.press("ArrowUp")
+  await expect(input).toHaveText("Review the composer layout\nKeep keyboard navigation accessible")
+  await expect(search).toBeFocused()
+  await search.fill("ACCESSIBLE")
+  await expect(composer).toHaveCSS("height", `${height}px`)
+  await expect
+    .poll(() =>
+      component
+        .locator('[data-slot="composer-content"]')
+        .evaluate((element) => element.scrollHeight > element.clientHeight),
+    )
+    .toBe(true)
+  await search.press("Enter")
+  await expect(options).toHaveCount(0)
+  await expect(content).toHaveCSS("mask-image", "none")
+  await expect(viewport).not.toHaveCSS("mask-image", "none")
+  await expect(content).toHaveCSS("--composer-fade-bottom", "0px")
+  await expect(input).toBeFocused()
+  await expect(input).toHaveText("Review the composer layout\nKeep keyboard navigation accessible")
+  await expect(component.getByRole("status")).toHaveText("Ready")
+  await expect
+    .poll(() => composer.evaluate((element) => element.getBoundingClientRect().height))
+    .toBeGreaterThan(height)
 
-    // History must not intercept navigation in a populated multiline editor.
-    await input.press("ControlOrMeta+Home")
-    await input.press("ArrowUp")
-    await expect(search).toHaveCount(0)
-    await expect(input).toHaveText("Review the composer layout\nKeep keyboard navigation accessible")
+  // History must not intercept navigation in a populated multiline editor.
+  await input.press("ControlOrMeta+Home")
+  await input.press("ArrowUp")
+  await expect(search).toHaveCount(0)
+  await expect(input).toHaveText("Review the composer layout\nKeep keyboard navigation accessible")
 
-    // An empty-text draft can still have attachments and comments. Previewing must not lose them on cancel.
-    await input.fill("")
-    const restoredHeight = await composer.evaluate((element) => element.getBoundingClientRect().height)
-    await input.press("Shift+ArrowUp")
-    await expect(input).toHaveText("Explain the latest changes")
-    await expect(component.getByRole("img", { name: "layout.png", exact: true })).toHaveCount(0)
-    await expect(composer).toHaveCSS("height", `${restoredHeight}px`)
-    await search.press("Escape")
-    await expect(options).toHaveCount(0)
-    await expect(input).toBeFocused()
-    await expect(input).toBeEmpty()
-    await expect(composer).toHaveCSS("height", `${restoredHeight}px`)
-    await expect(component.getByRole("img", { name: "layout.png", exact: true })).toBeVisible()
-    await expect(component.getByText("Keep the search separate from the draft", { exact: true })).toBeVisible()
+  // An empty-text draft can still have attachments and comments. Previewing must not lose them on cancel.
+  await input.fill("")
+  const restoredHeight = await composer.evaluate((element) => element.getBoundingClientRect().height)
+  await input.press("Shift+ArrowUp")
+  await expect(input).toHaveText("Explain the latest changes")
+  await expect(component.getByRole("img", { name: "layout.png", exact: true })).toHaveCount(0)
+  await expect(composer).toHaveCSS("height", `${restoredHeight}px`)
+  await search.press("Escape")
+  await expect(options).toHaveCount(0)
+  await expect(input).toBeFocused()
+  await expect(input).toBeEmpty()
+  await expect(composer).toHaveCSS("height", `${restoredHeight}px`)
+  await expect(component.getByRole("img", { name: "layout.png", exact: true })).toBeVisible()
+  await expect(component.getByText("Keep the search separate from the draft", { exact: true })).toBeVisible()
 
-    // A click elsewhere cancels the preview too; it used to leave the previewed prompt in place of the draft.
-    await input.press("Shift+ArrowUp")
-    await expect(input).toHaveText("Explain the latest changes")
-    await page.mouse.click(1, 1)
-    await expect(options).toHaveCount(0)
-    await expect(input).toBeEmpty()
-    await expect(component.getByRole("img", { name: "layout.png", exact: true })).toBeVisible()
-    await expect(component.getByText("Keep the search separate from the draft", { exact: true })).toBeVisible()
+  // A click elsewhere cancels the preview too; it used to leave the previewed prompt in place of the draft.
+  await input.press("Shift+ArrowUp")
+  await expect(input).toHaveText("Explain the latest changes")
+  await page.mouse.click(1, 1)
+  await expect(options).toHaveCount(0)
+  await expect(input).toBeEmpty()
+  await expect(component.getByRole("img", { name: "layout.png", exact: true })).toBeVisible()
+  await expect(component.getByText("Keep the search separate from the draft", { exact: true })).toBeVisible()
 
-    // A click into the draft keeps the previewed prompt to edit.
-    await input.press("Shift+ArrowUp")
-    await expect(search).toBeFocused()
-    await input.click()
-    await expect(options).toHaveCount(0)
-    await expect(input).toHaveText("Explain the latest changes")
+  // A click into the draft keeps the previewed prompt to edit.
+  await input.press("Shift+ArrowUp")
+  await expect(search).toBeFocused()
+  await input.click()
+  await expect(options).toHaveCount(0)
+  await expect(input).toHaveText("Explain the latest changes")
 
-    // Opening the file picker while browsing keeps the way back to the draft; it used to end browsing.
-    await input.fill("")
-    await input.press("ArrowUp")
-    await expect(input).toHaveText("Explain the latest changes")
-    await component.getByRole("button", { name: "Add images and files", exact: true }).click()
-    await page.getByRole("menuitem", { name: /^Images and files/ }).click()
-    await input.press("ArrowDown")
-    await expect(input).toBeEmpty()
-  },
-)
+  // Opening the file picker while browsing keeps the way back to the draft; it used to end browsing.
+  await input.fill("")
+  await input.press("ArrowUp")
+  await expect(input).toHaveText("Explain the latest changes")
+  await component.getByRole("button", { name: "Add images and files", exact: true }).click()
+  await page.getByRole("menuitem", { name: /^Images and files/ }).click()
+  await input.press("ArrowDown")
+  await expect(input).toBeEmpty()
+})
 
 test("searches history, cancels with Escape, and keeps shell history separate", async ({ mount, page }) => {
-  const component = await mount("opencode-composer-flow--prompt-history")
+  const component = await mount("openrho-composer-flow--prompt-history")
   const input = component.getByRole("textbox", { name: "Prompt", exact: true })
   const search = component.getByRole("combobox", { name: "Prompt history", exact: true })
 
@@ -308,7 +308,7 @@ test("searches history, cancels with Escape, and keeps shell history separate", 
 })
 
 test("pins history search above the scrolling prompts", async ({ mount }) => {
-  const component = await mount("opencode-composer-flow--prompt-history", { args: { many: true } })
+  const component = await mount("openrho-composer-flow--prompt-history", { args: { many: true } })
   const input = component.getByRole("textbox", { name: "Prompt", exact: true })
   await input.press("Shift+ArrowUp")
   const menu = component.locator('[data-component="composer-suggestions"]')
@@ -350,7 +350,7 @@ test("pins history search above the scrolling prompts", async ({ mount }) => {
 for (const direction of ["ltr", "rtl"]) {
   for (const alternate of ["none", "queue", "steer"]) {
     test(`scrolls overflowing controls beside fixed ${alternate} actions in ${direction}`, async ({ mount, page }) => {
-      const component = await mount("opencode-composer-flow--toolbar-overflow", {
+      const component = await mount("openrho-composer-flow--toolbar-overflow", {
         args: { alternate },
         globals: { direction },
       })
@@ -477,7 +477,7 @@ for (const direction of ["ltr", "rtl"]) {
 }
 
 test("does not mask or pad controls when they fit", async ({ mount }) => {
-  const component = await mount("opencode-composer-flow--model-and-variant")
+  const component = await mount("openrho-composer-flow--model-and-variant")
   const controls = component.locator('[data-slot="composer-controls"]')
   await expect(controls).toHaveAttribute("data-overflow-start", "false")
   await expect(controls).toHaveAttribute("data-overflow-end", "false")
@@ -487,7 +487,7 @@ test("does not mask or pad controls when they fit", async ({ mount }) => {
 })
 
 test("keeps toolbar focus rings whole and keyboard-only", async ({ mount, page }) => {
-  const component = await mount("opencode-composer-flow--toolbar-overflow", { args: { alternate: "none" } })
+  const component = await mount("openrho-composer-flow--toolbar-overflow", { args: { alternate: "none" } })
   const controls = component.locator('[data-slot="composer-controls"]')
   const agent = controls.getByRole("button", { name: "Choose agent" })
   const variant = controls.getByRole("button", { name: "Choose model variant" })
@@ -515,7 +515,7 @@ test("keeps toolbar focus rings whole and keyboard-only", async ({ mount, page }
 })
 
 test("keeps command selection on the keyboard until the pointer moves", async ({ mount, page }) => {
-  const component = await mount("opencode-composer-flow--slash-suggestions")
+  const component = await mount("openrho-composer-flow--slash-suggestions")
 
   const input = component.getByRole("textbox", { name: "Prompt", exact: true })
 
@@ -549,7 +549,7 @@ test("keeps command selection on the keyboard until the pointer moves", async ({
 })
 
 test("grows suggestions while preserving visible timeline context", async ({ mount }) => {
-  const component = await mount("opencode-composer-flow--constrained-command-suggestions")
+  const component = await mount("openrho-composer-flow--constrained-command-suggestions")
   const boundary = component.locator('[data-slot="composer-suggestion-boundary-lab"]')
   const suggestions = component.locator('[data-component="composer-suggestions"]')
 
@@ -582,7 +582,7 @@ test("grows suggestions while preserving visible timeline context", async ({ mou
 })
 
 test("keeps the @ menu and its last results open while the next search is pending", async ({ mount }) => {
-  const component = await mount("opencode-composer-flow--slow-file-search")
+  const component = await mount("openrho-composer-flow--slow-file-search")
   const input = component.getByRole("textbox", { name: "Prompt", exact: true })
   const menu = component.locator('[data-component="composer-suggestions"]')
   const row = (id: string) => menu.locator(`[data-suggestion-id="${id}"]`)
@@ -591,7 +591,7 @@ test("keeps the @ menu and its last results open while the next search is pendin
   await input.pressSequentially("@r")
   await pending("r").click()
   await expect(row("file:r/plan.md")).toBeVisible()
-  await expect(row("agent:review")).toHaveAttribute("data-active", "")
+  await expect(row("file:r/plan.md")).toHaveAttribute("data-active", "")
   const height = (await menu.boundingBox())!.height
 
   await input.pressSequentially("e")
@@ -602,7 +602,7 @@ test("keeps the @ menu and its last results open while the next search is pendin
   await pending("re").click()
   await expect(row("file:re/plan.md")).toBeVisible()
   await expect(row("file:r/plan.md")).toHaveCount(0)
-  await expect(row("agent:review")).toHaveAttribute("data-active", "")
+  await expect(row("file:re/plan.md")).toHaveAttribute("data-active", "")
 
   // Only a settled search with nothing to show empties the menu, and it stays open to say so.
   await input.pressSequentially("z")
@@ -613,7 +613,7 @@ test("keeps the @ menu and its last results open while the next search is pendin
 })
 
 test("ignores a detached suggestion boundary", async ({ mount }) => {
-  const component = await mount("opencode-composer-flow--detached-command-suggestion-boundary")
+  const component = await mount("openrho-composer-flow--detached-command-suggestion-boundary")
   await expect(component.locator('[data-component="composer-suggestions"]')).toHaveCSS("max-height", "304px")
 })
 
@@ -621,16 +621,16 @@ test("ignores a detached suggestion boundary", async ({ mount }) => {
 // leaves every --v2-* variable at its previous value. Switch themes through the theme global instead.
 for (const [theme, background] of [
   ["light", "rgb(255, 255, 255)"],
-  ["dark", "rgb(36, 36, 36)"],
+  ["dark", "rgb(29, 29, 29)"],
 ] as const) {
   test(`raises the docked composer only in dark mode (${theme})`, async ({ mount }) => {
-    const component = await mount("opencode-composer-flow--empty-draft", { globals: { theme } })
+    const component = await mount("openrho-composer-flow--empty-draft", { globals: { theme } })
     await expect(component.locator('[data-component="composer"]')).toHaveCSS("background-color", background)
   })
 }
 
 test("centers add menu shortcuts in a consistent column", async ({ mount, page }) => {
-  const component = await mount("opencode-composer-flow--empty-draft")
+  const component = await mount("openrho-composer-flow--empty-draft")
   await component.locator('[data-action="composer-attach"]').click()
 
   const shortcuts = page.locator('[role="menu"] [data-slot="menu-v2-item-shortcut"]')
@@ -650,7 +650,7 @@ test("centers add menu shortcuts in a consistent column", async ({ mount, page }
 
 for (const draft of ["empty-draft", "multiline-draft", "mixed-attachments"]) {
   test(`select all stays inside the composer with ${draft}`, async ({ mount, page }) => {
-    const component = await mount(`opencode-composer-flow--${draft}`)
+    const component = await mount(`openrho-composer-flow--${draft}`)
     const input = component.getByRole("textbox", { name: "Prompt", exact: true })
     const text = await input.textContent()
 
@@ -684,7 +684,7 @@ test.describe("touch attachments", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
 
   test("keeps attachment remove buttons visible without hover", async ({ mount, page }) => {
-    const component = await mount("opencode-composer-flow--mixed-attachments")
+    const component = await mount("openrho-composer-flow--mixed-attachments")
     expect(await page.evaluate(() => matchMedia("(hover: none)").matches)).toBe(true)
 
     const remove = component.getByRole("button", { name: "Remove attachment", exact: true })
@@ -708,7 +708,7 @@ test("renders a draft once and supports editing, caret restoration, and failure 
       return replace.apply(this, nodes)
     }
   })
-  const component = await mount("opencode-composer-flow--failed-submission-restoration")
+  const component = await mount("openrho-composer-flow--failed-submission-restoration")
   const input = component.getByRole("textbox", { name: "Prompt", exact: true })
   await expect(input).toHaveText("Preserve this draft on failure")
   await expect(input).toHaveAttribute("data-test-replacements", "1")
@@ -734,7 +734,7 @@ test("renders a draft once and supports editing, caret restoration, and failure 
 })
 
 test("shows thinking on composer hover or when a non-default variant is selected", async ({ mount, page }) => {
-  const component = await mount("opencode-composer-flow--model-and-variant")
+  const component = await mount("openrho-composer-flow--model-and-variant")
   const composer = component.locator('[data-component="composer"]')
   const input = composer.getByRole("textbox", { name: "Prompt", exact: true })
   const control = composer.getByRole("button", { name: "Choose model variant" })
@@ -779,7 +779,7 @@ test("shows thinking on composer hover or when a non-default variant is selected
 })
 
 test("keeps default thinking accessible by keyboard without composer hover", async ({ mount, page }) => {
-  const component = await mount("opencode-composer-flow--model-and-variant")
+  const component = await mount("openrho-composer-flow--model-and-variant")
   const input = component.getByRole("textbox", { name: "Prompt", exact: true })
   const control = component.getByRole("button", { name: "Choose model variant" })
 
@@ -828,7 +828,7 @@ test.describe("mobile variant drawer", () => {
   // the page dismisses it.
   for (const moment of ["before", "as"] as const) {
     test(`closes and restores focus when dismissed ${moment} it starts opening`, async ({ mount, page }) => {
-      const component = await mount("opencode-composer-flow--model-and-variant")
+      const component = await mount("openrho-composer-flow--model-and-variant")
       const variant = component.getByRole("button", { name: "Choose model variant" })
       const drawer = page.getByRole("dialog", { name: "Choose model variant", exact: true })
       const high = drawer.getByRole("button", { name: "high", exact: true })
@@ -875,20 +875,83 @@ test.describe("mobile variant drawer", () => {
   }
 })
 
-test("in OpenRho's frame the composer shows the frame's placeholder and the rho picker, not the agent select", async ({
+test("in OpenRho's frame the composer shows the frame's placeholder and who does it, not the agent select", async ({
   mount,
 }) => {
-  const framed = await mount("opencode-composer-flow--in-the-open-rho-frame")
+  const framed = await mount("openrho-composer-flow--in-the-open-rho-frame")
 
-  await expect(framed.getByText("Message rho", { exact: true })).toBeVisible()
-  await expect(framed.locator('[data-component="openrho-agent-picker"]')).toHaveCount(1)
+  await expect(framed.getByText("Message Rho", { exact: true })).toBeVisible()
+  await expect(framed.getByRole("button", { name: "Agent: Rho" })).toHaveCount(1)
   await expect(framed.getByRole("button", { name: "Choose agent" })).toHaveCount(0)
 })
 
 test("outside OpenRho's frame the composer keeps its own placeholder and the agent select", async ({ mount }) => {
-  const plain = await mount("opencode-composer-flow--empty-draft")
+  const plain = await mount("openrho-composer-flow--empty-draft")
 
   await expect(plain.getByRole("button", { name: "Choose agent" })).toBeVisible()
   await expect(plain.locator('[data-component="openrho-agent-picker"]')).toHaveCount(0)
-  await expect(plain.getByText("Message rho", { exact: true })).toHaveCount(0)
+  await expect(plain.getByText("Message Rho", { exact: true })).toHaveCount(0)
 })
+
+for (const width of [1280, 390]) {
+  for (const theme of ["light", "dark"]) {
+    test(`a working chat has Stop and the wave side by side, each once, ${theme} at ${width}`, async ({ mount, page }, info) => {
+      await page.setViewportSize({ width, height: 720 })
+      const component = await mount("openrho-composer-flow--working-with-the-wave", { globals: { theme } })
+      const wave = component.locator('[data-action="composer-submit"]')
+      const stop = component.locator('[data-action="composer-stop"]')
+      const said = component.locator("output")
+      const input = component.getByRole("textbox").first()
+
+      await expect(wave).toHaveCount(1)
+      await expect(wave).toHaveAttribute("data-does", "talk")
+      await expect(stop).toHaveCount(1)
+      await expect(stop).toBeInViewport({ ratio: 1 })
+      await expect(wave).toBeInViewport({ ratio: 1 })
+      await page.screenshot({ path: info.outputPath("box.png") })
+
+      // With the keyboard: Stop first, then the wave.
+      await stop.focus()
+      await page.keyboard.press("Tab")
+      await expect(wave).toBeFocused()
+      await page.keyboard.press("Enter")
+      await expect(said).toHaveText("Talk opened")
+      await stop.click()
+      await expect(said).toHaveText("Stop requested")
+
+      // Words in the box are sent; Stop stays where it is.
+      const before = await stop.boundingBox()
+      await input.click()
+      await page.keyboard.type("Also the tests")
+      await expect(wave).toHaveAttribute("data-does", "send")
+      await expect(stop).toHaveCount(1)
+      expect((await stop.boundingBox())!.x).toBe(before!.x)
+      await wave.click()
+      await expect(said).toHaveText("Submitted: Also the tests")
+      await expect(wave).toHaveAttribute("data-does", "talk")
+    })
+  }
+}
+
+for (const width of [1280, 390]) {
+  for (const theme of ["light", "dark"]) {
+    test(`a card that waits leaves the wave above it, ${theme} at ${width}`, async ({ mount, page }, info) => {
+      await page.setViewportSize({ width, height: 720 })
+      const component = await mount("session-composer-docks--permission-with-the-wave", { globals: { theme } })
+      const wave = component.locator('[data-component="wave-row"] button')
+      const card = component.locator('[data-component="wave-row"] ~ *').last()
+
+      await expect(wave).toHaveCount(1)
+      await expect(wave).toBeInViewport({ ratio: 1 })
+      await page.waitForTimeout(600)
+      const button = (await wave.boundingBox())!
+      expect(button.y + button.height).toBeLessThanOrEqual((await card.boundingBox())!.y)
+      await page.screenshot({ path: info.outputPath("card.png") })
+      await wave.focus()
+      await page.keyboard.press("Enter")
+      await expect(component.getByText("Talk opened")).toBeVisible()
+      // The question is still the person's to answer.
+      await expect(component.getByRole("button", { name: "Yes, once" })).toBeVisible()
+    })
+  }
+}

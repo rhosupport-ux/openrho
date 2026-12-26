@@ -1,11 +1,12 @@
+import { ALL_CHATS } from "../../src/openrho/home-start"
 import { expect, test } from "@playwright/test"
 import { project, provider, sessionHref } from "../utils/app"
-import { mockOpenCodeServer } from "../utils/mock-server"
+import { mockOpenRhoServer } from "../utils/mock-server"
 import { expectAppVisible } from "../utils/waits"
 import { openSession } from "../utils/workspace"
 import { openChatAt } from "../utils/openrho-frame"
 
-const directory = "C:/OpenCode/NewProject"
+const directory = "C:/OpenRho/NewProject"
 
 test("creates a session in a new project and selects its model", async ({ page }) => {
   // An empty draft must remain usable when the file viewer is unavailable.
@@ -15,8 +16,10 @@ test("creates a session in a new project and selects its model", async ({ page }
   const created = project({ id: "proj_model_selection_flow", directory, name: "NewProject" })
   // The server knows no project until the user adds this one.
   const projects: unknown[] = []
-  await mockOpenCodeServer(page, {
+  await mockOpenRhoServer(page, {
     directory,
+    // The folder picker starts in the project.
+    home: "",
     project: created,
     projects: () => projects,
     // The picker answers with the platform's separators; the server resolves them to its own.
@@ -27,7 +30,7 @@ test("creates a session in a new project and selects its model", async ({ page }
       all: [
         {
           id: "opencode",
-          name: "OpenCode",
+          name: "OpenRho",
           models: {
             "free-model": {
               id: "free-model",
@@ -39,7 +42,7 @@ test("creates a session in a new project and selects its model", async ({ page }
         },
         {
           id: "opencode-go",
-          name: "OpenCode Go",
+          name: "Upstream Go",
           models: {
             "go-model-1": {
               id: "go-model-1",
@@ -56,11 +59,11 @@ test("creates a session in a new project and selects its model", async ({ page }
     sessions: [],
     pageMessages: () => ({ items: [] }),
     // Listings are requested by absolute path and returned relative to the stable Location.
-    fileList: (path) => (path === "C:/OpenCode" ? [{ path: "./", type: "directory", ignored: false }] : []),
+    fileList: (path) => (path === "C:/OpenRho" ? [{ path: "./", type: "directory", ignored: false }] : []),
   })
   await page.addInitScript(() => {
     localStorage.setItem(
-      "opencode.global.dat:model",
+      "openrho.global.dat:model",
       JSON.stringify({
         user: [
           { providerID: "opencode", modelID: "free-model", visibility: "show" },
@@ -72,7 +75,7 @@ test("creates a session in a new project and selects its model", async ({ page }
     )
   })
 
-  await page.goto("/")
+  await page.goto(ALL_CHATS)
   const addProject = page.locator('[data-action="home-add-project-row"]')
   await expectAppVisible(addProject)
   await addProject.click()
@@ -82,12 +85,12 @@ test("creates a session in a new project and selects its model", async ({ page }
   const listing = page.waitForRequest((request) => {
     const url = new URL(request.url())
 
-    return url.pathname === "/api/fs/list" && url.searchParams.get("path") === "C:/OpenCode"
+    return url.pathname === "/api/fs/list" && url.searchParams.get("path") === "C:/OpenRho"
   })
 
   await picker
     .getByRole("navigation", { name: "Folder path", exact: true })
-    .getByRole("button", { name: "OpenCode", exact: true })
+    .getByRole("button", { name: "OpenRho", exact: true })
     .click()
   expect(new URL((await listing).url()).searchParams.get("location[directory]")).toBe(directory)
   const directoryItem = picker.getByRole("treeitem", { name: "NewProject", exact: true })
@@ -102,19 +105,14 @@ test("creates a session in a new project and selects its model", async ({ page }
   await page.locator('[data-action="home-new-session"]').click()
   await expectAppVisible(page.locator('[data-component="composer"]'))
 
-  const modelControl = page.locator('[data-action="composer-model"]')
+  const modelControl = page.locator('[data-pop="model"] .or-pill-name')
   await expect(modelControl).toContainText("Go Model 1")
   await modelControl.click()
-  const modelSearch = page.getByPlaceholder("Search models", { exact: true })
-  await expect(modelSearch).toBeFocused()
-  await modelSearch.press("ArrowDown")
-  await modelSearch.press("Enter")
+  await page.getByRole("menuitemradio", { name: /Free Model/ }).click()
   await expect(modelControl).toContainText("Free Model")
 
   await modelControl.click()
-  await expect(modelSearch).toBeFocused()
-  await modelSearch.press("ArrowUp")
-  await modelSearch.press("Enter")
+  await page.getByRole("menuitemradio", { name: /Go Model 1/ }).click()
 
   await expect(modelControl).toContainText("Go Model 1")
 })
@@ -141,39 +139,39 @@ test("restores each existing session's model and variant when switching tabs", a
   const hrefA = sessionHref(sessions[0]!.id)
   const hrefB = sessionHref(sessions[1]!.id)
   const composer = page.locator('[data-component="composer"]')
-  const modelControl = composer.locator('[data-action="composer-model"]')
-  const variant = composer.getByRole("button", { name: "Choose model variant", exact: true })
-  await expect(modelControl).toHaveText("Model AFree")
-  await expect(variant).toHaveText("balanced")
+  const modelControl = composer.locator('[data-pop="model"] .or-pill-name')
+  const variant = composer.locator('[data-pop="think"]')
+  await expect(modelControl).toHaveText("Model A")
+  await expect(variant).toHaveText(/^balanced$/i)
   await variant.click()
-  await page.getByRole("menuitemradio", { name: "high", exact: true }).click()
-  await expect(variant).toHaveText("high")
+  await page.getByRole("menuitemradio", { name: "High" }).click()
+  await expect(variant).toHaveText("High")
 
   await openChatAt(page, hrefB)
   await expect(page).toHaveURL(hrefB)
-  await expect(modelControl).toHaveText("Model BFree")
-  await expect(variant).toHaveText("balanced")
+  await expect(modelControl).toHaveText("Model B")
+  await expect(variant).toHaveText(/^balanced$/i)
   await variant.click()
-  await page.getByRole("menuitemradio", { name: "high", exact: true }).click()
-  await expect(variant).toHaveText("high")
+  await page.getByRole("menuitemradio", { name: "High" }).click()
+  await expect(variant).toHaveText("High")
 
   // A new draft, from OpenRho's sidebar, starts from the current session's non-default model and chosen variant.
   await page.getByRole("button", { name: "New chat", exact: true }).click()
   await expect(page).toHaveURL(/\/new-session\?draftId=/)
-  await expect(modelControl).toHaveText("Model BFree")
-  await expect(variant).toHaveText("high")
+  await expect(modelControl).toHaveText("Model B")
+  await expect(variant).toHaveText("High")
 
   await openChatAt(page, hrefA)
   await expect(page).toHaveURL(hrefA)
-  await expect(modelControl).toHaveText("Model AFree")
-  await expect(variant).toHaveText("high")
+  await expect(modelControl).toHaveText("Model A")
+  await expect(variant).toHaveText("High")
 })
 
 test("keeps a variant picked in another directory's session with that session across a reload", async ({ page }) => {
   // The session view stays mounted while its tabs switch between sessions in different directories.
   const sessions = [
-    { name: "Home", directory: "C:/OpenCode/ModelHome" },
-    { name: "Away", directory: "C:/OpenCode/ModelAway" },
+    { name: "Home", directory: "C:/OpenRho/ModelHome" },
+    { name: "Away", directory: "C:/OpenRho/ModelAway" },
   ].map((item) => ({
     id: `ses_model_${item.name.toLowerCase()}`,
     title: `${item.name} session`,
@@ -195,23 +193,23 @@ test("keeps a variant picked in another directory's session with that session ac
 
   const [home, away] = sessions.map((session) => sessionHref(session.id))
   const composer = page.locator('[data-component="composer"]')
-  const modelControl = composer.locator('[data-action="composer-model"]')
-  const variant = composer.getByRole("button", { name: "Choose model variant", exact: true })
-  await expect(modelControl).toHaveText("Home sessionFree")
+  const modelControl = composer.locator('[data-pop="model"] .or-pill-name')
+  const variant = composer.locator('[data-pop="think"]')
+  await expect(modelControl).toHaveText("Home session")
   await openChatAt(page, away)
   await expect(page).toHaveURL(away!)
-  await expect(modelControl).toHaveText("Away sessionFree")
-  await expect(variant).toHaveText("balanced")
+  await expect(modelControl).toHaveText("Away session")
+  await expect(variant).toHaveText(/^balanced$/i)
   await variant.click()
-  await page.getByRole("menuitemradio", { name: "high", exact: true }).click()
-  await expect(variant).toHaveText("high")
+  await page.getByRole("menuitemradio", { name: "High" }).click()
+  await expect(variant).toHaveText("High")
 
   await page.reload()
-  await expect(modelControl).toHaveText("Away sessionFree")
-  await expect(variant).toHaveText("high")
+  await expect(modelControl).toHaveText("Away session")
+  await expect(variant).toHaveText("High")
 
   await openChatAt(page, home)
   await expect(page).toHaveURL(home!)
-  await expect(modelControl).toHaveText("Home sessionFree")
-  await expect(variant).toHaveText("balanced")
+  await expect(modelControl).toHaveText("Home session")
+  await expect(variant).toHaveText(/^balanced$/i)
 })

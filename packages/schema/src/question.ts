@@ -12,6 +12,9 @@ const base = {
   question: Schema.String.annotate({ description: "Complete question" }),
   header: Schema.String.annotate({ description: "Very short label (max 30 chars)" }),
   options: Schema.Array(Option).annotate({ description: "Available choices" }),
+  why: Schema.String.pipe(optional).annotate({
+    description: "One short line on why you need this, in plain words, for a user who has not followed the work",
+  }),
   multiple: Schema.Boolean.pipe(optional).annotate({ description: "Allow selecting multiple choices" }),
 }
 

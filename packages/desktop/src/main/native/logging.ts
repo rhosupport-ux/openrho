@@ -18,6 +18,7 @@ import {
   Stream,
 } from "effect"
 import { homedir } from "node:os"
+import { inFront } from "../files/in-front"
 import { VERSION } from "../constants"
 import { marks } from "../lifecycle/marks"
 import {
@@ -48,7 +49,7 @@ export interface Interface {
   readonly exportDebug: Effect.Effect<string>
 }
 
-export class Service extends Context.Service<Service, Interface>()("opencode/desktop/DesktopLogging") {}
+export class Service extends Context.Service<Service, Interface>()("openrho/desktop/DesktopLogging") {}
 
 const serviceLayer = Layer.effect(
   Service,
@@ -62,7 +63,7 @@ const serviceLayer = Layer.effect(
     yield* Effect.logInfo("app starting", {
       version: VERSION,
       packaged: app.isPackaged,
-      onboardingTest: process.env.OPENCODE_TEST_ONBOARDING === "1",
+      onboardingTest: process.env.OPENRHO_TEST_ONBOARDING === "1",
       marks,
     })
     const fibers = yield* FiberSet.make()
@@ -266,7 +267,7 @@ function initCrashReporter(fs: FileSystem.FileSystem, path: Path.Path) {
 
 function writeDebugArchive(fs: FileSystem.FileSystem, path: Path.Path, netLogPath: string | undefined) {
   return Effect.gen(function* () {
-    const output = path.join(app.getPath("downloads"), `opencode-debug-${stamp()}.zip`)
+    const output = path.join(app.getPath("downloads"), `openrho-debug-${stamp()}.zip`)
     yield* Effect.logInfo("exporting debug logs", { output })
 
     const files = [
@@ -283,7 +284,7 @@ function writeDebugArchive(fs: FileSystem.FileSystem, path: Path.Path, netLogPat
       },
       ...files,
     ])
-    yield* Effect.sync(() => shell.showItemInFolder(output))
+    yield* Effect.promise(() => inFront(() => shell.showItemInFolder(output)))
 
     return output
   })
@@ -350,7 +351,7 @@ function manifest(path: Path.Path, netLogPath: string | undefined) {
 function serverLogRoots(path: Path.Path) {
   const xdgData = process.env.XDG_DATA_HOME || path.join(homedir(), ".local", "share")
 
-  return [...new Set([path.join(xdgData, "opencode", "log"), path.join(app.getPath("userData"), "opencode", "log")])]
+  return [...new Set([path.join(xdgData, "openrho", "log"), path.join(app.getPath("userData"), "openrho", "log")])]
 }
 
 type Entry = { name: string; path: string; offset: number } | { name: string; data: Uint8Array }

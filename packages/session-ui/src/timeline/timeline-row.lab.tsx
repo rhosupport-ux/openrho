@@ -3,7 +3,7 @@ import type {
   SessionMessageAssistant,
   SessionMessageInfo,
   SessionMessageUser,
-} from "@opencode/client/promise"
+} from "@openrho/client/promise"
 import { createEffect, createMemo, For, onCleanup, onMount } from "solid-js"
 import { Dynamic } from "solid-js/web"
 import { createStore } from "solid-js/store"
@@ -35,7 +35,7 @@ import {
 } from "../lab/current-session-fixtures"
 
 export default {
-  title: "OpenCode/Conversation/Message states",
+  title: "OpenRho/Conversation/Message states",
   id: "current-session-timeline-rows",
   component: SessionTimeline,
   parameters: {
@@ -693,7 +693,7 @@ const MovedLocation = {
           {
             id: "msg_lab_location",
             type: "location-switched",
-            location: { directory: `/Users/usrnk1/Developer/opencode/${"nested-directory/".repeat(24)}session` },
+            location: { directory: `/Users/usrnk1/Developer/openrho/${"nested-directory/".repeat(24)}session` },
             time: { created: 1_735_689_633_000 },
           },
         ],
@@ -832,7 +832,7 @@ const UserMessageLinks = {
           {
             id: "msg_lab_user_links",
             type: "user",
-            text: "set it up on this pc https://github.com/Hona/mesh, then compare @src/a.ts with (https://opencode.ai/docs).",
+            text: "set it up on this pc https://github.com/Hona/mesh, then compare @src/a.ts with (https://example.com/docs).",
             agents: [],
             files: [
               {

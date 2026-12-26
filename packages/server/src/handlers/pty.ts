@@ -1,22 +1,23 @@
-import { Pty } from "@opencode/core/pty"
-import { PtyProtocol } from "@opencode/core/pty/protocol"
-import { PtyTicket } from "@opencode/core/pty/ticket"
-import { Location } from "@opencode/core/location"
-import { LocationServiceMap } from "@opencode/core/location-service-map"
+import { Pty } from "@openrho/core/pty"
+import { PtyProtocol } from "@openrho/core/pty/protocol"
+import { PtyTicket } from "@openrho/core/pty/ticket"
+import { Location } from "@openrho/core/location"
+import { LocationServiceMap } from "@openrho/core/location-service-map"
 import { Effect, Queue } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder, HttpApiSchema } from "effect/http-api"
 import { Socket } from "effect/socket"
 import { Api } from "../api"
+import { PairedDevices } from "../paired-devices"
 import { ServerAuth } from "../auth"
 import { CorsConfig, isAllowedRequestOrigin } from "../cors"
 import { authorizedRequest, singleSearchParam } from "../middleware/authorization"
-import { ForbiddenError, PtyNotFoundError, ServiceUnavailableError } from "@opencode/protocol/errors"
+import { ForbiddenError, PtyNotFoundError, ServiceUnavailableError } from "@openrho/protocol/errors"
 import {
   PTY_CONNECT_TICKET_QUERY,
   PTY_CONNECT_TOKEN_HEADER,
   PTY_CONNECT_TOKEN_HEADER_VALUE,
-} from "@opencode/protocol/groups/pty"
+} from "@openrho/protocol/groups/pty"
 import { locationErrors, requestRef, response } from "../location"
 import { holdLocation, type Outbound, runPtySocket } from "./pty-socket"
 
@@ -26,6 +27,7 @@ export const PtyHandler = HttpApiBuilder.group(Api, "server.pty", (handlers) =>
   Effect.gen(function* () {
     const locations = yield* LocationServiceMap.Service
     const tickets = yield* PtyTicket.Service
+    const devices = yield* PairedDevices.Service
     const cors = yield* CorsConfig
     const auth = yield* ServerAuth.Config
 
@@ -99,11 +101,13 @@ export const PtyHandler = HttpApiBuilder.group(Api, "server.pty", (handlers) =>
           const location = yield* Location.Service
           yield* pty.get(ctx.params.ptyID).pipe(Effect.catchTag("Pty.NotFoundError", () => notFound(ctx.params.ptyID)))
           return yield* response(
-            tickets.issue({
-              ptyID: ctx.params.ptyID,
-              directory: location.directory,
-              workspaceID: location.workspaceID,
-            }),
+            tickets
+              .issue({
+                ptyID: ctx.params.ptyID,
+                directory: location.directory,
+                workspaceID: location.workspaceID,
+              })
+              .pipe(Effect.tap((issued) => devices.lend(issued.ticket))),
           )
         }),
       )

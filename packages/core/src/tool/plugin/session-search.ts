@@ -1,10 +1,10 @@
 export * as SessionSearchTools from "./session-search.js"
 
-import { ToolFailure } from "@opencode/ai/effect"
-import type { Context } from "@opencode/plugin/effect/plugin"
-import { Session } from "@opencode/schema/session"
+import { ToolFailure } from "@openrho/ai/effect"
+import type { Context } from "@openrho/plugin/effect/plugin"
 import { Effect, Schema } from "effect"
 import { Flag } from "../../flag.js"
+import { Session } from "../../session.js"
 import { SessionMessage } from "../../session/message.js"
 import { SessionSearch } from "../../session/search.js"
 
@@ -50,9 +50,10 @@ export const ReadInput = Schema.Struct({
 })
 
 export const Plugin = {
-  id: "opencode.tool.session-search",
+  id: "openrho.tool.session-search",
   effect: Effect.fn("SessionSearchTools.Plugin")(function* (ctx: Context) {
     const search = yield* SessionSearch.Service
+    const sessions = yield* Session.Service
     const flags = yield* Flag.Service
     const enabled = () => flags.current().sqlite_fts.enabled
     const failure = (error: { readonly message: string }) => new ToolFailure({ message: error.message, error })
@@ -63,23 +64,34 @@ export const Plugin = {
         editor.add({
           name: "search",
           description:
-            'Find the user\'s past sessions, in this project unless scope is "all". With query: full-text search over session titles, user and assistant messages, and compaction summaries. Matches any query word, ranked so messages with more and rarer words come first; supports "exact phrase", prefix*, AND, OR, NOT. Returns the best-matching sessions with up to 3 snippets and messageIDs each. Without query: lists sessions, most recently updated first. Filter either way by directory. Follow up with opencode.session.read({ sessionID, messageID }).',
+            'Find the user\'s past sessions, in this project unless scope is "all". With query: full-text search over session titles, user and assistant messages, and compaction summaries. Matches any query word, ranked so messages with more and rarer words come first; supports "exact phrase", prefix*, AND, OR, NOT. Returns the best-matching sessions with up to 3 snippets and messageIDs each. Without query: lists sessions, most recently updated first, with working on those that work right now and startedBy on those another chat opened. Filter either way by directory. Follow up with openrho.session.read({ sessionID, messageID }).',
           input: SearchInput,
           output: SessionSearch.SearchOutput,
-          options: { namespace: "opencode.session", codemode: { idempotent: true } },
+          options: { namespace: "openrho.session", codemode: { idempotent: true } },
           execute: (input) =>
             search.search({ ...input, projectID: input.scope === "all" ? undefined : ctx.location.project.id }).pipe(
-              Effect.map((output) => ({ output })),
+              Effect.flatMap((output) =>
+                Effect.map(sessions.active, (active) => ({
+                  output: output.sessions
+                    ? {
+                        ...output,
+                        sessions: output.sessions.map((item) =>
+                          active.has(item.sessionID) ? { ...item, working: true } : item,
+                        ),
+                      }
+                    : output,
+                })),
+              ),
               Effect.mapError(failure),
             ),
         })
         editor.add({
           name: "read",
           description:
-            'Read messages from one session, including history from before compaction. With messageID (from opencode.session.search), returns messages around it; direction "before" or "after" reads only one side. Without messageID, reads the newest messages, or the oldest with direction "after". Tool calls are one-line summaries in calls unless full is true. To keep reading, pass older as messageID with direction "before", or newer with direction "after"; pages never repeat.',
+            'Read messages from one session, including history from before compaction. With messageID (from openrho.session.search), returns messages around it; direction "before" or "after" reads only one side. Without messageID, reads the newest messages, or the oldest with direction "after". Tool calls are one-line summaries in calls unless full is true. To keep reading, pass older as messageID with direction "before", or newer with direction "after"; pages never repeat.',
           input: ReadInput,
           output: SessionSearch.ReadOutput,
-          options: { namespace: "opencode.session", codemode: { idempotent: true } },
+          options: { namespace: "openrho.session", codemode: { idempotent: true } },
           execute: (input) =>
             search.read(input).pipe(
               Effect.map((output) => ({ output })),

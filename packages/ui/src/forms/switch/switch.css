@@ -23,10 +23,10 @@
     justify-content: flex-start;
     align-items: center;
     padding: 2px;
-    width: 24px;
-    height: 16px;
+    width: 30px;
+    height: 18px;
     flex-shrink: 0;
-    border-radius: 4px;
+    border-radius: 9px;
     border: none;
     background:
       linear-gradient(180deg, var(--v2-alpha-light-0) 0%, var(--v2-alpha-light-20) 100%),
@@ -39,10 +39,10 @@
 
   [data-slot="switch-thumb"] {
     box-sizing: border-box;
-    width: 12px;
-    height: 12px;
+    width: 14px;
+    height: 14px;
     transform: translateX(0);
-    border-radius: 2px;
+    border-radius: 7px;
     border: 0.5px solid var(--v2-overlay-gradient-depth-overlay-depth-top);
     background:
       linear-gradient(
@@ -93,8 +93,7 @@
   }
 
   &:hover:not([data-disabled], [data-readonly]) [data-slot="switch-thumb"] {
-    width: 13px;
-    border-radius: 3px;
+    width: 16px;
   }
 
   &:not([data-readonly]) [data-slot="switch-input"]:focus-visible ~ [data-slot="switch-control"] {
@@ -109,19 +108,18 @@
   }
 
   &[data-checked] [data-slot="switch-thumb"] {
-    transform: translateX(8px);
-    border-radius: 2px;
+    transform: translateX(12px);
     background:
       linear-gradient(
         180deg,
         var(--v2-overlay-gradient-depth-overlay-depth-top) 0%,
         var(--v2-overlay-gradient-depth-overlay-depth-bot) 100%
       ),
-      var(--v2-grey-300);
+      var(--rb-knob, var(--v2-grey-300));
   }
 
   &:dir(rtl)[data-checked] [data-slot="switch-thumb"] {
-    transform: translateX(-8px);
+    transform: translateX(-12px);
   }
 
   &[data-checked]:hover:not([data-disabled], [data-readonly]) [data-slot="switch-control"] {
@@ -135,11 +133,11 @@
   }
 
   &[data-checked]:hover:not([data-disabled], [data-readonly]) [data-slot="switch-thumb"] {
-    transform: translateX(7px);
+    transform: translateX(10px);
   }
 
   &:dir(rtl)[data-checked]:hover:not([data-disabled], [data-readonly]) [data-slot="switch-thumb"] {
-    transform: translateX(-7px);
+    transform: translateX(-10px);
   }
 
   &[data-disabled] {

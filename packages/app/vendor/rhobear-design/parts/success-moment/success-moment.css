@@ -1,0 +1,22 @@
+/* The success moment. Needs tokens.css and motion/motion.css. An app's own colours: --rb-moment-line, --rb-moment-done,
+   --rb-moment-tick and --rb-confetti-1 to -5, set on any element around it. */
+.rb-success-moment { display: grid; justify-items: center; gap: var(--rb-space-2); text-align: center; font-family: var(--rb-font); }
+.rb-success-moment p { margin: 0; }
+.rb-success-moment-mark { width: 6rem; height: 6rem; margin-bottom: var(--rb-space-3); overflow: visible; }
+.rb-success-moment-mark > * { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.rb-success-moment-track { stroke: var(--rb-press); }
+.rb-success-moment-line { stroke: var(--rb-moment-line, var(--rb-accent)); stroke-dasharray: 1; transform: rotate(-90deg); transform-origin: center; }
+.rb-success-moment .rb-success-moment-disc { fill: var(--rb-moment-done, var(--rb-dot-on)); opacity: 0; transition: opacity var(--rb-motion-quick) var(--rb-motion-ease-out); }
+.rb-success-moment-tick { stroke: var(--rb-moment-tick, var(--rb-on-accent)); stroke-dasharray: 1; visibility: hidden; }
+.rb-success-moment[data-state="done"] .rb-success-moment-disc { opacity: 1; }
+.rb-success-moment[data-state="done"] .rb-success-moment-line { stroke: var(--rb-moment-done, var(--rb-dot-on)); transition: stroke var(--rb-motion-quick) var(--rb-motion-ease-out); }
+.rb-success-moment[data-state="done"] .rb-success-moment-track { stroke: none; }
+.rb-success-moment[data-state="done"] .rb-success-moment-tick { visibility: visible; }
+.rb-success-moment[data-state="failed"] .rb-success-moment-line { stroke: var(--rb-muted); }
+/* the class twice: a card's own rule for its paragraphs must not turn the title or the reason grey */
+.rb-success-moment.rb-success-moment .rb-success-moment-title { font-size: var(--rb-size-l); font-weight: var(--rb-weight-strong); color: var(--rb-ink); }
+.rb-success-moment-note, .rb-success-moment-why { min-height: 1.5em; font-size: var(--rb-size-m); color: var(--rb-muted); }
+.rb-success-moment.rb-success-moment .rb-success-moment-why { max-width: 40ch; color: var(--rb-ink); }
+.rb-success-moment-why:empty, .rb-success-moment[data-state="failed"] .rb-success-moment-note { display: none; }
+.rb-success-moment-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .rb-success-moment-disc, .rb-success-moment[data-state="done"] .rb-success-moment-line { transition: none; } }

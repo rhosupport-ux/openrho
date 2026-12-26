@@ -1,10 +1,11 @@
 import { useData } from "../../context/data"
 import { createMemo, Show } from "solid-js"
-import { useTheme } from "../../context/theme"
+import { useTheme, useThemes } from "../../context/theme"
+import { startedInProgram } from "@openrho/app/started-in"
 import { useConfig } from "../../config"
 import { Slot } from "../../plugin/render"
-import { withTimestampedFallback } from "@opencode/util/session-title-fallback"
-import { TextAttributes } from "@opentui/core"
+import { withTimestampedFallback } from "@openrho/util/session-title-fallback"
+import { RGBA, TextAttributes } from "@opentui/core"
 import "../../component/title-shimmer"
 
 import { getScrollAcceleration } from "../../util/scroll"
@@ -13,6 +14,7 @@ import { SESSION_SIDEBAR_WIDTH } from "../../ui/layout"
 export function Sidebar(props: { sessionID: string }) {
   const data = useData()
   const theme = useTheme()
+  const themes = useThemes()
   const config = useConfig().data
   const session = createMemo(() => data.session.get(props.sessionID))
   const scrollAcceleration = createMemo(() => getScrollAcceleration(config))
@@ -46,6 +48,13 @@ export function Sidebar(props: { sessionID: string }) {
           >
             {withTimestampedFallback(session())}
           </title_shimmer>
+          <Show when={startedInProgram(session()?.metadata)}>
+            {(program) => (
+              <text fg={program().color ? RGBA.fromHex(program().color![themes.mode()]) : theme.text.muted}>
+                Started in {program().name}
+              </text>
+            )}
+          </Show>
         </box>
         <scrollbox
           flexGrow={1}

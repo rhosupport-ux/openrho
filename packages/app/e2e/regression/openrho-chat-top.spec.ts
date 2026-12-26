@@ -1,4 +1,4 @@
-import type { SessionMessageInfo } from "@opencode/client/promise"
+import type { SessionMessageInfo } from "@openrho/client/promise"
 import { expect, test } from "@playwright/test"
 import { holdRoute, sessionHref } from "../utils/app"
 import { mockWorkspace } from "../utils/workspace"
@@ -17,6 +17,15 @@ test("a subagent's chat is titled as itself, not as its parent", async ({ page }
   const top = page.locator('[data-component="openrho-chat-top"]')
   await expect(top.getByRole("heading", { name: child.title, exact: true })).toBeVisible()
   await expect(top.getByRole("heading", { name: parent.title, exact: true })).toHaveCount(0)
+
+  // Its dot has the color its row has in the list.
+  const hue = await page
+    .locator(".openrho-chat-row")
+    .filter({ hasText: parent.title })
+    .evaluate((row) => getComputedStyle(row).getPropertyValue("--chat-hue"))
+
+  expect(hue).not.toBe("")
+  await expect(top.getByRole("heading", { name: child.title, exact: true })).toHaveCSS("--chat-hue", hue)
 })
 
 test("a subagent's chat shows no title until its own session loads", async ({ page }) => {
@@ -32,7 +41,7 @@ test("a subagent's chat shows no title until its own session loads", async ({ pa
   await expect(top.getByRole("heading", { name: child.title, exact: true })).toBeVisible()
 })
 
-test("a subagent's chat is named by the task that started it, as OpenCode's header named it", async ({ page }) => {
+test("a subagent's chat is named by the task that started it, as OpenRho's header named it", async ({ page }) => {
   const task = "Review the release notes"
 
   const ask: SessionMessageInfo = {

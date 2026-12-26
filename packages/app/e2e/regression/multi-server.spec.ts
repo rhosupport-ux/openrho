@@ -1,3 +1,4 @@
+import { ALL_CHATS } from "../../src/openrho/home-start"
 import { expect, test, type Page } from "@playwright/test"
 import {
   NO_PROVIDER,
@@ -97,27 +98,15 @@ async function setup(
     sessionGets,
     transport: servers[SERVER]!.transport,
     listed,
-    enableAutoAccept: () => enableAutoAccept(page),
   }
 }
 
-async function enableAutoAccept(page: Page) {
-  await page.keyboard.press("Control+,")
-  const autoAccept = page.getByTestId("settings-screen").locator('[data-action="settings-auto-accept-permissions"]')
-  await autoAccept.locator('[data-slot="switch-control"]').click()
-  await expect(autoAccept.getByRole("switch")).toBeChecked()
-}
-
-async function chooseProjectAutoAccept(page: Page, project: string, current: string, choice: "On" | "Off") {
-  const settings = page.getByTestId("settings-screen")
-  await settings.getByRole("tab", { name: "Projects", exact: true }).click()
-  await settings.getByRole("button", { name: project, exact: true }).click()
-  const autoAccept = settings.locator('[data-action="settings-project-auto-accept-permissions"]')
-  await expect(autoAccept).toHaveText(current)
-  await autoAccept.click()
-  await page.getByRole("option", { name: choice, exact: true }).click()
-  await expect(autoAccept).toHaveText(choice)
-  await settings.getByRole("button", { name: "Back to projects", exact: true }).click()
+async function openSettings(page: Page) {
+  // The shortcut comes with the settings' own code, a moment after the first chat shows.
+  await expect(async () => {
+    await page.keyboard.press("Control+,")
+    await expect(page).toHaveURL(/\/settings/, { timeout: 2_000 })
+  }).toPass()
 }
 
 const reply = (sessionID: string, permissionID: string) => ({
@@ -127,19 +116,16 @@ const reply = (sessionID: string, permissionID: string) => ({
   body: { decision: "once" },
 })
 
-test("settings opened from a remote session sweep every server and keep the remote scope", async ({ page }) => {
-  // Server A has no tab and is never visited: its pending request proves one toggle sweeps every connected server.
-  const view = await setup(page, { tabs: [], a: { permissions: [pending("permission-pending-a", sessionA.id)] } })
+test("settings opened from a remote session keep the remote scope", async ({ page }) => {
+  await setup(page, { tabs: [] })
   await page.goto(sessionHref(sessionB.id, REMOTE_SERVER))
   await expectSessionTitle(page, sessionB.title)
 
-  await view.enableAutoAccept()
+  await openSettings(page)
   const settings = page.getByTestId("settings-screen")
   await expect(page).toHaveURL("/settings")
   await expect(page.locator('[data-titlebar-tab][data-active="true"]')).toHaveCount(0)
   await expect(page.getByRole("dialog")).toHaveCount(0)
-  await view.listed(REMOTE_SERVER, directoryB)
-  await expect.poll(() => view.replies).toEqual([reply(sessionA.id, "permission-pending-a")])
 
   // Per-server pages start on the server of the tab settings opened from.
   await settings.getByRole("tab", { name: "Models", exact: true }).click()
@@ -166,7 +152,7 @@ test("a remote session whose server signed the app out asks to sign in again, th
   })
   await seed(page, {
     storage: {
-      "opencode.global.dat:server": {
+      "openrho.global.dat:server": {
         list: [{ type: "http", http: { url: REMOTE_SERVER, password: "old-password" } }],
       },
     },
@@ -208,7 +194,7 @@ test("one server that never answers the inbox index does not hide the other serv
   })
 
   await page.clock.install()
-  await page.goto("/")
+  await page.goto(ALL_CHATS)
   await index.arrived
 
   const inbox = page.locator('[data-slot="sidebar-inbox"]')
@@ -285,10 +271,10 @@ test("adding a new server sets its own inbox cutoff so its older sessions do not
   await seed(page, {
     settings: { appearance: { tabLayout: "inbox" } },
     tabs: [],
-    storage: { "opencode.global.dat:sidebar.inbox": { workingExpanded: true } },
+    storage: { "openrho.global.dat:sidebar.inbox": { workingExpanded: true } },
   })
 
-  await page.goto("/")
+  await page.goto(ALL_CHATS)
 
   const inbox = page.locator('[data-slot="sidebar-inbox"]')
   const rows = inbox.locator('[data-slot="sidebar-inbox-item"]')
@@ -310,7 +296,9 @@ test("adding a new server sets its own inbox cutoff so its older sessions do not
   await expect(settings).toHaveCount(0)
 
   // Working and Needs attention sessions from the new server appear, while its older settled and archived ones do not.
-  const needs = inbox.getByRole("group", { name: "Needs attention", exact: true }).locator('[data-slot="sidebar-inbox-item"]')
+  const needs = inbox
+    .getByRole("group", { name: "Needs attention", exact: true })
+    .locator('[data-slot="sidebar-inbox-item"]')
   const recent = inbox.getByRole("group", { name: "Recent", exact: true }).locator('[data-slot="sidebar-inbox-item"]')
   const shelf = inbox.locator('[data-slot="sidebar-inbox-working"] [data-slot="sidebar-inbox-item"]')
 
@@ -352,131 +340,6 @@ test("an open session stays visible while its server stops answering", async ({ 
   await openChatAt(page, sessionHref(sessionA.id))
   await expectSessionTitle(page, sessionA.title)
   await expect(unreachable).toHaveCount(0)
-})
-
-test("auto-accept responds for an unfocused server session and its child", async ({ page }) => {
-  const view = await setup(page, { tabs: [sessionA.id, { session: sessionB.id, server: REMOTE_SERVER }] })
-  await page.goto(sessionHref(sessionA.id))
-  await expectSessionTitle(page, sessionA.title)
-  await view.enableAutoAccept()
-  await view.listed(SERVER, directoryA)
-  await page.keyboard.press("Escape")
-
-  await openChat(page, sessionB.title)
-  await expectSessionTitle(page, sessionB.title)
-  await view.transport.waitForConnection()
-
-  for (const [index, item] of [sessionA, childA].entries()) {
-    await view.transport.send({
-      id: `evt_permission_background_${index}`,
-      created: 1700000001000 + index,
-      type: "permission.asked",
-      location: { directory: directoryA },
-      data: { ...pending(`permission-background-${index}`, item.id) },
-    })
-  }
-
-  await expect
-    .poll(() => view.replies)
-    .toEqual([reply(sessionA.id, "permission-background-0"), reply(childA.id, "permission-background-1")])
-})
-
-test("auto-accept sweeps again after a reconnect and resyncs active sessions", async ({ page }) => {
-  const queued: ReturnType<typeof pending>[] = []
-  const failures = { next: 0 }
-
-  const view = await setup(page, {
-    tabs: [sessionA.id],
-    a: {
-      permissions: () => queued,
-      permissionListFailures: () => failures.next-- > 0,
-    },
-  })
-
-  await page.goto(sessionHref(sessionA.id))
-  await expectSessionTitle(page, sessionA.title)
-  const first = await view.transport.waitForConnection()
-  await view.enableAutoAccept()
-  await view.listed(SERVER, directoryA)
-  await page.keyboard.press("Escape")
-
-  // Asked while the client is disconnected, so only a reconnect sweep finds it. The first listing after the
-  // reconnect fails, so only the bounded sweep retry can deliver the reply.
-  queued.push(pending("permission-offline-a", sessionA.id))
-  failures.next = 1
-  const before = view.sessionGets.length
-  await view.transport.disconnect()
-  await view.transport.waitForConnection({ after: first.id })
-
-  await expect.poll(() => view.replies).toEqual([reply(sessionA.id, "permission-offline-a")])
-  expect(view.sessionGets.slice(before)).toContain(sessionA.id)
-})
-
-test("auto-accept approves a request discovered by opening a session", async ({ page }) => {
-  // Served only by the per-session permission list, never by a location sweep or an event.
-  const view = await setup(page, {
-    tabs: [sessionA.id],
-    a: { sessionPermissions: { [sessionA.id]: [pending("permission-synced-a", sessionA.id)] } },
-  })
-
-  await page.goto(sessionHref(sessionA.id))
-  await expectSessionTitle(page, sessionA.title)
-  await view.enableAutoAccept()
-  await expect.poll(() => view.replies).toEqual([reply(sessionA.id, "permission-synced-a")])
-})
-
-test("a project's auto-accept choice overrides the default in both directions", async ({ page }) => {
-  const api = session({ id: "ses_project_api", directory: "/work/api", title: "API session", projectID: "proj_api" })
-  const web = session({ id: "ses_project_web", directory: "/work/web", title: "Web session", projectID: "proj_web" })
-  const requests = { [api.id]: [pending("permission-api", api.id)], [web.id]: [pending("permission-web", web.id)] }
-  const replies: string[] = []
-  await mockServers(page, {
-    [SERVER]: {
-      directory: "/work/api",
-      project: project({ id: "proj_api", directory: "/work/api" }),
-      projects: [
-        project({ id: "proj_api", directory: "/work/api" }),
-        project({ id: "proj_web", directory: "/work/web" }),
-      ],
-      provider: { all: [], connected: [], default: {} },
-      sessions: [api, web],
-      pageMessages: () => ({ items: [] }),
-      sessionStatus: { [api.id]: { type: "running" }, [web.id]: { type: "running" } },
-      permissions: () => Object.values(requests).flat(),
-      sessionPermissions: requests,
-      onPermissionReply: (reply) => replies.push(reply.permissionID),
-    },
-  })
-  await seed(page, { tabs: [api.id, web.id], usedProjects: { local: ["proj_api", "proj_web"] } })
-  const dock = page.locator('[data-component="dock-prompt"][data-kind="permission"]')
-  const settings = page.getByTestId("settings-screen")
-
-  await page.goto(sessionHref(web.id))
-  await expectSessionTitle(page, web.title)
-  await expect(dock.getByText("git status")).toBeVisible()
-
-  // On for api while the default is off; off for web before the default turns on.
-  await page.keyboard.press("Control+,")
-  await chooseProjectAutoAccept(page, "api", "Use default (Off)", "On")
-  await expect.poll(() => replies).toEqual(["permission-api"])
-  await chooseProjectAutoAccept(page, "web", "Use default (Off)", "Off")
-  await settings.getByRole("tab", { name: "Preferences", exact: true }).click()
-  const autoAccept = settings.locator('[data-action="settings-auto-accept-permissions"]')
-  await autoAccept.locator('[data-slot="switch-control"]').click()
-  await expect(autoAccept.getByRole("switch")).toBeChecked()
-  await settings.getByRole("button", { name: "Back to app" }).click()
-
-  await expectSessionTitle(page, web.title)
-  await expect(dock.getByText("git status")).toBeVisible()
-  expect(replies).toEqual(["permission-api"])
-
-  // Back on the default, web follows it.
-  await page.keyboard.press("Control+,")
-  await settings.getByRole("tab", { name: "Projects", exact: true }).click()
-  await settings.getByRole("button", { name: "web", exact: true }).click()
-  await settings.locator('[data-action="settings-project-auto-accept-permissions"]').click()
-  await page.getByRole("option", { name: "Use default (On)" }).click()
-  await expect.poll(() => replies).toEqual(["permission-api", "permission-web"])
 })
 
 test("customized vertical sidebar merges a project across servers and narrows it with the view menu", async ({
@@ -607,7 +470,7 @@ test("deleting a session's tab in the customized sidebar removes it from the lis
 
   await sidebar.locator("[data-titlebar-tab-title]", { hasText: first.title }).click({ button: "right" })
   await page.getByRole("menuitem", { name: "Delete…", exact: true }).click()
-  await page.getByRole("dialog").getByRole("button", { name: "Delete session", exact: true }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Delete chat", exact: true }).click()
   await expectSessionTitle(page, second.title)
   // The session the app had loaded must not come back as a recent row, which would open a missing session.
   await expect(sidebar.getByText(first.title)).toHaveCount(0)
@@ -617,9 +480,33 @@ test.describe("server marketplace without an engine", () => {
   const catalogURL = "https://api.rhobear.ai/v1/servers/catalog"
 
   const rows = [
-    { id: "live-arm", city: "Helsinki", country: "Finland", countryCode: "FI", arch: "ARM", inStock: true, orderable: true },
-    { id: "live-x86", city: "Nuremberg", country: "Germany", countryCode: "DE", arch: "x86", inStock: false, orderable: false },
-    { id: "preview", city: "Montreal", country: "Canada", countryCode: "CA", arch: "x86", inStock: true, orderable: false },
+    {
+      id: "live-arm",
+      city: "Helsinki",
+      country: "Finland",
+      countryCode: "FI",
+      arch: "ARM",
+      inStock: true,
+      orderable: true,
+    },
+    {
+      id: "live-x86",
+      city: "Nuremberg",
+      country: "Germany",
+      countryCode: "DE",
+      arch: "x86",
+      inStock: false,
+      orderable: false,
+    },
+    {
+      id: "preview",
+      city: "Montreal",
+      country: "Canada",
+      countryCode: "CA",
+      arch: "x86",
+      inStock: true,
+      orderable: false,
+    },
   ].map((row, index) => ({
     ...row,
     provider: "test",
@@ -643,7 +530,7 @@ test.describe("server marketplace without an engine", () => {
         headers: { "access-control-allow-origin": "*" },
       }),
     )
-    await page.goto("/")
+    await page.goto(ALL_CHATS)
     const composer = page.getByRole("textbox", { name: "Message OpenRho" })
     await composer.fill("/server")
     await composer.press("Enter")
@@ -667,11 +554,13 @@ test.describe("server marketplace without an engine", () => {
         headers: { "access-control-allow-origin": "*" },
       }),
     )
-    await page.goto("/")
+    await page.goto(ALL_CHATS)
     const composer = page.getByRole("textbox", { name: "Message OpenRho" })
     await composer.fill("Help me build a project")
     await composer.press("Enter")
-    await expect(page.getByText("No engine connected. Connect a server with /server, or connect a computer.")).toBeVisible()
+    await expect(
+      page.getByText("No engine connected. Connect a server with /server, or connect a computer."),
+    ).toBeVisible()
     await expect(page.getByText("Help me build a project", { exact: true })).toBeVisible()
     await expect(composer).toHaveValue("")
 
@@ -683,7 +572,9 @@ test.describe("server marketplace without an engine", () => {
     await composer.press("Enter")
     const market = page.getByRole("dialog", { name: "Find your server" })
     await expect(market.getByRole("article")).toHaveCount(3)
-    await expect(market.getByRole("article", { name: "Helsinki, 2 vCPU · ARM" }).getByRole("button", { name: "Buy" })).toBeVisible()
+    await expect(
+      market.getByRole("article", { name: "Helsinki, 2 vCPU · ARM" }).getByRole("button", { name: "Buy" }),
+    ).toBeVisible()
     await expect(market.getByRole("article", { name: "Nuremberg, 2 vCPU · x86" })).toContainText("Sold out")
     await expect(market.getByRole("article", { name: "Montreal, 2 vCPU · x86" })).toContainText("Coming soon")
     await expect(market.getByRole("button", { name: "Buy", exact: true })).toHaveCount(1)
@@ -711,7 +602,7 @@ test.describe("server marketplace without an engine", () => {
       }),
     )
     const request = await holdRoute(page, catalogURL)
-    await page.goto("/")
+    await page.goto(ALL_CHATS)
     const composer = page.getByRole("textbox", { name: "Message OpenRho" })
     await composer.fill("Hello")
     await composer.press("Enter")

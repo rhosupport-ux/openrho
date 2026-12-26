@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto"
 import os from "node:os"
 import path from "node:path"
 import { isDeepStrictEqual } from "node:util"
-import { and, asc, eq, gt, isNotNull, isNull, lte, min, ne, or } from "drizzle-orm"
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, min, ne, or, sql, type SQL } from "drizzle-orm"
 import {
   absurd,
   Cause,
@@ -14,6 +14,7 @@ import {
   DateTime,
   Deferred,
   Effect,
+  Fiber,
   FiberMap,
   Latch,
   Layer,
@@ -24,9 +25,10 @@ import {
   Semaphore,
   Stream,
 } from "effect"
-import { Node, makeGlobalNode } from "@opencode/util/effect/app-node"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { FSUtil } from "@opencode/util/fs-util"
+import { Money } from "@openrho/schema/money"
+import { Node, makeGlobalNode } from "@openrho/util/effect/app-node"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { FSUtil } from "@openrho/util/fs-util"
 import {
   Action,
   ActionInput,
@@ -36,22 +38,28 @@ import {
   Info,
   Outcome,
   Request,
+  Run,
+  Runs,
   runSessionID,
   Status,
   Target,
   Trigger,
-} from "@opencode/schema/automation"
-import type { ProjectID } from "@opencode/schema/project-id"
-import { AbsolutePath } from "@opencode/schema/schema"
+  Usage,
+} from "@openrho/schema/automation"
+import type { ProjectID } from "@openrho/schema/project-id"
+import { AbsolutePath } from "@openrho/schema/schema"
 import { Agent } from "./agent.js"
 import { type Invocation, matchesAuthor } from "./automation/author.js"
 import { AutomationCode } from "./automation/code.js"
 import { AutomationEvent } from "./automation/event.js"
 import { AutomationShell } from "./automation/shell.js"
-import { AutomationTable } from "./automation/sql.js"
+import { AutomationRunTable, AutomationTable } from "./automation/sql.js"
 import { Config } from "./config.js"
 import { Database } from "./database/database.js"
 import { FileSystem } from "./filesystem.js"
+import { Guard } from "./guard.js"
+import { GuardMemory } from "./guard/memory.js"
+import { SessionLetter } from "./session/letter.js"
 import { Instance } from "./instance/service.js"
 import { LeaderLease } from "./kv/lease.js"
 import { Location } from "./location.js"
@@ -62,9 +70,11 @@ import { Plugin } from "./plugin/service.js"
 import { Project } from "./project.js"
 import { Session } from "./session.js"
 import { SessionExecution } from "./session/execution.js"
+import { SessionRecent } from "./session/execution/recent.js"
 import { SessionMessage } from "./session/message.js"
 import { SessionSchema } from "./session/schema.js"
-import { SessionInboxTable } from "./session/sql.js"
+import { MemoryLevel } from "./rho/memory-level.js"
+import { SessionInboxTable, SessionMessageTable, SessionTable } from "./session/sql.js"
 import { SubagentDepth } from "./session/subagent-depth.js"
 import { ShellResult } from "./shell/result.js"
 
@@ -86,6 +96,8 @@ export class InvalidError extends Schema.TaggedError<InvalidError>()("Automation
   }
 }
 
+const AWAY = "Its chat works on another computer now, and so does this timer"
+
 export class DisabledError extends Schema.TaggedError<DisabledError>()("Automation.DisabledError", {}) {
   override get message() {
     return "Automations are disabled. Set automations to true in config to enable them."
@@ -97,6 +109,13 @@ export interface ListInput {
   readonly projectID?: ProjectID
   /** Only automations in the project that owns this absolute directory, or that ran in it. */
   readonly directory?: string
+}
+
+/** An automation as it travels with its chat: whole, but for the project it is in and the mark that holds it. */
+type CarriedAutomation = Omit<typeof AutomationTable.$inferSelect, "project_id" | "away">
+export interface Carried {
+  readonly automations: readonly CarriedAutomation[]
+  readonly runs: readonly (typeof AutomationRunTable.$inferSelect)[]
 }
 
 export interface Interface {
@@ -115,10 +134,40 @@ export interface Interface {
     options?: { readonly projectID?: ProjectID },
   ) => Effect.Effect<Info, NotFoundError | DisabledError>
   readonly pause: (id: ID) => Effect.Effect<Info, NotFoundError | DisabledError>
+  /**
+   * Stops it now: pauses it so nothing new starts, kills a shell command or script running here, and takes back a
+   * prompt it admitted that nobody has read yet.
+   */
+  readonly stop: (id: ID) => Effect.Effect<Info, NotFoundError | DisabledError>
   readonly resume: (id: ID) => Effect.Effect<Info, NotFoundError | DisabledError>
+  /** The newest runs of an automation, and what all of them spent together. */
+  readonly runHistory: (
+    id: ID,
+    options?: { readonly limit?: number },
+  ) => Effect.Effect<Runs, NotFoundError | DisabledError>
   /** Runs an active timer automation once now, leaving its schedule as it was. Event watches can't run now. */
   readonly runNow: (id: ID) => Effect.Effect<Info, NotFoundError | DisabledError | InvalidError>
-  readonly remove: (id: ID) => Effect.Effect<void, NotFoundError | DisabledError>
+  readonly remove: (id: ID) => Effect.Effect<void, NotFoundError | DisabledError | InvalidError>
+  /**
+   * Holds every automation these chats made, for the move that takes them elsewhere: none runs or can be resumed here
+   * until `release` names the same move. Answers what travels, and which still work now. Asked again, the same.
+   */
+  readonly hold: (
+    sessionIDs: readonly SessionSchema.ID[],
+    move: string,
+  ) => Effect.Effect<{ readonly carried: Carried; readonly busy: readonly ID[] }>
+  /** The same, only looked at: what travels when a copy is made while they work on. */
+  readonly carried: (sessionIDs: readonly SessionSchema.ID[]) => Effect.Effect<Carried>
+  /**
+   * Puts automations that arrived with their chat here, still held. One that is here already is replaced only when the
+   * same move holds it; one the same move holds that did not arrive was deleted where it was, and goes here too.
+   */
+  readonly place: (
+    carried: Carried,
+    to: { readonly move: string; readonly projectID: ProjectID; readonly directory: (was: string) => string },
+  ) => Effect.Effect<void, InvalidError>
+  /** Lets go of what this move holds. An active one runs here from now on; a time that passed meanwhile runs once. */
+  readonly release: (move: string) => Effect.Effect<void>
   /** Whether automations are enabled in the config of `directory`. */
   readonly enabled: (directory: string) => Effect.Effect<boolean, FileSystem.DirectoryNotFoundError>
   /** Runs every automation that is due now, at most once each. */
@@ -136,9 +185,10 @@ export interface Interface {
   readonly run: Effect.Effect<never>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/Automation") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/Automation") {}
 
 type Row = typeof AutomationTable.$inferSelect
+type RunRow = typeof AutomationRunTable.$inferSelect
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -150,11 +200,19 @@ const LATE_AFTER = MINUTE
 const MAX_SLEEP = 30_000
 const LEADER_KEY = "automation:leader"
 const LEADER_TTL = 2 * MAX_SLEEP
+/** What the tools of a script said about themselves when a person allowed it, sealed with what else people allowed. */
+const SAID = "guard:said:"
 /** How long a due automation waits before reading config again while automations are disabled there. */
 const DISABLED_RETRY = HOUR
 /** How long an automation whose prompt failed waits before trying again. */
+const HELD = "It waits for your yes in the chat that made it"
+const REFUSED = "You said no, so it did not run"
+const STOPPED = "You stopped it"
+const ENDED = "OpenRho closed while it waited for your yes. It asks again the next time it runs"
 const FAILED_RETRY = 5 * MINUTE
 const TICK_CONCURRENCY = 4
+/** How many runs a read of an automation's history fills in before it answers, so a long list cannot stall the page. */
+const UNREAD_RUNS = 200
 
 const duration = (value: string) =>
   Option.match(durationMillis(value), {
@@ -245,11 +303,30 @@ const toInfo = (row: Row, running: boolean): Info => ({
   nextDueAt: optionalTime(row.next_due_at),
   runCount: row.run_count,
   lastRunAt: optionalTime(row.last_run_at),
+  lastDueAt: optionalTime(row.last_due_at),
   lastOutcome: row.last_outcome ?? undefined,
   lastOutput: row.last_output ?? undefined,
   ...(running && { running }),
   state: row.state ?? undefined,
   time: { created: DateTime.makeUnsafe(row.time_created), updated: DateTime.makeUnsafe(row.time_updated) },
+})
+
+const toRun = (row: RunRow): Run => ({
+  run: row.run,
+  at: DateTime.makeUnsafe(row.at),
+  outcome: row.outcome,
+  ...(row.session_id !== null && { sessionID: row.session_id }),
+  ...(row.usage_known && {
+    usage: {
+      tokens: {
+        input: row.tokens_input,
+        output: row.tokens_output,
+        reasoning: row.tokens_reasoning,
+        cache: { read: row.tokens_cache_read, write: row.tokens_cache_write },
+      },
+      cost: Money.USD.make(row.cost),
+    },
+  }),
 })
 
 const layer = Layer.effect(
@@ -262,12 +339,18 @@ const layer = Layer.effect(
     const projects = yield* Project.Service
     const locations = yield* LocationServiceMap.Service
     const instances = yield* Instance.Service
+    const memory = yield* GuardMemory.Service
+    const guard = yield* Guard.Service
     const execution = yield* SessionExecution.Service
     const scope = yield* Effect.scope
     const doorbell = yield* Latch.make()
     const watches = yield* FiberMap.make<ID>()
     // Runs in progress in this process, counted because a timer slot can start before the previous command exits.
+    /** Runs that wait for a person's yes. */
+    const held = new Set<ID>()
     const inflight = new Map<ID, number>()
+    // The fibers of the shell commands and scripts running now, so a stop can kill them where they run.
+    const fibers = new Map<ID, Set<Fiber.Fiber<unknown, unknown>>>()
     let started = 0
     const running = <A, E, R>(id: ID, effect: Effect.Effect<A, E, R>) =>
       Effect.acquireUseRelease(
@@ -389,7 +472,8 @@ const layer = Layer.effect(
      * Writes what came of running `row`, but only while its run_count is the one that was read: if another process
      * has recorded a run since, as after a leader handoff mid-run, this write would clobber its state or count the
      * run twice. A pause that landed meanwhile wins too, except with `evenIfPaused`, for a run that already happened:
-     * that is still counted, and the automation stays paused unless the run was its last.
+     * that is still counted, and the automation stays paused unless the run was its last. True when the write landed,
+     * so a run nobody counted is never recorded.
      */
     const settle = (row: Row, values: Partial<Row>, options?: { readonly evenIfPaused: boolean }) =>
       db
@@ -402,8 +486,12 @@ const layer = Layer.effect(
             options?.evenIfPaused ? ne(AutomationTable.status, "done") : eq(AutomationTable.status, "active"),
           ),
         )
-        .run()
-        .pipe(Effect.orDie)
+        .returning({ id: AutomationTable.id })
+        .get()
+        .pipe(
+          Effect.orDie,
+          Effect.map((row) => row !== undefined),
+        )
 
     const pauseWith = (row: Row, now: number, reason: string) =>
       settle(
@@ -411,6 +499,210 @@ const layer = Layer.effect(
         { status: "paused", last_outcome: "failed", last_output: reason, retry_at: null, time_updated: now },
         { evenIfPaused: true },
       )
+
+    /** One row per admitted run. A run that prompted a Session starts unknown, and is filled once its answer is read. */
+    const recordRun = Effect.fnUntraced(function* (
+      row: Row,
+      run: number,
+      input: {
+        readonly at: number
+        readonly outcome: Outcome
+        readonly sessionID?: SessionSchema.ID
+        readonly messageID?: SessionMessage.ID
+      },
+    ) {
+      yield* db
+        .insert(AutomationRunTable)
+        .values({
+          automation_id: row.id,
+          run,
+          at: input.at,
+          outcome: input.outcome,
+          session_id: input.sessionID ?? null,
+          message_id: input.messageID ?? null,
+          // A shell command or a script that sends nothing spends no model tokens: known, at nothing.
+          usage_known: input.messageID === undefined,
+          time_updated: input.at,
+        })
+        .onConflictDoNothing()
+        .run()
+        .pipe(Effect.orDie)
+    })
+
+    /** Keeps a run's fiber so `stop` can interrupt it; a fiber that already ended is forgotten. */
+    const track = (id: ID, fiber: Fiber.Fiber<unknown, unknown>) =>
+      Effect.sync(() => {
+        const set = fibers.get(id) ?? new Set()
+        for (const item of set) if (item.pollUnsafe() !== undefined) set.delete(item)
+        set.add(fiber)
+        fibers.set(id, set)
+      })
+
+    /** A run a person stopped before it could record itself: it counts now, and says why it ended. */
+    const stoppedRun = Effect.fnUntraced(function* (row: Row, run: number) {
+      const now = yield* Clock.currentTimeMillis
+      yield* db
+        .update(AutomationTable)
+        .set({ run_count: run, last_run_at: now, last_outcome: "stopped", last_output: STOPPED, time_updated: now })
+        .where(
+          and(
+            eq(AutomationTable.id, row.id),
+            eq(AutomationTable.run_count, row.run_count),
+            ne(AutomationTable.status, "done"),
+          ),
+        )
+        .run()
+        .pipe(Effect.orDie)
+      yield* recordRun(row, run, { at: now, outcome: "stopped" })
+    })
+
+    /**
+     * Takes back every prompt a run admitted if nobody has read it yet, so a stop stops what comes next too. Returns the
+     * runs whose prompts were taken back; a prompt a chat already read is the chat's work now.
+     */
+    const cancelAdmitted = (row: Row) =>
+      Effect.gen(function* () {
+        const admitted = yield* db
+          .select({ id: SessionInboxTable.id, sessionID: SessionInboxTable.session_id, run: AutomationRunTable.run })
+          .from(SessionInboxTable)
+          .innerJoin(AutomationRunTable, eq(AutomationRunTable.message_id, SessionInboxTable.id))
+          .where(eq(AutomationRunTable.automation_id, row.id))
+          .all()
+          .pipe(Effect.orDie)
+        const prompts = new Map(admitted.map((item) => [item.id, item] as const))
+        // A run counted but not kept yet has no row of its own: its prompt is still the row's last one.
+        if (row.last_message_id !== null && !prompts.has(row.last_message_id)) {
+          const last = yield* db
+            .select({ sessionID: SessionInboxTable.session_id })
+            .from(SessionInboxTable)
+            .where(eq(SessionInboxTable.id, row.last_message_id))
+            .get()
+            .pipe(Effect.orDie)
+          if (last)
+            prompts.set(row.last_message_id, { id: row.last_message_id, sessionID: last.sessionID, run: row.run_count })
+        }
+        const taken = yield* Effect.forEach([...prompts.values()], (prompt) =>
+          sessions.cancelInbox({ sessionID: prompt.sessionID, inboxID: prompt.id }).pipe(
+            Effect.as(prompt.run),
+            Effect.catchTag("Session.InboxConflictError", () => Effect.succeed(undefined)),
+            Effect.catchTag("Session.NotFoundError", () => Effect.succeed(undefined)),
+          ),
+        )
+        return taken.filter((run): run is number => run !== undefined)
+      })
+
+    const settleRun = (
+      row: Row,
+      run: number,
+      outcome: Outcome,
+      now: number,
+      options?: { readonly spentNothing: boolean },
+    ) =>
+      db
+        .update(AutomationRunTable)
+        .set({ outcome, ...(options?.spentNothing && { usage_known: true }), time_updated: now })
+        .where(and(eq(AutomationRunTable.automation_id, row.id), eq(AutomationRunTable.run, run)))
+        .run()
+        .pipe(Effect.orDie)
+
+    /**
+     * What the model spent answering the prompt with `messageID`: the assistant and compaction steps after it, up to
+     * the next prompt in that Session. Undefined until that turn ended (its idle marker, or the next prompt), so a run
+     * in progress is never counted as one that spent nothing.
+     */
+    const spentBy = Effect.fnUntraced(function* (sessionID: SessionSchema.ID, messageID: SessionMessage.ID) {
+      const prompt = yield* db
+        .select({ seq: SessionMessageTable.seq })
+        .from(SessionMessageTable)
+        .where(eq(SessionMessageTable.id, messageID))
+        .get()
+        .pipe(Effect.orDie)
+      // Taken back before delivery, or its Session deleted: what it spent is not known.
+      if (!prompt) return undefined
+      const next = yield* db
+        .select({ seq: min(SessionMessageTable.seq) })
+        .from(SessionMessageTable)
+        .where(
+          and(
+            eq(SessionMessageTable.session_id, sessionID),
+            gt(SessionMessageTable.seq, prompt.seq),
+            eq(SessionMessageTable.type, "user"),
+          ),
+        )
+        .get()
+        .pipe(Effect.orDie)
+      const summed = yield* db
+        .select({
+          steps: sql<number>`count(*) filter (where ${SessionMessageTable.type} in ('assistant', 'compaction'))`,
+          counted: sql<number>`count(*) filter (where json_extract(${SessionMessageTable.data}, '$.tokens') is not null)`,
+          idle: sql<number>`count(*) filter (where ${SessionMessageTable.type} = 'idle')`,
+          input: sql<number>`coalesce(sum(json_extract(${SessionMessageTable.data}, '$.tokens.input')), 0)`,
+          output: sql<number>`coalesce(sum(json_extract(${SessionMessageTable.data}, '$.tokens.output')), 0)`,
+          reasoning: sql<number>`coalesce(sum(json_extract(${SessionMessageTable.data}, '$.tokens.reasoning')), 0)`,
+          cacheRead: sql<number>`coalesce(sum(json_extract(${SessionMessageTable.data}, '$.tokens.cache.read')), 0)`,
+          cacheWrite: sql<number>`coalesce(sum(json_extract(${SessionMessageTable.data}, '$.tokens.cache.write')), 0)`,
+          cost: sql<number>`coalesce(sum(json_extract(${SessionMessageTable.data}, '$.cost')), 0)`,
+        })
+        .from(SessionMessageTable)
+        .where(
+          and(
+            eq(SessionMessageTable.session_id, sessionID),
+            gt(SessionMessageTable.seq, prompt.seq),
+            next?.seq == null ? undefined : lt(SessionMessageTable.seq, next.seq),
+          ),
+        )
+        .get()
+        .pipe(Effect.orDie)
+      if (!summed) return undefined
+      // A later prompt already ended this turn; without one, its idle marker says the answer is whole.
+      if (summed.idle === 0 && next?.seq == null) return undefined
+      // The turn ended before any model step: nothing was spent, and that is known.
+      if (summed.steps === 0)
+        return {
+          tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+          cost: Money.USD.make(0),
+        } satisfies Usage
+      // Steps that reported no usage at all leave the spend unknown.
+      if (summed.counted === 0) return undefined
+      return {
+        tokens: {
+          input: summed.input,
+          output: summed.output,
+          reasoning: summed.reasoning,
+          cache: { read: summed.cacheRead, write: summed.cacheWrite },
+        },
+        cost: Money.USD.make(summed.cost),
+      } satisfies Usage
+    })
+
+    /** Keeps what a run spent, once: the second reader of a run finds its answer already counted. */
+    const fillRun = Effect.fnUntraced(function* (row: Row, run: RunRow) {
+      if (run.usage_known || run.session_id === null || run.message_id === null) return
+      const spent = yield* spentBy(run.session_id, run.message_id)
+      if (!spent) return
+      const now = yield* Clock.currentTimeMillis
+      yield* db
+        .update(AutomationRunTable)
+        .set({
+          usage_known: true,
+          tokens_input: spent.tokens.input,
+          tokens_output: spent.tokens.output,
+          tokens_reasoning: spent.tokens.reasoning,
+          tokens_cache_read: spent.tokens.cache.read,
+          tokens_cache_write: spent.tokens.cache.write,
+          cost: spent.cost,
+          time_updated: now,
+        })
+        .where(
+          and(
+            eq(AutomationRunTable.automation_id, row.id),
+            eq(AutomationRunTable.run, run.run),
+            eq(AutomationRunTable.usage_known, false),
+          ),
+        )
+        .run()
+        .pipe(Effect.orDie)
+    })
 
     const pending = (id: SessionMessage.ID) =>
       db
@@ -441,12 +733,34 @@ const layer = Layer.effect(
       return done || finished(row, next) ? { status: "done" as const, next_due_at: null } : { next_due_at: next }
     }
 
+    /** A helper works as freely as its own chat, so another chat's words go to that chat and not past it. */
+    const otherHelper = Effect.fnUntraced(function* (from: SessionSchema.ID, to: SessionSchema.Info) {
+      if (to.parentID === undefined || (yield* guard.root(from)) === (yield* guard.root(to.id))) return
+      return yield* new InvalidError({ reason: SessionLetter.helper(to.id, to.parentID) })
+    })
+
+    /** Into another chat it is that chat's word, and works no more freely than the one that set the timer. */
+    const letterFor = Effect.fnUntraced(function* (row: Row, to: Target) {
+      if (row.session_id === null || to.session === undefined || to.session === row.session_id) return undefined
+      const author = yield* existing(row.session_id)
+      if (!author)
+        return yield* new InvalidError({ reason: "The session that created this automation no longer exists" })
+      const from = yield* guard.root(author.id)
+      if (from === (yield* guard.root(to.session))) return undefined
+      return yield* SessionLetter.timer(
+        sessions,
+        { sessionID: from, state: yield* guard.state(from) },
+        to.session,
+      ).pipe(Effect.catchTag("SessionLetter.RefusedError", (error) => new InvalidError({ reason: error.message })))
+    })
+
     const promptTarget = Effect.fnUntraced(function* (row: Row, to: Target) {
       if (to.session !== undefined) {
         const target = yield* existing(to.session)
         if (!target) return yield* new InvalidError({ reason: `Target session ${to.session} no longer exists` })
         if (target.projectID !== row.project_id)
           return yield* new InvalidError({ reason: `Target session ${to.session} moved to another project` })
+        if (row.session_id !== null) yield* otherHelper(row.session_id, target)
         return target.id
       }
 
@@ -488,6 +802,8 @@ const layer = Layer.effect(
 
     const codeFailed = Effect.fnUntraced(function* (
       row: Row,
+      run: number,
+      dueAt: number,
       now: number,
       outcome: Extract<AutomationCode.Outcome, { ok: false }>,
       event?: AutomationEvent.Message,
@@ -496,14 +812,44 @@ const layer = Layer.effect(
       const ended = yield* Clock.currentTimeMillis
       // Preserve the diagnostic even when logs alone would fill the budget.
       const reason = outcome.output === undefined ? outcome.error : `${outcome.error}\n${outcome.output}`
-      return yield* settle(row, {
-        failures: row.failures + 1,
-        last_outcome: "failed",
-        last_output: AutomationCode.boundedOutput(reason),
-        retry_at: null,
-        ...advance(row, ended, false, event, manual),
-        time_updated: ended,
-      })
+      // A failed run happened: it keeps its number and its place in the history, like one that ran and said nothing.
+      const changed = yield* settle(
+        row,
+        {
+          run_count: run,
+          last_run_at: now,
+          last_due_at: dueAt,
+          failures: row.failures + 1,
+          last_outcome: "failed",
+          last_output: AutomationCode.boundedOutput(reason),
+          retry_at: null,
+          ...advance(row, ended, false, event, manual),
+          time_updated: ended,
+        },
+        { evenIfPaused: true },
+      )
+      if (changed) yield* recordRun(row, run, { at: now, outcome: "failed" })
+    })
+
+    /**
+     * Runs that waited for a yes when the engine stopped. Nobody said no, so what was to run once is due again, and
+     * what runs often asks at its next time.
+     */
+    const askAgain = Effect.fnUntraced(function* (which: SQL) {
+      const now = yield* Clock.currentTimeMillis
+      const waited = and(which, eq(AutomationTable.last_output, HELD))
+      yield* db
+        .update(AutomationTable)
+        .set({ last_output: ENDED, status: "active", next_due_at: now, time_updated: now })
+        .where(and(waited, eq(AutomationTable.status, "done")))
+        .run()
+        .pipe(Effect.orDie)
+      yield* db
+        .update(AutomationTable)
+        .set({ last_output: ENDED, time_updated: now })
+        .where(waited)
+        .run()
+        .pipe(Effect.orDie)
     })
 
     const runShell = Effect.fnUntraced(function* (
@@ -514,6 +860,17 @@ const layer = Layer.effect(
       manual = false,
     ) {
       const run = row.run_count + 1
+      const dueAt = manual ? now : (row.next_due_at ?? now)
+      const late = now - dueAt >= LATE_AFTER
+      // One question at a time: an earlier run still waits for a person's yes.
+      if (held.has(row.id))
+        return yield* settle(row, {
+          last_outcome: "skipped",
+          last_output: HELD,
+          retry_at: null,
+          ...advance(row, now, false, event, manual),
+          time_updated: now,
+        })
       const owner = row.session_id === null ? undefined : yield* existing(row.session_id)
       if (!owner) return yield* pauseWith(row, now, "The session that authorized this command no longer exists")
       // A workspace session's commands belong in its sandbox, which an automation here cannot reach.
@@ -524,22 +881,63 @@ const layer = Layer.effect(
       if (!(yield* fs.isDir(row.directory))) return yield* missingDirectory()
 
       const admitted = yield* Deferred.make<void, FileSystem.DirectoryNotFoundError>()
-      yield* Effect.gen(function* () {
-        const started = yield* AutomationShell.start(owner, action, row.directory).pipe(Effect.result)
-
-        // Advance on launch, so the next timer slot or event can start before this command exits.
-        yield* settle(
+      const admit = (values: Partial<Pick<Row, "last_outcome" | "last_output">> = {}) =>
+        settle(
           row,
           {
             run_count: run,
             last_run_at: now,
+            last_due_at: dueAt,
             retry_at: null,
+            ...values,
             ...advance(row, now, false, event, manual),
             time_updated: now,
           },
           { evenIfPaused: true },
+        ).pipe(
+          Effect.flatMap((changed) =>
+            changed ? recordRun(row, run, { at: now, outcome: values.last_outcome ?? "fired" }) : Effect.void,
+          ),
+          Effect.andThen(Deferred.succeed(admitted, undefined)),
         )
-        yield* Deferred.succeed(admitted, undefined)
+      const fiber = yield* Effect.gen(function* () {
+        const guard = yield* AutomationShell.guarded(owner, row.name, action, row.directory).pipe(
+          instances.provide(owner),
+          Effect.catchTag("Session.NotFoundError", () =>
+            Effect.succeed({ free: false, ask: Effect.succeed<AutomationShell.Answer>("no") }),
+          ),
+        )
+        if (!guard.free) {
+          // The schedule goes on while the question waits, however long that is.
+          yield* admit({ last_outcome: "skipped", last_output: HELD })
+          const said = yield* Effect.acquireUseRelease(
+            Effect.sync(() => held.add(row.id)),
+            () => guard.ask,
+            () => Effect.sync(() => held.delete(row.id)),
+          )
+          const left = yield* db
+            .select({ status: AutomationTable.status })
+            .from(AutomationTable)
+            .where(eq(AutomationTable.id, row.id))
+            .get()
+            .pipe(Effect.orDie)
+          // Taken away or paused since: the yes came too late.
+          if (!left || left.status === "paused") return
+          if (said === "ended") return yield* askAgain(eq(AutomationTable.id, row.id))
+          if (said === "no") {
+            yield* db
+              .update(AutomationTable)
+              .set({ last_outcome: "skipped", last_output: REFUSED, time_updated: yield* Clock.currentTimeMillis })
+              .where(eq(AutomationTable.id, row.id))
+              .run()
+              .pipe(Effect.orDie)
+            return
+          }
+        }
+        const started = yield* AutomationShell.start(owner, action, row.directory).pipe(Effect.result)
+
+        // Advance on launch, so the next timer slot or event can start before this command exits.
+        if (guard.free) yield* admit()
 
         const captured = Result.isSuccess(started) ? ShellResult.output(yield* started.success) : undefined
         const output = captured
@@ -548,12 +946,14 @@ const layer = Layer.effect(
             ? started.failure.message
             : ""
         // A late completion must not replace a newer run's result or the reason the automation paused.
+        const outcome: Outcome = captured?.exit === 0 ? (late ? "late" : "fired") : "failed"
+        const ended = yield* Clock.currentTimeMillis
         yield* db
           .update(AutomationTable)
           .set({
-            last_outcome: captured?.exit === 0 ? "fired" : "failed",
+            last_outcome: outcome,
             last_output: AutomationCode.boundedOutput(output),
-            time_updated: yield* Clock.currentTimeMillis,
+            time_updated: ended,
           })
           .where(
             and(
@@ -564,15 +964,41 @@ const layer = Layer.effect(
           )
           .run()
           .pipe(Effect.orDie)
+        yield* settleRun(row, run, outcome, ended)
       }).pipe(
         Effect.asVoid,
         (effect) => running(row.id, effect),
         inDirectory(row.directory),
+        // A stop kills the command here, after it was admitted, so the run says who ended it. A one-shot's row is
+        // already done, so the mark alone says the stop was for this run; an active row's mark is an older run's.
+        Effect.onInterrupt(() =>
+          Effect.gen(function* () {
+            const current = yield* find(row.id).pipe(
+              Effect.catchTag("Automation.NotFoundError", () => Effect.succeed(undefined)),
+            )
+            if (current?.last_outcome !== "stopped" || current.status === "active") return
+            yield* settleRun(row, run, "stopped", yield* Clock.currentTimeMillis)
+          }).pipe(Effect.catchCause(() => Effect.void)),
+        ),
         Effect.onExit((exit) => Deferred.done(admitted, exit)),
         Effect.forkIn(scope),
       )
+      yield* track(row.id, fiber)
       return yield* Deferred.await(admitted).pipe(
         Effect.catchTag("FileSystem.DirectoryNotFoundError", missingDirectory),
+        // Stopped by a person: the command is killed with the fiber, and the run says why it ended.
+        Effect.catchCauseIf(
+          (cause) => Cause.hasInterruptsOnly(cause),
+          (cause) =>
+            Effect.gen(function* () {
+              const current = yield* find(row.id).pipe(
+                Effect.catchTag("Automation.NotFoundError", () => Effect.succeed(undefined)),
+              )
+              if (current?.last_outcome !== "stopped" || current.status === "active")
+                return yield* Effect.failCause(cause)
+              return yield* settleRun(row, run, "stopped", yield* Clock.currentTimeMillis)
+            }),
+        ),
       )
     })
 
@@ -588,21 +1014,26 @@ const layer = Layer.effect(
         const complete = Effect.fnUntraced(function* (
           values: Pick<Row, "last_output"> & Partial<Pick<Row, "state" | "failures" | "last_message_id">>,
           done = false,
+          delivered?: { readonly sessionID: SessionSchema.ID; readonly messageID: SessionMessage.ID },
         ) {
           const ended = yield* Clock.currentTimeMillis
-          yield* settle(
+          const outcome: Outcome = late ? "late" : "fired"
+          const changed = yield* settle(
             row,
             {
               ...values,
               run_count: run,
               last_run_at: now,
-              last_outcome: late ? "late" : "fired",
+              last_due_at: dueAt,
+              last_outcome: outcome,
               retry_at: null,
               ...advance(row, ended, done, event, manual),
               time_updated: action.type === "code" ? ended : now,
             },
             { evenIfPaused: true },
           )
+          if (!changed) return
+          yield* recordRun(row, run, { at: now, outcome, ...delivered })
         })
 
         const admit = (
@@ -610,6 +1041,7 @@ const layer = Layer.effect(
           text: string,
           values: Parameters<typeof complete>[0],
           done = false,
+          letter?: Readonly<Record<string, unknown>>,
         ) => {
           // A code action's unsuffixed ID identifies its tool calls, not its returned prompt.
           const messageID = SessionMessage.ID.make(action.type === "code" ? `${id}_send` : id)
@@ -619,9 +1051,9 @@ const layer = Layer.effect(
               id: messageID,
               text,
               delivery: "steer",
-              metadata: { automation: { id: row.id, name: row.name, run, dueAt, late } },
+              metadata: { automation: { id: row.id, name: row.name, run, dueAt, late }, ...letter },
             },
-            complete({ ...values, last_message_id: messageID }, done),
+            complete({ ...values, last_message_id: messageID }, done, { sessionID, messageID }),
           )
         }
 
@@ -648,7 +1080,13 @@ const layer = Layer.effect(
                 time_updated: now,
               })
             }
-            return yield* admit(target, text, { last_output: deliverySummary(target, action.to.subagent) })
+            return yield* admit(
+              target,
+              text,
+              { last_output: deliverySummary(target, action.to.subagent) },
+              false,
+              yield* letterFor(row, action.to),
+            )
           }
 
           case "code": {
@@ -669,17 +1107,39 @@ const layer = Layer.effect(
                 now,
                 "The session that authorized this automation's tools runs in a workspace environment",
               )
-            const outcome = yield* running(
-              row.id,
-              AutomationCode.run(owner, action, {
-                automationID: row.id,
-                messageID: SessionMessage.ID.make(id),
-                state: row.state,
-                now,
-                runs: row.run_count,
-                ...(event && { event: AutomationEvent.input(event) }),
-              }).pipe(inDirectory(row.directory)),
+            const fiber = yield* AutomationCode.run(owner, action, {
+              automationID: row.id,
+              messageID: SessionMessage.ID.make(id),
+              state: row.state,
+              now,
+              runs: row.run_count,
+              ...(event && { event: AutomationEvent.input(event) }),
+              refuses: (now) => {
+                const then = memory.get(SAID + row.id)
+                // Made before this was kept: what its tools say today is what holds from now on.
+                return then === undefined
+                  ? Effect.as(memory.set(SAID + row.id, now), undefined)
+                  : Effect.succeed(AutomationCode.worse(then, now))
+              },
+            }).pipe(inDirectory(row.directory), Effect.forkChild)
+            yield* track(row.id, fiber)
+            const outcome = yield* Fiber.join(fiber).pipe(
+              // Stopped by a person: the program is interrupted where it runs, and the run says why it ended.
+              Effect.catchCauseIf(
+                (cause) => Cause.hasInterruptsOnly(cause),
+                (cause) =>
+                  Effect.gen(function* () {
+                    const current = yield* find(row.id).pipe(
+                      Effect.catchTag("Automation.NotFoundError", () => Effect.succeed(undefined)),
+                    )
+                    if (current?.last_outcome !== "stopped" || current.status === "active")
+                      return yield* Effect.failCause(cause)
+                    yield* stoppedRun(row, run)
+                    return undefined
+                  }),
+              ),
             )
+            if (outcome === undefined) return
             if (!outcome.ok && outcome.unavailable)
               return yield* settle(row, {
                 last_outcome: "skipped",
@@ -688,7 +1148,8 @@ const layer = Layer.effect(
                 ...advance(row, yield* Clock.currentTimeMillis, false, event, manual),
                 time_updated: now,
               })
-            if (!outcome.ok) return yield* codeFailed(row, now, outcome, event, manual)
+            if (!outcome.ok && outcome.stop) return yield* pauseWith(row, now, outcome.error)
+            if (!outcome.ok) return yield* codeFailed(row, run, dueAt, now, outcome, event, manual)
 
             const values = {
               ...(outcome.state !== undefined && { state: outcome.state }),
@@ -718,7 +1179,15 @@ const layer = Layer.effect(
               const error = sent.failure
               if (error instanceof InvalidError || error instanceof FileSystem.DirectoryNotFoundError)
                 return yield* error
-              return yield* codeFailed(row, now, { ok: false, output: outcome.output, error: error.message }, event, manual)
+              return yield* codeFailed(
+                row,
+                run,
+                dueAt,
+                now,
+                { ok: false, output: outcome.output, error: error.message },
+                event,
+                manual,
+              )
             }
             return
           }
@@ -726,9 +1195,17 @@ const layer = Layer.effect(
             return absurd<void>(action)
         }
       },
-      (effect, row, now, _event?: AutomationEvent.Message, _manual?: boolean) =>
-        effect.pipe(Effect.catchTag("Automation.InvalidError", (error) => pauseWith(row, now, error.reason))),
+      (effect, row, now, _event?: AutomationEvent.Message, _manual?: boolean) => {
+        const run = effect.pipe(
+          Effect.catchTag("Automation.InvalidError", (error) => pauseWith(row, now, error.reason)),
+        )
+        // Counted until its result is written, not only while the script runs. A shell run counts itself in runShell.
+        return row.action.type === "code" ? running(row.id, run) : run
+      },
     )
+
+    // The slot each timer waits with for memory, by its due time: that wait is ours, so it does not count as late.
+    const waited = new Map<ID, number>()
 
     /** Runs one due automation after checking leadership, expiry and whether automations are enabled. */
     const runDue = Effect.fnUntraced(function* (row: Row, now: number) {
@@ -737,7 +1214,7 @@ const layer = Layer.effect(
       // Claimed for each run, not once per tick: the lease may have passed to another process since the tick began.
       if (!(yield* lease.claim(now))) return
       // A slot that only comes up late, after the automation expired (downtime, a retry), never runs.
-      if (expired(row, now) && now - due >= LATE_AFTER) {
+      if (expired(row, now) && now - due >= LATE_AFTER && waited.get(row.id) !== due) {
         return yield* settle(row, {
           status: "done",
           next_due_at: null,
@@ -745,6 +1222,11 @@ const layer = Layer.effect(
           retry_at: null,
           time_updated: now,
         })
+      }
+      // Asked before the settings are, which would open the folder.
+      if (now - due < MemoryLevel.WAITS && (yield* MemoryLevel.full)) {
+        waited.set(row.id, due)
+        return yield* settle(row, { retry_at: now + MINUTE, time_updated: now })
       }
       if (!(yield* settings(row.directory)).enabled) {
         // Reading config boots the location, so check again in an hour rather than every tick. The row keeps its
@@ -822,15 +1304,24 @@ const layer = Layer.effect(
 
     // A crash between admission and a Session claiming the work can lose the wake. Each automation records only its
     // last admission, not earlier pending children. Inbox IDs and metadata supplied by callers are not run receipts.
-    const rewake = db
-      .selectDistinct({ sessionID: SessionInboxTable.session_id })
-      .from(AutomationTable)
-      .innerJoin(SessionInboxTable, eq(SessionInboxTable.id, AutomationTable.last_message_id))
-      .all()
-      .pipe(
-        Effect.orDie,
-        Effect.flatMap((rows) => Effect.forEach(rows, (row) => execution.wake(row.sessionID), { discard: true })),
+    // Such a wake is minutes old and its Session claimed nothing. An older prompt, or one behind a turn that was cut
+    // off, waits for its person: a start wakes no old chat.
+    const rewake = Effect.gen(function* () {
+      const now = yield* Clock.currentTimeMillis
+      const rows = yield* db
+        .selectDistinct({ sessionID: SessionInboxTable.session_id, admitted: SessionInboxTable.time_created })
+        .from(AutomationTable)
+        .innerJoin(SessionInboxTable, eq(SessionInboxTable.id, AutomationTable.last_message_id))
+        .innerJoin(SessionTable, eq(SessionTable.id, SessionInboxTable.session_id))
+        .where(isNull(SessionTable.time_suspended))
+        .all()
+        .pipe(Effect.orDie)
+      yield* Effect.forEach(
+        new Set(rows.filter((row) => SessionRecent.isRecent(row.admitted, now)).map((row) => row.sessionID)),
+        (id) => execution.wake(id),
+        { discard: true },
       )
+    })
 
     const hasActiveRows = (timersOnly = false) =>
       db
@@ -848,6 +1339,7 @@ const layer = Layer.effect(
 
     const ownerID = randomUUID()
     // Claim once on startup even with nothing active: a finished automation may have left a prompt pending.
+    let asked = false
     let leadership: "unchecked" | "leader" | "follower" = "unchecked"
 
     const lease = yield* LeaderLease.make({ key: LEADER_KEY, owner: ownerID, ttl: LEADER_TTL })
@@ -876,7 +1368,7 @@ const layer = Layer.effect(
         return yield* new InvalidError({
           reason: "The session that authorized this watch moved or was deleted",
         })
-      const action = "opencode_watch_mcp_event"
+      const action = "openrho_watch_mcp_event"
       yield* Effect.gen(function* () {
         yield* Plugin.awaitActivation
         const agents = yield* Agent.Service
@@ -1058,6 +1550,9 @@ const layer = Layer.effect(
       }
       if (leadership !== "leader") {
         leadership = "leader"
+        // Once: later on, a run that waits here is waiting for real.
+        if (!asked) yield* askAgain(isNotNull(AutomationTable.id))
+        asked = true
         yield* rewake.pipe(Effect.catchCause((cause) => Effect.logError("automation rewake failed", { cause })))
       }
       if (!active) {
@@ -1147,6 +1642,7 @@ const layer = Layer.effect(
 
     /** Resolves a prompt target or authorizes an unattended action. */
     const resolveAction = Effect.fnUntraced(function* (
+      id: ID,
       input: CreateInput,
       owner: SessionSchema.Info | undefined,
       trigger: Trigger,
@@ -1161,8 +1657,21 @@ const layer = Layer.effect(
           if (to === undefined)
             return yield* new InvalidError({ reason: "A prompt action needs `to` when there is no session" })
           // Another project's Session is out of reach, as it is for the automation tools.
-          if (to.session !== undefined && (yield* sessions.get(to.session)).projectID !== projectID)
+          const target = to.session === undefined ? undefined : yield* sessions.get(to.session)
+          if (target !== undefined && target.projectID !== projectID)
             return yield* new InvalidError({ reason: `Session ${to.session} is in another project` })
+          if (target !== undefined && owner !== undefined) yield* otherHelper(owner.id, target)
+          if (to.session !== undefined && owner !== undefined && invocation && to.session !== owner.id)
+            yield* Effect.gen(function* () {
+              yield* Plugin.awaitActivation
+              yield* SessionLetter.allowed(yield* Permission.Service, invocation, to.session!, {
+                chat: target?.title ?? to.session!,
+                message: action.prompt,
+              })
+            }).pipe(
+              inDirectory(directory),
+              Effect.catchTag("SessionLetter.RefusedError", (error) => new InvalidError({ reason: error.message })),
+            )
           if (to.subagent !== undefined) {
             // The child of each run hangs off the creating Session.
             if (owner === undefined)
@@ -1183,10 +1692,11 @@ const layer = Layer.effect(
           // Tool permissions are asked in, and checked against, the creating Session.
           if (owner === undefined) return yield* new InvalidError({ reason: "A code action needs a session" })
           const code = { type: "code" as const, code: action.code, args: action.args }
-          yield* AutomationCode.authorize(owner, input.name, trigger, code, invocation).pipe(
+          const said = yield* AutomationCode.authorize(owner, input.name, trigger, code, invocation).pipe(
             inDirectory(directory),
             Effect.mapError((error) => (typeof error === "string" ? new InvalidError({ reason: error }) : error)),
           )
+          yield* memory.set(SAID + id, said)
           return code
         }
         default:
@@ -1194,6 +1704,34 @@ const layer = Layer.effect(
       }
     })
 
+    const carry = Effect.fnUntraced(function* (which: SQL | undefined) {
+      const rows = yield* db
+        .select()
+        .from(AutomationTable)
+        .where(which)
+        .orderBy(asc(AutomationTable.time_created), asc(AutomationTable.id))
+        .all()
+        .pipe(Effect.orDie)
+      const runs = yield* db
+        .select()
+        .from(AutomationRunTable)
+        .where(
+          inArray(
+            AutomationRunTable.automation_id,
+            rows.map((row) => row.id),
+          ),
+        )
+        .orderBy(asc(AutomationRunTable.automation_id), asc(AutomationRunTable.run))
+        .all()
+        .pipe(Effect.orDie)
+      return {
+        automations: rows.map(({ project_id: _, away, ...row }) => ({
+          ...row, // A run that ended while it was held has the last word.
+          status: away && row.status === "paused" ? away.was : row.status,
+        })),
+        runs,
+      }
+    })
     return Service.of({
       create: Effect.fn("Automation.create")(function* (input, invocation) {
         const owner = input.sessionID === undefined ? undefined : yield* sessions.get(input.sessionID)
@@ -1228,7 +1766,7 @@ const layer = Layer.effect(
             const permission = yield* Permission.Service
             yield* permission.assert({
               ...invocation,
-              action: "opencode_watch_mcp_event",
+              action: "openrho_watch_mcp_event",
               resources: [trigger.server],
               metadata: { automation: input.name, trigger },
             })
@@ -1254,14 +1792,15 @@ const layer = Layer.effect(
             reason: "The automation expires before it first runs",
           })
         const projectID = owner?.projectID ?? (yield* projects.resolve(AbsolutePath.make(directory))).id
-        const action = yield* resolveAction(input, owner, first.trigger, directory, projectID, invocation).pipe(
+        const id = ID.create()
+        const action = yield* resolveAction(id, input, owner, first.trigger, directory, projectID, invocation).pipe(
           Effect.catchTag("FileSystem.DirectoryNotFoundError", missingDirectory),
         )
 
         const row = yield* db
           .insert(AutomationTable)
           .values({
-            id: ID.create(),
+            id,
             project_id: projectID,
             session_id: owner?.id ?? null,
             directory,
@@ -1295,6 +1834,7 @@ const layer = Layer.effect(
           directory === undefined
             ? undefined
             : (yield* projects.resolve(AbsolutePath.make(directory), { persist: false })).id
+        const before = new Set(inflight.keys())
         const rows = yield* db
           .select()
           .from(AutomationTable)
@@ -1314,10 +1854,17 @@ const layer = Layer.effect(
         const shown = new Set(
           yield* Effect.filter(new Set(matching.map((row) => row.directory)), (item) => visible(item)),
         )
-        return matching.filter((row) => shown.has(row.directory)).map(info)
+        return matching
+          .filter((row) => shown.has(row.directory))
+          .map((row) => toInfo(row, before.has(row.id) || inflight.has(row.id)))
       }),
       get: Effect.fn("Automation.get")(function* (id, options) {
-        return info(yield* findVisible(id, options?.projectID))
+        yield* findVisible(id, options?.projectID)
+        // A run writes its result before it stops being counted: one counted before this read is told as running, so
+        // "not running" never comes with the row from before the result.
+        const before = inflight.has(id)
+        const row = yield* find(id)
+        return toInfo(row, before || inflight.has(id))
       }),
       pause: Effect.fn("Automation.pause")(function* (id) {
         const row = yield* findVisible(id)
@@ -1331,9 +1878,120 @@ const layer = Layer.effect(
         if (row.trigger.type === "event") yield* FiberMap.remove(watches, id)
         return info(yield* find(id))
       }),
+      stop: Effect.fn("Automation.stop")(function* (id) {
+        const row = yield* findVisible(id)
+        const now = yield* Clock.currentTimeMillis
+        // A finished run's fiber stays in the set until the next one is tracked: it is not work to stop.
+        const running = [...(fibers.get(id) ?? [])].filter((fiber) => fiber.pollUnsafe() === undefined)
+        fibers.delete(id)
+        // A prompt it admitted that nobody has read is still its run to stop.
+        const waiting = row.last_message_id !== null && (yield* pending(row.last_message_id))
+        // Paused first, and marked stopped before the kill: a run that loses its fiber reads that mark and says so.
+        yield* db
+          .update(AutomationTable)
+          .set({
+            status: "paused",
+            retry_at: null,
+            ...((running.length > 0 || waiting) && { last_outcome: "stopped", last_output: STOPPED }),
+            time_updated: now,
+          })
+          .where(and(eq(AutomationTable.id, id), ne(AutomationTable.status, "done")))
+          .run()
+          .pipe(Effect.orDie)
+        // A one-shot is done as soon as its run starts, and that run is still this person's to stop. A finished run
+        // leaves nothing to stop, so what it said stays.
+        if (running.length > 0 || waiting)
+          yield* db
+            .update(AutomationTable)
+            .set({ last_outcome: "stopped", last_output: STOPPED, time_updated: now })
+            .where(and(eq(AutomationTable.id, id), eq(AutomationTable.status, "done")))
+            .run()
+            .pipe(Effect.orDie)
+        if (row.trigger.type === "event") yield* FiberMap.remove(watches, id)
+        if (running.length > 0) yield* Fiber.interruptAll(running)
+        // Taken back before anything read them: those runs spent nothing, and will never have an answer to count.
+        const cancelled = yield* cancelAdmitted(row)
+        if (cancelled.length > 0)
+          yield* Effect.forEach(
+            cancelled,
+            (run) =>
+              Effect.gen(function* () {
+                // A run the row counted but the table lost still gets its place in the history.
+                yield* recordRun(row, run, { at: row.last_run_at ?? now, outcome: "stopped" })
+                yield* settleRun(row, run, "stopped", now, { spentNothing: true })
+              }),
+            { discard: true },
+          )
+        return info(yield* find(id))
+      }),
+      runHistory: Effect.fn("Automation.runHistory")(function* (id, options) {
+        const row = yield* findVisible(id)
+        const limit = Math.min(Math.max(options?.limit ?? 50, 1), 200)
+        // Read the answers nobody has read yet: one a restart left behind, or one that just finished.
+        const open = yield* db
+          .select()
+          .from(AutomationRunTable)
+          .where(and(eq(AutomationRunTable.automation_id, id), eq(AutomationRunTable.usage_known, false)))
+          .orderBy(desc(AutomationRunTable.run))
+          .limit(UNREAD_RUNS)
+          .all()
+          .pipe(Effect.orDie)
+        yield* Effect.forEach(open, (run) => fillRun(row, run), { discard: true, concurrency: 4 })
+        const rows = yield* db
+          .select()
+          .from(AutomationRunTable)
+          .where(eq(AutomationRunTable.automation_id, id))
+          .orderBy(desc(AutomationRunTable.run))
+          .limit(limit)
+          .all()
+          .pipe(Effect.orDie)
+        // Added up in the database: the page asks every few seconds, and a job on a minute has runs by the thousand.
+        const sums = yield* db
+          .select({
+            count: sql<number>`count(*)`,
+            first: min(AutomationRunTable.run),
+            unknown: sql<number>`count(*) filter (where ${AutomationRunTable.usage_known} = 0)`,
+            input: sql<number>`coalesce(sum(${AutomationRunTable.tokens_input}), 0)`,
+            output: sql<number>`coalesce(sum(${AutomationRunTable.tokens_output}), 0)`,
+            reasoning: sql<number>`coalesce(sum(${AutomationRunTable.tokens_reasoning}), 0)`,
+            cacheRead: sql<number>`coalesce(sum(${AutomationRunTable.tokens_cache_read}), 0)`,
+            cacheWrite: sql<number>`coalesce(sum(${AutomationRunTable.tokens_cache_write}), 0)`,
+            cost: sql<number>`coalesce(sum(${AutomationRunTable.cost}), 0)`,
+          })
+          .from(AutomationRunTable)
+          .where(eq(AutomationRunTable.automation_id, id))
+          .get()
+          .pipe(Effect.orDie)
+        const count = sums?.count ?? 0
+        // Runs the row counted but the table does not keep. Below the first kept run they came before costs were
+        // kept; above it a run was lost after it was counted, so its spend is unknown.
+        const missing = Math.max(0, row.run_count - count)
+        const earlier = sums?.first == null ? missing : Math.min(missing, sums.first - 1)
+        const unknown = (sums?.unknown ?? 0) + missing - earlier
+        // Absent while one run's usage is not known, and when every run came before costs were kept: neither is "spent
+        // nothing". A job that has not run yet has spent nothing.
+        const total =
+          sums && unknown === 0 && (count > 0 || earlier === 0)
+            ? {
+                tokens: {
+                  input: sums.input,
+                  output: sums.output,
+                  reasoning: sums.reasoning,
+                  cache: { read: sums.cacheRead, write: sums.cacheWrite },
+                },
+                cost: Money.USD.make(sums.cost),
+              }
+            : undefined
+        return {
+          runs: rows.map(toRun),
+          ...(total && { total }),
+          unknown,
+          earlier,
+        } satisfies Runs
+      }),
       resume: Effect.fn("Automation.resume")(function* (id) {
         const row = yield* findVisible(id)
-        if (row.status !== "paused") return info(row)
+        if (row.status !== "paused" || row.away !== null) return info(row)
         const now = yield* Clock.currentTimeMillis
         // An `at` that fell due while paused runs once, late, unless it has expired; a repeating automation resumes at
         // its next slot.
@@ -1357,6 +2015,7 @@ const layer = Layer.effect(
       }),
       runNow: Effect.fn("Automation.runNow")(function* (id) {
         const row = yield* findVisible(id)
+        if (row.away !== null) return yield* new InvalidError({ reason: AWAY })
         if (row.status !== "active")
           return yield* new InvalidError({ reason: "Resume the automation before running it" })
         // An event watch's action expects the event that triggered it.
@@ -1378,9 +2037,82 @@ const layer = Layer.effect(
         )
         return info(yield* find(id))
       }),
+      hold: Effect.fn("Automation.hold")(function* (sessionIDs, move) {
+        const mine = inArray(AutomationTable.session_id, [...sessionIDs])
+        yield* db
+          .update(AutomationTable)
+          .set({
+            // The status it had, read by the statement that takes it, so a run that ends now is not lost.
+            away: sql`json_object('move', ${move}, 'was', ${AutomationTable.status})`,
+            status: sql`case when ${AutomationTable.status} = 'active' then 'paused' else ${AutomationTable.status} end`,
+          })
+          .where(and(mine, isNull(AutomationTable.away)))
+          .run()
+          .pipe(Effect.orDie)
+        const carried = yield* carry(and(mine, sql`json_extract(${AutomationTable.away}, '$.move') = ${move}`))
+        const ids = carried.automations.map((item) => item.id)
+        yield* Effect.forEach(ids, (id) => FiberMap.remove(watches, id), { discard: true })
+        // Running, or waiting for a person's yes.
+        return { carried, busy: ids.filter((id) => inflight.has(id) || held.has(id)) }
+      }),
+      carried: Effect.fn("Automation.carried")((sessionIDs) =>
+        carry(inArray(AutomationTable.session_id, [...sessionIDs])),
+      ),
+      place: Effect.fn("Automation.place")(function* (carried, to) {
+        const ids = carried.automations.map((item) => item.id)
+        const unknown = carried.runs.some((run) => !ids.includes(run.automation_id))
+        if (unknown) return yield* new InvalidError({ reason: "A run came without its automation" })
+        yield* db
+          .transaction((tx) =>
+            Effect.gen(function* () {
+              const here = yield* tx.select().from(AutomationTable).where(inArray(AutomationTable.id, ids)).all()
+              if (here.some((row) => row.away?.move !== to.move))
+                return yield* new InvalidError({ reason: "An automation with this name tag is already at work here" })
+              // Those that arrive, and those deleted where they were: both leave their old rows.
+              const old = (yield* tx
+                .select({ id: AutomationTable.id })
+                .from(AutomationTable)
+                .where(sql`json_extract(${AutomationTable.away}, '$.move') = ${to.move}`)
+                .all()).map((row) => row.id)
+              yield* tx.delete(AutomationRunTable).where(inArray(AutomationRunTable.automation_id, old)).run()
+              yield* tx.delete(AutomationTable).where(inArray(AutomationTable.id, old)).run()
+              for (const item of carried.automations)
+                yield* tx
+                  .insert(AutomationTable)
+                  .values({
+                    ...item,
+                    project_id: to.projectID,
+                    directory: to.directory(item.directory),
+                    status: item.status === "active" ? "paused" : item.status,
+                    away: { move: to.move, was: item.status },
+                  })
+                  .run()
+              for (const run of carried.runs) yield* tx.insert(AutomationRunTable).values(run).run()
+            }),
+          )
+          .pipe(Effect.catchIf((error) => !(error instanceof InvalidError), Effect.die))
+      }),
+      release: Effect.fn("Automation.release")(function* (move) {
+        yield* db
+          .update(AutomationTable)
+          .set({
+            // A run that ended while it was held has the last word.
+            status: sql`case when ${AutomationTable.status} = 'paused' then json_extract(${AutomationTable.away}, '$.was') else ${AutomationTable.status} end`,
+            away: null,
+          })
+          .where(sql`json_extract(${AutomationTable.away}, '$.move') = ${move}`)
+          .run()
+          .pipe(Effect.orDie)
+        yield* doorbell.open
+      }),
       remove: Effect.fn("Automation.remove")(function* (id) {
-        yield* findVisible(id)
+        const row = yield* findVisible(id)
+        if (row.away !== null) return yield* new InvalidError({ reason: AWAY })
+        yield* db.delete(AutomationRunTable).where(eq(AutomationRunTable.automation_id, id)).run().pipe(Effect.orDie)
         yield* db.delete(AutomationTable).where(eq(AutomationTable.id, id)).run().pipe(Effect.orDie)
+        // Its fibers have nothing left to write to, so the map would only keep them for good.
+        yield* Effect.sync(() => fibers.delete(id))
+        yield* memory.remove(SAID + id)
         yield* FiberMap.remove(watches, id)
       }),
       enabled: (directory) => settings(directory).pipe(Effect.map((value) => value.enabled)),
@@ -1403,5 +2135,7 @@ export const node: LayerNode.Provider<Service, never, typeof Node.tags.values.gl
     Project.node,
     LocationServiceMap.node,
     Instance.node,
+    GuardMemory.node,
+    Guard.node,
   ],
 })

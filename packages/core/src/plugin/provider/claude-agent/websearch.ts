@@ -1,6 +1,6 @@
 export * as ClaudeWebSearchProvider from "./websearch.js"
 
-import type { Context } from "@opencode/plugin/effect/plugin"
+import type { Context } from "@openrho/plugin/effect/plugin"
 import { Effect, Option, Stream } from "effect"
 import { ClaudeAccounts } from "./claude/accounts.js"
 import type { ClaudeIO } from "./claude/io.js"
@@ -14,7 +14,12 @@ export const register = Effect.fn("ClaudeWebSearchProvider.register")(function* 
 
   yield* ctx.websearch.transform((editor) => {
     if (!state.connected) return
-    editor.add({ id: ClaudeProvider.ID, name: "Claude Agent", execute: (input) => search(ctx, io, input.query) })
+    editor.add({
+      id: ClaudeProvider.ID,
+      name: "Claude Agent",
+      named: true,
+      execute: (input) => search(ctx, io, input.query),
+    })
   })
 
   yield* ctx.event.subscribe({ types: ["credential.switched"] }).pipe(

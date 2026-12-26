@@ -1,17 +1,25 @@
-// `opencode://` links opened with the desktop app:
+// `openrho://` links, and ones under the older name as before, opened with the desktop app:
 // - `open-project?directory=<folder>` opens the folder as a project on the app's own server, in a new session.
 // - `new-session?directory=<folder>&prompt=<text>` does the same with the prompt typed in, not sent.
+// - `new-session?prompt=<text>` is how a web page hands over its words: a new chat in the folder used last, with the
+//   words typed in, not sent.
 // - `session/<id>` opens the session from the app's own server, else the first other server that has it.
+// - `rho-menu://call` calls Rho, as the side bar's phone button does. No link from outside has this name: the desktop
+//   app makes it from its own `--call` flag, which the orb's menu starts it with.
 // Folder links show their folder and open once the user accepts, one at a time in the order they came.
 // A link ready to open before the app can open it (one that started the app) waits until it can.
 
+import { oldLinkProtocol } from "./legacy-name"
+
 export type FolderDeepLink =
   | { readonly type: "open-project"; readonly directory: string }
-  | { readonly type: "new-session"; readonly directory: string; readonly prompt: string | undefined }
+  | { readonly type: "new-session"; readonly directory?: string; readonly prompt: string | undefined }
 
 export type SessionDeepLink = { readonly type: "session"; readonly sessionID: string }
 
-export type DeepLink = FolderDeepLink | SessionDeepLink
+export type CallDeepLink = { readonly type: "call" }
+
+export type DeepLink = FolderDeepLink | SessionDeepLink | CallDeepLink
 
 type DeepLinkConfirm =
   | { readonly status: "idle"; readonly attempt: number }
@@ -53,8 +61,9 @@ export function transitionDeepLinks(state: DeepLinkState, event: DeepLinkEvent):
 
     if (links.length === 0) return { state, effects: [] }
 
-    const folders = links.filter((link): link is FolderDeepLink => link.type !== "session")
-    const sessions = links.filter((link): link is SessionDeepLink => link.type === "session")
+    const folders = links.filter((link): link is FolderDeepLink => link.type !== "session" && link.type !== "call")
+    // These show nothing to accept: they open as soon as the app can.
+    const direct = links.filter((link) => link.type === "session" || link.type === "call")
 
     const next =
       folders.length === 0
@@ -66,13 +75,13 @@ export function transitionDeepLinks(state: DeepLinkState, event: DeepLinkEvent):
             }
           : ask(state, state.confirm.attempt, folders)
 
-    if (sessions.length === 0) return next
+    if (direct.length === 0) return next
 
     if (next.state.server.status === "ready") {
-      return { state: next.state, effects: [...next.effects, ...sessions.map(open)] }
+      return { state: next.state, effects: [...next.effects, ...direct.map(open)] }
     }
 
-    const server = { status: "waiting" as const, accepted: [...next.state.server.accepted, ...sessions] }
+    const server = { status: "waiting" as const, accepted: [...next.state.server.accepted, ...direct] }
 
     return { state: { ...next.state, server }, effects: next.effects }
   }
@@ -104,14 +113,34 @@ export function transitionDeepLinks(state: DeepLinkState, event: DeepLinkEvent):
   return { state: { ...state, server: WAITING }, effects: [] }
 }
 
+const SCHEMES = ["openrho:", oldLinkProtocol]
+
+/** What a page may hand over at most. */
+const WORDS = 4_000
+
+// Whatever a person would not see in the box: control characters, marks that turn text around, and letters without a
+// shape, which could say something to the model behind the person's back.
+const UNSEEN = /[^\P{C}\n\t\u200c\u200d]/gu
+
+const words = (text: string) =>
+  Array.from(text.replace(/\r\n?/g, "\n").replace(UNSEEN, "")).slice(0, WORDS).join("").trim()
+
 export function parseDeepLink(value: string): DeepLink | undefined {
   if (!URL.canParse(value)) return
   const url = new URL(value)
 
-  if (url.protocol !== "opencode:") return
+  if (url.protocol === "rho-menu:") return url.hostname === "call" ? { type: "call" } : undefined
+
+  if (!SCHEMES.includes(url.protocol)) return
 
   if (url.hostname === "session") return parseSessionLink(url)
   const directory = url.searchParams.get("directory")
+
+  if (directory === null && url.hostname === "new-session") {
+    const prompt = words(url.searchParams.get("prompt") ?? "")
+
+    return prompt ? { type: "new-session", prompt } : undefined
+  }
 
   if (!directory || !isLocalDirectory(directory)) return
 

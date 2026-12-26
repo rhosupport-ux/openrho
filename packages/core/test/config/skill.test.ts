@@ -2,23 +2,24 @@ import fs from "fs/promises"
 import path from "path"
 import { describe, expect, test } from "bun:test"
 import { Deferred, Effect, Fiber, Layer, Schema, Stream } from "effect"
-import { Config } from "@opencode/core/config"
-import { Directory, Document, type Entry, Event, Info } from "@opencode/schema/config"
-import { ConfigSkillPlugin } from "@opencode/core/config/plugin/skill"
-import { SkillFile } from "@opencode/core/config/plugin/skill-file"
-import { SkillScan } from "@opencode/core/config/plugin/skill-scan"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { Watcher } from "@opencode/core/filesystem/watcher"
-import { Bus } from "@opencode/core/bus"
-import { Credential } from "@opencode/core/credential"
-import { FSUtil } from "@opencode/util/fs-util"
-import { Global } from "@opencode/util/global"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { Location } from "@opencode/core/location"
-import { AbsolutePath } from "@opencode/core/schema"
-import { Skill } from "@opencode/core/skill"
-import { SkillDiscovery } from "@opencode/core/skill/discovery"
-import { WellKnown } from "@opencode/core/wellknown"
+import { Config } from "@openrho/core/config"
+import { Directory, Document, type Entry, Event, Info } from "@openrho/schema/config"
+import { ConfigSkillPlugin } from "@openrho/core/config/plugin/skill"
+import { SkillFile } from "@openrho/core/config/plugin/skill-file"
+import { SkillScan } from "@openrho/core/config/plugin/skill-scan"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { Watcher } from "@openrho/core/filesystem/watcher"
+import { Bus } from "@openrho/core/bus"
+import { Credential } from "@openrho/core/credential"
+import { FSUtil } from "@openrho/util/fs-util"
+import { oldAutoinvoke } from "@openrho/util/legacy-name"
+import { Global } from "@openrho/util/global"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { Location } from "@openrho/core/location"
+import { AbsolutePath } from "@openrho/core/schema"
+import { Skill } from "@openrho/core/skill"
+import { SkillDiscovery } from "@openrho/core/skill/discovery"
+import { WellKnown } from "@openrho/core/wellknown"
 import { emptyCredentialNode, emptyWellknownNode } from "../fixture/config-nodes"
 import { advance, drain } from "../lib/clock"
 import { tmpdir } from "../fixture/tmpdir"
@@ -129,9 +130,17 @@ describe("SkillFile.parse", () => {
     expect(parse("disable-model-invocation: yes")).toMatchObject({ skill: { autoinvoke: false } })
     expect(parse("disable-model-invocation: false")).not.toMatchObject({ skill: { autoinvoke: expect.anything() } })
     expect(parse("disable-model-invocation: maybe")).not.toMatchObject({ skill: { autoinvoke: expect.anything() } })
-    expect(parse("disable-model-invocation: true\nmetadata:\n  opencode/autoinvoke: true")).toMatchObject({
+    expect(parse("disable-model-invocation: true\nmetadata:\n  openrho/autoinvoke: true")).toMatchObject({
       skill: { autoinvoke: true },
     })
+    // A skill written for an earlier release.
+    expect(parse(`metadata:\n  ${oldAutoinvoke}: false`)).toMatchObject({ skill: { autoinvoke: false } })
+  })
+
+  test("reads the voice a skill names", () => {
+    expect(
+      SkillFile.parse("/repo/skills", "/repo/skills/deploy/SKILL.md", "---\nvoice: rho-june\n---\n# deploy"),
+    ).toMatchObject({ skill: { voice: "rho-june" } })
   })
 
   test("parses root and nested skill ids and metadata flags", () => {
@@ -144,7 +153,7 @@ describe("SkillFile.parse", () => {
 name: Manual
 description: Manual only
 metadata:
-  opencode/autoinvoke: false
+  openrho/autoinvoke: false
 ---
 # manual`,
       ),
@@ -180,14 +189,14 @@ describe("ConfigSkillPlugin.Plugin", () => {
         Effect.gen(function* () {
           const claude = path.join(tmp.path, "claude")
           const agents = path.join(tmp.path, "agents")
-          const opencode = path.join(tmp.path, "opencode")
+          const openrho = path.join(tmp.path, "openrho")
           const home = path.join(tmp.path, "home")
           const directory = path.join(tmp.path, "project")
           const expected = [
             path.join(claude, "skills"),
             path.join(agents, "skills"),
-            path.join(opencode, "skill"),
-            path.join(opencode, "skills"),
+            path.join(openrho, "skill"),
+            path.join(openrho, "skills"),
             path.join(home, "shared"),
             path.join(directory, "relative"),
           ]
@@ -195,7 +204,7 @@ describe("ConfigSkillPlugin.Plugin", () => {
 
           yield* startEntries(
             [
-              new Directory({ type: "directory", path: AbsolutePath.make(opencode) }),
+              new Directory({ type: "directory", path: AbsolutePath.make(openrho) }),
               new Document({ type: "document", info: decode({ skills: ["~/shared", "./relative"] }) }),
             ],
             directory,
@@ -397,40 +406,133 @@ describe("ConfigSkillPlugin.Plugin", () => {
             { path: first, type: "directory", ignore: SkillScan.ignore.toSorted() },
             { path: source, type: "file" },
             { path: second, type: "directory", ignore: SkillScan.ignore.toSorted() },
-            { path: source, type: "file" },
           ])
         }),
       ),
     ),
   )
 
-  it.live("follows missing source directories as their parents appear", () =>
+  it.live(
+    "follows missing source directories as their parents appear",
+    () =>
+      Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
+        Effect.flatMap((tmp) =>
+          Effect.gen(function* () {
+            const source = path.join(tmp.path, "generated", "skills")
+            const skill = yield* start([source], tmp.path)
+            const watcher = yield* Watcher.Test
+            expect(yield* skill.list()).toEqual([])
+            expect(yield* watcher.subscriptions()).toEqual([{ path: path.join(tmp.path, "generated"), type: "file" }])
+
+            yield* Effect.promise(() => fs.mkdir(path.join(tmp.path, "generated")))
+            yield* watcher.emit({ type: "create", path: path.join(tmp.path, "generated") })
+            while ((yield* watcher.subscriptions()).at(-1)?.path !== source) yield* Effect.sleep("10 millis")
+            yield* Effect.promise(async () => {
+              await fs.mkdir(path.join(source, "deploy"), { recursive: true })
+              await write(source, "deploy", "Deploy")
+            })
+            // The new watch is listed once its native subscription starts, a moment before its stream listens, so an event
+            // emitted in between is dropped. The rescan that adds the watch can also find the directory and load the skill
+            // by itself, before emitAndWait would subscribe. Wait for the skill, emitting again while it is missing.
+            const deadline = Date.now() + 10_000
+            while (!(yield* skill.list()).some((item) => item.id === Skill.ID.make("deploy"))) {
+              if (Date.now() > deadline) return yield* Effect.die(new Error("the deploy skill was never loaded"))
+              yield* watcher.emit({ type: "create", path: source })
+              // Longer than a burst's quiet, or these events would be gathered into one that never ends.
+              yield* Effect.sleep("1500 millis")
+            }
+            expect((yield* skill.list()).map((item) => item.id)).toEqual([Skill.ID.make("deploy")])
+          }),
+        ),
+      ),
+    15_000,
+  )
+
+  // A person's sync, pull or installer rewrites hundreds of files at once, some of them all day long.
+  it.live(
+    "keeps its watches and reloads once while hundreds of skill files are rewritten",
+    () =>
+      Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
+        Effect.flatMap((tmp) =>
+          Effect.gen(function* () {
+            const own = path.join(tmp.path, "own")
+            const claude = path.join(tmp.path, ".claude")
+            const names = Array.from({ length: 200 }, (_, index) => `skill-${index}`)
+            const roots = [own, path.join(claude, "skills")]
+            const rewrite = (description: string) =>
+              Promise.all(
+                roots.flatMap((root) =>
+                  names.map(async (name) => {
+                    await fs.mkdir(path.join(root, name), { recursive: true })
+                    await write(root, name, description)
+                  }),
+                ),
+              )
+            yield* Effect.promise(() => rewrite("First"))
+            const skill = yield* startEntries(
+              [new Document({ type: "document", info: decode({ skills: [own] }) })],
+              tmp.path,
+              tmp.path,
+              emptyDiscovery,
+              { claude: [AbsolutePath.make(claude)], agents: [] },
+            )
+            const watcher = yield* Watcher.Test
+            const bus = yield* Bus.Service
+            const subscriptions = yield* watcher.subscriptions()
+            let reloads = 0
+            yield* bus.subscribe(Skill.Event.Updated).pipe(
+              Stream.runForEach(() => Effect.sync(() => void reloads++)),
+              Effect.forkScoped,
+            )
+            yield* Effect.yieldNow
+            const announce = Effect.forEach(names, (name) =>
+              Effect.forEach(roots, (root) =>
+                watcher.emit({ type: "update", path: path.join(root, name, "SKILL.md") }),
+              ).pipe(Effect.andThen(Effect.sleep("2 millis"))),
+            )
+
+            yield* Effect.promise(() => rewrite("Second"))
+            yield* announce
+            yield* Effect.sleep("2 seconds")
+            expect((yield* skill.list()).every((item) => item.description === "Second")).toBe(true)
+            expect(yield* watcher.subscriptions()).toEqual(subscriptions)
+            // One for each of the two plugins.
+            expect(reloads).toBeLessThanOrEqual(2)
+
+            // The same files written again hold nothing new, so nobody is told to load anything.
+            reloads = 0
+            yield* Effect.promise(() => rewrite("Second"))
+            yield* announce
+            yield* Effect.sleep("2 seconds")
+            expect(reloads).toBe(0)
+            expect(yield* watcher.subscriptions()).toEqual(subscriptions)
+          }),
+        ),
+      ),
+    20_000,
+  )
+
+  it.live("watches a skills folder again after it was replaced", () =>
     Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
       Effect.flatMap((tmp) =>
         Effect.gen(function* () {
-          const source = path.join(tmp.path, "generated", "skills")
-          const skill = yield* start([source], tmp.path)
-          const watcher = yield* Watcher.Test
-          expect(yield* skill.list()).toEqual([])
-          expect(yield* watcher.subscriptions()).toEqual([{ path: path.join(tmp.path, "generated"), type: "file" }])
-
-          yield* Effect.promise(() => fs.mkdir(path.join(tmp.path, "generated")))
-          yield* watcher.emit({ type: "create", path: path.join(tmp.path, "generated") })
-          while ((yield* watcher.subscriptions()).at(-1)?.path !== source) yield* Effect.sleep("10 millis")
+          const source = path.join(tmp.path, "skills")
           yield* Effect.promise(async () => {
             await fs.mkdir(path.join(source, "deploy"), { recursive: true })
-            await write(source, "deploy", "Deploy")
+            await write(source, "deploy", "First")
           })
-          // The new watch is listed once its native subscription starts, a moment before its stream listens, so an event
-          // emitted in between is dropped. The rescan that adds the watch can also find the directory and load the skill
-          // by itself, before emitAndWait would subscribe. Wait for the skill, emitting again while it is missing.
-          const deadline = Date.now() + 10_000
-          while (!(yield* skill.list()).some((item) => item.id === Skill.ID.make("deploy"))) {
-            if (Date.now() > deadline) return yield* Effect.die(new Error("the deploy skill was never loaded"))
-            yield* watcher.emit({ type: "create", path: source })
-            yield* Effect.sleep("200 millis")
-          }
-          expect((yield* skill.list()).map((item) => item.id)).toEqual([Skill.ID.make("deploy")])
+          const skill = yield* start([source], tmp.path)
+          const watcher = yield* Watcher.Test
+          const before = (yield* watcher.subscriptions()).length
+          yield* Effect.promise(async () => {
+            await fs.rm(source, { recursive: true })
+            await fs.mkdir(path.join(source, "deploy"), { recursive: true })
+            await write(source, "deploy", "Second")
+          })
+          yield* emitAndWait({ type: "delete", path: source })
+          expect((yield* skill.list()).map((item) => item.description)).toEqual(["Second"])
+          // The old watch was on the folder that is gone.
+          expect((yield* watcher.subscriptions()).length).toBe(before + 1)
         }),
       ),
     ),
@@ -578,7 +680,7 @@ describe("ConfigSkillPlugin.Plugin", () => {
           )
           yield* Effect.yieldNow
 
-          yield* configTest.emitChange({ type: "update", path: path.join(tmp.path, "opencode.json") })
+          yield* configTest.emitChange({ type: "update", path: path.join(tmp.path, "openrho.json") })
           yield* configTest.emitChange({ type: "create", path: path.join(tmp.path, "commands", "review.md") })
           yield* configTest.emitChange({ type: "create", path: path.join(tmp.path, "agents", "reviewer.md") })
           yield* drain

@@ -6,13 +6,33 @@ export type ServerInfo = {
   hostname?: string | undefined
   urls: Array<string>
   clients?: number | undefined
+  reach?: "chats" | undefined
   paths: { tmp: string }
+  health?:
+    | {
+        cpu: { cores: number; busy?: number | undefined }
+        memory: { total: number; free: number }
+        disk?: { total: number; free: number } | undefined
+      }
+    | undefined
   capabilities?: { persistentPty?: boolean | undefined } | undefined
 }
 
 export type ServiceRelease = { released: boolean }
 
 export type PairingCode = { code: string; expires_in: number }
+
+export type PairedDevices = {
+  devices: Array<{
+    id: string
+    name: string
+    model?: string | undefined
+    here?: boolean | undefined
+    terminals?: boolean | undefined
+    time: { paired: number; used?: number | undefined }
+  }>
+  older?: { used?: number | undefined; terminals?: boolean | undefined } | undefined
+}
 
 export type PairingSession = { token: string }
 
@@ -37,6 +57,10 @@ export type ProviderEncoding = "zstd" | "gzip" | "none"
 export type ProviderTls = { cert: string; key: string; passphrase?: string }
 
 export type AgentColor = string
+
+export type AgentPicture = string
+
+export type AgentVoice = string | { engine: string; name: string }
 
 export type PermissionEffect = "allow" | "deny" | "ask"
 
@@ -65,6 +89,22 @@ export type TokenUsageInfo = {
   output: number
   reasoning: number
   cache: { read: number; write: number }
+}
+
+export type SessionState = {
+  name: "done" | "needs-you" | "sleeps" | "works" | "broke-off"
+  reason?:
+    | "question"
+    | "permission"
+    | "sign-in"
+    | "timer"
+    | "limit"
+    | "agent"
+    | "credit"
+    | "error"
+    | "stopped"
+    | "cut-off"
+  until?: number
 }
 
 export type RelativePath = string
@@ -282,9 +322,36 @@ export type VoiceWebRTCTransport = { type: "webrtc"; sdp: string }
 
 export type VoiceWebSocketTransport = { type: "websocket"; url: string; token: string; expiresAt: number }
 
+export type VoiceMakerCode = "no_key" | "key_refused" | "no_credit" | "busy" | "too_long" | "unsupported" | "maker_down"
+
+export type VoicePrice = {
+  usd?: number | undefined
+  usdOut?: number | undefined
+  credits?: number | undefined
+  per: "million characters" | "hour" | "million tokens" | "character"
+}
+
+export type VoiceMakerVoice = {
+  id: string
+  name: string
+  about?: string | undefined
+  language?: string | undefined
+  sample?: string | undefined
+}
+
+export type VoiceTranscript = { text: string; language?: string | undefined; seconds?: number | undefined }
+
 export type IntegrationID = string
 
 export type ProviderRefusalReason = "key" | "credit"
+
+export type ProviderOwnModel = {
+  id: string
+  context?: number
+  images?: boolean
+  levels?: Array<string>
+  responses?: boolean
+}
 
 export type IntegrationMethodID = string
 
@@ -332,6 +399,8 @@ export type McpStatusFailed = { status: "failed"; error: string }
 
 export type McpStatusNeedsAuth = { status: "needs_auth"; error: string }
 
+export type McpMay = "allow" | "ask" | "never" | "reads"
+
 export type McpResource = { server: string; name: string; uri: string; description?: string; mimeType?: string }
 
 export type McpResourceTemplate = {
@@ -341,6 +410,11 @@ export type McpResourceTemplate = {
   description?: string
   mimeType?: string
 }
+
+export type McpProbed =
+  | { type: "works"; tools: Array<string> }
+  | { type: "sign-in" }
+  | { type: "failed"; message: string }
 
 export type McpResourceContentPart =
   | { type: "text"; uri: string; text: string; mimeType?: string; _meta?: { [x: string]: JsonValue } }
@@ -353,9 +427,24 @@ export type McpAppCallResult = {
   _meta?: { [x: string]: JsonValue }
 }
 
+export type McpAppConnection = { app: string; status: "active" | "none" | "initiated" | "failed"; url?: string }
+
+export type McpChatConnector = {
+  server: string
+  name: string
+  does?: string
+  connected: boolean
+  on: boolean
+  tokens: number
+}
+
 export type PtyTicketConnectToken = { ticket: string; expires_in: number }
 
 export type CredentialKey = { type: "key"; key: string; metadata?: { [x: string]: JsonValue } }
+
+export type CredentialStore =
+  | { store: "system"; reason?: "missing-tool" | "no-bus" | "locked" | "other" }
+  | { store: "plain"; reason: "missing-tool" | "no-bus" | "locked" | "other" | "off" }
 
 export type ProjectVcs = string
 
@@ -371,7 +460,78 @@ export type PermissionSource = { type: "tool"; messageID: string; id: string }
 
 export type PermissionSavedID = string
 
+export type GuardMode = "ask" | "big" | "go"
+
+export type GuardStill = "money" | "live" | "wipe" | "send"
+
+export type GuardKind =
+  | "change"
+  | "delete"
+  | "wipe"
+  | "overwrite"
+  | "send"
+  | "publish"
+  | "money"
+  | "secret"
+  | "install"
+  | "system"
+  | "rules"
+  | "server"
+  | "connector"
+  | "hidden"
+  | "big"
+
+export type GuardScope = "chat" | "folder" | "server" | "connector" | "everywhere"
+
+export type GuardLevel = "look" | "change"
+
+export type GuardFolderItem = {
+  kind: "connector" | "plugin" | "command" | "program" | "provider" | "setting"
+  name: string
+  text: string
+  file: string
+}
+
+export type NoticeRulesRing = "call" | "notes" | "off"
+
+export type NoticeRulesKindRule = { on: boolean; sound?: string }
+
+export type NoticeRulesMinute = number
+
+export type QuestionListID = string
+
+export type QuestionListState = "open" | "saved" | "done"
+
+export type QuestionListBy = "chat" | "person"
+
+export type QuestionListChoice = { label: string; detail?: string }
+
+export type QuestionListAnswer = Array<string>
+
+export type RoomID = string
+
+export type RoomMemberID = string
+
+export type RoomDelivery = "sent" | "delivered" | "seen" | "failed"
+
 export type CommandInfo = { name: string; description?: string }
+
+export type SkillSignals = {
+  category: "look" | "style" | "part" | "craft" | "check" | "kind" | "job"
+  triggers: Array<string>
+  subjects: Array<string>
+  requires: Array<string>
+}
+
+export type SkillCheck = {
+  files: number
+  programs: Array<string>
+  finds: Array<{ kind: string; say: string; title: string; target?: string; file: string }>
+  reaches: Array<string>
+  links: Array<string>
+  blind?: boolean
+  unread: Array<string>
+}
 
 export type RpcOutput = { output?: any }
 
@@ -432,7 +592,7 @@ export type AutomationActionShell = { type: "shell"; command: string }
 
 export type AutomationStatus = "active" | "paused" | "done"
 
-export type AutomationOutcome = "fired" | "late" | "skipped" | "disabled" | "failed" | "expired"
+export type AutomationOutcome = "fired" | "late" | "skipped" | "disabled" | "failed" | "expired" | "stopped"
 
 export type ArtifactCapability =
   | "static"
@@ -466,6 +626,41 @@ export type HarnessSessionSummary = {
   sizeBytes: number
 }
 
+export type HarnessLiveAgent = {
+  harness: "claude" | "codex" | "kimi" | "grok"
+  id: string
+  externalID: string
+  project: string
+  title?: string | undefined
+  state: "done" | "needs-you" | "sleeps" | "works" | "broke-off" | "unknown"
+  reason?:
+    | "question"
+    | "permission"
+    | "sign-in"
+    | "timer"
+    | "limit"
+    | "agent"
+    | "credit"
+    | "error"
+    | "stopped"
+    | "cut-off"
+    | undefined
+  until?: number | undefined
+  pr?: { number: number; url: string } | undefined
+  updatedAt: number
+}
+
+export type HarnessPlanWindow = {
+  harness: "claude" | "codex"
+  account?: string | undefined
+  window: "five_hour" | "week"
+  leftPercent?: number | undefined
+  resetsAt?: number | undefined
+  asOf: number
+}
+
+export type HarnessProgram = { id: "claude" | "codex" | "pi" | "kimi" | "grok"; name: string; path: string }
+
 export type MachineTransport =
   | { type: "websocket" }
   | { type: "iroh"; route?: { path: "direct" | "relayed"; rtt: number } }
@@ -490,15 +685,190 @@ export type PushPlatform = "android" | "ios"
 
 export type PushLevel = "all" | "attention" | "none"
 
+export type PushOffKind = "needs-you" | "finished" | "failed" | "other-agents" | "terminals"
+
 export type PushRegistered = { publicKey: string }
 
 export type SpaceCursor = string
 
 export type SpaceEpoch = string
 
+export type MemoryDiskSpace = { total: number; free: number }
+
+export type MemoryDiskModel = { id: string; name: string; bytes: number; runner: "ollama" | "lmstudio" }
+
+export type MemoryDiskPlaceID = "copies" | "models" | "downloads" | "logs"
+
+export type MemoryDiskProcess = { pid: number; bytes: number }
+
+export type MemoryDiskCopyWent = { name: string; bytes: number }
+
+export type MemoryDiskStayReason =
+  | "changed"
+  | "locked"
+  | "keptFiles"
+  | "stash"
+  | "notOnRemote"
+  | "noRemoteAnswer"
+  | "running"
+  | "automation"
+  | "open"
+  | "recent"
+  | "shared"
+  | "unreadable"
+  | "inUse"
+  | "failed"
+
+export type TerminalsTmux = "ready" | "missing" | "unsupported"
+
+export type TerminalsName = string
+
+export type TerminalsState = "needs_you" | "working" | "quiet" | "done" | "stopped"
+
+export type TerminalsHost = string
+
+export type TerminalsTmuxRef = { session: string; window?: string; id?: string; since?: number }
+
+export type NextAsksAsk = { label: string; prompt: string }
+
+export type KeyDoorState = {
+  open: boolean
+  until?: number | undefined
+  left?: number | undefined
+  phone?: string | undefined
+  link?: string | undefined
+  added?: string | undefined
+  done?: boolean | undefined
+  phones: Array<{ id: string; name: string; added: number }>
+}
+
+export type KeyDoorTyped = {
+  result: "allowed" | "wrong" | "over"
+  name?: string | undefined
+  answer?: string | undefined
+  left?: number | undefined
+}
+
+export type KeyDoorReveal = { computerKey: string; computerNonce: string; proof?: string | undefined }
+
+export type KeyDoorLock = { computerKey: string; door: string; at: number }
+
+export type GitHubPull = {
+  number: number
+  title: string
+  state: "open" | "draft" | "merged" | "closed"
+  url: string
+  branch: string
+  base: string
+  author: string
+  updatedAt: string
+  checks: { passed: number; failed: number; running: number } | null
+  review: "approved" | "changes_requested" | "waiting" | null
+  conflict?: boolean | undefined
+  openedBy?: { sessionID: string; agent: string } | undefined
+  repo: string
+  needsYou: boolean
+}
+
+export type GitHubCheck = {
+  name: string
+  state: "passed" | "failed" | "running" | "skipped"
+  detail?: string | undefined
+  url?: string | undefined
+}
+
+export type GitHubSaid = { author: string; at: string; text: string; file?: string | undefined }
+
+export type PullRequestCheck = {
+  name: string
+  state: "passed" | "failed" | "running" | "skipped"
+  word: string
+  workflow?: string
+  link?: string
+  job?: string
+}
+
+export type PullRequestCheckLog = { access: "ready" | "no_gh" | "signed_out" | "no_remote" | "no_log"; text?: string }
+
+export type GitHubRepo = {
+  name: string
+  url: string
+  private: boolean
+  changedAt?: string | undefined
+  directory?: string | undefined
+}
+
+export type GitHubSignIn = {
+  state: "idle" | "waiting" | "done" | "failed"
+  code?: string | undefined
+  url?: string | undefined
+  message?: string | undefined
+}
+
+export type GitHubClone = {
+  id: string
+  url: string
+  directory: string
+  state: "running" | "done" | "failed"
+  percent: number
+  message?: string | undefined
+}
+
+export type LocalModelRunner = {
+  id: "ollama" | "lmstudio" | "openrho"
+  name: string
+  site: string
+  state: "running" | "stopped" | "missing"
+  models: number
+  bytes?: number | undefined
+  card?: string | undefined
+}
+
+export type LocalModelDownload = {
+  id: string
+  runner: "ollama" | "lmstudio" | "openrho"
+  model: string
+  size: string
+  state: "running" | "done" | "stopped" | "failed"
+  done: number
+  total: number
+  left?: number | undefined
+  reason?: string | undefined
+}
+
+export type LocalModelMine = { id: string; name: string; bytes: number; own: boolean }
+
+export type LocalModelFit = "well" | "tight" | "no"
+
+export type MachineMemoryChat = { id: string; title?: string; bytes: number }
+
+export type MachineMemoryLetGo = { at: number; helpers: number; available: number }
+
 export type ReferenceGitSource = { type: "git"; repository: string; branch?: string }
 
-export type VcsBranch = { current?: string; default?: string }
+export type PullRequestInfo = {
+  number: number
+  title: string
+  state: "open" | "draft" | "merged" | "closed"
+  url: string
+  branch: string
+  base: string
+  author: string
+  updatedAt: string
+  checks: { passed: number; failed: number; running: number } | null
+  review: "approved" | "changes_requested" | "waiting" | null
+  conflict?: boolean | undefined
+  openedBy?: { sessionID: string; agent: string } | undefined
+}
+
+export type VcsBranch = {
+  current?: string
+  default?: string
+  ahead?: number
+  behind?: number
+  unpushed?: number
+  upstream?: string
+}
 
 export type VcsBase = { name: string; ref: string; source: "reflog" | "default" }
 
@@ -533,6 +903,32 @@ export type ConfigIdentityToken = "access" | "id"
 
 export type ConfigShellOption = { path: string; name: string; acceptable: boolean }
 
+export type ConfigProblem = { path: string; line: number }
+
+export type ConfigTakenOut = { copy: string }
+
+export type ConfigFoundProvider = {
+  id: string
+  name?: string
+  from: "opencode" | "env"
+  path?: string
+  env?: string
+  models: number
+}
+
+export type AddonInfo = {
+  name: string
+  title: string
+  line: string
+  picture?: string
+  price: string
+  version: string
+  size: number
+  installed?: string
+  on: boolean
+  update: boolean
+}
+
 export type LocationPublicRef = { directory: AbsolutePath }
 
 export type FileSystemWrite = { path: AbsolutePath }
@@ -548,7 +944,38 @@ export type LocationPublicInfo = {
   project: { id: ProjectID; directory: AbsolutePath; canonical: AbsolutePath }
 }
 
+export type AgentDraft = {
+  id?: AgentID
+  name: string
+  description: string
+  instructions: string
+  model?: string
+  folders: Array<{ path: string; change: boolean }>
+  may: { change: boolean; run: boolean; web: boolean }
+  skills: Array<string>
+}
+
 export type ModelRef = { id: string; providerID: ProviderID; variant?: string }
+
+export type ProviderBalance = {
+  provider: ProviderID
+  connection: string
+  left?: number
+  spent?: number
+  currency?: string
+  period?: "month" | "today"
+  kind: "account" | "key limit"
+  at: number
+  state: "ready" | "not told" | "refused" | "no credit" | "offline"
+}
+
+export type ProviderOneKey = {
+  account: string
+  email?: string
+  readable: boolean
+  fee: { freeCallsPerMonth: number; perThousandCallsUsd: number } | null
+  providers: Array<{ id: ProviderID; name: string; joined: boolean; tail?: string; here: "yes" | "no" | "own address" }>
+}
 
 export type ProviderCache = { ttl?: ProviderCacheTTL; warming?: ProviderCacheWarming }
 
@@ -609,9 +1036,13 @@ export type SessionMessageCompactionRunning = {
   summary: string
 }
 
+export type RoomUse = { tokens: number; cost?: MoneyUSD }
+
 export type UsageLimitsBudgetModel = { providerID: ProviderID; modelID: string; name: string; spent?: MoneyUSD }
 
 export type SessionGenerateResponse = { data: { text: string; tokens: TokenUsageInfo; cost: MoneyUSD } }
+
+export type AutomationUsage = { tokens: TokenUsageInfo; cost: MoneyUSD }
 
 export type FileSystemEntry = { path: RelativePath; type: "file" | "directory" }
 
@@ -645,15 +1076,6 @@ export type SessionMessageSkill = {
   skill: SkillID
   name: SkillName
   text: string
-}
-
-export type SkillInfo = {
-  id: SkillID
-  name: SkillName
-  description?: string
-  autoinvoke?: boolean
-  path: AbsolutePath
-  content: string
 }
 
 export type SessionInboxSynthetic = {
@@ -1004,13 +1426,54 @@ export type VoiceModel = {
 
 export type VoiceTransport = VoiceWebRTCTransport | VoiceWebSocketTransport
 
+export type VoiceMaker = {
+  id: string
+  name: string
+  ready: boolean
+  speaks: boolean
+  hears: boolean
+  ownAddress?: boolean | undefined
+  keyUrl?: string | undefined
+  problem?: VoiceMakerCode | undefined
+}
+
+export type VoiceSpeechEvent =
+  | { type: "speech.start"; format: string; sampleRate?: number | undefined; channels?: number | undefined }
+  | { type: "speech.audio.delta"; audio: string }
+  | { type: "speech.audio.done" }
+  | { type: "error"; code: VoiceMakerCode; message: string }
+
+export type VoiceSpeechModel = {
+  id: string
+  name: string
+  price?: VoicePrice | undefined
+  voices?: number | undefined
+  maxCharacters?: number | undefined
+  instructions?: boolean | undefined
+}
+
+export type VoiceTranscriptionModel = { id: string; name: string; price?: VoicePrice | undefined }
+
+export type VoiceMakerVoicesResponse = { data: { voices: Array<VoiceMakerVoice> } }
+
+export type VoiceTranscriptionResponse = { data: VoiceTranscript }
+
 export type ProviderRefusal = { providerID: ProviderID; reason: ProviderRefusalReason }
+
+export type ProviderOwnAnswer = {
+  state: "ok" | "key" | "address" | "models" | "refused" | "silent"
+  status?: number
+  address: string
+  ms: number
+  models: Array<ProviderOwnModel>
+}
 
 export type IntegrationCommandMethod = {
   id: IntegrationMethodID
   type: "command"
   label: string
   command: Array<string>
+  external?: true
 }
 
 export type CredentialOAuth = {
@@ -1034,7 +1497,7 @@ export type ConnectionCredentialInfo = {
   label: string
   method: "key" | "oauth" | "external"
   status?: ConnectionStatus
-  experimental?: { identity?: string }
+  experimental?: { retired?: true; identity?: string }
 }
 
 export type ConnectionEnvInfo = { type: "env"; name: string; status?: ConnectionStatus }
@@ -1055,6 +1518,9 @@ export type McpServer = {
   status: McpStatusConnected | McpStatusPending | McpStatusDisabled | McpStatusFailed | McpStatusNeedsAuth
   title?: string
   integrationID?: IntegrationID
+  origin?: string
+  tools?: number
+  may?: McpMay
 }
 
 export type McpResourceCatalog = { resources: Array<McpResource>; templates: Array<McpResourceTemplate> }
@@ -1089,6 +1555,81 @@ export type PermissionSavedInfo = {
   action: string
   resource: string
   time: { created: number; updated: number }
+}
+
+export type GuardChoice = { mode: GuardMode; until?: number; allow?: Array<GuardStill> }
+
+export type GuardGrant = {
+  id: string
+  key: string
+  kind: GuardKind
+  allows: string
+  scope: GuardScope
+  level?: GuardLevel
+  sessionID?: SessionID
+  folder?: string
+  target?: string
+  agent?: string
+  created: number
+  used?: number
+}
+
+export type GuardAsked = { kind: GuardKind; say: string; title: string; target?: string; level?: GuardLevel }
+
+export type GuardFolder = { folder: string; mark: string; state: "waits" | "yes" | "no"; items: Array<GuardFolderItem> }
+
+export type NoticeRulesQuiet = { on: boolean; from: NoticeRulesMinute; to: NoticeRulesMinute }
+
+export type QuestionListRow = {
+  id: QuestionListID
+  revision: number
+  state: QuestionListState
+  by: QuestionListBy
+  sessionID?: SessionID
+  title?: string
+  directory?: string
+  words: string
+  why?: string
+  advice?: string
+  choices?: Array<QuestionListChoice>
+  multiple: boolean
+  ownWords: boolean
+  here: boolean
+  group?: string
+  answer?: QuestionListAnswer
+  answeredBy?: { sessionID: SessionID; title?: string }
+  time: { asked: number; changed: number; answered?: number }
+}
+
+export type RoomFrom = { type: "person" } | { type: "member"; id: RoomMemberID; name: string } | { type: "room" }
+
+export type SkillInfo = {
+  id: SkillID
+  name: SkillName
+  description?: string
+  autoinvoke?: boolean
+  voice?: AgentVoice
+  signals?: SkillSignals
+  on?: boolean
+  own?: boolean
+  from?: string
+  changed?: number
+  path: AbsolutePath
+  content: string
+}
+
+export type SkillFound = {
+  from: string
+  owner?: string
+  skills: Array<{
+    path: string
+    name: string
+    description?: string
+    license?: string
+    runs: boolean
+    check?: SkillCheck
+  }>
+  mark?: string
 }
 
 export type Pty = {
@@ -1132,6 +1673,8 @@ export type JobShell = {
   sessionID: SessionID
   status: JobStatus
   title?: string
+  output?: string
+  error?: string
   time: JobTime
   shellID: string
   command: string
@@ -1143,6 +1686,8 @@ export type JobSubagent = {
   sessionID: SessionID
   status: JobStatus
   title?: string
+  output?: string
+  error?: string
   time: JobTime
   childSessionID: SessionID
   agent: string
@@ -1155,6 +1700,8 @@ export type JobImage = {
   sessionID: SessionID
   status: JobStatus
   title?: string
+  output?: string
+  error?: string
   time: JobTime
   path: string
   model: string
@@ -1166,6 +1713,8 @@ export type JobVideo = {
   sessionID: SessionID
   status: JobStatus
   title?: string
+  output?: string
+  error?: string
   time: JobTime
   path: string
 }
@@ -1176,6 +1725,8 @@ export type JobCodeMode = {
   sessionID: SessionID
   status: JobStatus
   title?: string
+  output?: string
+  error?: string
   time: JobTime
 }
 
@@ -1286,7 +1837,7 @@ export type EnvSecretSummary = {
 
 export type HarnessImported = { sessionID: SessionID; source: HarnessSessionSummary }
 
-export type HarnessSkipped = { source: HarnessSessionSummary; reason: "already-imported" }
+export type HarnessSkipped = { sessionID: SessionID; source: HarnessSessionSummary; reason: "already-imported" }
 
 export type HarnessFailed = { source: HarnessSessionSummary; error: string }
 
@@ -1311,9 +1862,118 @@ export type MachineUpdateResult = {
   activeForwards?: number
 }
 
-export type PushDeviceSettings = { default: PushLevel }
-
 export type PushBell = { level: PushLevel; until?: number }
+
+export type PushDeviceSettings = { default: PushLevel; off?: Array<PushOffKind> }
+
+export type MemoryDiskState = {
+  memory: MemoryDiskSpace
+  disk: MemoryDiskSpace
+  app: number
+  loaded: Array<MemoryDiskModel>
+  stale: Array<MemoryDiskModel>
+  caches: number
+}
+
+export type MemoryDiskPlace = { id: MemoryDiskPlaceID; bytes: number; unreadable: number }
+
+export type MemoryDiskCopyStayed = { name: string; reason: MemoryDiskStayReason; count?: number }
+
+export type TerminalsTile = {
+  key: string
+  id?: PtyID
+  name?: TerminalsName
+  title: string
+  program: string
+  folder: string
+  state: TerminalsState
+  stateAt: number
+  lines: Array<string>
+  cols: number
+  rows: number
+  tmux?: { session: string; window: string; index: number }
+  lastSeq?: number
+  exitCode?: number
+  phones: Array<string>
+}
+
+export type TerminalsTarget = { host?: TerminalsHost; tmux?: TerminalsTmuxRef; command?: string; cwd?: string }
+
+export type NextAsksResponse = { data: Array<NextAsksAsk> }
+
+export type GitHubPulls = { access: "ready" | "no_gh" | "signed_out"; items: Array<GitHubPull> }
+
+export type GitHubPullDetail = {
+  pull: GitHubPull
+  text: string
+  tests: Array<GitHubCheck>
+  added: number
+  removed: number
+  diff: string
+  cut: boolean
+  talk: Array<GitHubSaid>
+}
+
+export type PullRequestChecks = {
+  access: "ready" | "no_gh" | "signed_out" | "no_remote"
+  items: Array<PullRequestCheck>
+}
+
+export type GitHubRepos = {
+  access: "ready" | "no_gh" | "signed_out"
+  login?: string | undefined
+  items: Array<GitHubRepo>
+}
+
+export type LocalModelState = {
+  memory: number
+  runners: Array<LocalModelRunner>
+  downloads: Array<LocalModelDownload>
+  mine: Array<LocalModelMine>
+}
+
+export type LocalModelEntry = {
+  model: string
+  name: string
+  maker: string
+  by: string
+  downloads: number
+  locked: boolean
+  images: boolean
+  tools: boolean
+  license?: string | undefined
+  context?: number | undefined
+  bytes?: number | undefined
+  fit?: LocalModelFit | undefined
+}
+
+export type LocalModelVersion = { size: string; bytes: number; parts: number; fit: LocalModelFit; best: boolean }
+
+export type MachineMemoryState = {
+  total: number
+  available: number
+  working: number
+  chats: Array<MachineMemoryChat>
+  letGo?: MachineMemoryLetGo
+}
+
+export type PushedInfo = {
+  sessionID: string
+  agent: string
+  repo: string
+  branch: string
+  base: string | null
+  folder: string
+  at: number
+  files: number
+  additions: number
+  deletions: number
+  page: string | null
+  pull: PullRequestInfo | null
+  live: string | null
+}
+
+export type PullRequestList = { access: "ready" | "no_gh" | "signed_out" | "no_remote"; items: Array<PullRequestInfo> }
 
 export type VcsInfo = { provider?: string; branch: VcsBranch }
 
@@ -1329,6 +1989,8 @@ export type ConfigModelCapabilities = {
   temperature?: boolean
   reasoning?: ConfigModelReasoning
 }
+
+export type AddonList = { unreachable: boolean; items: Array<AddonInfo> }
 
 export type SessionMessageLocationSwitched = {
   id: SessionMessageID
@@ -1357,7 +2019,7 @@ export type V2EventServerConnected = {
   metadata?: { [x: string]: any } | undefined
   location?: LocationPublicRef | undefined
   type: "server.connected"
-  data: { stream?: string | undefined }
+  data: { stream?: string | undefined; now?: number | undefined }
 }
 
 export type ReferenceSource = ReferenceLocalSource | ReferenceGitSource
@@ -1398,6 +2060,8 @@ export type SessionContextUsageWindow = {
   lastReasoning: number
   model?: ModelRef
 }
+
+export type ProviderBalancesResponse = { data: Array<ProviderBalance> }
 
 export type ProviderSettings = {
   timeout?: number | false
@@ -1442,6 +2106,16 @@ export type PermissionRuleset = Array<PermissionRule>
 
 export type AutomationActionPrompt = { type: "prompt"; prompt: string; to: AutomationTarget }
 
+export type RoomMember = {
+  id: RoomMemberID
+  name: string
+  agent: AgentID
+  model?: ModelRef
+  sessionID: SessionID
+  state: "quiet" | "working"
+  used: RoomUse
+}
+
 export type UsageLimitsBudget = {
   id: string
   limit: MoneyUSD
@@ -1455,6 +2129,14 @@ export type UsageLimitsBudget = {
   picked: boolean
   shared: boolean
   resetsAt: number
+}
+
+export type AutomationRun = {
+  run: number
+  at: number
+  outcome: AutomationOutcome
+  sessionID?: SessionID
+  usage?: AutomationUsage
 }
 
 export type GenerateImageResult = {
@@ -1591,7 +2273,7 @@ export type SessionMetadataUpdated = {
   type: "session.metadata.updated"
   durable: { aggregateID: string; seq: EventSeq; version: 1 }
   location?: LocationRef
-  data: { sessionID: SessionID; metadata: SessionMetadata }
+  data: { sessionID: SessionID; metadata: SessionMetadata; history?: boolean }
 }
 
 export type SessionViewed = {
@@ -2225,6 +2907,42 @@ export type PermissionReplied = {
   data: { sessionID: SessionID; requestID: PermissionID; reply: PermissionReply }
 }
 
+export type GuardUpdated = {
+  id: EventID
+  created: number
+  metadata?: { [x: string]: any }
+  type: "guard.updated"
+  location?: LocationRef
+  data: { sessionID?: SessionID }
+}
+
+export type NoticeRulesUpdated = {
+  id: EventID
+  created: number
+  metadata?: { [x: string]: any }
+  type: "notice-rules.updated"
+  location?: LocationRef
+  data: {}
+}
+
+export type QuestionUpdated = {
+  id: EventID
+  created: number
+  metadata?: { [x: string]: any }
+  type: "question.updated"
+  location?: LocationRef
+  data: {}
+}
+
+export type RoomUpdated = {
+  id: EventID
+  created: number
+  metadata?: { [x: string]: any }
+  type: "room.updated"
+  location?: LocationRef
+  data: { roomID: RoomID }
+}
+
 export type PluginUpdated = {
   id: EventID
   created: number
@@ -2325,6 +3043,15 @@ export type PersistentPtyRemoved = {
   data: { sessionID: SessionID; ptyID: PtyID }
 }
 
+export type TerminalsChanged = {
+  id: EventID
+  created: number
+  metadata?: { [x: string]: any }
+  type: "terminals.changed"
+  location?: LocationRef
+  data: {}
+}
+
 export type ShellCreated = {
   id: EventID
   created: number
@@ -2358,7 +3085,7 @@ export type FormCancelled = {
   metadata?: { [x: string]: any }
   type: "form.cancelled"
   location?: LocationRef
-  data: { id: FormID; sessionID: string }
+  data: { id: FormID; sessionID: string; kept?: boolean }
 }
 
 export type WebsearchUpdated = {
@@ -2631,11 +3358,47 @@ export type VoiceModelsResponse = { data: { models: Array<VoiceModel>; default?:
 
 export type VoiceSessionResponse = { data: { transport: VoiceTransport } }
 
+export type VoiceMakersResponse = { data: { makers: Array<VoiceMaker> } }
+
+export type VoiceMakerModelsResponse = {
+  data: { readAt: number; speech: Array<VoiceSpeechModel>; transcription: Array<VoiceTranscriptionModel> }
+}
+
 export type ProviderRefusedResponse = { data: Array<ProviderRefusal> }
 
 export type CredentialValue = CredentialOAuth | CredentialKey | CredentialExternal
 
 export type ConnectionInfo = ConnectionCredentialInfo | ConnectionEnvInfo
+
+export type GuardState = { now: GuardChoice; from: "chat" | "everything"; chosen: boolean }
+
+export type GuardAnswered = {
+  id: string
+  asked: number
+  at: number
+  reply: "once" | "always" | "reject"
+  scope?: GuardScope
+  level?: GuardLevel
+  agent?: string
+  folder?: string
+  findings: Array<GuardAsked>
+}
+
+export type NoticeRulesRules = {
+  agents: Array<{ agent: string; ring: NoticeRulesRing }>
+  kinds: { call: NoticeRulesKindRule; note: NoticeRulesKindRule }
+  quiet: NoticeRulesQuiet
+}
+
+export type RoomMessage = {
+  seq: number
+  from: RoomFrom
+  text: string
+  to: Array<RoomMemberID>
+  came?: { [x: string]: RoomDelivery }
+  note?: "joined" | "left" | "failed" | "stopped" | "asks"
+  time: number
+}
 
 export type PtyCreated = {
   id: EventID
@@ -2746,6 +3509,30 @@ export type PushDevice = {
   time: { created: number; updated: number }
 }
 
+export type MemoryDiskCopyReport = { at: number; went: Array<MemoryDiskCopyWent>; stayed: Array<MemoryDiskCopyStayed> }
+
+export type TerminalsList = { tmux: TerminalsTmux; terminals: Array<TerminalsTile> }
+
+export type TerminalsStreamEvent =
+  | { type: "pane"; terminal: TerminalsTile }
+  | { type: "output"; seq: number; data: string }
+  | { type: "state"; terminal: TerminalsTile }
+  | { type: "reset"; seq: number; cols: number; rows: number; checkpoint: string }
+  | { type: "resize"; seq: number; cols: number; rows: number; checkpoint: string }
+  | { type: "exit"; terminal: TerminalsTile }
+
+export type TerminalsNamed = {
+  name: TerminalsName
+  target: TerminalsTarget
+  last?: { state: TerminalsState; at: number; exitCode?: number; lines: Array<string> }
+}
+
+export type PushedList = {
+  access: "ready" | "no_gh" | "signed_out" | "no_remote" | "not_asked"
+  items: Array<PushedInfo>
+  here: PushedInfo | null
+}
+
 export type SessionInboxMove = {
   id: SessionMessageID
   sessionID: SessionID
@@ -2818,6 +3605,8 @@ export type ModelInfo = {
   body?: { [x: string]: any }
   capabilities: ModelCapabilities
   variants: Array<ModelVariant>
+  defaultVariant?: string
+  thoughts?: "full" | "summary" | "none"
   experimental?: { speed?: ModelSpeed; promotion?: ModelPromotion }
   time: { released: number }
   cost: Array<ModelCost>
@@ -2836,12 +3625,14 @@ export type SessionInfo = {
   cost: MoneyUSD
   tokens: TokenUsageInfo
   outcome?: "succeeded" | "failed" | "interrupted"
+  state?: SessionState
   time: { created: number; updated: number; busy?: number; idle?: number; viewed?: number; archived?: number }
   title?: string
   subpath?: RelativePath
   metadata?: SessionMetadata
   permissions?: PermissionRuleset
   revert?: SessionRevert
+  away?: string
   location: LocationPublicRef
 }
 
@@ -2865,6 +3656,7 @@ export type SessionCreated = {
     metadata?: SessionMetadata
     permissions?: PermissionRuleset
     version: string
+    history?: boolean
   }
 }
 
@@ -2882,6 +3674,7 @@ export type ConfigEntry =
   | {
       type: "document"
       path?: AbsolutePath
+      writable?: boolean
       info: {
         $schema?: string
         shell?: string
@@ -2915,11 +3708,14 @@ export type ConfigEntry =
             model?: ConfigModelShort | { providerID: string; model: string; variant?: string }
             request?: { headers?: { [x: string]: string }; body?: { [x: string]: JsonValue } }
             system?: string
+            title?: string
             description?: string
             mode?: "subagent" | "primary" | "all"
             hidden?: boolean
+            voice?: AgentVoice
             color?: string
             steps?: number
+            picture?: AgentPicture
             disabled?: boolean
             permissions?: PermissionRuleset
           }
@@ -2954,7 +3750,7 @@ export type ConfigEntry =
         }
         tool_output?: { max_lines?: number; max_bytes?: number }
         mcp?: {
-          timeout?: { startup?: number; catalog?: number; execution?: number }
+          timeout?: { startup?: number; catalog?: number; execution?: number; idle?: number }
           servers?: {
             [x: string]:
               | {
@@ -2964,7 +3760,7 @@ export type ConfigEntry =
                   environment?: { [x: string]: string }
                   disabled?: boolean
                   codemode?: boolean
-                  timeout?: { startup?: number; catalog?: number; execution?: number }
+                  timeout?: { startup?: number; catalog?: number; execution?: number; idle?: number }
                   protocol?: McpProtocol
                   pool?: boolean
                 }
@@ -2985,7 +3781,7 @@ export type ConfigEntry =
                   identity?: string
                   disabled?: boolean
                   codemode?: boolean
-                  timeout?: { startup?: number; catalog?: number; execution?: number }
+                  timeout?: { startup?: number; catalog?: number; execution?: number; idle?: number }
                   protocol?: McpProtocol
                   pool?: boolean
                 }
@@ -2996,8 +3792,12 @@ export type ConfigEntry =
           background?: boolean
           keep?: { tokens?: number }
           buffer?: ConfigCompactionPercent | number
+          at?: { [x: string]: number }
         }
         skills?: Array<string>
+        model_list_updates?: boolean
+        pick_skills?: boolean
+        next_asks?: boolean
         commands?: {
           [x: string]: {
             template: string
@@ -3099,7 +3899,7 @@ export type ConfigEntry =
           machines?: boolean
           home_memory?: boolean
           project_overlay?: boolean
-          opencode_api?: boolean
+          openrho_api?: boolean
           mcp_skills?: boolean
           compaction_jobs?: boolean
           sqlite_fts?: boolean
@@ -3138,15 +3938,28 @@ export type ConfigEntry =
         }
       }
     }
-  | { type: "directory"; path: AbsolutePath }
+  | { type: "directory"; path: AbsolutePath; starts?: Array<string> }
 
 export type AutomationAction = AutomationActionPrompt | AutomationActionCode | AutomationActionShell
+
+export type RoomInfo = {
+  id: RoomID
+  name: string
+  directory: string
+  members: Array<RoomMember>
+  state: "quiet" | "working" | "asks" | "stopped"
+  turns: number
+  used: RoomUse
+  time: { created: number; updated: number }
+}
 
 export type UsageLimitsInfo = {
   workspace: { id: string; name?: string; usageURL: string }
   go?: UsageLimitsGo
   budgets: Array<UsageLimitsBudget>
 }
+
+export type AutomationRuns = { runs: Array<AutomationRun>; total?: AutomationUsage; unknown: number; earlier: number }
 
 export type GenerateImageResponse = { data: GenerateImageResult }
 
@@ -3250,6 +4063,8 @@ export type SpacePage = SpaceSnapshot | SpaceDelta
 
 export type PushInfo = { settings: PushSettings; devices: Array<PushDevice>; sessions: { [x: string]: PushBell } }
 
+export type MemoryDiskCopies = { enabled: boolean; report?: MemoryDiskCopyReport }
+
 export type AgentInfo = {
   id: AgentID
   name: string
@@ -3261,6 +4076,8 @@ export type AgentInfo = {
   mode: "subagent" | "primary" | "all"
   hidden: boolean
   color?: AgentColor
+  picture?: AgentPicture
+  voice?: AgentVoice
   steps?: number
   permissions: PermissionRuleset
 }
@@ -3284,6 +4101,7 @@ export type AutomationInfo = {
   nextDueAt?: number
   runCount: number
   lastRunAt?: number
+  lastDueAt?: number
   lastOutcome?: AutomationOutcome
   lastOutput?: string
   running?: boolean
@@ -3536,6 +4354,10 @@ export type V2Event =
   | ReferenceUpdated
   | PermissionAsked
   | PermissionReplied
+  | GuardUpdated
+  | NoticeRulesUpdated
+  | QuestionUpdated
+  | RoomUpdated
   | PluginUpdated
   | ProjectUpdated
   | WorktreeUpdated
@@ -3550,6 +4372,7 @@ export type V2Event =
   | PersistentPtyAdded
   | PersistentPtyRemoved
   | PersistentPtyUpdated
+  | TerminalsChanged
   | ShellCreated
   | ShellExited
   | ShellDeleted
@@ -3642,6 +4465,14 @@ export type SessionNotFoundError = {
 export const isSessionNotFoundError = (value: unknown): value is SessionNotFoundError =>
   typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "SessionNotFoundError"
 
+export type ConflictError = {
+  readonly _tag: "ConflictError"
+  readonly message: string
+  readonly resource?: string | undefined
+}
+export const isConflictError = (value: unknown): value is ConflictError =>
+  typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "ConflictError"
+
 export type MessageNotFoundError = {
   readonly _tag: "MessageNotFoundError"
   readonly sessionID: string
@@ -3650,14 +4481,6 @@ export type MessageNotFoundError = {
 }
 export const isMessageNotFoundError = (value: unknown): value is MessageNotFoundError =>
   typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "MessageNotFoundError"
-
-export type ConflictError = {
-  readonly _tag: "ConflictError"
-  readonly message: string
-  readonly resource?: string | undefined
-}
-export const isConflictError = (value: unknown): value is ConflictError =>
-  typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "ConflictError"
 
 export type SkillLoadError = { readonly _tag: "SkillLoadError"; readonly skill: string; readonly message: string }
 export const isSkillLoadError = (value: unknown): value is SkillLoadError =>
@@ -3781,6 +4604,46 @@ export type VideoNotFoundError = {
 export const isVideoNotFoundError = (value: unknown): value is VideoNotFoundError =>
   typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "VideoNotFoundError"
 
+export type VoiceMakerRequestError = {
+  readonly _tag: "VoiceMakerRequestError"
+  readonly code: "too_long" | "unsupported"
+  readonly message: string
+}
+export const isVoiceMakerRequestError = (value: unknown): value is VoiceMakerRequestError =>
+  typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "VoiceMakerRequestError"
+
+export type VoiceMakerCreditError = {
+  readonly _tag: "VoiceMakerCreditError"
+  readonly code: "no_credit"
+  readonly message: string
+}
+export const isVoiceMakerCreditError = (value: unknown): value is VoiceMakerCreditError =>
+  typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "VoiceMakerCreditError"
+
+export type VoiceMakerKeyError = {
+  readonly _tag: "VoiceMakerKeyError"
+  readonly code: "no_key" | "key_refused"
+  readonly message: string
+}
+export const isVoiceMakerKeyError = (value: unknown): value is VoiceMakerKeyError =>
+  typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "VoiceMakerKeyError"
+
+export type VoiceMakerBusyError = {
+  readonly _tag: "VoiceMakerBusyError"
+  readonly code: "busy"
+  readonly message: string
+}
+export const isVoiceMakerBusyError = (value: unknown): value is VoiceMakerBusyError =>
+  typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "VoiceMakerBusyError"
+
+export type VoiceMakerDownError = {
+  readonly _tag: "VoiceMakerDownError"
+  readonly code: "maker_down"
+  readonly message: string
+}
+export const isVoiceMakerDownError = (value: unknown): value is VoiceMakerDownError =>
+  typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "VoiceMakerDownError"
+
 export type IntegrationNotFoundError = {
   readonly _tag: "IntegrationNotFoundError"
   readonly integrationID: string
@@ -3838,6 +4701,49 @@ export type PermissionNotFoundError = {
 }
 export const isPermissionNotFoundError = (value: unknown): value is PermissionNotFoundError =>
   typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "PermissionNotFoundError"
+
+export type QuestionNotFoundError = {
+  readonly _tag: "QuestionNotFoundError"
+  readonly id: string
+  readonly message: string
+}
+export const isQuestionNotFoundError = (value: unknown): value is QuestionNotFoundError =>
+  typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "QuestionNotFoundError"
+
+export type QuestionChangedError = {
+  readonly _tag: "QuestionChangedError"
+  readonly question: {
+    readonly id: string
+    readonly revision: number
+    readonly state: "open" | "saved" | "done"
+    readonly by: "chat" | "person"
+    readonly sessionID?: string
+    readonly title?: string
+    readonly directory?: string
+    readonly words: string
+    readonly why?: string
+    readonly advice?: string
+    readonly choices?: ReadonlyArray<{ readonly label: string; readonly detail?: string }>
+    readonly multiple: boolean
+    readonly ownWords: boolean
+    readonly here: boolean
+    readonly group?: string
+    readonly answer?: ReadonlyArray<string>
+    readonly answeredBy?: { readonly sessionID: string; readonly title?: string }
+    readonly time: { readonly asked: number; readonly changed: number; readonly answered?: number }
+  }
+  readonly message: string
+}
+export const isQuestionChangedError = (value: unknown): value is QuestionChangedError =>
+  typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "QuestionChangedError"
+
+export type RoomNotFoundError = {
+  readonly _tag: "RoomNotFoundError"
+  readonly roomID: string
+  readonly message: string
+}
+export const isRoomNotFoundError = (value: unknown): value is RoomNotFoundError =>
+  typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "RoomNotFoundError"
 
 export type FileNotFoundError = { readonly _tag: "FileNotFoundError"; readonly path: string; readonly message: string }
 export const isFileNotFoundError = (value: unknown): value is FileNotFoundError =>
@@ -3913,6 +4819,46 @@ export type PushDeviceNotFoundError = {
 export const isPushDeviceNotFoundError = (value: unknown): value is PushDeviceNotFoundError =>
   typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "PushDeviceNotFoundError"
 
+export type TerminalsOffError = {
+  readonly _tag: "TerminalsOffError"
+  readonly kind: "terminals_off"
+  readonly message: string
+}
+export const isTerminalsOffError = (value: unknown): value is TerminalsOffError =>
+  typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "TerminalsOffError"
+
+export type TerminalRequestError = {
+  readonly _tag: "TerminalRequestError"
+  readonly kind: "folder_missing" | "input_invalid"
+  readonly message: string
+}
+export const isTerminalRequestError = (value: unknown): value is TerminalRequestError =>
+  typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "TerminalRequestError"
+
+export type TerminalNotFoundError = {
+  readonly _tag: "TerminalNotFoundError"
+  readonly kind: "terminal_gone" | "name_unknown"
+  readonly message: string
+}
+export const isTerminalNotFoundError = (value: unknown): value is TerminalNotFoundError =>
+  typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "TerminalNotFoundError"
+
+export type TerminalConflictError = {
+  readonly _tag: "TerminalConflictError"
+  readonly kind: "terminal_ended" | "tmux_missing" | "tmux_failed"
+  readonly message: string
+}
+export const isTerminalConflictError = (value: unknown): value is TerminalConflictError =>
+  typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "TerminalConflictError"
+
+export type TerminalBusyError = {
+  readonly _tag: "TerminalBusyError"
+  readonly kind: "terminal_busy"
+  readonly message: string
+}
+export const isTerminalBusyError = (value: unknown): value is TerminalBusyError =>
+  typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "TerminalBusyError"
+
 export type ShellNotFoundError = { readonly _tag: "ShellNotFoundError"; readonly id: string; readonly message: string }
 export const isShellNotFoundError = (value: unknown): value is ShellNotFoundError =>
   typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "ShellNotFoundError"
@@ -3941,6 +4887,16 @@ export type ServerReleaseOutput = ServiceRelease
 
 export type ServerPairOutput = PairingCode
 
+export type ServerPairedOutput = PairedDevices
+
+export type ServerPairedTerminalsInput = { readonly deviceID: string; readonly on: boolean }
+
+export type ServerPairedTerminalsOutput = void
+
+export type ServerUnpairInput = { readonly deviceID: string }
+
+export type ServerUnpairOutput = void
+
 export type ServerConnectInput = { readonly code: string }
 
 export type ServerConnectOutput = PairingSession
@@ -3950,6 +4906,20 @@ export type LocationGetInput = { readonly location?: { readonly directory?: stri
 export type LocationGetOutput = LocationPublicInfo
 
 export type LocationReloadOutput = void
+
+export type ExperimentalLocationHomeOutput = { home: string }
+
+export type ExperimentalLocationInstructionsInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalLocationInstructionsOutput = { readable: boolean; length?: number | undefined }
+
+export type ExperimentalLocationInstructionsRetryInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalLocationInstructionsRetryOutput = { readable: boolean }
 
 export type AgentListInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 
@@ -3961,6 +4931,31 @@ export type AgentGetInput = {
 }
 
 export type AgentGetOutput = { location: LocationPublicRef; data: AgentInfo }
+
+export type ExperimentalAgentDraftInput = { readonly agentID: string }
+
+export type ExperimentalAgentDraftOutput = AgentDraft
+
+export type ExperimentalAgentSaveInput = {
+  readonly id?: string | undefined
+  readonly name: string
+  readonly description: string
+  readonly instructions: string
+  readonly model?: string | undefined
+  readonly folders: ReadonlyArray<{ readonly path: string; readonly change: boolean }>
+  readonly may: { readonly change: boolean; readonly run: boolean; readonly web: boolean }
+  readonly skills: ReadonlyArray<string>
+}
+
+export type ExperimentalAgentSaveOutput = { id: AgentID }
+
+export type ExperimentalAgentPictureInput = { readonly agentID: string; readonly picture?: string | undefined }
+
+export type ExperimentalAgentPictureOutput = void
+
+export type ExperimentalAgentRemoveInput = { readonly agentID: string }
+
+export type ExperimentalAgentRemoveOutput = void
 
 export type PluginListInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 
@@ -4201,7 +5196,11 @@ export type SessionGenerateInput = { readonly sessionID: string; readonly prompt
 
 export type SessionGenerateOutput = SessionGenerateResponse["data"]
 
-export type SessionInterruptInput = { readonly sessionID: string; readonly resume?: boolean | undefined }
+export type SessionInterruptInput = {
+  readonly sessionID: string
+  readonly resume?: boolean | undefined
+  readonly think?: "answer" | "less" | undefined
+}
 
 export type SessionInterruptOutput = SessionInterruptResponse
 
@@ -4494,6 +5493,21 @@ export type ExperimentalSessionImportInput = {
       readonly cache: { readonly read: number; readonly write: number }
     }
     readonly outcome?: "succeeded" | "failed" | "interrupted"
+    readonly state?: {
+      readonly name: "done" | "needs-you" | "sleeps" | "works" | "broke-off"
+      readonly reason?:
+        | "question"
+        | "permission"
+        | "sign-in"
+        | "timer"
+        | "limit"
+        | "agent"
+        | "credit"
+        | "error"
+        | "stopped"
+        | "cut-off"
+      readonly until?: number
+    }
     readonly time: {
       readonly created: number
       readonly updated: number
@@ -4523,6 +5537,7 @@ export type ExperimentalSessionImportInput = {
         readonly more?: true
       }>
     }
+    readonly away?: string
     readonly location: { readonly directory: string }
   }
   readonly messages: ReadonlyArray<JsonValue>
@@ -4626,6 +5641,10 @@ export type ModelDefaultOutput = { location: LocationPublicRef; data: ModelInfo 
 export type ExperimentalGenerateTextInput = {
   readonly prompt: string
   readonly model?: { readonly id: string; readonly providerID: string; readonly variant?: string } | null | undefined
+  readonly images?:
+    | ReadonlyArray<{ readonly data: string; readonly mime: string; readonly name?: string }>
+    | null
+    | undefined
 }
 
 export type ExperimentalGenerateTextOutput = GenerateTextResponse["data"]
@@ -4704,6 +5723,37 @@ export type ExperimentalVoiceSessionInput = {
 
 export type ExperimentalVoiceSessionOutput = VoiceSessionResponse["data"]
 
+export type ExperimentalVoiceMakersOutput = VoiceMakersResponse["data"]
+
+export type ExperimentalVoiceMakerModelsInput = { readonly makerID: string }
+
+export type ExperimentalVoiceMakerModelsOutput = VoiceMakerModelsResponse["data"]
+
+export type ExperimentalVoiceMakerVoicesInput = { readonly makerID: string; readonly model?: string | undefined }
+
+export type ExperimentalVoiceMakerVoicesOutput = VoiceMakerVoicesResponse["data"]
+
+export type ExperimentalVoiceSpeechInput = {
+  readonly maker: string
+  readonly model: string
+  readonly text: string
+  readonly voice?: string | undefined
+  readonly format?: "mp3" | "pcm" | undefined
+  readonly speed?: number | undefined
+  readonly instructions?: string | undefined
+}
+
+export type ExperimentalVoiceSpeechOutput = VoiceSpeechEvent
+
+export type ExperimentalVoiceTranscriptionInput = {
+  readonly maker: string
+  readonly model: string
+  readonly language?: string | undefined
+  readonly payload: globalThis.Uint8Array | globalThis.Blob
+}
+
+export type ExperimentalVoiceTranscriptionOutput = VoiceTranscriptionResponse["data"]
+
 export type ProviderListInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 
 export type ProviderListOutput = { location: LocationPublicRef; data: Array<ProviderInfo> }
@@ -4716,6 +5766,58 @@ export type ProviderGetInput = {
 export type ProviderGetOutput = { location: LocationPublicRef; data: ProviderInfo }
 
 export type ExperimentalProviderRefusedOutput = ProviderRefusedResponse["data"]
+
+export type ExperimentalProviderBalancesInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalProviderBalancesOutput = ProviderBalancesResponse["data"]
+
+export type ExperimentalProviderBalanceAgainInput = {
+  readonly providerID: string
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalProviderBalanceAgainOutput = ProviderBalance | null
+
+export type ExperimentalProviderModelsAgainInput = {
+  readonly providerID: string
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalProviderModelsAgainOutput = void
+
+export type ExperimentalProviderOneKeyInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalProviderOneKeyOutput = ProviderOneKey | null
+
+export type ExperimentalProviderOneKeyJoinInput = {
+  readonly providerID: string
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly account: string
+}
+
+export type ExperimentalProviderOneKeyJoinOutput = {
+  result: "in" | "refused" | "unproven" | "other account" | "no key"
+} | null
+
+export type ExperimentalProviderOneKeyLeaveInput = { readonly providerID: string; readonly account: string }
+
+export type ExperimentalProviderOneKeyLeaveOutput = { out: boolean } | null
+
+export type ExperimentalProviderAskInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly address: string
+  readonly key?: string | undefined
+  readonly headers?: { readonly [x: string]: string } | undefined
+  readonly model?: string | undefined
+  readonly providerID?: string | undefined
+  readonly env?: string | undefined
+}
+
+export type ExperimentalProviderAskOutput = ProviderOwnAnswer
 
 export type IntegrationListInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 
@@ -4834,7 +5936,12 @@ export type ExperimentalMcpAddInput = {
         readonly environment?: { readonly [x: string]: string }
         readonly disabled?: boolean
         readonly codemode?: boolean
-        readonly timeout?: { readonly startup?: number; readonly catalog?: number; readonly execution?: number }
+        readonly timeout?: {
+          readonly startup?: number
+          readonly catalog?: number
+          readonly execution?: number
+          readonly idle?: number
+        }
         readonly protocol?: "legacy" | "auto" | "2026-07-28"
         readonly pool?: boolean
       }
@@ -4855,7 +5962,12 @@ export type ExperimentalMcpAddInput = {
         readonly identity?: string
         readonly disabled?: boolean
         readonly codemode?: boolean
-        readonly timeout?: { readonly startup?: number; readonly catalog?: number; readonly execution?: number }
+        readonly timeout?: {
+          readonly startup?: number
+          readonly catalog?: number
+          readonly execution?: number
+          readonly idle?: number
+        }
         readonly protocol?: "legacy" | "auto" | "2026-07-28"
         readonly pool?: boolean
       }
@@ -4869,6 +5981,63 @@ export type ExperimentalMcpRemoveInput = {
 }
 
 export type ExperimentalMcpRemoveOutput = void
+
+export type ExperimentalMcpMayInput = {
+  readonly server: string
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly may: "allow" | "ask" | "never"
+}
+
+export type ExperimentalMcpMayOutput = void
+
+export type ExperimentalMcpProbeInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly config:
+    | {
+        readonly type: "local"
+        readonly command: ReadonlyArray<string>
+        readonly cwd?: string
+        readonly environment?: { readonly [x: string]: string }
+        readonly disabled?: boolean
+        readonly codemode?: boolean
+        readonly timeout?: {
+          readonly startup?: number
+          readonly catalog?: number
+          readonly execution?: number
+          readonly idle?: number
+        }
+        readonly protocol?: "legacy" | "auto" | "2026-07-28"
+        readonly pool?: boolean
+      }
+    | {
+        readonly type: "remote"
+        readonly url: string
+        readonly headers?: { readonly [x: string]: string }
+        readonly oauth?:
+          | {
+              readonly client_id?: string
+              readonly client_secret?: string
+              readonly scope?: string
+              readonly callback_port?: number
+              readonly redirect_uri?: string
+              readonly auth_server_metadata_url?: string
+            }
+          | false
+        readonly identity?: string
+        readonly disabled?: boolean
+        readonly codemode?: boolean
+        readonly timeout?: {
+          readonly startup?: number
+          readonly catalog?: number
+          readonly execution?: number
+          readonly idle?: number
+        }
+        readonly protocol?: "legacy" | "auto" | "2026-07-28"
+        readonly pool?: boolean
+      }
+}
+
+export type ExperimentalMcpProbeOutput = McpProbed
 
 export type ExperimentalMcpConnectInput = {
   readonly server: string
@@ -4902,6 +6071,34 @@ export type ExperimentalMcpAppCallInput = {
 }
 
 export type ExperimentalMcpAppCallOutput = { location: LocationPublicRef; data: McpAppCallResult }
+
+export type ExperimentalMcpAppConnectionsInput = {
+  readonly server: string
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly apps: ReadonlyArray<string>
+  readonly start: boolean
+}
+
+export type ExperimentalMcpAppConnectionsOutput = { location: LocationPublicRef; data: Array<McpAppConnection> }
+
+export type ExperimentalMcpChatListInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly sessionID?: string | undefined
+}
+
+export type ExperimentalMcpChatListOutput = {
+  location: LocationPublicRef
+  data: { connectors: Array<McpChatConnector>; most: number; finding: number }
+}
+
+export type ExperimentalMcpChatSetInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly sessionID: string
+  readonly server: string
+  readonly on: boolean
+}
+
+export type ExperimentalMcpChatSetOutput = void
 
 export type ExperimentalMcpClientTokenInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
@@ -4944,6 +6141,8 @@ export type CredentialActivateOutput = void
 export type CredentialRemoveInput = { readonly credentialID: string }
 
 export type CredentialRemoveOutput = void
+
+export type ExperimentalCredentialStoreOutput = CredentialStore
 
 export type ProjectListInput = { readonly archived?: boolean | undefined }
 
@@ -5008,10 +6207,156 @@ export type PermissionReplyInput = {
   readonly sessionID: string
   readonly requestID: string
   readonly decision: "once" | "always" | "reject"
-  readonly message?: string | undefined
+  readonly message?: string | null | undefined
+  readonly scope?: ("chat" | "folder" | "server" | "connector" | "everywhere") | undefined
+  readonly level?: ("look" | "change") | undefined
 }
 
 export type PermissionReplyOutput = void
+
+export type GuardGetOutput = { state: GuardState; servers: Array<string> }
+
+export type GuardChooseInput = {
+  readonly mode: "ask" | "big" | "go"
+  readonly until?: number | undefined
+  readonly allow?: ReadonlyArray<"money" | "live" | "wipe" | "send"> | undefined
+}
+
+export type GuardChooseOutput = GuardState
+
+export type GuardGrantsOutput = { data: Array<GuardGrant> }["data"]
+
+export type GuardHistoryOutput = { data: Array<GuardAnswered> }["data"]
+
+export type GuardRevokeInput = { readonly grantID: string }
+
+export type GuardRevokeOutput = void
+
+export type GuardRevokeAllOutput = void
+
+export type GuardFoldersOutput = { data: Array<GuardFolder> }["data"]
+
+export type GuardFolderInput = { readonly folder: string; readonly mark: string; readonly yes: boolean }
+
+export type GuardFolderOutput = void
+
+export type GuardServerInput = { readonly host: string; readonly live: boolean }
+
+export type GuardServerOutput = void
+
+export type GuardChatInput = { readonly sessionID: string }
+
+export type GuardChatOutput = GuardState
+
+export type GuardChooseChatInput = {
+  readonly sessionID: string
+  readonly choice?:
+    | {
+        readonly mode: "ask" | "big" | "go"
+        readonly until?: number
+        readonly allow?: ReadonlyArray<"money" | "live" | "wipe" | "send">
+      }
+    | null
+    | undefined
+}
+
+export type GuardChooseChatOutput = GuardState
+
+export type ExperimentalNoticeRulesGetOutput = NoticeRulesRules
+
+export type ExperimentalNoticeRulesAgentInput = {
+  readonly agent: string
+  readonly ring?: ("call" | "notes" | "off") | undefined
+}
+
+export type ExperimentalNoticeRulesAgentOutput = NoticeRulesRules
+
+export type ExperimentalNoticeRulesKindInput = {
+  readonly kind: "call" | "note"
+  readonly on: boolean
+  readonly sound?: string | undefined
+}
+
+export type ExperimentalNoticeRulesKindOutput = NoticeRulesRules
+
+export type ExperimentalNoticeRulesQuietInput = { readonly on: boolean; readonly from: number; readonly to: number }
+
+export type ExperimentalNoticeRulesQuietOutput = NoticeRulesRules
+
+export type QuestionListInput = { readonly done?: boolean | undefined }
+
+export type QuestionListOutput = { data: Array<QuestionListRow> }["data"]
+
+export type QuestionSaveInput = { readonly questions: ReadonlyArray<string> }
+
+export type QuestionSaveOutput = { data: Array<QuestionListRow> }["data"]
+
+export type QuestionAnswerInput = {
+  readonly questionID: string
+  readonly revision: number
+  readonly answer: ReadonlyArray<string>
+}
+
+export type QuestionAnswerOutput = { data: QuestionListRow }["data"]
+
+export type QuestionRemoveInput = { readonly questionID: string }
+
+export type QuestionRemoveOutput = void
+
+export type RoomListOutput = { data: Array<RoomInfo> }["data"]
+
+export type RoomCreateInput = {
+  readonly name: string
+  readonly directory: string
+  readonly members: ReadonlyArray<{
+    readonly name: string
+    readonly agent: string
+    readonly model?: { readonly id: string; readonly providerID: string; readonly variant?: string }
+  }>
+}
+
+export type RoomCreateOutput = RoomInfo
+
+export type RoomGetInput = { readonly roomID: string }
+
+export type RoomGetOutput = RoomInfo
+
+export type RoomRenameInput = { readonly roomID: string; readonly name: string }
+
+export type RoomRenameOutput = void
+
+export type RoomRemoveInput = { readonly roomID: string }
+
+export type RoomRemoveOutput = void
+
+export type RoomMessagesInput = { readonly roomID: string; readonly after?: number | undefined }
+
+export type RoomMessagesOutput = { data: Array<RoomMessage> }["data"]
+
+export type RoomSendInput = { readonly roomID: string; readonly text: string }
+
+export type RoomSendOutput = void
+
+export type RoomAddMemberInput = {
+  readonly roomID: string
+  readonly name: string
+  readonly agent: string
+  readonly model?: { readonly id: string; readonly providerID: string; readonly variant?: string } | undefined
+}
+
+export type RoomAddMemberOutput = void
+
+export type RoomRemoveMemberInput = { readonly roomID: string; readonly memberID: string }
+
+export type RoomRemoveMemberOutput = void
+
+export type RoomStopInput = { readonly roomID: string }
+
+export type RoomStopOutput = void
+
+export type RoomGoOnInput = { readonly roomID: string }
+
+export type RoomGoOnOutput = void
 
 export type FileReadInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
@@ -5073,6 +6418,31 @@ export type ExperimentalSkillFileInput = {
 }
 
 export type ExperimentalSkillFileOutput = globalThis.Uint8Array
+
+export type ExperimentalSkillTurnInput = {
+  readonly skillID: string
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly on: boolean
+}
+
+export type ExperimentalSkillTurnOutput = void
+
+export type ExperimentalSkillSaveInput = {
+  readonly name: string
+  readonly text: string
+  readonly id?: string | undefined
+  readonly copyOf?: string | undefined
+}
+
+export type ExperimentalSkillSaveOutput = { id: SkillID }
+
+export type ExperimentalSkillLookInput = { readonly from: string }
+
+export type ExperimentalSkillLookOutput = SkillFound
+
+export type ExperimentalSkillAddInput = { readonly from: string; readonly mark?: string | undefined }
+
+export type ExperimentalSkillAddOutput = { ids: Array<string> }
 
 export type RpcCallInput = {
   readonly rpcID: string
@@ -5151,6 +6521,10 @@ export type EventSubscribeInput = {
         | "reference.updated"
         | "permission.asked"
         | "permission.replied"
+        | "guard.updated"
+        | "notice-rules.updated"
+        | "question.updated"
+        | "room.updated"
         | "plugin.updated"
         | "project.updated"
         | "worktree.updated"
@@ -5165,6 +6539,7 @@ export type EventSubscribeInput = {
         | "persistent-pty.added"
         | "persistent-pty.removed"
         | "persistent-pty.updated"
+        | "terminals.changed"
         | "shell.created"
         | "shell.exited"
         | "shell.deleted"
@@ -5248,6 +6623,8 @@ export type ExperimentalPersistentPtyReadOutput = { data: PersistentPtyReadResul
 export type ExperimentalPersistentPtyListInput = { readonly sessionID: string }
 
 export type ExperimentalPersistentPtyListOutput = { data: Array<PersistentPtyInfo> }["data"]
+
+export type ExperimentalPersistentPtyAllOutput = { data: Array<PersistentPtyInfo> }["data"]
 
 export type ExperimentalPersistentPtyCreateInput = {
   readonly sessionID: string
@@ -5380,6 +6757,14 @@ export type ExperimentalAutomationPauseInput = { readonly automationID: string }
 
 export type ExperimentalAutomationPauseOutput = { data: AutomationInfo }["data"]
 
+export type ExperimentalAutomationStopInput = { readonly automationID: string }
+
+export type ExperimentalAutomationStopOutput = { data: AutomationInfo }["data"]
+
+export type ExperimentalAutomationRunsInput = { readonly automationID: string; readonly limit?: number | undefined }
+
+export type ExperimentalAutomationRunsOutput = { data: AutomationRuns }["data"]
+
 export type ExperimentalAutomationResumeInput = { readonly automationID: string }
 
 export type ExperimentalAutomationResumeOutput = { data: AutomationInfo }["data"]
@@ -5463,6 +6848,7 @@ export type ExperimentalSecretSetInput = {
   readonly value: string
   readonly scope: "global" | "project"
   readonly projectID?: string | undefined
+  readonly unique?: boolean | undefined
 }
 
 export type ExperimentalSecretSetOutput = { data: EnvSecretSummary }["data"]
@@ -5479,15 +6865,31 @@ export type ExperimentalHarnessScanOutput = {
   data: { sessions: Array<HarnessSessionSummary>; offer: { pending: boolean } }
 }["data"]
 
+export type ExperimentalHarnessLiveOutput = {
+  data: { agents: Array<HarnessLiveAgent>; plans: Array<HarnessPlanWindow> }
+}["data"]
+
 export type ExperimentalHarnessImportInput = { readonly ids?: ReadonlyArray<string> | undefined }
 
 export type ExperimentalHarnessImportOutput = {
   data: { imported: Array<HarnessImported>; skipped: Array<HarnessSkipped>; failed: Array<HarnessFailed> }
 }["data"]
 
+export type ExperimentalHarnessProgramsOutput = { data: { programs: Array<HarnessProgram> } }["data"]
+
+export type ExperimentalHarnessHandoverInput = { readonly sessionID: string }
+
+export type ExperimentalHarnessHandoverOutput = { data: { path: string } }["data"]
+
 export type ExperimentalHarnessOfferInput = { readonly outcome: "imported" | "dismissed" }
 
 export type ExperimentalHarnessOfferOutput = void
+
+export type ExperimentalHarnessIntakeInput = { readonly on?: boolean | undefined; readonly look?: boolean | undefined }
+
+export type ExperimentalHarnessIntakeOutput = {
+  data: { agreed: boolean; on: boolean; lookedAt?: number | undefined; taken: number }
+}["data"]
 
 export type ExperimentalJobListInput = {
   readonly sessionID?: string | undefined
@@ -5545,7 +6947,12 @@ export type ExperimentalPushDeviceRegisterInput = {
   readonly publicKey: string
   readonly platform: "android" | "ios"
   readonly name: string
-  readonly settings?: { readonly default: "all" | "attention" | "none" } | undefined
+  readonly settings?:
+    | {
+        readonly default: "all" | "attention" | "none"
+        readonly off?: ReadonlyArray<"needs-you" | "finished" | "failed" | "other-agents" | "terminals">
+      }
+    | undefined
 }
 
 export type ExperimentalPushDeviceRegisterOutput = { data: PushRegistered }["data"]
@@ -5557,7 +6964,12 @@ export type ExperimentalPushDeviceRemoveOutput = void
 export type ExperimentalPushDeviceUpdateInput = {
   readonly deviceID: string
   readonly paused?: boolean | undefined
-  readonly settings?: { readonly default: "all" | "attention" | "none" } | undefined
+  readonly settings?:
+    | {
+        readonly default: "all" | "attention" | "none"
+        readonly off?: ReadonlyArray<"needs-you" | "finished" | "failed" | "other-agents" | "terminals">
+      }
+    | undefined
 }
 
 export type ExperimentalPushDeviceUpdateOutput = { data: PushDevice }["data"]
@@ -5617,6 +7029,225 @@ export type ExperimentalSpaceUnsubscribeInput = { readonly stream: string; reado
 export type ExperimentalSpaceUnsubscribeOutput = void
 
 export type ExperimentalSpaceResetOutput = void
+
+export type ExperimentalMemoryDiskStateOutput = MemoryDiskState
+
+export type ExperimentalMemoryDiskPlaceInput = { readonly id: "copies" | "models" | "downloads" | "logs" }
+
+export type ExperimentalMemoryDiskPlaceOutput = MemoryDiskPlace
+
+export type ExperimentalMemoryDiskProcessesInput = { readonly pids: ReadonlyArray<number> }
+
+export type ExperimentalMemoryDiskProcessesOutput = Array<MemoryDiskProcess>
+
+export type ExperimentalMemoryDiskClearInput = { readonly what: "caches" | "model"; readonly id?: string | undefined }
+
+export type ExperimentalMemoryDiskClearOutput = void
+
+export type ExperimentalMemoryDiskCopiesReadOutput = MemoryDiskCopies
+
+export type ExperimentalMemoryDiskCopiesUpdateInput = { readonly enabled: boolean }
+
+export type ExperimentalMemoryDiskCopiesUpdateOutput = MemoryDiskCopies
+
+export type ExperimentalMemoryDiskCopiesRunInput = {
+  readonly inUse: ReadonlyArray<string>
+  readonly force?: boolean | undefined
+}
+
+export type ExperimentalMemoryDiskCopiesRunOutput = MemoryDiskCopies
+
+export type ExperimentalTerminalsListOutput = { data: TerminalsList }["data"]
+
+export type ExperimentalTerminalsOpenInput = {
+  readonly host?: string | undefined
+  readonly tmux?:
+    | { readonly session: string; readonly window?: string; readonly id?: string; readonly since?: number }
+    | undefined
+  readonly command?: string | undefined
+  readonly cwd?: string | undefined
+  readonly name?: string | undefined
+  readonly size?: { readonly cols: number; readonly rows: number } | undefined
+}
+
+export type ExperimentalTerminalsOpenOutput = { data: TerminalsTile }["data"]
+
+export type ExperimentalTerminalsStreamInput = {
+  readonly id: string
+  readonly after?: number | undefined
+  readonly viewer: string
+}
+
+export type ExperimentalTerminalsStreamOutput = TerminalsStreamEvent
+
+export type ExperimentalTerminalsInputInput = {
+  readonly id: string
+  readonly viewer: string
+  readonly n: number
+  readonly data: string
+  readonly cols: number
+  readonly rows: number
+}
+
+export type ExperimentalTerminalsInputOutput = void
+
+export type ExperimentalTerminalsResizeInput = {
+  readonly id: string
+  readonly viewer: string
+  readonly cols: number
+  readonly rows: number
+}
+
+export type ExperimentalTerminalsResizeOutput = void
+
+export type ExperimentalTerminalsStopInput = { readonly id: string; readonly end?: boolean | undefined }
+
+export type ExperimentalTerminalsStopOutput = void
+
+export type ExperimentalTerminalsNamesOutput = { data: Array<TerminalsNamed> }["data"]
+
+export type ExperimentalTerminalsNameSetInput = {
+  readonly name: string
+  readonly host?: string | undefined
+  readonly tmux?:
+    | { readonly session: string; readonly window?: string; readonly id?: string; readonly since?: number }
+    | undefined
+  readonly command?: string | undefined
+  readonly cwd?: string | undefined
+}
+
+export type ExperimentalTerminalsNameSetOutput = { data: TerminalsNamed }["data"]
+
+export type ExperimentalTerminalsNameRemoveInput = { readonly name: string }
+
+export type ExperimentalTerminalsNameRemoveOutput = void
+
+export type ExperimentalNextAsksListInput = {
+  readonly side: "chat" | "code"
+  readonly fresh?: boolean | undefined
+  readonly directory?: string | undefined
+}
+
+export type ExperimentalNextAsksListOutput = NextAsksResponse["data"]
+
+export type ExperimentalKeyDoorStateOutput = KeyDoorState
+
+export type ExperimentalKeyDoorOpenOutput = KeyDoorState
+
+export type ExperimentalKeyDoorCloseOutput = void
+
+export type ExperimentalKeyDoorRemoveInput = { readonly phoneID: string }
+
+export type ExperimentalKeyDoorRemoveOutput = void
+
+export type ExperimentalKeyDoorTypeInput = { readonly digits: string }
+
+export type ExperimentalKeyDoorTypeOutput = KeyDoorTyped
+
+export type ExperimentalKeyDoorStartOutput = { commitment: string }
+
+export type ExperimentalKeyDoorOfferInput = {
+  readonly phoneKey: string
+  readonly phoneNonce: string
+  readonly name: string
+  readonly proof?: string | undefined
+}
+
+export type ExperimentalKeyDoorOfferOutput = KeyDoorReveal
+
+export type ExperimentalKeyDoorLockOutput = KeyDoorLock
+
+export type ExperimentalKeyDoorSendInput = {
+  readonly phoneKey: string
+  readonly door: string
+  readonly at: number
+  readonly action: "add" | "pick" | "ask"
+  readonly provider: "openai" | "google" | ""
+  readonly enc: string
+  readonly data: string
+}
+
+export type ExperimentalKeyDoorSendOutput = void
+
+export type ExperimentalGithubPullsOutput = GitHubPulls
+
+export type ExperimentalGithubPullInput = { readonly url: string }
+
+export type ExperimentalGithubPullOutput = GitHubPullDetail
+
+export type ExperimentalGithubPullChecksInput = { readonly url: string }
+
+export type ExperimentalGithubPullChecksOutput = PullRequestChecks
+
+export type ExperimentalGithubCheckLogInput = { readonly url: string; readonly link: string }
+
+export type ExperimentalGithubCheckLogOutput = PullRequestCheckLog
+
+export type ExperimentalGithubCommentInput = { readonly url: string; readonly text: string }
+
+export type ExperimentalGithubCommentOutput = void
+
+export type ExperimentalGithubReposOutput = GitHubRepos
+
+export type ExperimentalGithubSignInStateOutput = GitHubSignIn
+
+export type ExperimentalGithubSignInOutput = GitHubSignIn
+
+export type ExperimentalGithubStopSignInOutput = void
+
+export type ExperimentalGithubClonesOutput = Array<GitHubClone>
+
+export type ExperimentalGithubCloneInput = { readonly url: string; readonly directory: string }
+
+export type ExperimentalGithubCloneOutput = GitHubClone
+
+export type ExperimentalGithubStopCloneInput = { readonly id: string }
+
+export type ExperimentalGithubStopCloneOutput = void
+
+export type ExperimentalSharingGetOutput = { enabled: boolean }
+
+export type ExperimentalSharingUpdateInput = { readonly enabled: boolean }
+
+export type ExperimentalSharingUpdateOutput = { enabled: boolean }
+
+export type ExperimentalLocalModelGetOutput = LocalModelState
+
+export type ExperimentalLocalModelSearchInput = { readonly query?: string | undefined }
+
+export type ExperimentalLocalModelSearchOutput = Array<LocalModelEntry>
+
+export type ExperimentalLocalModelVersionsInput = { readonly model: string }
+
+export type ExperimentalLocalModelVersionsOutput = Array<LocalModelVersion>
+
+export type ExperimentalLocalModelStartInput = { readonly runner: "ollama" | "lmstudio" | "openrho" }
+
+export type ExperimentalLocalModelStartOutput = void
+
+export type ExperimentalLocalModelDownloadInput = {
+  readonly runner: "ollama" | "lmstudio" | "openrho"
+  readonly model: string
+  readonly size: string
+}
+
+export type ExperimentalLocalModelDownloadOutput = LocalModelDownload
+
+export type ExperimentalLocalModelStopInput = { readonly id: string }
+
+export type ExperimentalLocalModelStopOutput = void
+
+export type ExperimentalLocalModelQuitOutput = void
+
+export type ExperimentalLocalModelAddInput = { readonly path: string }
+
+export type ExperimentalLocalModelAddOutput = void
+
+export type ExperimentalLocalModelRemoveInput = { readonly model: string }
+
+export type ExperimentalLocalModelRemoveOutput = void
+
+export type ExperimentalMachineMemoryGetOutput = MachineMemoryState
 
 export type ShellListInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 
@@ -5684,6 +7315,19 @@ export type WorktreeRefreshInput = { readonly projectID: string }
 
 export type WorktreeRefreshOutput = void
 
+export type VcsPushedInput = { readonly sessionID?: string | undefined }
+
+export type VcsPushedOutput = PushedList
+
+export type VcsOpenPullRequestInput = {
+  readonly sessionID: string
+  readonly repo: string
+  readonly branch: string
+  readonly draft: boolean
+}
+
+export type VcsOpenPullRequestOutput = PushedInfo
+
 export type VcsInitInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
   readonly provider?: string | undefined
@@ -5721,6 +7365,14 @@ export type VcsDiffInput = {
 
 export type VcsDiffOutput = { location: LocationPublicRef; data: Array<FileDiffInfo> }
 
+export type VcsPullRequestListInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly state?: "open" | "all" | undefined
+  readonly limit?: number | undefined
+}
+
+export type VcsPullRequestListOutput = { location: LocationPublicRef; data: PullRequestList }
+
 export type DebugHeapDumpInput = { readonly directory?: string | undefined }
 
 export type DebugHeapDumpOutput = {
@@ -5754,9 +7406,92 @@ export type ExperimentalRhobearKeysRevokeInput = { readonly keyID: string; reado
 
 export type ExperimentalRhobearKeysRevokeOutput = { revoked: boolean; otherAccount?: boolean | undefined } | null
 
-export type ExperimentalRhobearAccountOutput = { email: string } | null
+export type ExperimentalRhobearAccountOutput = { email: string; modelsFailed?: boolean | undefined } | null
 
-export type ExperimentalRhobearCreditOutput = { balanceUsd: number } | null
+export type ExperimentalRhobearCreditOutput = {
+  balanceUsd: number
+  voice?: { seconds: number; resetsAt: string } | undefined
+} | null
+
+export type ExperimentalRhobearFreeChatGetOutput = {
+  card: "none" | "ok"
+  limit: number
+  used: number
+  resetsAt: string
+  models: Array<string>
+  pays: "free" | "plan" | "credit" | null
+  paysOther: "free" | "plan" | "credit" | null
+} | null
+
+export type ExperimentalRhobearFreeChatCardOutput = { url?: string | undefined; said?: string | undefined } | null
+
+export type ExperimentalRhobearCheckoutInput = {
+  readonly item:
+    | "credit"
+    | "tokens_lite"
+    | "tokens_pro"
+    | "tokens_max"
+    | "computer_month"
+    | "herald"
+    | "herald_plus"
+    | "herald_pro"
+    | "forge_plus"
+    | "forge_pro"
+  readonly amount?: number | undefined
+  readonly withCart?: boolean | undefined
+}
+
+export type ExperimentalRhobearCheckoutOutput = {
+  url?: string | undefined
+  cart?: Array<string> | undefined
+  field?: boolean | undefined
+} | null
+
+export type ExperimentalRhobearOwnedInput = {
+  readonly item:
+    | "credit"
+    | "tokens_lite"
+    | "tokens_pro"
+    | "tokens_max"
+    | "computer_month"
+    | "herald"
+    | "herald_plus"
+    | "herald_pro"
+    | "forge_plus"
+    | "forge_pro"
+}
+
+export type ExperimentalRhobearOwnedOutput = { value: number } | null
+
+export type ExperimentalRhobearDeskrhoGetOutput = {
+  state: "buy" | "getting_ready" | "pick_number" | "on" | "off"
+  number: string | null
+  agents: boolean
+} | null
+
+export type ExperimentalRhobearDeskrhoUpdateInput = { readonly agents: boolean }
+
+export type ExperimentalRhobearDeskrhoUpdateOutput = {
+  state: "buy" | "getting_ready" | "pick_number" | "on" | "off"
+  number: string | null
+  agents: boolean
+} | null
+
+export type ExperimentalRhobearDeskrhoOpenOutput = { url: string } | null
+
+export type ExperimentalRhobearThinkingGetOutput = { thinking?: "open" | "folded" | "hidden" | undefined } | null
+
+export type ExperimentalRhobearThinkingUpdateInput = { readonly thinking: "open" | "folded" | "hidden" }
+
+export type ExperimentalRhobearThinkingUpdateOutput = { thinking?: "open" | "folded" | "hidden" | undefined } | null
+
+export type ExperimentalRhobearFeedbackInput = {
+  readonly model: string
+  readonly thumb?: "up" | "down" | null | undefined
+  readonly text?: string | undefined
+}
+
+export type ExperimentalRhobearFeedbackOutput = { sent: true } | null
 
 export type ExperimentalRhobearMcpOutput = {
   pack?: { label: string; calls: number; used: number; left: number; renews: boolean } | undefined
@@ -5765,12 +7500,99 @@ export type ExperimentalRhobearMcpOutput = {
 } | null
 
 export type ExperimentalRhobearServersOutput = {
-  servers: Array<{ id: string; tier: string; status: string; createdAt?: string | undefined }>
+  servers: Array<{
+    id: string
+    tier: string
+    status: string
+    createdAt?: string | undefined
+    name?: string | undefined
+    sizeGb?: number | undefined
+    place?: string | undefined
+    address?: string | undefined
+    monthlyUsd?: number | undefined
+    nextBillAt?: string | undefined
+    endsAt?: string | undefined
+  }>
 } | null
+
+export type ExperimentalRhobearComputersOutput = {
+  computers: Array<{
+    id: string
+    name: string
+    os?: string | undefined
+    version?: string | undefined
+    lastSeenAt?: string | undefined
+    online: boolean
+    away?: "closed" | "switched_off" | "lost" | undefined
+  }>
+} | null
+
+export type ExperimentalRhobearServerOrderOutput = {
+  status: string
+  plan?: string | undefined
+  step?: string | undefined
+  steps: Array<{ id: string; label: string; state: "done" | "current" | "todo" }>
+  note?: string | undefined
+  serverId?: string | undefined
+  updatedAt?: string | undefined
+} | null
+
+export type ExperimentalRhobearPagesListOutput = {
+  pages: Array<{
+    id: string
+    url: string
+    title: string
+    sizeBytes: number
+    createdAt: string
+    updatedAt: string
+    takenDown?: boolean | undefined
+    path?: string | undefined
+    changed?: boolean | undefined
+  }>
+} | null
+
+export type ExperimentalRhobearPagesShareInput = { readonly path: string; readonly folder: string }
+
+export type ExperimentalRhobearPagesShareOutput = {
+  page: {
+    id: string
+    url: string
+    title: string
+    sizeBytes: number
+    createdAt: string
+    updatedAt: string
+    takenDown?: boolean | undefined
+    path?: string | undefined
+    changed?: boolean | undefined
+  } | null
+  reason?:
+    | "413"
+    | "409"
+    | "422"
+    | "pictures"
+    | "takenDown"
+    | "blocked"
+    | "room"
+    | "slow"
+    | "503"
+    | "offline"
+    | "failed"
+    | "unread"
+    | "notHtml"
+    | "imports"
+    | undefined
+  missing?: Array<string> | undefined
+} | null
+
+export type ExperimentalRhobearPagesTakeBackInput = { readonly pageID: string }
+
+export type ExperimentalRhobearPagesTakeBackOutput = { taken: boolean } | null
 
 export type ExperimentalRhobearRemoteGetOutput = {
   enabled: boolean
   removed: boolean
+  ask?: "first" | "tell" | undefined
+  chats?: Array<string> | undefined
   machine: { id: string; name: string } | null
   online: boolean | null
 } | null
@@ -5780,11 +7602,120 @@ export type ExperimentalRhobearRemoteUpdateInput = { readonly enabled: boolean }
 export type ExperimentalRhobearRemoteUpdateOutput = {
   enabled: boolean
   removed: boolean
+  ask?: "first" | "tell" | undefined
+  chats?: Array<string> | undefined
   machine: { id: string; name: string } | null
   online: boolean | null
 } | null
 
+export type ExperimentalRhobearRemoteChatGetInput = { readonly sessionID: string }
+
+export type ExperimentalRhobearRemoteChatGetOutput = {
+  open: boolean
+  whole: boolean
+  others: number
+  online: boolean | null
+  link?: string | undefined
+} | null
+
+export type ExperimentalRhobearRemoteChatUpdateInput = { readonly sessionID: string; readonly open: boolean }
+
+export type ExperimentalRhobearRemoteChatUpdateOutput = {
+  open: boolean
+  whole: boolean
+  others: number
+  online: boolean | null
+  link?: string | undefined
+} | null
+
+export type ExperimentalRhobearRemoteOldGetOutput = { gone: boolean }
+
+export type ExperimentalRhobearRemoteOldToldOutput = { gone: boolean }
+
 export type ExperimentalRhobearRemoteRemoveOutput = { removed: boolean } | null
+
+export type ExperimentalRhobearToolsListOutput = Array<{
+  tool:
+    | "image.generate"
+    | "image.edit"
+    | "web.search"
+    | "sight.describe"
+    | "sight.read"
+    | "speech.transcribe"
+    | "voices.list"
+    | "voices.sample"
+    | "shaperho.make"
+  ready: boolean
+  price?: number | undefined
+}> | null
+
+export type ExperimentalRhobearToolsUseInput = {
+  readonly tool:
+    | "image.generate"
+    | "image.edit"
+    | "web.search"
+    | "sight.describe"
+    | "sight.read"
+    | "speech.transcribe"
+    | "voices.list"
+    | "voices.sample"
+    | "shaperho.make"
+  readonly operation: string
+  readonly input: { readonly [x: string]: unknown }
+  readonly email?: string | undefined
+}
+
+export type ExperimentalRhobearToolsUseOutput =
+  | { ok: true; result: { [x: string]: any } }
+  | { ok: false; code: string; message: string }
+
+export type ExperimentalRhobearToolsPurseInput = { readonly price?: number | undefined }
+
+export type ExperimentalRhobearToolsPurseOutput = {
+  kind: "plan" | "credit" | "key" | "local"
+  provider?: string | undefined
+  left?: number | undefined
+  unit?: "dollars" | "calls" | "credits" | undefined
+  calls?: number | undefined
+  planFirst?: boolean | undefined
+} | null
+
+export type ExperimentalRhobearVoiceClonesListOutput = {
+  clones: Array<{
+    id: string
+    name: string
+    ownerName: string
+    consentBasis: "own" | "permission"
+    createdAt?: string | undefined
+  }>
+  max: number
+  canMake: boolean
+  canHear: boolean
+  consent: { own?: string | undefined; permission?: string | undefined }
+  consentLine?: string | undefined
+} | null
+
+export type ExperimentalRhobearPictureInput = { readonly prompt: string; readonly operation: string }
+
+export type ExperimentalRhobearPictureOutput = { pictures: Array<string> }
+
+export type ExperimentalRhobearVoiceClonesCreateInput = {
+  readonly name: string
+  readonly owner_name: string
+  readonly ref_audio: string
+  readonly ref_text: string
+  readonly consent: { readonly basis: "own" | "permission"; readonly accepted: true }
+}
+
+export type ExperimentalRhobearVoiceClonesCreateOutput = { id: string; name: string }
+
+export type ExperimentalRhobearVoiceClonesSampleInput = { readonly cloneID: string }
+
+export type ExperimentalRhobearVoiceClonesSampleOutput = globalThis.Uint8Array
+
+export type ExperimentalRhobearVoiceClonesRemoveInput = { readonly cloneID: string }
+
+export type ExperimentalRhobearVoiceClonesRemoveOutput = { deleted: boolean }
 
 export type ExperimentalRhobearProfileGetOutput = {
   account: string | null
@@ -5934,6 +7865,236 @@ export type ExperimentalRhobearProfileDiscardDeviceInput = { readonly revision: 
 
 export type ExperimentalRhobearProfileDiscardDeviceOutput = null
 
+export type ExperimentalRhobearKeepRunningListOutput = Array<{
+  sessionID: SessionID
+  step: "home" | "held" | "handed" | "there" | "returning"
+  machine: { id: string; name: string }
+  want?: "go" | "back" | undefined
+  busy?: Array<string> | undefined
+  error?: string | undefined
+  stopped?: boolean | undefined
+  bytes?: { done: number; all: number } | undefined
+  copied?: number | undefined
+  brought?:
+    | {
+        beside: Array<{ path: string; as: string }>
+        refused: Array<string>
+        unfit: Array<string>
+        branch?: string | undefined
+        branches: Array<string>
+        removed: Array<string>
+        replaced: number
+        kept?: string | undefined
+        stayed: Array<string>
+        paused: Array<string>
+        lost?: string | undefined
+      }
+    | undefined
+}>
+
+export type ExperimentalRhobearKeepRunningServersOutput = Array<{
+  id: string
+  name: string
+  state: "ready" | "offline" | "old"
+  nextBillAt?: string | undefined
+  endsAt?: string | undefined
+}> | null
+
+export type ExperimentalRhobearKeepRunningLookInput = { readonly sessionID: string }
+
+export type ExperimentalRhobearKeepRunningLookOutput = {
+  folder: string
+  files: number
+  bytes: number
+  keys: Array<string>
+  left: Array<{ path: string; why: "made-again" | "link-outside" | "inner-repository" | "special" }>
+  helpers: number
+  timers: Array<{ name: string; command: boolean }>
+  busy: Array<string>
+  refused?: string | undefined
+}
+
+export type ExperimentalRhobearKeepRunningGoInput = {
+  readonly sessionID: string
+  readonly machine: { readonly id: string; readonly name: string }
+}
+
+export type ExperimentalRhobearKeepRunningGoOutput = {
+  sessionID: SessionID
+  step: "home" | "held" | "handed" | "there" | "returning"
+  machine: { id: string; name: string }
+  want?: "go" | "back" | undefined
+  busy?: Array<string> | undefined
+  error?: string | undefined
+  stopped?: boolean | undefined
+  bytes?: { done: number; all: number } | undefined
+  copied?: number | undefined
+  brought?:
+    | {
+        beside: Array<{ path: string; as: string }>
+        refused: Array<string>
+        unfit: Array<string>
+        branch?: string | undefined
+        branches: Array<string>
+        removed: Array<string>
+        replaced: number
+        kept?: string | undefined
+        stayed: Array<string>
+        paused: Array<string>
+        lost?: string | undefined
+      }
+    | undefined
+}
+
+export type ExperimentalRhobearKeepRunningGoWithKeysInput = {
+  readonly sessionID: string
+  readonly machine: { readonly id: string; readonly name: string }
+  readonly keys: ReadonlyArray<string>
+}
+
+export type ExperimentalRhobearKeepRunningGoWithKeysOutput = {
+  sessionID: SessionID
+  step: "home" | "held" | "handed" | "there" | "returning"
+  machine: { id: string; name: string }
+  want?: "go" | "back" | undefined
+  busy?: Array<string> | undefined
+  error?: string | undefined
+  stopped?: boolean | undefined
+  bytes?: { done: number; all: number } | undefined
+  copied?: number | undefined
+  brought?:
+    | {
+        beside: Array<{ path: string; as: string }>
+        refused: Array<string>
+        unfit: Array<string>
+        branch?: string | undefined
+        branches: Array<string>
+        removed: Array<string>
+        replaced: number
+        kept?: string | undefined
+        stayed: Array<string>
+        paused: Array<string>
+        lost?: string | undefined
+      }
+    | undefined
+}
+
+export type ExperimentalRhobearKeepRunningBackInput = { readonly sessionID: string }
+
+export type ExperimentalRhobearKeepRunningBackOutput = {
+  sessionID: SessionID
+  step: "home" | "held" | "handed" | "there" | "returning"
+  machine: { id: string; name: string }
+  want?: "go" | "back" | undefined
+  busy?: Array<string> | undefined
+  error?: string | undefined
+  stopped?: boolean | undefined
+  bytes?: { done: number; all: number } | undefined
+  copied?: number | undefined
+  brought?:
+    | {
+        beside: Array<{ path: string; as: string }>
+        refused: Array<string>
+        unfit: Array<string>
+        branch?: string | undefined
+        branches: Array<string>
+        removed: Array<string>
+        replaced: number
+        kept?: string | undefined
+        stayed: Array<string>
+        paused: Array<string>
+        lost?: string | undefined
+      }
+    | undefined
+}
+
+export type ExperimentalRhobearKeepRunningCopyInput = { readonly sessionID: string }
+
+export type ExperimentalRhobearKeepRunningCopyOutput = {
+  sessionID: SessionID
+  step: "home" | "held" | "handed" | "there" | "returning"
+  machine: { id: string; name: string }
+  want?: "go" | "back" | undefined
+  busy?: Array<string> | undefined
+  error?: string | undefined
+  stopped?: boolean | undefined
+  bytes?: { done: number; all: number } | undefined
+  copied?: number | undefined
+  brought?:
+    | {
+        beside: Array<{ path: string; as: string }>
+        refused: Array<string>
+        unfit: Array<string>
+        branch?: string | undefined
+        branches: Array<string>
+        removed: Array<string>
+        replaced: number
+        kept?: string | undefined
+        stayed: Array<string>
+        paused: Array<string>
+        lost?: string | undefined
+      }
+    | undefined
+}
+
+export type ExperimentalRhobearKeepRunningGiveUpInput = { readonly sessionID: string }
+
+export type ExperimentalRhobearKeepRunningGiveUpOutput = {
+  sessionID: SessionID
+  step: "home" | "held" | "handed" | "there" | "returning"
+  machine: { id: string; name: string }
+  want?: "go" | "back" | undefined
+  busy?: Array<string> | undefined
+  error?: string | undefined
+  stopped?: boolean | undefined
+  bytes?: { done: number; all: number } | undefined
+  copied?: number | undefined
+  brought?:
+    | {
+        beside: Array<{ path: string; as: string }>
+        refused: Array<string>
+        unfit: Array<string>
+        branch?: string | undefined
+        branches: Array<string>
+        removed: Array<string>
+        replaced: number
+        kept?: string | undefined
+        stayed: Array<string>
+        paused: Array<string>
+        lost?: string | undefined
+      }
+    | undefined
+}
+
+export type ExperimentalRhobearKeepRunningRunHereInput = { readonly sessionID: string }
+
+export type ExperimentalRhobearKeepRunningRunHereOutput = {
+  sessionID: SessionID
+  step: "home" | "held" | "handed" | "there" | "returning"
+  machine: { id: string; name: string }
+  want?: "go" | "back" | undefined
+  busy?: Array<string> | undefined
+  error?: string | undefined
+  stopped?: boolean | undefined
+  bytes?: { done: number; all: number } | undefined
+  copied?: number | undefined
+  brought?:
+    | {
+        beside: Array<{ path: string; as: string }>
+        refused: Array<string>
+        unfit: Array<string>
+        branch?: string | undefined
+        branches: Array<string>
+        removed: Array<string>
+        replaced: number
+        kept?: string | undefined
+        stayed: Array<string>
+        paused: Array<string>
+        lost?: string | undefined
+      }
+    | undefined
+}
+
 export type WebsearchProvidersInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 
 export type WebsearchProvidersOutput = { location: LocationPublicRef; data: Array<WebSearchProvider> }
@@ -5982,19 +8143,266 @@ export type ExperimentalMemoryForgetInput = {
 
 export type ExperimentalMemoryForgetOutput = { location: LocationPublicRef; data: { erased: number } }
 
+export type ExperimentalMemorySearchInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly query?: string | undefined
+  readonly limit?: number | undefined
+}
+
+export type ExperimentalMemorySearchOutput = {
+  location: LocationPublicRef
+  data: Array<{ note: string; kind: "chat" | "file"; title: string; project: string; at: number; excerpt: string }>
+}
+
+export type ExperimentalMemoryEntryInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly note: string
+}
+
+export type ExperimentalMemoryEntryOutput = {
+  location: LocationPublicRef
+  data: {
+    note: string
+    title: string
+    project: string
+    at: number
+    sessionID?: string | undefined
+    path?: string | undefined
+    seen?: number | undefined
+    parts: Array<{ role: string; text: string }>
+  }
+}
+
+export type ExperimentalMemoryEditEntryInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly note: string
+  readonly text: string
+  readonly seen: number
+}
+
+export type ExperimentalMemoryEditEntryOutput = {
+  location: LocationPublicRef
+  data: {
+    note: string
+    title: string
+    project: string
+    at: number
+    sessionID?: string | undefined
+    path?: string | undefined
+    seen?: number | undefined
+    parts: Array<{ role: string; text: string }>
+  }
+}
+
+export type ExperimentalMemoryForgetEntryInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly note: string
+  readonly around?: "true" | "false" | undefined
+}
+
+export type ExperimentalMemoryForgetEntryOutput = { location: LocationPublicRef; data: { erased: number } }
+
+export type ExperimentalMemoryForgetEverythingInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalMemoryForgetEverythingOutput = {
+  location: LocationPublicRef
+  data: { enabled: boolean; folder: string; rules: string }
+}
+
+export type ExperimentalMemoryFoldersInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalMemoryFoldersOutput = {
+  location: LocationPublicRef
+  data: Array<{
+    path: string
+    name: string
+    repo: boolean
+    files: number
+    done: number
+    readAt: number | null
+    state: "reading" | "ready" | "missing" | "failed"
+  }>
+}
+
+export type ExperimentalMemoryAddFolderInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly path: string
+}
+
+export type ExperimentalMemoryAddFolderOutput = {
+  location: LocationPublicRef
+  data: Array<{
+    path: string
+    name: string
+    repo: boolean
+    files: number
+    done: number
+    readAt: number | null
+    state: "reading" | "ready" | "missing" | "failed"
+  }>
+}
+
+export type ExperimentalMemoryRemoveFolderInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly path: string
+}
+
+export type ExperimentalMemoryRemoveFolderOutput = {
+  location: LocationPublicRef
+  data: Array<{
+    path: string
+    name: string
+    repo: boolean
+    files: number
+    done: number
+    readAt: number | null
+    state: "reading" | "ready" | "missing" | "failed"
+  }>
+}
+
 export type ConfigGetInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 
 export type ConfigGetOutput = Array<ConfigEntry>
 
 export type ConfigShellsOutput = Array<ConfigShellOption>
 
+export type ExperimentalConfigProblemsInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalConfigProblemsOutput = Array<ConfigProblem>
+
 export type ExperimentalConfigUpdateInput = {
   readonly shell?: string | null | undefined
+  readonly model?: string | null | undefined
+  readonly default_agent?: string | null | undefined
+  readonly websearch?: false | { readonly provider: "random" | string } | null | undefined
+  readonly timezone?: string | null | undefined
   readonly agents?: { readonly [x: string]: { readonly model?: string | null } } | undefined
+  readonly mcp?:
+    | { readonly servers: { readonly [x: string]: boolean | { readonly type: "remote"; readonly url: string } | null } }
+    | undefined
+  readonly providers?:
+    | {
+        readonly [x: string]:
+          | boolean
+          | { readonly model: string; readonly listed: boolean }
+          | {
+              readonly name: string
+              readonly address: string
+              readonly headers?: { readonly [x: string]: string }
+              readonly env?: string
+              readonly models: ReadonlyArray<{
+                readonly id: string
+                readonly context?: number
+                readonly images?: boolean
+                readonly levels?: ReadonlyArray<string>
+                readonly responses?: boolean
+              }>
+            }
+          | null
+      }
+    | undefined
+  readonly plugins?: { readonly [x: string]: boolean } | undefined
+  readonly permissions?:
+    | ReadonlyArray<{ readonly action: string; readonly resource: string; readonly effect: "allow" | "deny" | "ask" }>
+    | undefined
+  readonly skills?: { readonly [x: string]: boolean } | undefined
+  readonly model_list_updates?: boolean | null | undefined
+  readonly pick_skills?: boolean | null | undefined
+  readonly next_asks?: boolean | null | undefined
+  readonly compaction?: { readonly at: { readonly [x: string]: number | null } } | undefined
   readonly experimental?: { readonly mcp_apps?: boolean | null; readonly env_secrets?: boolean | null } | undefined
 }
 
 export type ExperimentalConfigUpdateOutput = void
+
+export type ExperimentalConfigTakeOutInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+  readonly path: string
+  readonly kind: "provider" | "connector" | "plugin"
+  readonly id: string
+}
+
+export type ExperimentalConfigTakeOutOutput = ConfigTakenOut
+
+export type ExperimentalConfigFoundOutput = Array<ConfigFoundProvider>
+
+export type ExperimentalConfigBringInput = { readonly id: string }
+
+export type ExperimentalConfigBringOutput = void
+
+export type ExperimentalConfigSaveInput = {
+  readonly entry:
+    | {
+        readonly kind: "connector"
+        readonly id: string
+        readonly config:
+          | {
+              readonly type: "local"
+              readonly command: ReadonlyArray<string>
+              readonly cwd?: string
+              readonly environment?: { readonly [x: string]: string }
+              readonly disabled?: boolean
+              readonly codemode?: boolean
+              readonly timeout?: {
+                readonly startup?: number
+                readonly catalog?: number
+                readonly execution?: number
+                readonly idle?: number
+              }
+              readonly protocol?: "legacy" | "auto" | "2026-07-28"
+              readonly pool?: boolean
+            }
+          | {
+              readonly type: "remote"
+              readonly url: string
+              readonly headers?: { readonly [x: string]: string }
+              readonly oauth?:
+                | {
+                    readonly client_id?: string
+                    readonly client_secret?: string
+                    readonly scope?: string
+                    readonly callback_port?: number
+                    readonly redirect_uri?: string
+                    readonly auth_server_metadata_url?: string
+                  }
+                | false
+              readonly identity?: string
+              readonly disabled?: boolean
+              readonly codemode?: boolean
+              readonly timeout?: {
+                readonly startup?: number
+                readonly catalog?: number
+                readonly execution?: number
+                readonly idle?: number
+              }
+              readonly protocol?: "legacy" | "auto" | "2026-07-28"
+              readonly pool?: boolean
+            }
+      }
+    | { readonly kind: "plugin"; readonly id: string }
+}
+
+export type ExperimentalConfigSaveOutput = void
+
+export type ExperimentalConfigAddonListOutput = AddonList
+
+export type ExperimentalConfigAddonInstallInput = { readonly name: string }
+
+export type ExperimentalConfigAddonInstallOutput = AddonList
+
+export type ExperimentalConfigAddonTurnInput = { readonly name: string; readonly on: boolean }
+
+export type ExperimentalConfigAddonTurnOutput = AddonList
+
+export type ExperimentalConfigAddonRemoveInput = { readonly name: string }
+
+export type ExperimentalConfigAddonRemoveOutput = AddonList
 
 /** @deprecated Use `ExperimentalSessionStatsInput`. Removed in the next minor. */
 export type SessionStatsInput = ExperimentalSessionStatsInput

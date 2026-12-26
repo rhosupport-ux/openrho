@@ -1,0 +1,30 @@
+.or-meet-places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--rb-space-2);
+}
+.or-meet-place {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--rb-space-2);
+  min-height: var(--rb-space-9);
+  padding: var(--rb-space-2) var(--rb-space-4);
+  border: 0;
+  border-radius: var(--rb-radius-pill);
+  background: var(--rb-card);
+  color: var(--rb-ink);
+  font-weight: var(--rb-weight-strong);
+  transition: background var(--rb-dur-fast) var(--rb-ease);
+}
+.or-meet-place:hover {
+  background: var(--rb-ground-3, var(--rb-card));
+}
+.or-meet-place:focus-visible {
+  outline: 0;
+  box-shadow: var(--rb-focus);
+}
+.or-meet-place svg {
+  width: var(--rb-space-5);
+  height: var(--rb-space-5);
+  flex: none;
+}

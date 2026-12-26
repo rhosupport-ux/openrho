@@ -1,4 +1,4 @@
-import { TestAI } from "@opencode/ai/testing"
+import { TestAI } from "@openrho/ai/testing"
 import { expect, test } from "bun:test"
 import {
   AIError,
@@ -8,48 +8,50 @@ import {
   Message,
   ToolDefinition,
   type LLMRequest,
-} from "@opencode/ai/effect"
-import { ChatCompletions } from "@opencode/ai/apis"
-import { Google } from "@opencode/ai/providers/google"
-import { Database } from "@opencode/core/database/database"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { aiClient } from "@opencode/core/effect/app-node-platform"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { Bus } from "@opencode/core/bus"
-import { EventTable } from "@opencode/core/event/sql"
-import { Instructions } from "@opencode/core/instructions/index"
-import { Flag } from "@opencode/core/flag"
-import { Job } from "@opencode/core/job"
-import { SessionCompaction } from "@opencode/core/session/compaction"
-import { SessionCompactionBackground } from "@opencode/core/session/compaction-background"
-import { CodeModeAgents } from "@opencode/core/codemode/agents"
-import { SessionCompactionSubagents } from "@opencode/core/session/compaction-subagents"
-import type { SessionContext } from "@opencode/core/session/context"
-import { MessageDecodeError } from "@opencode/core/session/error"
-import { SessionEvent } from "@opencode/core/session/event"
-import { SessionHistory } from "@opencode/core/session/history"
-import { SessionMessage } from "@opencode/core/session/message"
-import { SessionModelRequest } from "@opencode/core/session/model-request"
-import { PluginHooks } from "@opencode/core/plugin/hooks"
-import { Token } from "@opencode/core/util/token"
-import { SessionProjector } from "@opencode/core/session/projector"
-import { SessionRecentText } from "@opencode/core/session/recent-text"
-import { SessionRunnerModel } from "@opencode/core/session/runner/model"
-import { toLLMMessages } from "@opencode/core/session/runner/to-llm-message"
-import { SessionMessageTable, SessionTable } from "@opencode/core/session/sql"
-import { SessionStore } from "@opencode/core/session/store"
-import { Session } from "@opencode/core/session"
-import { Location } from "@opencode/core/location"
-import { Project } from "@opencode/core/project"
-import { ProjectTable } from "@opencode/core/project/sql"
-import { App } from "@opencode/core/app"
-import { Agent } from "@opencode/core/agent"
-import { Model } from "@opencode/core/model"
-import { Provider } from "@opencode/core/provider"
-import { AbsolutePath } from "@opencode/core/schema"
-import { Money } from "@opencode/schema/money"
-import { Skill } from "@opencode/schema/skill"
-import { Shell } from "@opencode/schema/shell"
+} from "@openrho/ai/effect"
+import { ChatCompletions } from "@openrho/ai/apis"
+import { Google } from "@openrho/ai/providers/google"
+import { Database } from "@openrho/core/database/database"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { aiClient } from "@openrho/core/effect/app-node-platform"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { Bus } from "@openrho/core/bus"
+import { EventTable } from "@openrho/core/event/sql"
+import { Instructions } from "@openrho/core/instructions/index"
+import { Flag } from "@openrho/core/flag"
+import { Job } from "@openrho/core/job"
+import { SessionCompaction } from "@openrho/core/session/compaction"
+import { SessionCompactionBackground } from "@openrho/core/session/compaction-background"
+import { CodeModeAgents } from "@openrho/core/codemode/agents"
+import { SessionCompactionSubagents } from "@openrho/core/session/compaction-subagents"
+import type { SessionContext } from "@openrho/core/session/context"
+import { MessageDecodeError } from "@openrho/core/session/error"
+import { SessionEvent } from "@openrho/core/session/event"
+import { SessionHistory } from "@openrho/core/session/history"
+import { SessionMessage } from "@openrho/core/session/message"
+import { SessionModelRequest } from "@openrho/core/session/model-request"
+import { SessionPictureCleanup } from "@openrho/core/session/picture-cleanup"
+import { SessionPictureWords } from "@openrho/core/session/picture-words"
+import { PluginHooks } from "@openrho/core/plugin/hooks"
+import { Token } from "@openrho/core/util/token"
+import { SessionProjector } from "@openrho/core/session/projector"
+import { SessionRecentText } from "@openrho/core/session/recent-text"
+import { SessionRunnerModel } from "@openrho/core/session/runner/model"
+import { toLLMMessages } from "@openrho/core/session/runner/to-llm-message"
+import { SessionMessageTable, SessionTable } from "@openrho/core/session/sql"
+import { SessionStore } from "@openrho/core/session/store"
+import { Session } from "@openrho/core/session"
+import { Location } from "@openrho/core/location"
+import { Project } from "@openrho/core/project"
+import { ProjectTable } from "@openrho/core/project/sql"
+import { App } from "@openrho/core/app"
+import { Agent } from "@openrho/core/agent"
+import { Model } from "@openrho/core/model"
+import { Provider } from "@openrho/core/provider"
+import { AbsolutePath } from "@openrho/core/schema"
+import { Money } from "@openrho/schema/money"
+import { Skill } from "@openrho/schema/skill"
+import { Shell } from "@openrho/schema/shell"
 import { DateTime, Deferred, Effect, Fiber, Layer, Schema, Stream, Tracer } from "effect"
 import { TestClock } from "effect/testing"
 import { asc, eq, inArray, sql } from "drizzle-orm"
@@ -58,6 +60,9 @@ import { testEffect } from "./lib/effect"
 let requests: LLMRequest[] = []
 /** Runs before a request's response streams; tests hold it back to keep a background summary in flight. */
 let beforeResponse: Effect.Effect<void> = Effect.void
+const SUMMARY = "## Objective\n- manual summary"
+/** What the model answers; a test may let it miss the form. */
+let answer = SUMMARY
 let reject: ((request: LLMRequest) => boolean) | undefined
 const model = LanguageModel.make({
   id: "summary-model",
@@ -88,7 +93,7 @@ const client = TestAI.layer({
       Stream.drain,
       Stream.concat(
         Stream.make(
-          StreamEvent.textDelta({ id: "summary", text: "## Objective\n- manual summary" }),
+          StreamEvent.textDelta({ id: "summary", text: answer }),
           StreamEvent.finish({
             reason: "stop",
             usage: {
@@ -419,16 +424,16 @@ it.effect("auto compaction estimates current content against the buffered prompt
         .compact({ reason: "auto", context, estimate })
         .pipe(Effect.map((outcome) => outcome.status !== "skipped"))
 
-    // 85% of the input limit, which takes precedence over the context window.
+    // 40k below the input limit, which takes precedence over the context window: 15% would be more.
     const inputLimited = { context: 400_000, input: 272_000, output: 128_000 }
-    expect(yield* due(input(231_199, inputLimited))).toBe(false)
-    expect(yield* due(input(231_200, inputLimited))).toBe(true)
+    expect(yield* due(input(231_999, inputLimited))).toBe(false)
+    expect(yield* due(input(232_000, inputLimited))).toBe(true)
     const native = (tokens: number, limit: { context: number; input?: number; output: number } = inputLimited) => {
       const selected = input(tokens, limit)
       return { ...selected, model: { ...selected.model, compaction: { type: "native" as const } } }
     }
-    expect(yield* due(native(231_199))).toBe(false)
-    expect(yield* due(native(231_200))).toBe(true)
+    expect(yield* due(native(231_999))).toBe(false)
+    expect(yield* due(native(232_000))).toBe(true)
     expect(yield* due(native(1_000_000, { context: 0, input: undefined, output: 0 }))).toBe(false)
 
     // An input limit above the context window, as some catalogs and config overrides report, cannot be used in full.
@@ -464,6 +469,53 @@ it.effect("auto compaction estimates current content against the buffered prompt
         expect(yield* due(input(75_000, contextLimited))).toBe(true)
       }),
     )
+
+    // The person's own point for this model comes first, up to what the model holds.
+    const million = { context: 1_000_000, output: 128_000 }
+    expect(yield* due(input(959_999, million))).toBe(false)
+    expect(yield* due(input(960_000, million))).toBe(true)
+    const chosen = (at: number, model = "test/summary-model") =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          yield* compaction.transform((editor) => {
+            editor.configure({ buffer: "25%", at: { [model]: at } })
+            editor.configure({ at: { "test/other": 60_000 } })
+          })
+          for (const tokens of [50_000, 250_000, 750_000, 984_000]) {
+            expect(yield* due(input(tokens - 1, million))).toBe(false)
+            if (yield* due(input(tokens, million))) return tokens
+          }
+          return undefined
+        }),
+      )
+    expect(yield* chosen(250_000)).toBe(250_000)
+    expect(yield* chosen(5_000_000)).toBe(984_000)
+    // Lower than what the instructions and the summary take, it would sum up again and again.
+    expect(yield* chosen(1)).toBe(50_000)
+    expect(yield* chosen(250_000, "another/summary-model")).toBe(750_000)
+
+    // What is left after a summary can itself pass a low point (many connectors). Another summary could not help, so that
+    // chat goes on to the usual point instead of being summed up after every step.
+    yield* compaction.transform((editor) => editor.configure({ at: { "test/summary-model": 50_000 } }))
+    const summed = SessionMessage.CompactionCompleted.make({
+      id: SessionMessage.ID.create(),
+      type: "compaction",
+      status: "completed",
+      reason: "auto",
+      summary: "## Objective",
+      time: { created: DateTime.makeUnsafe(0) },
+    })
+    const after = (...tokens: number[]) => {
+      const base = input(0, million)
+      return { ...base, messages: [summed, ...tokens.flatMap((count) => input(count, million).messages)] }
+    }
+    expect(yield* due(after(80_000))).toBe(false)
+    expect(yield* due(after(80_000, 500_000))).toBe(false)
+    expect(yield* due(after(80_000, 960_000))).toBe(true)
+    // Just under the point is no better: a few steps would reach it again.
+    expect(yield* due(after(48_000, 60_000))).toBe(false)
+    // A summary that did get below the point: the chosen point counts again.
+    expect(yield* due(after(30_000, 80_000))).toBe(true)
 
     const assistant = input(89_000, contextLimited).messages[0]
     const tool = SessionMessage.AssistantTool.make({
@@ -560,6 +612,40 @@ it.effect("auto compaction estimates current content against the buffered prompt
       time: { created: 0, completed: 0 },
     })
     expect(yield* due({ ...grown, messages: [checkpoint] })).toBe(false)
+  }),
+)
+
+it.effect("a blind summary counts the words the chat kept for a picture", () =>
+  Effect.gen(function* () {
+    const session = yield* insertSession(Session.ID.make("ses_picture_words_estimate"))
+    const blind = SessionRunnerModel.resolved(model, {
+      capabilities: { tools: true, input: ["text"], output: ["text"] },
+      cost: [],
+      limit: { context: 200_000, output: 32_000 },
+    })
+    const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    const picture = Schema.decodeUnknownSync(SessionMessage.User)({
+      id: SessionMessage.ID.create(),
+      type: "user",
+      text: "What is on the door?",
+      files: [{ mime: "image/png", data: png, source: { type: "inline" } }],
+      time: { created: 0 },
+    })
+    const notice = Schema.decodeUnknownSync(SessionMessage.Synthetic)({
+      id: SessionMessage.ID.create(),
+      type: "synthetic",
+      text: SessionPictureWords.TOLD,
+      metadata: SessionPictureWords.kept(SessionPictureWords.key(png), "A red door with a brass handle."),
+      time: { created: 0 },
+    })
+    const context = { ...loaded(session, []), model: blind }
+    const kept = SessionCompaction.estimateContext({ ...context, messages: [picture, notice] })
+    const unread = SessionCompaction.estimateContext({
+      ...context,
+      messages: [picture, { ...notice, metadata: undefined }],
+    })
+    // Without the kept words the estimate counts today's short error instead of the description the summary reads.
+    expect(kept).toBeGreaterThan(unread)
   }),
 )
 
@@ -889,6 +975,160 @@ const compactStored = (id: Session.ID, messages: readonly SessionMessage.Info[])
     if (stored?.type !== "compaction" || stored.status !== "completed") return yield* Effect.die("compaction missing")
     return stored
   })
+
+const pictureUser = (name: string) =>
+  SessionMessage.User.make({
+    id: SessionMessage.ID.create(),
+    type: "user",
+    text: `look at ${name}`,
+    files: [{ data: "AAAA", mime: "image/png", source: { type: "inline" }, name }],
+    time: { created: DateTime.makeUnsafe(0) },
+  })
+
+it.effect("a clean-up of pictures that fails is marked as one, so the chat can say so in one quiet line", () =>
+  Effect.gen(function* () {
+    answer = "Sure, here is what we did."
+    const id = Session.ID.make("ses_pictures_failed")
+    const session = yield* insertSession(id)
+    const messages = Array.from({ length: 20 }, (_, index) => pictureUser(`${index + 1}.png`))
+    yield* storeMessages(id, messages)
+    const compaction = yield* SessionCompaction.Service
+
+    expect(
+      yield* compaction.compact({ reason: "auto", context: loaded(session, messages), pictures: { at: 20 } }),
+    ).toMatchObject({ status: "failed" })
+    const failed = (yield* (yield* SessionStore.Service).messages({ sessionID: id })).find(
+      (message) => message.type === "compaction",
+    )
+    expect(failed).toMatchObject({ status: "failed", error: { type: SessionPictureCleanup.FAILED } })
+  }).pipe(Effect.ensuring(Effect.sync(() => (answer = SUMMARY)))),
+)
+
+it.effect("20 pictures clean up the chat, keep the newest two, and do not clean up again on the next message", () =>
+  Effect.gen(function* () {
+    requests = []
+    const id = Session.ID.make("ses_pictures_20")
+    const session = yield* insertSession(id)
+    const messages = Array.from({ length: 20 }, (_, index) => pictureUser(`${index + 1}.png`))
+    yield* storeMessages(id, messages)
+    const compaction = yield* SessionCompaction.Service
+
+    expect(
+      yield* compaction.compact({ reason: "auto", context: loaded(session, messages), pictures: { at: 20 } }),
+    ).toEqual({
+      status: "completed",
+    })
+
+    // The summary request read words for the 18 old pictures and only the newest two as pictures.
+    expect(SessionModelRequest.measureMedia(requests.at(-1)!.messages).counts.image).toBe(2)
+    expect(JSON.stringify(requests.at(-1)!.messages)).toContain("[Picture: 1.png")
+    expect(JSON.stringify(requests.at(-1)!.messages)).toContain("look at 1.png")
+
+    const store = yield* SessionStore.Service
+    const history = yield* store.context(id)
+    const stored = history[0]
+    if (stored?.type !== "compaction" || stored.status !== "completed") return yield* Effect.die("compaction missing")
+    expect(stored.metadata?.pictureCleanup).toBe(true)
+    expect((stored.metadata?.pictures as Array<{ name?: string }>).map((picture) => picture.name)).toEqual([
+      "19.png",
+      "20.png",
+    ])
+    expect((stored.metadata?.pictureWords as string[])[0]).toContain("[Picture: 1.png")
+    expect((stored.metadata?.pictureWords as string[])[0]).toContain("look at 1.png")
+
+    // The checkpoint carries the newest two as pictures and every older one as a line of words, so the count starts
+    // at two.
+    const next = toLLMMessages(history, resolved.ref)
+    expect(SessionModelRequest.measureMedia(next).counts.image).toBe(2)
+    expect(Message.text(next[0]!)).toContain("<pictures>")
+    expect(Message.text(next[0]!)).toContain("[Picture: 1.png — look at 1.png]")
+
+    const after = [...history, textUser("one more message")]
+    expect(
+      yield* compaction.compact({ reason: "auto", context: loaded(session, after), pictures: { at: 20 } }),
+    ).toEqual({ status: "skipped" })
+  }),
+)
+
+it.effect("a maker's learned limit of 16 cleans up before the house's 20", () =>
+  Effect.gen(function* () {
+    requests = []
+    const id = Session.ID.make("ses_pictures_16")
+    const session = yield* insertSession(id)
+    const messages = Array.from({ length: 16 }, (_, index) => pictureUser(`${index + 1}.png`))
+    yield* storeMessages(id, messages)
+    const compaction = yield* SessionCompaction.Service
+
+    expect(
+      yield* compaction.compact({
+        reason: "auto",
+        context: loaded(session, messages),
+        pictures: { at: SessionPictureCleanup.threshold(16) },
+      }),
+    ).toEqual({ status: "completed" })
+    const store = yield* SessionStore.Service
+    const stored = (yield* store.context(id))[0]
+    if (stored?.type !== "compaction" || stored.status !== "completed") return yield* Effect.die("compaction missing")
+    expect((stored.metadata?.pictures as Array<{ name?: string }>).map((picture) => picture.name)).toEqual([
+      "15.png",
+      "16.png",
+    ])
+  }),
+)
+
+const screenshotMessage = (name: string, text: string) =>
+  Schema.decodeUnknownSync(SessionMessage.Assistant)({
+    id: SessionMessage.ID.create(),
+    type: "assistant",
+    agent: Agent.defaultID,
+    model: { id: "summary-model", providerID: "test" },
+    content: [
+      {
+        type: "tool",
+        id: `call_${name}`,
+        name: "screenshot",
+        state: {
+          status: "completed",
+          input: {},
+          content: [
+            { type: "file", uri: "data:image/png;base64,AAAA", mime: "image/png", name },
+            { type: "text", text },
+          ],
+        },
+        time: { created: 0 },
+      },
+    ],
+    time: { created: 0, completed: 0 },
+  })
+
+it.effect("pictures a tool brought are counted and become words too", () =>
+  Effect.gen(function* () {
+    requests = []
+    const id = Session.ID.make("ses_pictures_tool")
+    const session = yield* insertSession(id)
+    const messages = [
+      screenshotMessage("shot.png", "Image read successfully"),
+      ...Array.from({ length: 19 }, (_, index) => pictureUser(`${index + 1}.png`)),
+    ]
+    yield* storeMessages(id, messages)
+    const compaction = yield* SessionCompaction.Service
+
+    expect(
+      yield* compaction.compact({ reason: "auto", context: loaded(session, messages), pictures: { at: 20 } }),
+    ).toEqual({ status: "completed" })
+    const store = yield* SessionStore.Service
+    const stored = (yield* store.context(id))[0]
+    if (stored?.type !== "compaction" || stored.status !== "completed") return yield* Effect.die("compaction missing")
+    expect((stored.metadata?.pictures as Array<{ name?: string }>).map((picture) => picture.name)).toEqual([
+      "18.png",
+      "19.png",
+    ])
+    expect((stored.metadata?.pictureWords as string[])[0]).toBe(
+      "[Picture: shot.png (from screenshot) — Image read successfully]",
+    )
+    expect(JSON.stringify(requests.at(-1)!.messages)).toContain("[Picture: shot.png (from screenshot)")
+  }),
+)
 
 it.effect("a long run without user messages keeps only the newest messages within keep", () =>
   Effect.gen(function* () {
@@ -1694,17 +1934,17 @@ it.effect("a background summary starts a fixed lead before the threshold, not at
     requests = []
     const compaction = yield* SessionCompaction.Service
     const session = yield* insertSession(Session.ID.make("ses_precompute_lead"))
-    // A 1M window compacts at 850k, so a background summary starts 60k before that, at 790k.
+    // A 1M window compacts at 960k, so a background summary starts 60k before that, at 900k.
     const large = (messages: readonly SessionMessage.Info[]) => ({
       ...loaded(session, messages),
       model: { ...resolved, limit: { context: 1_000_000, output: 128_000 } },
     })
     const early = [textUser("First question"), measured("First answer", 100_000), textUser("Second question")]
-    const before = [...early, measured("Second answer", 760_000)]
-    const within = [...before, textUser("Third question"), measured("Third answer", 800_000)]
-    const due = [...within, textUser("Fourth question"), measured("Fourth answer", 860_000)]
+    const before = [...early, measured("Second answer", 870_000)]
+    const within = [...before, textUser("Third question"), measured("Third answer", 910_000)]
+    const due = [...within, textUser("Fourth question"), measured("Fourth answer", 970_000)]
 
-    // 760k is past 85% of the threshold, but still more than the lead away from it.
+    // 870k is past 85% of the threshold, but still more than the lead away from it.
     yield* compaction.precompute(Effect.succeed(large(before)))
     yield* compaction.precompute(Effect.succeed(large(within)))
     expect(yield* compaction.compact({ reason: "auto", context: large(due) })).toEqual({ status: "completed" })

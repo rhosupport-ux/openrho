@@ -31,13 +31,13 @@ describe("SSH connection commands", () => {
     expect(
       commandFailureDetail(1, {
         stdout:
-          'OPENCODE_SSH_REGISTRATION_BEGIN\n{"password":"secret"}\nOPENCODE_SSH_REGISTRATION_END\nFailed to read next file',
+          'OPENRHO_SSH_REGISTRATION_BEGIN\n{"password":"secret"}\nOPENRHO_SSH_REGISTRATION_END\nFailed to read next file',
         stderr: "",
       }),
     ).toBe("Failed to read next file")
     expect(
       commandFailureDetail(1, {
-        stdout: 'OPENCODE_SSH_REGISTRATION_BEGIN\n{"password":"secret"}',
+        stdout: 'OPENRHO_SSH_REGISTRATION_BEGIN\n{"password":"secret"}',
         stderr: "read interrupted",
       }),
     ).toBe("read interrupted")

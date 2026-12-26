@@ -54,9 +54,6 @@ export default {
   "mcp.error.status": "کنکشن ناکام ہو گیا",
   "mcp.error.actionLabel": "⁨{{name}}⁩ دیاں تفصیلاں",
   "mcp.signIn.open": "⁨{{name}}⁩ وچ سائن ان کرو",
-  "mcp.signIn.description":
-    "تہاڈا براؤزر کھلے گا تاں جو تسیں ⁨{{name}}⁩ وچ سائن ان کر سکو۔ جے ایہہ OpenRho چلان آلی مشین تک نئیں اپڑ سکدا، تے جس URL تے ری ڈائریکٹ ہویا اوہ تھلے چپکاؤ۔",
-  "mcp.signIn.waiting": "اجازت دی اڈیک…",
   "mcp.signIn.failed": "اجازت ناکام ہو گئی: ⁨{{error}}⁩",
   "mcp.signIn.expired": "اجازت دی میعاد مُک گئی",
   "mcp.signIn.openBrowser": "براؤزر کھولو",

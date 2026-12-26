@@ -1,4 +1,4 @@
-import { Button } from "@opencode/ui/button"
+import { Button } from "@openrho/ui/button"
 import { createSignal, Show } from "solid-js"
 import { DialogLabRuntime, LAB_LOCKED_SERVER, LAB_SERVER } from "@/lab/dialog-runtime"
 import { ServerProvider } from "@/runtime/server/current"
@@ -64,7 +64,7 @@ function PanelLab(props: Args) {
 }
 
 export default {
-  title: "OpenCode/Session/Server unavailable",
+  title: "OpenRho/Session/Server unavailable",
   id: "session-server-unavailable",
   args: { reason: "unreachable", closable: true } satisfies Args,
   argTypes: { reason: { options: reasons } },

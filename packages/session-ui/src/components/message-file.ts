@@ -1,5 +1,5 @@
-import { getFilename } from "@opencode/util/path"
-import type { PromptAttachment } from "@opencode/client/promise"
+import { getFilename } from "@openrho/util/path"
+import type { PromptAttachment } from "@openrho/client/promise"
 
 export function attached(file: PromptAttachment) {
   const source = file.source
@@ -109,6 +109,8 @@ const LANGUAGE_NAMES = new Map(
 // filename may be an absolute path, so extract the basename before looking for one
 export function typeLabel(filename: string, mime: string, fallback: string) {
   if (mime === "application/pdf") return "PDF"
+
+  if (mime === "application/x-directory") return fallback
   const base = getFilename(filename)
   // idx 0 is a dotfile like .gitignore, not an extension
   const idx = base.lastIndexOf(".")

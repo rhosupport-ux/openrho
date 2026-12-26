@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
-import { base64Encode } from "@opencode/util/encode"
+import { base64Encode } from "@openrho/util/encode"
 import { fixture } from "../utils/session-fixture"
-import { mockOpenCodeServer } from "../utils/mock-server"
+import { mockOpenRhoServer } from "../utils/mock-server"
 import { installSseTransport } from "../utils/sse-transport"
 
 for (const endpoint of ["/api/location", "/api/agent"]) {
@@ -10,7 +10,7 @@ for (const endpoint of ["/api/location", "/api/agent"]) {
       const recovery = recoveryRequests(page)
       const directory = "/projects/working-tree"
       const sessionID = "ses_location_sync_failure"
-      await mockOpenCodeServer(page, {
+      await mockOpenRhoServer(page, {
         directory: fixture.directory,
         project: fixture.project,
         provider: fixture.provider,
@@ -58,7 +58,7 @@ for (const endpoint of ["/api/location", "/api/agent"]) {
       await expect(prompt).toBeEditable()
       await expect(prompt).toHaveText("Continue after reconnecting")
       expect(requests).toBe(recover ? 2 : 3)
-      await expect(page.getByText("Session location unavailable", { exact: true })).toHaveCount(0)
+      await expect(page.getByText("Chat location unavailable", { exact: true })).toHaveCount(0)
       await expect(page.getByRole("button", { name: "Choose directory", exact: true })).toHaveCount(0)
       expect(recovery).toEqual([])
       await page.screenshot({ path: test.info().outputPath("location-sync.png") })
@@ -75,7 +75,7 @@ test("replaces the composer when the location is not found and recovers by movin
   const session = { id: sessionID, projectID: fixture.project.id, directory, title: "Missing location" }
   const moves: unknown[] = []
   const transport = await installSseTransport(page, { server: fixture.serverKey })
-  await mockOpenCodeServer(page, {
+  await mockOpenRhoServer(page, {
     directory: fixture.directory,
     project: fixture.project,
     provider: fixture.provider,
@@ -107,8 +107,8 @@ test("replaces the composer when the location is not found and recovers by movin
   })
 
   await page.goto(`/server/${base64Encode(fixture.serverKey)}/session/${sessionID}`)
-  const status = page.getByRole("group", { name: "Session location unavailable", exact: true })
-  await expect(status).toHaveAccessibleDescription(`${directory} Choose another directory to continue this session.`)
+  const status = page.getByRole("group", { name: "Chat location unavailable", exact: true })
+  await expect(status).toHaveAccessibleDescription(`${directory} Choose another directory to continue this chat.`)
   await expect(status).toContainText(directory)
   await expect(page.getByText("Keep this session history", { exact: true })).toBeVisible()
   await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveCount(0)
@@ -132,7 +132,7 @@ test("replaces the composer when the location is not found and recovers by movin
   expect(requests).toBe(2)
   await expect(worktree).toBeVisible()
   // The open dialog hides the page from role locators.
-  await expect(page.getByText("Session location unavailable", { exact: true })).toBeVisible()
+  await expect(page.getByText("Chat location unavailable", { exact: true })).toBeVisible()
 
   await worktree.click()
   await expect.poll(() => moves).toEqual([{ directory: destination }])
@@ -165,7 +165,7 @@ test("follows a live session move while the agent catalog is still loading", asy
     )
   })
   const transport = await installSseTransport(page, { server: fixture.serverKey })
-  await mockOpenCodeServer(page, {
+  await mockOpenRhoServer(page, {
     directory: fixture.directory,
     project: fixture.project,
     provider: fixture.provider,
@@ -190,7 +190,7 @@ test("follows a live session move while the agent catalog is still loading", asy
   const prompt = page.getByRole("textbox", { name: "Prompt", exact: true })
   await expect(prompt).toBeEditable()
   await prompt.fill("Keep this draft")
-  await expect(page.getByText("Session location unavailable", { exact: true })).toHaveCount(0)
+  await expect(page.getByText("Chat location unavailable", { exact: true })).toHaveCount(0)
   await transport.waitForConnection()
 
   const resolved = page.waitForResponse((response) => {
@@ -221,7 +221,7 @@ test("follows a live session move while the agent catalog is still loading", asy
   await expect(prompt).toHaveText("Keep this draft")
   await expect(page.getByText("Follow the session move", { exact: true })).toBeVisible()
   await expect(page.locator('[data-type="location-switched"]').getByText(destination, { exact: true })).toBeVisible()
-  await expect(page.getByText("Session location unavailable", { exact: true })).toHaveCount(0)
+  await expect(page.getByText("Chat location unavailable", { exact: true })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Choose directory", exact: true })).toHaveCount(0)
   expect(recovery).toEqual([])
 })
@@ -232,7 +232,7 @@ test("keeps the side panel's tabs and selection when the session moves", async (
   const sessionID = "ses_location_moved_tabs"
   const session = { id: sessionID, projectID: fixture.project.id, directory, title: "Moved tabs" }
   const transport = await installSseTransport(page, { server: fixture.serverKey })
-  await mockOpenCodeServer(page, {
+  await mockOpenRhoServer(page, {
     directory: fixture.directory,
     project: fixture.project,
     provider: fixture.provider,
@@ -257,7 +257,8 @@ test("keeps the side panel's tabs and selection when the session moves", async (
 
     const dialog = page.getByRole("dialog")
     const search = dialog.getByRole("combobox")
-    await search.fill(name)
+    // The whole file name: "Notes" is also a setting, and settings are listed first.
+    await search.fill(`${name}.md`)
     await expect(dialog.getByRole("option", { name: `/ ${name}.md`, exact: true })).toHaveAttribute(
       "aria-selected",
       "true",
@@ -303,7 +304,7 @@ test("refreshes a session moved during disconnection without losing the draft", 
   const sessionID = "ses_location_reconnect"
   const session = { id: sessionID, projectID: fixture.project.id, directory, title: "Reconnected session" }
   const transport = await installSseTransport(page, { server: fixture.serverKey })
-  await mockOpenCodeServer(page, {
+  await mockOpenRhoServer(page, {
     directory: fixture.directory,
     project: fixture.project,
     provider: fixture.provider,
@@ -334,7 +335,7 @@ test("refreshes a session moved during disconnection without losing the draft", 
   await expect(prompt).toBeEditable()
   await expect(prompt).toHaveText("Draft before disconnect")
   await expect(page.getByText("Resume in the current worktree", { exact: true })).toBeVisible()
-  await expect(page.getByText("Session location unavailable", { exact: true })).toHaveCount(0)
+  await expect(page.getByText("Chat location unavailable", { exact: true })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Choose directory", exact: true })).toHaveCount(0)
   expect(recovery).toEqual([])
 })
@@ -346,7 +347,7 @@ test("ignores an old failed location read after reconnecting", async ({ page }) 
   const requested = Promise.withResolvers<void>()
   const release = Promise.withResolvers<void>()
   const transport = await installSseTransport(page, { server: fixture.serverKey })
-  await mockOpenCodeServer(page, {
+  await mockOpenRhoServer(page, {
     directory: fixture.directory,
     project: fixture.project,
     provider: fixture.provider,
@@ -392,7 +393,7 @@ test("ignores an old failed location read after reconnecting", async ({ page }) 
   await resolved
   await expect(prompt).toBeEditable()
   await expect(prompt).toHaveText("Keep typing here")
-  await expect(page.getByText("Session location unavailable", { exact: true })).toHaveCount(0)
+  await expect(page.getByText("Chat location unavailable", { exact: true })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Choose directory", exact: true })).toHaveCount(0)
   expect(requests).toBe(2)
   expect(recovery).toEqual([])

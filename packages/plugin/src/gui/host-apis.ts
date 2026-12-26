@@ -1,10 +1,32 @@
-import type { Data } from "@opencode/client/solid"
-import type { LocationRef, OpenCodeClient, ProjectListOutput, WorktreeDirectory } from "@opencode/client/promise"
+import type { Data } from "@openrho/client/solid"
+import type { LocationRef, OpenRhoClient, ProjectListOutput, WorktreeDirectory } from "@openrho/client/promise"
 import type { Schema } from "effect"
 import type { JSX } from "solid-js"
 import type { Store } from "solid-js/store"
 import type { Cleanup, OS, Persisted, StoreFrom } from "./core.js"
 import type { IconName, Link, SessionPanelMenuItem } from "./registries.js"
+
+/**
+ * What a server can do from this window. A server reached through another computer's account door answers only the
+ * chat's routes: terminals, changes, worktrees, running shells, add-ons, makers and its own settings are not there.
+ * The app's own server, an address the person added, and a server a plugin connects to directly can do all.
+ */
+export interface ServerReach {
+  /** Terminals can be created, attached to and closed. */
+  readonly terminal: boolean
+  /** Git changes, diffs, branches and pull requests can be read. */
+  readonly changes: boolean
+  /** Worktrees can be listed, created, checked out and moved between. */
+  readonly worktrees: boolean
+  /** Running shells and jobs can be listed for every session. */
+  readonly shells: boolean
+  /** Add-ons, skills and connectors can be read or changed on the server. */
+  readonly addons: boolean
+  /** Makers and keys can be connected on the server. */
+  readonly makers: boolean
+  /** Settings that live on the server can be read and written. */
+  readonly settings: boolean
+}
 
 /**
  * A server the app lists. One ref per id that follows the live connection: read `client`, `data` and `url` from it
@@ -20,7 +42,7 @@ export interface ServerRef {
   /** The HTTP basic password the user configured; undefined when there is none. */
   readonly password?: string
   /** The server's API client. */
-  readonly client: OpenCodeClient
+  readonly client: OpenRhoClient
   /** The server's synced data (sessions, projects, …). Reactive. */
   readonly data: Data
   /** The app's own local server, or a loopback http connection to its port. */
@@ -31,6 +53,8 @@ export interface ServerRef {
   readonly compatible: boolean
   /** The event connection to this server is up. */
   readonly connected: boolean
+  /** What this server can do from this window; hide a feature it cannot do rather than let it fail. */
+  readonly reach: ServerReach
 }
 
 /** A session owned by an open shell tab, mounted or not. */
@@ -1132,7 +1156,7 @@ export interface System {
     /** The suggested file name. */
     readonly name: string
     /** The file's content. */
-    readonly content: string
+    readonly content: string | Uint8Array<ArrayBuffer>
   }): Promise<boolean>
   /**
    * Opens an HTTP, HTTPS or mail URL in the system application. Files and other schemes are not launched. For links
@@ -1169,6 +1193,15 @@ export interface Desktop {
    * @param app - The app's name.
    */
   installed(app: string): Promise<boolean>
+  /** The slicers on this computer: the programs that get a 3D model ready for a printer. */
+  slicers(): Promise<readonly Slicer[]>
+  /**
+   * Opens a model in a slicer. A copy goes to the user's own prints folder, so the slicer never saves into a project.
+   *
+   * @param file - The model.
+   * @param slicer - The slicer's name, from `slicers`.
+   */
+  slice(file: SliceFile, slicer: string): Promise<void>
   /**
    * Asks the user for files or folders with the system's open dialog. Desktop only: a browser never tells the page
    * where a picked file is.
@@ -1183,6 +1216,40 @@ export interface Desktop {
    * ```
    */
   pick(options?: PickOptions): Promise<readonly string[]>
+}
+
+/** A 3D model on its way to a slicer. */
+export interface SliceFile {
+  /** Its file name, ending in `.3mf`, `.stl` or `.obj`. */
+  readonly name: string
+  /** Its content. */
+  readonly bytes: Uint8Array
+}
+
+/** A slicer on this computer. */
+export interface Slicer {
+  /** What the program is called, like "Bambu Studio". */
+  readonly name: string
+  /** The printers the user set up in it. Empty for a slicer that takes no printer from the file it opens. */
+  readonly printers: readonly SlicerPrinter[]
+  /** The name of the printer that is chosen in it now. */
+  readonly chosen?: string
+}
+
+/** A printer that is set up in a slicer, with what the slicer itself would choose for it. */
+export interface SlicerPrinter {
+  /** The name of its settings in the slicer, like "Bambu Lab P2S 0.4 nozzle". */
+  readonly name: string
+  /** Which printer it is, like "Bambu Lab P2S". */
+  readonly model: string
+  /** The width of its nozzle in millimeters, as the slicer writes it. */
+  readonly nozzle: string
+  /** The name of its print settings. */
+  readonly process: string
+  /** The name of its filament settings. */
+  readonly filament: string
+  /** The middle of its bed, in millimeters. */
+  readonly middle: readonly [number, number]
 }
 
 /** What `Desktop.pick` asks for. */
@@ -1583,8 +1650,48 @@ export interface NotifyResult {
   readonly sound: boolean
 }
 
+/** One notice the app shows while the person looks elsewhere, as `Attention.present` receives it. */
+export interface Notice {
+  /** Names the notice: a later one with the same id takes its place. */
+  readonly id: string
+  /** What happened, such as "Done". */
+  readonly title: string
+  /** What it is about, such as the chat's name. */
+  readonly message?: string
+  /** What a request asks, in one short line. */
+  readonly detail?: string
+  /** Work waits for the person's answer. */
+  readonly asks: boolean
+  /** Brings the window forward and opens what the notice is about. */
+  open(): void
+}
+
+/** Shows the app's notices in its own way. */
+export interface NoticePresenter {
+  /**
+   * Shows the notice. Resolve true only when it is on the screen: the system shows any other, also when this rejects
+   * or does not answer within two seconds.
+   * @param notice - The notice to show.
+   */
+  show(notice: Notice): Promise<boolean>
+  /**
+   * The notice with this id was answered or read, here or in another window. It may be one you never showed.
+   * @param id - The notice's id.
+   */
+  dismiss(id: string): void
+}
+
 /** Gets the user's attention while they look elsewhere, with the same rules as the app's own notifications. */
 export interface Attention {
+  /**
+   * Shows the app's notices in the system's place: chats that finished, failed or ask something, and other plugins'
+   * notices, each only when the user's notification settings allow it and no window of the app has focus. The latest
+   * presenter wins. Does nothing on the web.
+   *
+   * @param presenter - What shows them.
+   * @returns Hands them back to the system. Also happens when the plugin goes away.
+   */
+  present(presenter: NoticePresenter): () => void
   /**
    * Sends a system notification while no window of the app has focus, and plays a sound, each only when the user's
    * notification settings for `variant` allow it. Clicking the notification brings the window forward and opens
@@ -1594,6 +1701,111 @@ export interface Attention {
    * @returns What it did; never rejects.
    */
   notify(options: NotifyOptions): Promise<NotifyResult>
+}
+
+/** How long to listen, and who to tell. */
+export interface VoiceListening {
+  /** Stops after this long, in milliseconds, when nobody says a word. */
+  readonly firstWordMs: number
+  /** Stops after a pause this long, in milliseconds. */
+  readonly pauseMs: number
+  /**
+   * The words are in the question box. Never runs after `cancel`, or once the person ended the listening themselves:
+   * the words are then theirs to send.
+   *
+   * @param touched - The person typed or attached something since you called `listen`, so the box holds more than their
+   *   spoken words. Do not send it for them.
+   */
+  done(touched: boolean): void
+}
+
+/** A question's own chat, followed wherever the person goes meanwhile. */
+export interface VoiceAnswer {
+  /** The agent is at work on it. Reactive. */
+  working(): boolean
+  /** The newest finished answer in that chat. Reactive. */
+  reply():
+    | {
+        /** The answer's id: another one is a newer answer. */
+        readonly id: string
+        /** What it says, as Markdown. */
+        readonly text: string
+      }
+    | undefined
+}
+
+/** A question box that can listen, and its chat. The object stays the same while the box is mounted. */
+export interface VoiceBox {
+  /** It is on screen and takes a question, not a shell command. Reactive. */
+  visible(): boolean
+  /**
+   * Listens into the box, as the person's own dictation does: on this computer, or through their account when they
+   * chose that. The person sees the words, and that the microphone is open.
+   *
+   * @param options - How long to listen, and who to tell. A new listening replaces the one before it.
+   */
+  listen(options: VoiceListening): void
+  /** Ends the listening; `done` still runs once the last words are in the box. */
+  finish(): void
+  /** Stops a listening you started, at once; `done` never runs. Words the person has taken over stay. */
+  cancel(): void
+  /** It listens, whoever started it. Reactive. */
+  listening(): boolean
+  /**
+   * What listens on this computer is still being fetched, which happens once. Listening starts by itself when it is
+   * there, as long as the box is on screen. Reactive.
+   */
+  waiting():
+    | {
+        /** Bytes fetched so far. */
+        readonly done: number
+        /** Bytes in all. */
+        readonly total: number
+      }
+    | undefined
+  /** Listening could not go on by itself; the box says what it needs. Reactive. */
+  trouble(): boolean
+  /** How loud the person is, 0 to 1. Reactive. */
+  level(): number
+  /** The text in the box. Reactive. */
+  text(): string
+  /** What is in the box, words or something attached, can be sent; false for an empty box. Reactive. */
+  canSend(): boolean
+  /** Sends what is in the box, as its send button does. */
+  send(): void
+  /** The agent is at work in this chat. Reactive. */
+  working(): boolean
+  /**
+   * Follows the answer to a question. Ask just before you send it.
+   *
+   * @param words - The question. On a blank page it finds the chat the question opens.
+   */
+  follow(words: string): VoiceAnswer
+}
+
+/**
+ * Talking with the person: the question box listens, and answers are read aloud with the voice they chose in Settings.
+ * When the plugin goes away, the listening and the reading it started stop.
+ */
+export interface Voice {
+  /** The question box on screen; undefined while none is. Reactive. */
+  box(): VoiceBox | undefined
+  /**
+   * Reads a text aloud. It stops any other reading in the window.
+   *
+   * @param key - Your name for the reading, which `reading` returns.
+   * @param text - The text.
+   * @returns False when it could not be read; the window says why.
+   */
+  read(key: string, text: string): Promise<boolean>
+  /** Stops your reading, and no other. */
+  stop(): void
+  /** The key of your reading while it plays or its voice loads. Reactive. */
+  reading(): string | undefined
+  /** Your reading can be heard now. Reactive. */
+  sounding(): boolean
+  /** How loud your reading is now, 0 to 1. Not reactive: read it while you draw. */
+  level(): number
 }
 
 /** The commands the app runs from its command palette, keybinds and slash menu. */

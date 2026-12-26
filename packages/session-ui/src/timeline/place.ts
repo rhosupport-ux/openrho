@@ -1,4 +1,4 @@
-import type { SessionMessageAssistant, SessionMessageInfo } from "@opencode/client/promise"
+import type { SessionMessageAssistant, SessionMessageInfo } from "@openrho/client/promise"
 import { untrack } from "solid-js"
 import { timelineNoticeRequired, type TimelineDetail, type TimelinePlacement } from "./detail"
 import { placeFactOf, scriptChangePaths, scriptFilePartID, type Fact, type PlaceFact } from "./facts"
@@ -7,6 +7,9 @@ import { placeFactOf, scriptChangePaths, scriptFilePartID, type Fact, type Place
  * Where each fact shows, under the Timeline detail setting: its category, whether it stands alone, joins a group or
  * hides, and whether it starts open. The two timelines place a few things differently; `timeline` says which asks.
  */
+
+/** Calls that are a card for the person to act on, so they always show on their own. */
+export const ACTS_IN_PLACE: ReadonlySet<string> = new Set(["request_secret", "connect_app"])
 
 type Content = SessionMessageAssistant["content"][number]
 
@@ -163,11 +166,11 @@ function placeFact(fact: Placeable, detail: TimelineDetail, timeline: TimelineKi
     // A secret request is the user's prompt to act, so it always stands on its own.
     const shows =
       failed ||
-      fact.tool === "request_secret" ||
+      ACTS_IN_PLACE.has(fact.tool) ||
       (fact.tool !== "todowrite" && (fact.tool === "question" ? settled : setting !== "hidden"))
 
     const group: PlaceGroup =
-      (fact.tool === "question" && !failed) || fact.tool === "request_secret"
+      (fact.tool === "question" && !failed) || ACTS_IN_PLACE.has(fact.tool)
         ? "part"
         : setting === "grouped"
           ? "context"
@@ -195,7 +198,7 @@ function placeFact(fact: Placeable, detail: TimelineDetail, timeline: TimelineKi
   const shows =
     fact.name !== "todowrite" &&
     !(fact.stopped && !fact.called) &&
-    (fact.name === "request_secret" || (fact.name === "question" ? settled : setting !== "hidden"))
+    (ACTS_IN_PLACE.has(fact.name) || (fact.name === "question" ? settled : setting !== "hidden"))
 
   const group: PlaceGroup =
     category === "subagents"
@@ -204,7 +207,7 @@ function placeFact(fact: Placeable, detail: TimelineDetail, timeline: TimelineKi
         ? setting === "grouped" && !fact.failed
           ? "context"
           : "events"
-        : (fact.name === "question" && !fact.failed) || fact.name === "request_secret"
+        : (fact.name === "question" && !fact.failed) || ACTS_IN_PLACE.has(fact.name)
           ? "part"
           : setting === "grouped"
             ? "context"

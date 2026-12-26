@@ -13,7 +13,7 @@ function requireVersion(version: string) {
 
 export function discoverScript() {
   return `cli=""
-if [ -z "$cli" ] && [ -x "$HOME/.opencode/bin/opencode" ]; then cli="$HOME/.opencode/bin/opencode"; fi
+if [ -z "$cli" ] && [ -x "$HOME/.openrho/bin/openrho" ]; then cli="$HOME/.openrho/bin/openrho"; fi
 if [ -n "$cli" ]; then printf '%s\\n' "$cli"; fi
 `
 }
@@ -44,8 +44,9 @@ const RELEASE_BIN = "https://models.rhobear.ai/releases/bin"
 /** Installs the CLI for this distro: a local build when `binary` is given, else our release archive. */
 export function installScript(input: { version: string; binary?: string }) {
   const version = requireVersion(input.version)
+
   const source = input.binary
-    ? `cp ${input.binary} "$stage/opencode"`
+    ? `cp ${input.binary} "$stage/openrho"`
     : `case "$(uname -m)" in x86_64|amd64) target=linux-x64-baseline ;; aarch64|arm64) target=linux-arm64 ;; *) exit 2 ;; esac
 if [ -f /etc/alpine-release ] || (ldd --version 2>&1 | grep -qi musl); then target="$target-musl"; fi
 url=${quote(`${RELEASE_BIN}/${version}/openrho-cli-`)}"$target"${quote(".tar.gz")}
@@ -57,17 +58,17 @@ test -n "$want"
 if command -v sha256sum >/dev/null 2>&1; then got=$(sha256sum "$stage/archive.tgz" | cut -d' ' -f1); else got=$(shasum -a 256 "$stage/archive.tgz" | cut -d' ' -f1); fi
 test "$got" = "$want"
 tar -xzf "$stage/archive.tgz" -C "$stage"
-mv "$stage/bin/rho" "$stage/opencode"`
+mv "$stage/bin/rho" "$stage/openrho"`
 
   return `set -eu
 umask 077
-destination="$HOME/.opencode/bin/opencode"
+destination="$HOME/.openrho/bin/openrho"
 mkdir -p "$(dirname "$destination")"
 stage=$(mktemp -d "$(dirname "$destination")/.install-XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 ${source}
-chmod 755 "$stage/opencode"
-test "$("$stage/opencode" --version | awk '{print $NF}' | sed 's/^v//')" = ${quote(version)}
-mv "$stage/opencode" "$destination"
+chmod 755 "$stage/openrho"
+test "$("$stage/openrho" --version | awk '{print $NF}' | sed 's/^v//')" = ${quote(version)}
+mv "$stage/openrho" "$destination"
 `
 }

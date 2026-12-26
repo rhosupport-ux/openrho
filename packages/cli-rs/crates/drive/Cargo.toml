@@ -1,6 +1,6 @@
 [package]
-name = "opencode-drive"
-description = "The simulation UI endpoint, OPENCODE_DRIVE (H.4)."
+name = "openrho-drive"
+description = "The simulation UI endpoint, OPENRHO_DRIVE (H.4)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -12,8 +12,8 @@ workspace = true
 [dependencies]
 base64.workspace = true
 log.workspace = true
-opencode-api-types.workspace = true
-opencode-util.workspace = true
+openrho-api-types.workspace = true
+openrho-util.workspace = true
 opentui.workspace = true
 serde.workspace = true
 serde_json.workspace = true

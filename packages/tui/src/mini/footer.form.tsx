@@ -1,7 +1,17 @@
 /** @jsxImportSource @opentui/solid */
-import { measureEditText, type BoxRenderable, type ScrollBoxRenderable, type TextareaRenderable } from "@opentui/core"
-import { useKeyboard, useRenderer, useTerminalDimensions } from "@opentui/solid"
+import {
+  decodePasteBytes,
+  measureEditText,
+  stripAnsiSequences,
+  type BoxRenderable,
+  type ScrollBoxRenderable,
+  type TextRenderable,
+  type TextareaRenderable,
+} from "@opentui/core"
+import { useKeyboard, usePaste, useRenderer, useTerminalDimensions } from "@opentui/solid"
 import { For, Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js"
+import { createAnswerGuard, typedText } from "../util/answer-guard"
+import { FORM_CHOOSE_FIRST, FORM_NOTHING, formHint, formReplacesPreset, formSuggested, formWalk } from "../util/form"
 import {
   createFormBodyState,
   formAcknowledge,
@@ -13,7 +23,6 @@ import {
   formErrorMessage,
   formInput,
   formLabel,
-  formMove,
   formPick,
   formPlaceholder,
   formReply,
@@ -41,6 +50,8 @@ export function RunFormBody(props: {
   theme: RunFooterTheme
   onReply: (input: FormReply) => void | Promise<void>
   onCancel: (input: FormCancel) => void | Promise<void>
+  /** Words typed at a question that takes none: they belong in the message box. */
+  onType?: (text: string) => void
   openExternal?: (url: string) => Promise<unknown>
   state?: FormBodyState
   onState?: (state: FormBodyState) => void
@@ -52,7 +63,11 @@ export function RunFormBody(props: {
   const [contentHeight, setContentHeight] = createSignal(1)
   const [viewportHeight, setViewportHeight] = createSignal(0)
   const compact = () => size().width < 56 || size().height < 12
-  const [state, setLocalState] = createSignal(props.state ?? createFormBodyState(props.request))
+  const [state, setLocalState] = createSignal(
+    props.state && !props.state.editing
+      ? formSetSelected(props.state, FORM_NOTHING)
+      : (props.state ?? createFormBodyState(props.request)),
+  )
   const setState = (next: FormBodyState | ((previous: FormBodyState) => FormBodyState)) => {
     const value = typeof next === "function" ? next(state()) : next
     setLocalState(value)
@@ -80,11 +95,11 @@ export function RunFormBody(props: {
   })
   let area: TextareaRenderable | undefined
   let scroll: ScrollBoxRenderable | undefined
-  const choices = new Map<number, BoxRenderable>()
+  const choices = new Map<number, BoxRenderable | TextRenderable>()
 
   const revealChoice = () => {
     const row = choices.get(state().selected)
-    if (!scroll || scroll.isDestroyed || !row || row.isDestroyed || state().editing || confirm()) return
+    if (!scroll || scroll.isDestroyed || !row || row.isDestroyed || state().editing) return
     if (row.y < scroll.viewport.y) scroll.scrollBy(row.y - scroll.viewport.y)
     const height = Math.min(row.height, scroll.viewport.height)
     if (row.y + height > scroll.viewport.y + scroll.viewport.height)
@@ -99,12 +114,12 @@ export function RunFormBody(props: {
   })
 
   const action = createMemo(() => {
-    if (confirm()) return "submit"
+    if (confirm()) return "Submit"
     if (textual() || state().editing) return "save"
     const field = externalField()
     if (!field) return "choose"
-    if (state().answers[field.key] === true) return formSingle(props.request) ? "submit" : "next"
-    return state().externalReady[field.key] ? (size().width < 24 ? "done" : "acknowledge") : "open URL"
+    if (state().answers[field.key] === true) return formSingle(props.request) ? "Submit" : "Continue"
+    return state().externalReady[field.key] ? "I finished" : "Open the link"
   })
 
   createEffect(() => {
@@ -191,7 +206,7 @@ export function RunFormBody(props: {
   }
 
   const moveField = (direction: -1 | 1) => {
-    const next = (state().field + direction + props.request.fields.length + 1) % (props.request.fields.length + 1)
+    const next = Math.max(0, Math.min(props.request.fields.length, state().field + direction))
     if (direction < 0 || confirm()) {
       setState((previous) => formSetField(previous, props.request, next))
       return
@@ -229,18 +244,75 @@ export function RunFormBody(props: {
     try {
       if (props.openExternal) await props.openExternal(field.url)
       else {
-        const { openUrl } = await import("@opencode/util/open")
+        const { openUrl } = await import("@openrho/util/open")
         await openUrl(field.url)
       }
-      setState((previous) => formSetExternalReady(previous, field.key))
+      setState((previous) => formSetSelected(formSetExternalReady(previous, field.key), FORM_NOTHING))
     } catch {
-      setState((previous) => formSetExternalReady(previous, field.key))
-      setState((previous) => formSetError(previous, "Could not open the URL. Open it manually, then press enter."))
+      setState((previous) => formSetSelected(formSetExternalReady(previous, field.key), FORM_NOTHING))
+      setState((previous) => formSetError(previous, "Could not open the URL. Open it yourself, then confirm."))
     }
   }
 
+  // Every page without a text box: Tab goes to an answer, to the link or to Submit, and only Enter does it. Tab goes on
+  // to the next page after the last one. Arrows let go.
+  const asks = () => !unsupported() && !textual()
+  const letGo = () => setState((previous) => formSetSelected(previous, FORM_NOTHING))
+  const hint = () => formHint(confirm() ? "submit" : externalField() ? "link" : multiple() ? "tick" : "answer")
+  // What Enter does on a page that has no answers of its own.
+  const actionRow = () => (
+    <text
+      ref={(item) => {
+        choices.set(0, item)
+      }}
+      width="100%"
+      flexShrink={0}
+      fg={state().selected === 0 ? props.theme.formfieldFocusedText : props.theme.formfieldText}
+      bg={state().selected === 0 ? props.theme.formfieldFocusedBg : "transparent"}
+      onMouseUp={() => {
+        if (guard.open()) setState((previous) => formSetSelected(previous, 0))
+      }}
+    >
+      {state().selected === 0 ? (props.mono ? "> " : "› ") : "  "}
+      {action()}
+    </text>
+  )
+
+  // Words go into the question's own answer, where it has one, and only Enter there sends them.
+  const write = (text: string) => {
+    setState((previous) => ({ ...formSetSelected(previous, rows().length), editing: true }))
+    if (!area || area.isDestroyed) return
+    area.cursorOffset = measureEditText(area.plainText, { widthMethod: renderer.widthMethod })
+    area.insertText(text)
+  }
+
+  // A key that was meant for the message box never answers: see `createAnswerGuard`.
+  const guard = createAnswerGuard()
+  // Number fields the person has edited: from then on a digit is added, not put in place of the preset.
+  const touched = new Set<string>()
+  const replacePreset = (typed: string) => {
+    const field = answerField()
+    if (!field || !textual() || touched.has(field.key) || !area || area.isDestroyed) return
+    if (formReplacesPreset(field, area.plainText, typed)) area.setText("")
+    touched.add(field.key)
+  }
+  usePaste((event) => {
+    if (state().submitting) return
+    const value = stripAnsiSequences(decodePasteBytes(event.bytes)).replace(/\r\n?/g, "\n")
+    if (!asks() || state().editing) return replacePreset(value)
+    event.preventDefault()
+    if (custom()) return write(value)
+    guard.restart()
+    letGo()
+    props.onType?.(value)
+  })
   useKeyboard((event) => {
     if (state().submitting) {
+      event.preventDefault()
+      return
+    }
+    guard.key(event)
+    if (event.name === "return" ? !(state().editing ? guard.settled() : guard.ready()) : event.name === "escape" && !guard.ready()) {
       event.preventDefault()
       return
     }
@@ -255,16 +327,42 @@ export function RunFormBody(props: {
       return
     }
     if (unsupported()) return
+    const typed = typedText(event)
+    if (textual() && typed !== undefined) replacePreset(typed)
+    if (textual() && event.name !== "tab" && event.name !== "return") touched.add(answerField()!.key)
     if (state().editing) return
-    if (
-      event.name === "tab" ||
-      event.name === "left" ||
-      event.name === "right" ||
-      event.name === "h" ||
-      event.name === "l"
-    ) {
-      const direction = event.shift || event.name === "left" || event.name === "h" ? -1 : 1
-      moveField(direction)
+    if (asks() && !confirm() && custom() && typed?.trim()) {
+      write(typed)
+      event.preventDefault()
+      return
+    }
+    // Words at a question that takes none were meant for the message box, and wait there.
+    if (asks() && !custom() && typed !== undefined) props.onType?.(typed)
+    if (asks() && (guard.letsGo(event) || ["left", "right", "up", "down"].includes(event.name))) {
+      letGo()
+      event.preventDefault()
+      return
+    }
+    if (event.name === "tab") {
+      const direction = event.shift ? -1 : 1
+      const total = confirm() || externalField() ? 1 : rows().length + (custom() ? 1 : 0)
+      const next = formWalk(state().selected, direction, total)
+      if (!guard.ready()) {
+        event.preventDefault()
+        return
+      }
+      if (next !== undefined) {
+        setState((previous) => formSetSelected(previous, next))
+        event.preventDefault()
+        return
+      }
+      // One question alone has nothing after its last answer: the choice stays on it.
+      if (!formSingle(props.request)) moveField(direction)
+      event.preventDefault()
+      return
+    }
+    if (event.name === "return" && state().selected === FORM_NOTHING) {
+      setState((previous) => formSetError(previous, FORM_CHOOSE_FIRST))
       event.preventDefault()
       return
     }
@@ -275,23 +373,6 @@ export function RunFormBody(props: {
     }
     if (current()?.type === "external" && event.name === "return") {
       void external()
-      event.preventDefault()
-      return
-    }
-    const total = rows().length + (custom() ? 1 : 0)
-    const digit = Number(event.name)
-    if (!Number.isNaN(digit) && digit >= 1 && digit <= Math.min(total, 9)) {
-      choose(digit - 1)
-      event.preventDefault()
-      return
-    }
-    if (event.name === "up" || event.name === "k") {
-      setState((previous) => formMove(previous, props.request, -1))
-      event.preventDefault()
-      return
-    }
-    if (event.name === "down" || event.name === "j") {
-      setState((previous) => formMove(previous, props.request, 1))
       event.preventDefault()
       return
     }
@@ -396,9 +477,10 @@ export function RunFormBody(props: {
                   {state().answers[field().key] === true
                     ? "Acknowledged"
                     : state().externalReady[field().key]
-                      ? "Press enter to acknowledge completion"
-                      : "Press enter to open the URL"}
+                      ? "Finish on that page, then confirm."
+                      : "Opens in your browser."}
                 </text>
+                {actionRow()}
               </box>
             )}
           </Show>
@@ -420,12 +502,12 @@ export function RunFormBody(props: {
                         const value = state().answers[field.key]
                         return Array.isArray(value) ? value.includes(String(row.value)) : value === row.value
                       }
-                      const ordinal = () => (props.mono ? `${active() ? ">" : " "}${index() + 1}.` : `${index() + 1}.`)
+                      const mark = () => (active() ? (props.mono ? ">" : "›") : " ")
                       const inline = () =>
                         !!row.description &&
-                        stringWidth(ordinal()) +
+                        stringWidth(mark()) +
                           2 +
-                          stringWidth(row.label) +
+                          stringWidth(row.label + formSuggested(current(), row)) +
                           (multiple() ? 4 : picked() ? 2 : 0) +
                           stringWidth(row.description) <=
                           size().width - (compact() ? 0 : 5) - (props.mono ? 0 : 1)
@@ -439,16 +521,20 @@ export function RunFormBody(props: {
                           flexDirection="row"
                           gap={1}
                           alignItems="flex-start"
-                          onMouseMove={() => setState((previous) => formSetSelected(previous, index()))}
                           backgroundColor={active() ? props.theme.formfieldFocusedBg : "transparent"}
-                          onMouseUp={() => choose(index())}
+                          onMouseUp={() => {
+                            if (!guard.open()) return
+                            // A click chooses, Enter gives the answer.
+                            if (multiple()) choose(index())
+                            else setState((previous) => formSetSelected(previous, index()))
+                          }}
                         >
                           <text
                             fg={active() ? props.theme.formfieldFocusedText : props.theme.formfieldText}
                             wrapMode="none"
                             flexShrink={0}
                           >
-                            {ordinal()}
+                            {mark()}
                           </text>
                           <box
                             flexDirection={inline() ? "row" : "column"}
@@ -465,6 +551,7 @@ export function RunFormBody(props: {
                                 {multiple() ? `[${picked() ? "x" : " "}] ` : ""}
                               </span>
                               {row.label}
+                              <span style={{ fg: props.theme.muted }}>{formSuggested(current(), row)}</span>
                               <span style={{ fg: props.theme.selection }}>{!multiple() && picked() ? " *" : ""}</span>
                             </text>
                             <Show when={row.description}>
@@ -489,7 +576,9 @@ export function RunFormBody(props: {
                       backgroundColor={
                         state().selected === rows().length ? props.theme.formfieldFocusedBg : "transparent"
                       }
-                      onMouseUp={() => choose(rows().length)}
+                      onMouseUp={() => {
+                        if (guard.open()) choose(rows().length)
+                      }}
                     >
                       <text
                         wrapMode="none"
@@ -500,9 +589,7 @@ export function RunFormBody(props: {
                             : props.theme.formfieldText
                         }
                       >
-                        {props.mono
-                          ? `${state().selected === rows().length ? ">" : " "}${rows().length + 1}.`
-                          : `${rows().length + 1}.`}
+                        {state().selected === rows().length ? (props.mono ? ">" : "›") : " "}
                       </text>
                       <text
                         wrapMode="word"
@@ -536,6 +623,7 @@ export function RunFormBody(props: {
                   </text>
                 )}
               </For>
+              {actionRow()}
             </box>
           </Show>
           <Show when={stringWidth(state().error) > size().width || state().error.includes("\n")}>
@@ -600,15 +688,9 @@ export function RunFormBody(props: {
                 ? "submitting…"
                 : unsupported()
                   ? "esc dismiss"
-                  : confirm()
-                    ? "enter submit   esc dismiss"
-                    : editing()
-                      ? "enter save   esc dismiss"
-                      : externalField()
-                        ? `enter ${action()}   esc dismiss`
-                        : props.mono
-                          ? "up/down select   enter choose   tab next   esc dismiss"
-                          : "↑↓ select   enter choose   tab next   esc dismiss"}
+                  : editing()
+                    ? "enter save   esc dismiss"
+                    : `${hint()}   esc dismiss`}
             </text>
             <Show when={state().error}>
               <text fg={props.theme.error} wrapMode="none" truncate flexShrink={1}>
@@ -626,7 +708,13 @@ export function RunFormBody(props: {
               wrapMode="none"
               flexShrink={0}
             >
-              {state().submitting ? "submitting…" : `enter ${action()}`}
+              {state().submitting
+                ? "submitting…"
+                : !asks() || state().editing
+                  ? `enter ${action()}`
+                  : size().width < 32
+                    ? "Tab, then Enter"
+                    : hint()}
             </text>
           </Show>
           <Show when={!state().submitting}>
@@ -636,8 +724,7 @@ export function RunFormBody(props: {
           </Show>
           <Show when={!state().submitting && size().height >= 10}>
             <text fg={props.theme.muted} wrapMode="word" maxWidth="100%" flexShrink={0}>
-              {size().width >= 56 && rows().length > 0 && !state().editing ? "up/down select  tab next  " : ""}pgup/pgdn
-              scroll
+              pgup/pgdn scroll
             </text>
           </Show>
         </box>

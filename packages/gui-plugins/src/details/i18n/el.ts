@@ -55,9 +55,6 @@ export default {
   "mcp.error.status": "Η σύνδεση απέτυχε",
   "mcp.error.actionLabel": "Λεπτομέρειες για {{name}}",
   "mcp.signIn.open": "Σύνδεση στο {{name}}",
-  "mcp.signIn.description":
-    "Το πρόγραμμα περιήγησης ανοίγει για να συνδεθείτε στο {{name}}. Αν δεν μπορεί να φτάσει στο μηχάνημα που εκτελεί το OpenRho, επικολλήστε παρακάτω το URL στο οποίο ανακατευθύνθηκε.",
-  "mcp.signIn.waiting": "Αναμονή για εξουσιοδότηση…",
   "mcp.signIn.failed": "Η εξουσιοδότηση απέτυχε: {{error}}",
   "mcp.signIn.expired": "Η εξουσιοδότηση έληξε",
   "mcp.signIn.openBrowser": "Άνοιγμα προγράμματος περιήγησης",

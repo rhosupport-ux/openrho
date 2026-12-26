@@ -1,4 +1,4 @@
-// A 409 from the import: "Session already exists" on stderr, exit 0.
+// A 409 from the import: "Nothing was imported" and where the chat still is on stderr, exit 1.
 import { defineCli } from "../../cli/run"
 import { importFile, location } from "./fixture"
 

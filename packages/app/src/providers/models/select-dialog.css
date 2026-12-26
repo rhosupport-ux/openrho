@@ -193,6 +193,13 @@
     gap: 6px;
   }
 
+  [data-slot="model-dialog-price"] {
+    flex-shrink: 0;
+    margin-inline: 12px 8px;
+    color: var(--v2-text-text-faint);
+    font-variant-numeric: tabular-nums;
+  }
+
   [data-slot="model-dialog-variant"] {
     display: flex;
     min-width: 0;
@@ -208,7 +215,7 @@
   }
 }
 
-/* OpenCode's header in the picker: the provider, then the active account and its plan. */
+/* OpenRho's header in the picker: the provider, then the active account and its plan. */
 .model-dialog {
   [data-slot="model-dialog-header-line"] {
     min-height: 18px;

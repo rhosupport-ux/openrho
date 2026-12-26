@@ -1,0 +1,1630 @@
+/* The drawn places of 2.6.0 (gauntlets' every-screen page, css/app.css). House tokens only; `or-` is ours. */
+.or-g {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  display: block;
+}
+.or-g.or-s {
+  width: 14px;
+  height: 14px;
+}
+.or-g.or-fill {
+  fill: currentColor;
+  stroke: none;
+}
+.or-in {
+  width: 100%;
+  max-width: 680px;
+  margin: 0 auto;
+  padding: var(--rb-space-6) var(--rb-space-6) var(--rb-space-8);
+  display: flex;
+  flex-direction: column;
+  gap: var(--rb-space-5);
+  box-sizing: border-box;
+  flex: 1 0 auto;
+  min-width: 0;
+}
+.or-in.or-wide {
+  max-width: 908px;
+}
+.or-in h2 {
+  font-size: 24px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  font-weight: var(--rb-weight-strong);
+  margin: 0;
+}
+.or-in p {
+  margin: 0;
+}
+.or-lead {
+  color: var(--rb-muted);
+  font-size: var(--rb-size-s);
+  line-height: 1.5;
+}
+.or-grp {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rb-space-2);
+  min-width: 0;
+}
+.or-grp > .rb-label {
+  display: flex;
+  align-items: baseline;
+  gap: var(--rb-space-2);
+}
+.or-grp > .rb-label > :nth-child(2) {
+  margin-inline-start: auto;
+}
+.or-list {
+  background: var(--rb-card);
+  border-radius: var(--rb-radius-m);
+  overflow: hidden;
+}
+.or-list .rb-li {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 60px;
+  color: inherit;
+  text-align: start;
+  min-width: 0;
+}
+.or-list.or-tight .rb-li {
+  min-height: 48px;
+  padding-block: var(--rb-space-2);
+}
+.or-list .rb-li.or-opens {
+  position: relative;
+}
+.or-list .rb-li.or-opens:hover {
+  background: var(--rb-press);
+}
+.or-words {
+  min-width: 0;
+}
+.or-words > b,
+.or-words > small {
+  display: block;
+}
+.or-words > small {
+  color: var(--rb-muted);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.or-open {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  padding: 0;
+  cursor: pointer;
+}
+/* The whole line opens; what stands at its end stays its own button. */
+.or-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.or-opens .or-end > :is(button, select, a, .rb-toggle) {
+  position: relative;
+  z-index: 1;
+}
+.or-opens .or-end {
+  pointer-events: none;
+}
+.or-opens .or-end > * {
+  pointer-events: auto;
+}
+.or-opens .or-end > :is(.rb-tag, .or-chev, .or-src, .rb-note, .or-marks) {
+  pointer-events: none;
+}
+.or-open:focus-visible {
+  outline: none;
+}
+.or-opens:has(.or-open:focus-visible) {
+  box-shadow: inset 0 0 0 2px var(--rb-accent);
+}
+.or-list .rb-li .rb-ic {
+  width: 32px;
+  height: 32px;
+  flex: none;
+}
+.or-end {
+  display: flex;
+  align-items: center;
+  gap: var(--rb-space-3);
+  flex: none;
+}
+.or-src {
+  width: 148px;
+  flex: none;
+  font-size: var(--rb-size-s);
+  color: var(--rb-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.or-row {
+  display: flex;
+  align-items: center;
+  gap: var(--rb-space-2);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.or-find {
+  display: flex;
+  align-items: center;
+  gap: var(--rb-space-2);
+  min-height: 44px;
+  padding: 0 var(--rb-space-4);
+  border-radius: var(--rb-radius-pill);
+  border: 1px solid var(--rb-line);
+  background: var(--rb-field);
+  color: var(--rb-muted);
+  flex: 1 1 220px;
+  box-sizing: border-box;
+}
+.or-in > .or-find,
+.or-mem-list > .or-find,
+.or-dlg > .or-find,
+.or-grp > .or-find {
+  flex: none;
+}
+.or-find input {
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--rb-ink);
+  font: inherit;
+  width: 100%;
+  min-width: 0;
+}
+.or-find input::-webkit-search-cancel-button {
+  display: none;
+}
+.or-find:focus-within,
+[data-component="openrho-panel"] .rb-input:focus {
+  border-color: var(--rb-fill);
+}
+.or-sel {
+  width: auto;
+  flex: none;
+  border-radius: var(--rb-radius-pill);
+  font-size: var(--rb-size-s);
+  padding-inline-start: var(--rb-space-4);
+}
+.or-seg > button {
+  cursor: pointer;
+}
+/* The Marketplace's nine tabs on one row: short words, a little tighter each. Where they do not fit, the row slides,
+   and fades at each edge that hides more. With nothing to slide the scroll has no timeline, so nothing fades. */
+@property --or-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --or-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes or-tabs-fade {
+  0% {
+    --or-fade-start: 0px;
+    --or-fade-end: var(--rb-space-6);
+  }
+  10%,
+  90% {
+    --or-fade-start: var(--rb-space-6);
+    --or-fade-end: var(--rb-space-6);
+  }
+  100% {
+    --or-fade-start: var(--rb-space-6);
+    --or-fade-end: 0px;
+  }
+}
+.or-tabs {
+  display: flex;
+  min-width: 0;
+}
+.or-tabs > .rb-seg {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    var(--rb-ink) var(--or-fade-start),
+    var(--rb-ink) calc(100% - var(--or-fade-end)),
+    transparent
+  );
+  animation: or-tabs-fade linear;
+  animation-timeline: scroll(self inline);
+}
+.or-tabs > .rb-seg::-webkit-scrollbar {
+  display: none;
+}
+.or-tabs .rb-seg > * {
+  padding-inline: var(--rb-space-2);
+}
+.or-chip {
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--rb-size-s);
+}
+.or-hero {
+  flex: 1;
+  min-height: 420px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--rb-space-3);
+  text-align: center;
+  padding: var(--rb-space-7);
+}
+.or-hero .rb-ic {
+  width: 88px;
+  height: 88px;
+}
+.or-hero p {
+  color: var(--rb-muted);
+  max-width: 46ch;
+  line-height: 1.5;
+}
+.or-hero .or-row {
+  justify-content: center;
+  margin-top: var(--rb-space-2);
+}
+.or-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--rb-space-4);
+}
+.or-three {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--rb-space-4);
+}
+.or-four {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--rb-space-3);
+}
+.or-card {
+  background: var(--rb-card);
+  border-radius: var(--rb-radius-m);
+  padding: var(--rb-space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--rb-space-2);
+  min-width: 0;
+  border: 0;
+  font: inherit;
+  text-align: start;
+  color: inherit;
+}
+.or-card h3 {
+  font-size: 17px;
+  margin: 0;
+  font-weight: var(--rb-weight-strong);
+}
+.or-app-acts {
+  margin-top: 8px;
+}
+.or-app-steps {
+  display: grid;
+  gap: 8px;
+  padding-inline-start: 20px;
+  list-style: decimal;
+}
+.or-app-chat {
+  display: grid;
+  gap: 12px;
+  max-width: 460px;
+}
+.or-card p {
+  color: var(--rb-muted);
+  font-size: var(--rb-size-s);
+  line-height: 1.45;
+}
+.or-checked {
+  display: grid;
+  gap: var(--rb-space-2);
+  padding-top: var(--rb-space-2);
+}
+.or-checked ul {
+  display: grid;
+  gap: var(--rb-space-1);
+  margin: 0;
+  padding-inline-start: 20px;
+  list-style: disc;
+  font-size: var(--rb-size-s);
+  line-height: 1.45;
+}
+.or-checked :is(li, p) {
+  overflow-wrap: anywhere;
+}
+.or-card .rb-ic {
+  width: 52px;
+  height: 52px;
+}
+.or-card .or-foot {
+  margin-top: auto;
+  padding-top: var(--rb-space-3);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--rb-space-2);
+}
+button.or-card {
+  cursor: pointer;
+}
+button.or-card:hover {
+  background: var(--rb-press);
+}
+.or-sk {
+  display: block;
+  height: 14px;
+  border-radius: 7px;
+  background: var(--rb-press);
+}
+.or-sk.or-thin {
+  height: 10px;
+  margin-top: 8px;
+}
+.or-skb {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: var(--rb-radius-s);
+  background: var(--rb-press);
+}
+.or-ok {
+  color: var(--rb-green);
+}
+.or-bad,
+.or-words > small.or-bad {
+  color: var(--rb-red);
+}
+.or-num {
+  font-variant-numeric: tabular-nums;
+}
+.or-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rb-space-4);
+}
+.or-form label {
+  font-size: var(--rb-size-s);
+  font-weight: 600;
+  display: flex;
+  flex-direction: column;
+  gap: var(--rb-space-2);
+  min-width: 0;
+}
+.or-form label small {
+  font-weight: 400;
+  color: var(--rb-muted);
+}
+.or-form :is(input, textarea, select).rb-input {
+  font: inherit;
+  font-weight: 400;
+  font-size: var(--rb-size-m);
+  color: var(--rb-ink);
+  width: 100%;
+  box-sizing: border-box;
+}
+.or-form textarea.rb-input {
+  padding: var(--rb-space-3) var(--rb-space-4);
+  min-height: 120px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.or-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--rb-space-1);
+  border: 0;
+  background: none;
+  color: var(--rb-muted);
+  font: inherit;
+  font-size: var(--rb-size-s);
+  font-weight: 600;
+  padding: 0;
+  align-self: flex-start;
+  cursor: pointer;
+}
+.or-back:hover {
+  color: var(--rb-ink);
+}
+.or-act {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex: none;
+}
+.or-act:hover {
+  background: var(--rb-press);
+}
+.or-over {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  background: rgba(0, 0, 0, 0.28);
+  display: grid;
+  place-items: center;
+  padding: var(--rb-space-5);
+  overflow: auto;
+}
+.or-dlg {
+  width: min(440px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  background: var(--rb-ground);
+  border-radius: var(--rb-radius-l);
+  box-shadow: var(--rb-shadow);
+  padding: var(--rb-space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--rb-space-4);
+  box-sizing: border-box;
+  outline: none;
+}
+.or-dlg.or-dlg-wide {
+  width: min(560px, 100%);
+}
+.or-dlg h2 {
+  font-weight: 600;
+  font-size: 22px;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+.or-dlg p {
+  color: var(--rb-muted);
+  line-height: 1.5;
+  margin: 0;
+}
+.or-head {
+  display: flex;
+  align-items: center;
+  gap: var(--rb-space-4);
+  min-width: 0;
+}
+/* A person's photo sits in the circle our own pictures stand in. */
+.rb-ic.or-face {
+  border-radius: 50%;
+  object-fit: cover;
+  filter: none;
+}
+.or-face-own {
+  display: inline-flex;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.or-face-own:focus-visible .rb-ic {
+  outline: 2px solid var(--rb-accent);
+  outline-offset: 2px;
+}
+.or-face-photo input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.or-face-photo:focus-within {
+  outline: 2px solid var(--rb-accent);
+  outline-offset: 2px;
+}
+.or-face-draw {
+  display: grid;
+  gap: var(--rb-space-2);
+  margin-top: var(--rb-space-3);
+}
+.or-face-drawn {
+  display: flex;
+  gap: var(--rb-space-2);
+}
+.or-face-drawn button {
+  flex: 1;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+/* Cut round, as the agent will show it. */
+.or-face-drawn img {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.or-head .or-face-own > .rb-ic {
+  width: 60px;
+  height: 60px;
+}
+.or-head > .rb-ic {
+  width: 60px;
+  height: 60px;
+  flex: none;
+}
+.or-head small {
+  color: var(--rb-muted);
+}
+.or-diff {
+  background: var(--rb-card);
+  border-radius: var(--rb-radius-m);
+  padding: var(--rb-space-3) 0;
+  font-family: var(--rb-mono);
+  font-size: var(--rb-size-s);
+  line-height: 1.6;
+  overflow: auto;
+  max-height: 420px;
+}
+.or-diff div {
+  padding: 0 var(--rb-space-4);
+  white-space: pre;
+  width: max-content;
+  min-width: 100%;
+  box-sizing: border-box;
+}
+.or-diff .or-a {
+  background: color-mix(in oklab, var(--rb-green), transparent 88%);
+  color: var(--rb-green);
+}
+.or-diff .or-d {
+  background: color-mix(in oklab, var(--rb-red), transparent 90%);
+  color: var(--rb-red);
+}
+.or-strip-end {
+  margin-inline-start: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--rb-space-2);
+}
+.or-in :is(button, .rb-toggle):not(:disabled):active {
+  scale: 0.98;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .or-in {
+    animation: or-in 0.18s cubic-bezier(0.2, 0, 0, 1);
+  }
+  @keyframes or-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .or-in :is(button, .rb-toggle):active {
+    scale: 1;
+  }
+}
+@container (max-width: 640px) {
+  .or-two,
+  .or-three {
+    grid-template-columns: 1fr;
+  }
+  .or-four {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.or-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+}
+.or-meter {
+  display: block;
+  margin-top: var(--rb-space-2);
+}
+.or-fact-wait {
+  width: 6em;
+}
+.or-fact b {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.or-fact b,
+.or-in .or-src {
+  font-size: var(--rb-size-m);
+}
+.or-in .or-src {
+  font-size: var(--rb-size-s);
+}
+.or-form textarea.rb-input.or-short {
+  min-height: 90px;
+}
+.or-out {
+  margin: 0;
+  padding: var(--rb-space-3) var(--rb-space-4);
+  white-space: pre-wrap;
+}
+.or-parts {
+  gap: var(--rb-space-4);
+  max-height: 60vh;
+  overflow: auto;
+}
+.or-parts p {
+  font-size: var(--rb-size-m);
+  color: var(--rb-ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.or-parts small {
+  color: var(--rb-muted);
+}
+.or-money {
+  padding: var(--rb-space-6);
+}
+.or-price {
+  font-size: 34px;
+  letter-spacing: -0.02em;
+  font-weight: var(--rb-weight-strong);
+}
+.or-secret {
+  overflow-wrap: anywhere;
+  user-select: text;
+  padding: var(--rb-space-3);
+  border-radius: var(--rb-radius-s);
+  background: var(--rb-field);
+  border: 1px solid var(--rb-fill);
+}
+
+/* One line of a quote, and beside it the words that must always be read. */
+.or-quote {
+  display: flex;
+  gap: 5px;
+  min-width: 0;
+}
+.or-quote > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.or-quote > b {
+  flex: none;
+  font-weight: inherit;
+}
+/* Marks and letter tiles. A letter never takes the owner's shape. */
+.or-mk,
+.or-letter {
+  --or-tile: 28px;
+  width: var(--or-tile);
+  height: var(--or-tile);
+  border-radius: 28%;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.or-letter {
+  font: 600 calc(var(--or-tile) * 0.45) / 1 var(--rb-font);
+}
+.or-letter[data-tint="0"] {
+  background: var(--rb-work-soft);
+  color: var(--rb-work);
+}
+.or-letter[data-tint="1"] {
+  background: var(--rb-blue-soft);
+  color: var(--rb-blue);
+}
+.or-letter[data-tint="2"] {
+  background: var(--rb-green-soft);
+  color: var(--rb-green);
+}
+.or-letter[data-tint="3"] {
+  background: var(--rb-amber-soft);
+  color: var(--rb-amber);
+}
+/* A lettered app keeps its own colour: the same shape as a mark's tile, filled. */
+.or-letter[data-app] {
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18);
+}
+.or-letter[data-app="gmail"] {
+  background: #c5221f;
+}
+.or-letter[data-app="calendar"],
+.or-letter[data-app="docs"] {
+  background: #1967d2;
+}
+.or-letter[data-app="sheets"] {
+  background: #188038;
+}
+.or-letter[data-app="slack"] {
+  background: #4a154b;
+}
+.or-letter[data-app="notion"] {
+  background: #111;
+}
+.or-letter[data-app="sentry"] {
+  background: #362d59;
+}
+.or-mk {
+  background: #fff;
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--rb-ink), transparent 90%);
+}
+.or-mk img {
+  width: 64%;
+  height: 64%;
+  object-fit: contain;
+}
+/* This owner's file already holds its clear space. */
+.or-mk.or-full img {
+  width: 100%;
+  height: 100%;
+}
+.or-logo {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  flex: none;
+}
+.or-list .rb-li > :is(.or-mk, .or-letter) {
+  --or-tile: 32px;
+}
+:is(.or-mk, .or-letter).or-big {
+  --or-tile: 44px;
+}
+.or-end > .or-logo {
+  width: 28px;
+  height: 28px;
+}
+.or-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--rb-space-4);
+}
+.or-head {
+  display: flex;
+  align-items: center;
+  gap: var(--rb-space-4);
+}
+.or-head > .rb-ic {
+  width: 60px;
+  height: 60px;
+  flex: none;
+}
+.or-head small,
+.or-said small {
+  color: var(--rb-muted);
+}
+.or-head h2 {
+  margin: 0;
+}
+.or-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+  margin-inline: 11px 12px;
+  background: var(--rb-line);
+}
+.or-dot[data-state="passed"] {
+  background: var(--rb-green);
+}
+.or-dot[data-state="failed"] {
+  background: var(--rb-red);
+}
+.or-dot[data-state="running"] {
+  background: var(--rb-amber);
+}
+.or-diff .or-file {
+  padding-block: 6px;
+  color: var(--rb-muted);
+}
+.or-said p {
+  color: var(--rb-ink);
+  font-size: var(--rb-size-m);
+}
+.or-said [data-component="markdown"] {
+  overflow-wrap: anywhere;
+}
+.or-box {
+  border: 1px solid var(--rb-line);
+  border-radius: var(--rb-radius-l);
+  background: var(--rb-field);
+  padding: var(--rb-space-3) var(--rb-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--rb-space-2);
+}
+.or-box:focus-within {
+  border-color: var(--rb-fill);
+}
+.or-box textarea {
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--rb-ink);
+  font: inherit;
+  resize: none;
+  field-sizing: content;
+  min-height: 24px;
+  max-height: 240px;
+}
+.or-chip .or-g {
+  margin-inline-end: 4px;
+}
+.or-code {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--rb-space-3);
+  border: 0;
+  border-radius: var(--rb-radius-m);
+  background: var(--rb-card);
+  color: var(--rb-ink);
+  font: inherit;
+  padding: var(--rb-space-4);
+  cursor: pointer;
+}
+.or-code b {
+  font-family: var(--rb-mono);
+  font-size: 28px;
+  letter-spacing: 0.08em;
+}
+.or-scroll {
+  overflow: auto;
+  min-height: 0;
+  max-height: 360px;
+}
+
+/* Skills: a picture of what each one makes. */
+.or-skills-head > .or-find {
+  flex: 1 1 200px;
+}
+.or-skills-head > .or-seg {
+  flex: 0 1 auto;
+  min-width: 320px;
+}
+.or-ba {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: var(--rb-radius-s);
+  background: var(--rb-press);
+}
+.or-ba > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.or-ba-letter {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--rb-space-4);
+  text-align: center;
+  font-size: var(--rb-size-l);
+  font-weight: var(--rb-weight-strong);
+}
+.or-ba-moving i {
+  position: absolute;
+  left: 27%;
+  top: 21%;
+  width: 46%;
+  height: 58%;
+  border-radius: var(--rb-radius-s);
+  background: var(--rb-work);
+  animation: or-ba-rise 2.8s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+}
+@keyframes or-ba-rise {
+  0% {
+    transform: translateY(140%);
+  }
+  30%,
+  82% {
+    transform: none;
+    opacity: 1;
+  }
+  100% {
+    transform: none;
+    opacity: 0;
+  }
+}
+.or-ba-large {
+  border-radius: var(--rb-radius-l);
+}
+.or-ba-large > img + img {
+  clip-path: inset(0 0 0 var(--split));
+}
+.or-ba-large > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
+}
+.or-ba-large:has(> input:focus-visible) {
+  box-shadow: var(--rb-focus);
+}
+.or-skc {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rb-space-1);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.or-skc:hover .or-ba {
+  filter: brightness(1.04);
+}
+.or-skc:focus-visible {
+  box-shadow: var(--rb-focus);
+  border-radius: var(--rb-radius-s);
+}
+.or-skc small {
+  line-height: 1.35;
+}
+.or-skc-off .or-ba {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+.or-skill-open {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.or-skill-open :is(b, small) {
+  display: block;
+}
+.or-skill-text {
+  margin: 0;
+  padding: var(--rb-space-4);
+  border-radius: var(--rb-radius-m);
+  background: var(--rb-card);
+  font: 13px/1.55 var(--rb-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.or-form textarea.or-skill-long {
+  min-height: 320px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .or-ba-moving i {
+    animation: none;
+  }
+}
+
+/* API keys, own address, models on this computer. */
+.or-two-tabs > .or-seg {
+  width: 320px;
+  max-width: 100%;
+}
+.or-half {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--rb-space-4);
+}
+.or-row.or-nowrap {
+  flex-wrap: nowrap;
+}
+.or-row.or-nowrap > :is(.or-find, .rb-input) {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.or-ticks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--rb-space-2);
+  color: var(--rb-muted);
+  font-size: var(--rb-size-s);
+  line-height: 1.45;
+}
+.or-ticks > li {
+  display: flex;
+  gap: var(--rb-space-2);
+}
+.or-ticks svg {
+  margin-top: 3px;
+  color: var(--rb-accent);
+}
+.or-own {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rb-space-5);
+}
+.or-own > .or-card {
+  padding: var(--rb-space-6);
+  gap: var(--rb-space-4);
+}
+.or-form-group {
+  display: grid;
+  gap: var(--rb-space-2);
+}
+.or-form-label {
+  font-size: var(--rb-size-s);
+  font-weight: 600;
+}
+.or-number {
+  width: 120px;
+  text-align: end;
+}
+.or-card.or-lying {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--rb-space-4);
+}
+.or-lying small {
+  display: block;
+}
+.or-coming {
+  display: block;
+  margin-top: var(--rb-space-2);
+}
+.or-paste {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rb-space-2);
+}
+.or-paste .rb-label {
+  font-size: var(--rb-size-s);
+  font-weight: 600;
+  color: var(--rb-ink);
+}
+.or-paste :is(.rb-field, .rb-select) {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0 var(--rb-space-4);
+  border: 1px solid var(--rb-line);
+  border-radius: var(--rb-radius-s);
+  background: var(--rb-ground);
+  color: var(--rb-ink);
+  font: inherit;
+  font-size: var(--rb-size-m);
+}
+.or-paste .openrho-key-note {
+  margin: 0;
+}
+.or-card .rb-kv b {
+  min-width: 0;
+}
+.or-moment {
+  min-height: 236px;
+  display: grid;
+  align-content: end;
+}
+.or-connected p {
+  display: none;
+}
+.or-celebrate {
+  position: fixed;
+  inset: 0;
+  /* Above a dialog, under the confetti. */
+  z-index: calc(var(--rb-motion-layer) - 1);
+  display: grid;
+  place-content: center;
+  pointer-events: none;
+}
+.or-celebrate > .rb-success-moment {
+  min-width: 260px;
+  padding: var(--rb-space-6) var(--rb-space-7);
+  background: var(--rb-ground);
+  border-radius: var(--rb-radius-l);
+  box-shadow: 0 16px 48px rgb(0 0 0 / 18%);
+}
+.or-pair-mark {
+  position: absolute;
+  inset-inline-start: 78%;
+  top: 42%;
+  translate: -50% -50%;
+}
+.or-moment-row {
+  justify-content: center;
+}
+.or-hidden {
+  visibility: hidden;
+}
+@container (max-width: 560px) {
+  .or-half {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Machines: a phone let in, the code it scans, the digits it types. */
+.or-press {
+  text-align: start;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.or-press:hover {
+  background: var(--rb-press);
+}
+.or-qr-card {
+  align-items: center;
+  text-align: center;
+  gap: var(--rb-space-3);
+  padding: var(--rb-space-5);
+}
+.or-qr-card > .or-row {
+  width: 100%;
+}
+.or-qr {
+  box-sizing: border-box;
+  width: 220px;
+  height: 220px;
+  display: grid;
+  place-items: center;
+  padding: var(--rb-space-3);
+  background: #fff;
+  border-radius: var(--rb-radius-m);
+}
+.or-qr > div,
+.or-qr svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.or-qr.or-qr-old {
+  background: var(--rb-press);
+}
+.or-six {
+  display: flex;
+  gap: var(--rb-space-2);
+}
+.or-six input {
+  box-sizing: border-box;
+  width: 46px;
+  height: 56px;
+  text-align: center;
+  font: inherit;
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--rb-ink);
+  background: var(--rb-ground);
+  border: 1px solid var(--rb-line);
+  border-radius: var(--rb-radius-s);
+  outline: 0;
+}
+.or-six input:focus {
+  border-color: var(--rb-fill);
+}
+.or-four-digits {
+  display: flex;
+  gap: var(--rb-space-3);
+}
+.or-four-digits b {
+  width: 60px;
+  height: 72px;
+  display: grid;
+  place-items: center;
+  font-size: var(--rb-size-xxl);
+  background: var(--rb-ground);
+  border-radius: var(--rb-radius-s);
+}
+.or-pair {
+  position: relative;
+  flex: 1;
+  min-height: 560px;
+  height: 100%;
+  overflow: hidden;
+  container-type: inline-size;
+}
+.or-pool {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--rb-ink);
+}
+.or-pair-back {
+  position: absolute;
+  top: var(--rb-space-3);
+  inset-inline-start: var(--rb-space-3);
+}
+.or-pair-say {
+  position: absolute;
+  inset-inline-start: 36%;
+  top: 67%;
+  width: min(520px, 68%);
+  translate: -50% 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--rb-space-2);
+  text-align: center;
+  pointer-events: none;
+  /* The needles run under the words, never through them. */
+  text-shadow:
+    0 0 4px var(--rb-ground),
+    0 0 4px var(--rb-ground),
+    0 0 6px var(--rb-ground),
+    0 0 8px var(--rb-ground);
+}
+.or-pair-say > * {
+  pointer-events: auto;
+}
+.or-pair-say h1 {
+  margin: 0;
+  font-size: 34px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+.or-pair-say p {
+  margin: 0;
+  color: var(--rb-muted);
+  font-size: var(--rb-size-m);
+}
+.or-pair-say .or-row {
+  margin-top: var(--rb-space-4);
+}
+.or-pair-code {
+  position: absolute;
+  inset-inline-start: 78%;
+  top: 42%;
+  translate: -50% -50%;
+  box-sizing: border-box;
+  width: 280px;
+  min-height: 316px;
+  padding: var(--rb-space-6);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--rb-space-3);
+  background: #fff;
+  color: #1d1d1f;
+  border-radius: 28px;
+  box-shadow: 0 16px 48px rgb(0 0 0 / 14%);
+}
+.or-pair-qr svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.or-pair-code p {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--rb-space-2);
+  color: #6e6e73;
+  font-size: var(--rb-size-s);
+}
+.or-pair-instead {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--rb-space-3);
+  text-align: center;
+}
+.or-pair-acts {
+  position: absolute;
+  inset-inline-start: 36%;
+  top: calc(67% + 92px);
+  width: min(420px, 60%);
+  translate: -50% 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--rb-space-2);
+}
+.or-pair-other {
+  display: flex;
+  justify-content: center;
+  gap: var(--rb-space-2);
+}
+.or-pair-form {
+  width: 100%;
+  display: grid;
+  gap: var(--rb-space-3);
+}
+@container (max-width: 760px) {
+  .or-pair-code,
+  .or-pair-mark {
+    inset-inline-start: 50%;
+    top: 30%;
+  }
+  .or-pair-say,
+  .or-pair-acts {
+    inset-inline-start: 50%;
+    width: 88%;
+  }
+}
+.or-dlg > .rb-ic {
+  width: 48px;
+  height: 48px;
+}
+/* ---------- marketplace ---------- */
+.or-con {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--rb-space-3);
+  padding: var(--rb-space-3) var(--rb-space-4);
+}
+.or-two-lines {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.or-ours {
+  padding: var(--rb-space-4);
+  align-items: flex-start;
+}
+/* A card whose mark is one of our own glyphs: the same size as a product's picture. */
+.or-job-mark {
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--rb-radius-s);
+  background: var(--rb-press);
+  color: var(--rb-muted);
+}
+.or-job-mark .or-g {
+  width: 24px;
+  height: 24px;
+}
+.or-ours .or-foot {
+  align-self: stretch;
+}
+.or-foot .or-end {
+  margin-inline-start: auto;
+}
+.or-field {
+  display: grid;
+  gap: var(--rb-space-2);
+  font-size: var(--rb-size-s);
+  font-weight: var(--rb-weight-strong);
+}
+.or-share {
+  display: grid;
+  gap: var(--rb-space-3);
+  padding: 0 var(--rb-space-4) var(--rb-space-4);
+}
+.or-title {
+  font-size: 24px;
+  margin: 0;
+}
+.or-plan {
+  padding: var(--rb-space-6);
+  gap: var(--rb-space-3);
+}
+.or-plan .or-foot > .rb-btn {
+  flex: 1;
+}
+.or-plan .or-price > small {
+  font-size: var(--rb-size-s);
+  letter-spacing: 0;
+  font-weight: 400;
+  color: var(--rb-muted);
+}
+.or-middle {
+  justify-content: center;
+}
+.or-can {
+  display: grid;
+  gap: 2px;
+}
+.or-can small {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.or-cost {
+  display: grid;
+  justify-items: end;
+}
+.or-con .or-words > b {
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+.or-end > .or-num:not(.or-cost),
+.or-ours .or-num {
+  white-space: nowrap;
+}
+.or-ours .or-foot {
+  flex-wrap: wrap;
+}
+.or-pick {
+  align-self: flex-start;
+  font-size: var(--rb-size-s);
+  cursor: pointer;
+}
+
+/* What each model is and does, in one quiet line under its good side. */
+.or-words .or-facts,
+.or-facts {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--rb-space-3);
+}
+.or-facts > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--rb-space-1);
+}
+/* What a program really said, for who opens Details. */
+.or-raw {
+  display: block;
+  max-height: 160px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-family: var(--rb-mono);
+  font-size: 12px;
+}
+
+/* ---------- sharing a page made in a chat ---------- */
+.or-chat-share-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--rb-space-2);
+}
+.or-chat-share-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--rb-space-2);
+  min-width: 0;
+  /* Under the file's name: past its 52px sign and the gap beside it. */
+  padding-inline-start: calc(52px + var(--rb-space-4));
+}
+.or-chat-share-link {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--rb-ink);
+  font-size: var(--rb-size-s);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.or-chat-share-link:hover {
+  color: var(--rb-muted);
+}
+.or-chat-share-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--rb-space-2);
+  min-width: 0;
+}
+.or-chat-share-words {
+  margin: 0;
+  color: var(--rb-muted);
+  font-size: var(--rb-size-s);
+  line-height: 1.5;
+}
+.rb-app.or-share-portal {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: transparent;
+}
+/* In a narrow chat the buttons go under the words; the file keeps its name. */
+.or-chat-made > .or-chat-made-words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rb-space-1);
+  min-width: min(200px, 100%);
+}
+.or-chat-made-words > .or-chat-made-open {
+  width: 100%;
+  min-width: 0;
+}
+
+/* The reading keeps its own quiet place between a provider's name and its state. */
+.or-key-balance {
+  color: var(--rb-muted);
+  font-size: var(--rb-size-s);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.or-key-balance .rb-link {
+  position: relative;
+  z-index: 1;
+  font-size: inherit;
+}
+.or-key-balance.rb-amber {
+  color: var(--rb-amber);
+}
+.or-key-balance.rb-red {
+  color: var(--rb-red);
+}
+/* On a narrow page it stands under the name, in line with it, so the name keeps its room. */
+@container (max-width: 640px) {
+  .or-list .rb-li:has(> .or-end > .or-key-balance) {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .or-end:has(> .or-key-balance) {
+    display: contents;
+  }
+  .or-end > .or-key-balance {
+    order: 1;
+    flex-basis: 100%;
+    padding-inline-start: calc(32px + var(--rb-space-3));
+  }
+}
+
+/* Memory: the notes on the left, the chosen one on the right; a narrow panel shows one of the two. */
+.or-memory {
+  container: openrho-memory / inline-size;
+}
+.or-mem {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: var(--rb-space-5);
+  align-items: start;
+}
+.or-mem-list,
+.or-mem-note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rb-space-4);
+  min-width: 0;
+}
+.or-mem-note {
+  position: sticky;
+  top: var(--rb-space-4);
+}
+.or-mem-note .or-back {
+  display: none;
+}
+.or-list .rb-li.or-picked {
+  background: var(--rb-press);
+}
+.or-form textarea.rb-input.or-mem-text {
+  min-height: 320px;
+}
+@container openrho-memory (max-width: 640px) {
+  .or-mem {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .or-mem:not([data-picked]) > .or-mem-note,
+  .or-mem[data-picked] > .or-mem-list {
+    display: none;
+  }
+  .or-mem-note .or-back {
+    display: inline-flex;
+    align-self: start;
+  }
+}

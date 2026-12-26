@@ -54,9 +54,6 @@ export default {
   "mcp.error.status": "Tilkoblingen mislyktes",
   "mcp.error.actionLabel": "Detaljer for {{name}}",
   "mcp.signIn.open": "Logg på {{name}}",
-  "mcp.signIn.description":
-    "Nettleseren åpnes slik at du kan logge på {{name}}. Hvis den ikke når maskinen som kjører OpenRho, lim inn URL-en den ble omdirigert til, nedenfor.",
-  "mcp.signIn.waiting": "Venter på autorisering …",
   "mcp.signIn.failed": "Autorisering mislyktes: {{error}}",
   "mcp.signIn.expired": "Autoriseringen er utløpt",
   "mcp.signIn.openBrowser": "Åpne nettleser",

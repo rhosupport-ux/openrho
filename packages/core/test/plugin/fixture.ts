@@ -1,60 +1,64 @@
-import { Agent } from "@opencode/core/agent"
-import { App } from "@opencode/core/app"
-import { Artifact } from "@opencode/core/artifact"
-import { BlobStore } from "@opencode/core/blob-store"
-import { AISDK } from "@opencode/core/aisdk"
-import { Automation } from "@opencode/core/automation"
-import { Command } from "@opencode/core/command"
-import { Config } from "@opencode/core/config"
-import { Credential } from "@opencode/core/credential"
-import { Database } from "@opencode/core/database/database"
-import { Environment } from "@opencode/core/environment/index"
-import { FileAccess } from "@opencode/core/file-access"
-import { Flag } from "@opencode/core/flag"
-import { LayerNodePlatform } from "@opencode/util/effect/app-node-platform"
-import { AppProcess } from "@opencode/util/process"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { Bus } from "@opencode/core/bus"
-import { FileSystem } from "@opencode/core/filesystem"
-import { FSUtil } from "@opencode/util/fs-util"
-import { Global } from "@opencode/util/global"
-import { Form } from "@opencode/core/form"
-import { Generate } from "@opencode/core/generate"
-import { InstructionDiscovery } from "@opencode/core/instruction-discovery"
-import { Identity } from "@opencode/core/identity"
-import { Integration } from "@opencode/core/integration"
-import { Job } from "@opencode/core/job"
-import { KV } from "@opencode/core/kv"
-import { Location } from "@opencode/core/location"
-import { Machines } from "@opencode/core/machine/machines"
-import { Mcp } from "@opencode/core/mcp/index"
-import { Model } from "@opencode/core/model"
-import { ModelsDev } from "@opencode/core/models-dev"
-import { Npm } from "@opencode/util/npm"
-import { Plugin } from "@opencode/core/plugin"
-import { PluginHooks } from "@opencode/core/plugin/hooks"
-import { Provider } from "@opencode/core/provider"
-import { PushList } from "@opencode/core/push/list"
-import { PushSender } from "@opencode/core/push/sender"
-import { Session } from "@opencode/core/session"
-import { SessionInbox } from "@opencode/core/session/inbox"
-import { SharedCache } from "@opencode/core/shared-cache"
-import { InstructionEntry } from "@opencode/core/session/instruction-entry"
-import { PersistentPty } from "@opencode/core/persistent-pty"
-import { LocationServiceMap } from "@opencode/core/location-service-map"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { Permission } from "@opencode/core/permission"
-import { Reference } from "@opencode/core/reference"
-import { Rpc } from "@opencode/core/rpc"
-import { Skill } from "@opencode/core/skill"
-import { SkillDiscovery } from "@opencode/core/skill/discovery"
-import { Watcher } from "@opencode/core/filesystem/watcher"
-import { Tool } from "@opencode/core/tool"
-import { Vcs } from "@opencode/core/vcs"
-import { VideoGeneration } from "@opencode/core/video-generation"
-import { WebSearch } from "@opencode/core/websearch"
-import { Worktree } from "@opencode/core/worktree"
-import { WorktreeStrategies } from "@opencode/core/worktree/strategies"
+import { Agent } from "@openrho/core/agent"
+import { App } from "@openrho/core/app"
+import { Artifact } from "@openrho/core/artifact"
+import { BlobStore } from "@openrho/core/blob-store"
+import { AISDK } from "@openrho/core/aisdk"
+import { Automation } from "@openrho/core/automation"
+import { Command } from "@openrho/core/command"
+import { Config } from "@openrho/core/config"
+import { Credential } from "@openrho/core/credential"
+import { Database } from "@openrho/core/database/database"
+import { Environment } from "@openrho/core/environment/index"
+import { FileAccess } from "@openrho/core/file-access"
+import { Flag } from "@openrho/core/flag"
+import { LayerNodePlatform } from "@openrho/util/effect/app-node-platform"
+import { AppProcess } from "@openrho/util/process"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { Bus } from "@openrho/core/bus"
+import { FileSystem } from "@openrho/core/filesystem"
+import { FSUtil } from "@openrho/util/fs-util"
+import { Global } from "@openrho/util/global"
+import { Guard } from "@openrho/core/guard"
+import { Form } from "@openrho/core/form"
+import { Generate } from "@openrho/core/generate"
+import { InstructionDiscovery } from "@openrho/core/instruction-discovery"
+import { Identity } from "@openrho/core/identity"
+import { Integration } from "@openrho/core/integration"
+import { Job } from "@openrho/core/job"
+import { KV } from "@openrho/core/kv"
+import { Location } from "@openrho/core/location"
+import { Machines } from "@openrho/core/machine/machines"
+import { Mcp } from "@openrho/core/mcp/index"
+import { Model } from "@openrho/core/model"
+import { ModelsDev } from "@openrho/core/models-dev"
+import { NoticeRules } from "@openrho/core/notice-rules"
+import { Npm } from "@openrho/util/npm"
+import { Plugin } from "@openrho/core/plugin"
+import { PluginHooks } from "@openrho/core/plugin/hooks"
+import { Provider } from "@openrho/core/provider"
+import { PushList } from "@openrho/core/push/list"
+import { QuestionList } from "@openrho/core/question-list"
+import { PushSender } from "@openrho/core/push/sender"
+import { Session } from "@openrho/core/session"
+import { SessionInbox } from "@openrho/core/session/inbox"
+import { SharedCache } from "@openrho/core/shared-cache"
+import { InstructionEntry } from "@openrho/core/session/instruction-entry"
+import { PersistentPty } from "@openrho/core/persistent-pty"
+import { LocationServiceMap } from "@openrho/core/location-service-map"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { Permission } from "@openrho/core/permission"
+import { Reference } from "@openrho/core/reference"
+import { Room } from "@openrho/core/room"
+import { Rpc } from "@openrho/core/rpc"
+import { Skill } from "@openrho/core/skill"
+import { SkillDiscovery } from "@openrho/core/skill/discovery"
+import { Watcher } from "@openrho/core/filesystem/watcher"
+import { Tool } from "@openrho/core/tool"
+import { Vcs } from "@openrho/core/vcs"
+import { VideoGeneration } from "@openrho/core/video-generation"
+import { WebSearch } from "@openrho/core/websearch"
+import { Worktree } from "@openrho/core/worktree"
+import { WorktreeStrategies } from "@openrho/core/worktree/strategies"
 import { Effect, Layer } from "effect"
 import { tempLocationLayer } from "../fixture/location"
 import { emptyMcpLayer } from "../fixture/mcp"
@@ -96,6 +100,8 @@ const permissionLayer = Layer.succeed(
     close: Effect.void,
     ask: (input) => Effect.succeed({ id: input.id ?? Permission.ID.create(), effect: "ask" }),
     assert: () => Effect.void,
+    hold: () => Effect.void,
+    free: () => Effect.succeed(true),
     assertNotDenied: () => Effect.void,
     allows: () => Effect.succeed(false),
     reply: () => Effect.void,
@@ -126,8 +132,10 @@ export const makePluginTestLayer = (
       Environment.node,
       FileAccess.node,
       Global.node,
+      Guard.node,
       Bus.node,
       Form.node,
+      QuestionList.node,
       Generate.node,
       LayerNodePlatform.httpClient,
       Plugin.node,
@@ -145,6 +153,8 @@ export const makePluginTestLayer = (
       Integration.node,
       Job.node,
       KV.node,
+      NoticeRules.node,
+      Room.node,
       Machines.node,
       Mcp.node,
       SessionInbox.node,

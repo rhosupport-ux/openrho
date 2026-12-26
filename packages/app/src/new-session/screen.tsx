@@ -3,11 +3,21 @@ import { useNewSessionLocationDialog } from "@/new-session/location/dialog"
 import { useTabs, type DraftTab } from "@/shell/tabs/tabs"
 import { useLayout } from "@/shell/state/layout"
 import { useSearchParams } from "@solidjs/router"
-import { createEffect, createMemo, createResource, on, untrack } from "solid-js"
+import { createEffect, createMemo, createResource, createSignal, on, Show, untrack, useContext } from "solid-js"
+import { ChatTools } from "@/openrho/chat-tools"
+import { OpenRhoChatTools } from "@/openrho/frame"
+import { useServer } from "@/runtime/server/current"
+import { GuardSign } from "@/openrho/guard/sign"
+import { useChatAgent } from "@/openrho/chat-agent"
+import type { GoOnProgram } from "@/openrho/go-on-in/model"
+import { createStartIn } from "@/openrho/go-on-in/start-in"
+import { askSide } from "@/openrho/side/asked"
+import { NewChatSideButtons } from "@/openrho/side/buttons"
 import { createComposerModel } from "@/composer/model"
 import { useComposerCommands } from "@/composer/commands"
 import { createNewSessionComposerAdapter, createNewSessionStartStore } from "./composer-adapter"
 import { NewSessionView } from "./view"
+import { namedFolderDestination } from "@/workspaces/paths"
 import { createNewSessionWorkspaceController } from "./workspace/controller"
 import { useNewSessionCommands } from "./commands"
 import { createDraftMcpControls } from "./mcp"
@@ -23,6 +33,7 @@ export default function NewSessionPage(props: { draftId: string }) {
   )
 
   const workspace = createNewSessionWorkspaceController({
+    noFolder: () => !!draftTab()?.noFolder,
     selectedWorktree: () => draftTab()?.worktree,
     selectedBranch: () => draftTab()?.branch,
     setSelectedWorktree: (worktree) => {
@@ -41,17 +52,34 @@ export default function NewSessionPage(props: { draftId: string }) {
     preparing: () => start.view().preparingMcp,
   })
 
+  const chatAgent = useChatAgent()
+
   const composer = createNewSessionComposerAdapter({
     draftID: props.draftId,
     worktree: workspace.selection.value,
     root: workspace.project.root,
     branch: workspace.bar.branch,
     submitted: workspace.selection.remember,
+    chat: () => !!draftTab()?.chat,
+    connectors: () => draftTab()?.connectors ?? [],
+    talksTo: () => chatAgent.current()?.id,
     mcp,
     start,
   })
 
-  const model = createComposerModel(composer.adapter)
+  const [program, pickProgram] = tabs.state(tabs.draft(props.draftId), "openrho-start-in", () =>
+    createSignal<GoOnProgram["id"]>(),
+  )
+
+  const startIn = createStartIn({
+    chat: () => !!draftTab()?.chat,
+    state: composer.adapter.state,
+    begin: composer.begin,
+    picked: program,
+    pick: pickProgram,
+  })
+
+  const model = createComposerModel(composer.adapter, { startIn })
   useComposerCommands({ model: composer.model })
 
   const project = createPromptProjectController({ controls: composer.project })
@@ -109,11 +137,48 @@ export default function NewSessionPage(props: { draftId: string }) {
     (promise) => promise.then(() => true),
   )
 
+  const chatTools = useContext(OpenRhoChatTools)
+  const server = useServer()
+
+  const folder = () => {
+    const chosen = workspace.selection.value()
+
+    return chosen === "main" || chosen === "create" ? workspace.project.root() : chosen
+  }
+
   return (
     <div class="relative size-full overflow-hidden flex flex-col">
       {suspendUntilPromptReady()}
+      <Show when={chatTools()} keyed>
+        {(mount) => (
+          <ChatTools mount={mount}>
+            {/* A Chat chat has no browser and no side panel beside it. */}
+            <Show when={!draftTab()?.chat}>
+              <NewChatSideButtons
+                onPress={async (door) => {
+                  const begun = await composer.begin()
+
+                  if (begun) askSide(begun.id, door)
+                }}
+              />
+            </Show>
+            <GuardSign sdk={server.ctx.sdk} directory={folder()} />
+          </ChatTools>
+        )}
+      </Show>
       <div class="flex-1 min-h-0 flex flex-col gap-2 px-[var(--shell-inline-inset,8px)] pb-[var(--shell-bottom-inset,8px)] pt-[var(--shell-top-inset,8px)]">
-        <NewSessionView composer={model} project={project} workspace={workspace} location={location} />
+        <NewSessionView
+          composer={model}
+          project={project}
+          workspace={workspace}
+          chat={!!draftTab()?.chat}
+          select={(directory) =>
+            composer
+              .project()
+              .select(directory, undefined, namedFolderDestination(workspace.selection.value(), directory))
+          }
+          location={location}
+        />
       </div>
     </div>
   )

@@ -1,11 +1,11 @@
 {
-  "name": "@opencode/ui",
+  "name": "@openrho/ui",
   "version": "2.5.1",
   "type": "module",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/anomalyco/opencode.git",
+    "url": "git+https://github.com/rhobear75/rho.git",
     "directory": "packages/ui"
   },
   "publishConfig": {
@@ -30,6 +30,7 @@
     "src/assets/icons/file-types/*",
     "src/assets/fonts/*",
     "src/assets/audio/*",
+    "src/assets/film/*",
     "LICENSE"
   ],
   "exports": {
@@ -57,6 +58,7 @@
     "./line-comment/machine": "./src/data-display/line-comment/machine.ts",
     "./loader": "./src/feedback/loader/loader.tsx",
     "./mcp-sign-in": "./src/overlays/mcp-sign-in/mcp-sign-in.ts",
+    "./mcp-sign-in/dialog": "./src/overlays/mcp-sign-in/mcp-sign-in-dialog.tsx",
     "./mcp-sign-in/machine": "./src/overlays/mcp-sign-in/machine.ts",
     "./menu": "./src/navigation/menu/menu.tsx",
     "./motion": "./src/motion/index.ts",
@@ -97,13 +99,15 @@
     "./styles/tailwind": "./src/styles/tailwind/index.css",
     "./theme": "./src/theme/index.ts",
     "./theme/*": "./src/theme/*.ts",
+    "./theme/rhobear-design/tokens.json": "./src/theme/rhobear-design/tokens.json",
     "./theme/context": "./src/theme/context.tsx",
     "./icons/provider": "./src/components/provider-icons/types.ts",
     "./icons/file-type": "./src/components/file-icons/types.ts",
     "./icons/file-type-name": "./src/components/file-icons/choose-icon-name.ts",
     "./icons/app": "./src/components/app-icons/types.ts",
     "./fonts/*": "./src/assets/fonts/*",
-    "./audio/*": "./src/assets/audio/*"
+    "./audio/*": "./src/assets/audio/*",
+    "./film/*": "./src/assets/film/*"
   },
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.build.json",
@@ -133,7 +137,7 @@
   "dependencies": {
     "@kitlangton/solid-motion": "0.2.2",
     "@kobalte/core": "catalog:",
-    "@opencode/util": "workspace:*",
+    "@openrho/util": "workspace:*",
     "@pierre/diffs": "catalog:",
     "@pierre/highlights": "catalog:",
     "@solid-primitives/event-listener": "catalog:",

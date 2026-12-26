@@ -1,8 +1,8 @@
 import { describe, expect } from "bun:test"
-import { McpEvent } from "@opencode/schema/mcp-event"
-import { ConfigMCP } from "@opencode/schema/config/mcp"
-import { Mcp } from "@opencode/core/mcp/index"
-import { State } from "@opencode/core/state"
+import { McpEvent } from "@openrho/schema/mcp-event"
+import { ConfigMCP } from "@openrho/schema/config/mcp"
+import { Mcp } from "@openrho/core/mcp/index"
+import { State } from "@openrho/core/state"
 import { Deferred, Effect, Fiber, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { testEffect } from "../lib/effect"
@@ -63,6 +63,22 @@ describe("MCP config", () => {
 
       yield* place.configure({ servers: { added: local() } })
       expect(yield* until("the removal", names, (list) => !list.includes("fixture"))).toEqual(["added", "extra"])
+    }),
+  )
+
+  it.live("says where a remote server is reached, without the path or the key in it, and nothing for a local one", () =>
+    Effect.gen(function* () {
+      const place = yield* (yield* world).open({
+        servers: {
+          far: remote("https://user:key@mcp.example.com/s/key?token=key", { disabled: true }),
+          here: local(),
+        },
+      })
+
+      expect((yield* place.mcp.servers()).map((server) => [String(server.name), server.origin])).toEqual([
+        ["far", "https://mcp.example.com"],
+        ["here", undefined],
+      ])
     }),
   )
 

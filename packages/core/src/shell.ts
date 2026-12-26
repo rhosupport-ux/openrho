@@ -21,13 +21,13 @@ import {
 } from "effect"
 import { ChildProcess } from "effect/process"
 import { produce } from "immer"
-import { Shell } from "@opencode/schema/shell"
-import { AppProcess } from "@opencode/util/process"
-import { CrossSpawnSpawner } from "@opencode/util/cross-spawn-spawner"
-import { makeGlobalNode, makeLocationNode } from "@opencode/util/effect/app-node"
-import { FSUtil } from "@opencode/util/fs-util"
-import { Global } from "@opencode/util/global"
-import type { ShellCreateBefore } from "@opencode/plugin/effect/shell"
+import { Shell } from "@openrho/schema/shell"
+import { AppProcess } from "@openrho/util/process"
+import { CrossSpawnSpawner } from "@openrho/util/cross-spawn-spawner"
+import { makeGlobalNode, makeLocationNode } from "@openrho/util/effect/app-node"
+import { FSUtil } from "@openrho/util/fs-util"
+import { Global } from "@openrho/util/global"
+import type { ShellCreateBefore } from "@openrho/plugin/effect/shell"
 import { Bus } from "./bus.js"
 import { Config } from "./config.js"
 import { EnvironmentHost } from "./environment/host.js"
@@ -37,6 +37,7 @@ import { FileRetention } from "./file-retention.js"
 import { Location } from "./location.js"
 import { PersistentPty } from "./persistent-pty.js"
 import { PluginHooks } from "./plugin/hooks.js"
+import { MachineMemory } from "./rho/machine-memory.js"
 import { SessionEnvironment } from "./session/environment.js"
 import { SessionSchema } from "./session/schema.js"
 import { EnvSecret } from "./env-secret.js"
@@ -59,7 +60,7 @@ export const DIRECTORY = "shell"
 const SPAN_COMMAND_LIMIT = 200
 const STOP_GRACE = Duration.seconds(3)
 
-export const StopGrace = Context.Reference<Duration.Input>("@opencode/Shell/StopGrace", {
+export const StopGrace = Context.Reference<Duration.Input>("@openrho/Shell/StopGrace", {
   defaultValue: () => STOP_GRACE,
 })
 // Bounds the reads a result needs when the daemon did not report the line count, so stopping a call stays quick.
@@ -104,6 +105,8 @@ const decodeStored = Schema.decodeUnknownOption(Stored)
 
 type CommandProcess = {
   readonly pid?: number
+  /** Its process group on this computer; a command on another computer has none here. */
+  readonly group?: number
   readonly startedAt: number
   readonly output: ShellCapture.OutputStore
   readonly hasExited?: () => boolean
@@ -187,7 +190,7 @@ export interface Interface {
   readonly handoffPrepared: (id: Shell.ID) => boolean
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/Shell") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/Shell") {}
 
 export const cleanup = Effect.fn("Shell.cleanup")(function* () {
   const fs = yield* FSUtil.Service
@@ -277,7 +280,7 @@ export interface DaemonInterface {
 }
 
 /** The process daemon's shell commands, owned by the server and grouped by Location. */
-export class Daemon extends Context.Service<Daemon, DaemonInterface>()("@opencode/Shell/Daemon") {}
+export class Daemon extends Context.Service<Daemon, DaemonInterface>()("@openrho/Shell/Daemon") {}
 
 // Unified process lifecycle (timeout, stop escalation, exit, retention eviction, removal) shared by
 // persistent daemon runs and Location-scoped spawned runs.
@@ -398,6 +401,12 @@ const makeRunPool = <E, Extra = {}>(options: {
       run.timeoutDeadline = undefined
       yield* store(run)
       yield* run.process.signal("SIGTERM").pipe(Effect.ignore)
+      const group = run.process.group
+      // On its own fiber, which forgetting the command does not end.
+      if (group !== undefined)
+        yield* options.fork(
+          Effect.sleep(options.stopGrace ?? STOP_GRACE).pipe(Effect.andThen(Effect.sync(() => endGroup(group)))),
+        )
       run.stopping = yield* options.fork(
         Effect.gen(function* () {
           const ended = yield* Deferred.await(run.done).pipe(
@@ -604,6 +613,7 @@ export const daemonNode = makeGlobalNode({
         let err: string | undefined = info.lifecycle.status === "running" ? undefined : info.outputError
         return {
           pid: info.pid,
+          group: info.pid,
           startedAt: info.startedAt,
           output: ShellCapture.createFileStore({
             files: Environment.localFiles,
@@ -970,10 +980,12 @@ const layer = () =>
         before?: (input: ShellCreateBefore) => Effect.Effect<void, E, R>,
       ) {
         const sessionID = input.metadata?.sessionID
+        // Which chat started a command, so the memory card can say what that chat holds (rho/machine-memory.ts).
+        const session = Schema.is(SessionSchema.ID)(sessionID) ? sessionID : undefined
         const workingDirectory = yield* currentWorkingDirectory
         const target = input.environment ?? workingDirectory.environment
         const baseEnv = target.local
-          ? ((Schema.is(SessionSchema.ID)(sessionID) ? yield* environments.get(sessionID) : undefined) ?? process.env)
+          ? ((session ? yield* environments.get(session) : undefined) ?? process.env)
           : undefined
         const cwdBase = workingDirectory.environment.id === target.id ? workingDirectory.absolute : location.directory
         const invocation: ShellCreateBefore = {
@@ -981,7 +993,12 @@ const layer = () =>
           cwd: input.cwd ?? cwdBase,
           timeout: input.timeout ?? 0,
           shell: target.shell ?? input.shell ?? (yield* shell.resolve({ priority: "config" })),
-          env: { ...baseEnv, TERM: "xterm-256color", OPENCODE_TERMINAL: "1" },
+          env: {
+            ...baseEnv,
+            TERM: "xterm-256color",
+            OPENRHO_TERMINAL: "1",
+            ...(session ? { [MachineMemory.CHAT_VARIABLE]: session } : {}),
+          },
         }
         yield* hooks.trigger("shell", "create.before", invocation)
         if (before) yield* before(invocation)
@@ -1032,7 +1049,8 @@ const layer = () =>
           outputPath: storagePath,
         }
 
-        if (daemonRuns && target.local) {
+        // The daemon escapes every argument the common way, which cmd does not read: `"a b"` would arrive as `\"a b\"`.
+        if (daemonRuns && target.local && ShellSelect.name(invocation.shell) !== "cmd") {
           return yield* daemonRuns.create(baseInput).pipe(
             Effect.catchTags({
               "PersistentPty.UnavailableError": (error) =>
@@ -1091,6 +1109,7 @@ const layer = () =>
 
 type StartedCommand = {
   readonly pid: number
+  readonly group?: number
   readonly output: ShellCapture.OutputStore
   readonly exit: Effect.Effect<{ readonly exitCode?: number; readonly signal?: string }, PlatformError.PlatformError>
   readonly afterExit?: Effect.Effect<void>
@@ -1116,6 +1135,7 @@ const manageCommandProcess = (
             const proc = yield* start(hasExited)
             yield* Deferred.succeed(ready, {
               pid: proc.pid,
+              group: proc.group,
               startedAt,
               output: proc.output,
               hasExited,
@@ -1193,6 +1213,7 @@ const spawnProcess = (
 
         return {
           pid: handle.pid,
+          group: handle.pid,
           output: capture,
           // Report terminal status only once captured output is complete so readers never see a partial file.
           afterExit: outputDone.await,
@@ -1278,13 +1299,28 @@ function annotate(info: Info) {
       ? info.command.toWellFormed()
       : `${info.command.slice(0, SPAN_COMMAND_LIMIT).toWellFormed()}…`
   return Effect.annotateCurrentSpan({
-    "opencode.shell.id": info.id,
-    "opencode.shell.command": command,
+    "openrho.shell.id": info.id,
+    "openrho.shell.command": command,
     ...(typeof sessionID === "string" ? { "session.id": sessionID } : {}),
-    ...(info.metadata.background === true ? { "opencode.shell.background": true } : {}),
-    ...(info.status === "running" ? {} : { "opencode.shell.status": info.status }),
+    ...(info.metadata.background === true ? { "openrho.shell.background": true } : {}),
+    ...(info.status === "running" ? {} : { "openrho.shell.status": info.status }),
     ...(info.exit === undefined ? {} : { "process.exit.code": info.exit }),
   })
+}
+
+/**
+ * Ends what a stopped command left behind: a program it started that ignores SIGTERM lives on when the shell above it
+ * dies, and neither the daemon nor the spawner looks at its process group again. On Windows stopping a command takes its
+ * whole tree already.
+ */
+function endGroup(group: number) {
+  // 0 and 1 would name this engine's own group and every program there is.
+  if (process.platform === "win32" || group <= 1) return
+  try {
+    process.kill(-group, "SIGKILL")
+  } catch {
+    // Nothing was left of it.
+  }
 }
 
 function formatSize(bytes: number) {

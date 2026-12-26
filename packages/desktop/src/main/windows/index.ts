@@ -31,7 +31,7 @@ import {
 } from "./appearance"
 import { registerRendererProtocol, setProtocolReporter } from "./protocol"
 import { loadWindow } from "./scheme"
-import { createWindowRegistry } from "./registry"
+import { createWindowRegistry, selectAppWindow } from "./registry"
 import { windowRecovery } from "./recovery"
 import { createRevealDriver } from "./reveal-machine"
 import { restoreEarlyWindow, type EarlyWindow } from "./early"
@@ -39,6 +39,7 @@ import { manageWindowState, readWindowState, resolveWindowState, windowStateFile
 import { refreshTaskbarBadge, setTaskbarBadge } from "./taskbar-badge"
 import { setTaskbarProgress } from "./taskbar-progress"
 import { allowRendererPermissions, wireNavigationPolicy, wireRendererHeaders } from "./security"
+import { keepMenuBarAway } from "./defaults"
 
 const revealDrivers = new WeakMap<BrowserWindow, ReturnType<typeof createRevealDriver>>()
 
@@ -78,14 +79,12 @@ export {
 }
 
 export function getLastFocusedWindow() {
-  const focused = BrowserWindow.getFocusedWindow()
-
-  if (focused && focused !== settingsWin) return focused
-  const win = registry.lastFocused()
-
-  if (!win || win.isDestroyed()) return focused && !focused.isDestroyed() ? focused : null
-
-  return win
+  return selectAppWindow({
+    focused: BrowserWindow.getFocusedWindow(),
+    main: getMainWindows(),
+    last: registry.lastFocused(),
+    settings: settingsWin,
+  })
 }
 
 export function getWindowByID(id: string) {
@@ -180,7 +179,6 @@ export const mainWindows = Effect.fn("Window.make")(function* (input: {
         width: state.width,
         height: state.height,
         show: false,
-        autoHideMenuBar: true,
         ...appearance,
         webPreferences: {
           ...appearance.webPreferences,
@@ -191,13 +189,14 @@ export const mainWindows = Effect.fn("Window.make")(function* (input: {
     // The early window was secured and loaded when it was created.
     if (!early) {
       allowRendererPermissions(win)
+      keepMenuBarAway(win)
       wireNavigationPolicy(win, (url) => runFork(openExternalURL(url)))
       wireRendererHeaders(win)
       manageWindowState(win, stateFile, state, displays)
     }
 
     const focusForTests = () => {
-      if (app.isPackaged || process.env.OPENCODE_TEST_ONBOARDING !== "1") return
+      if (app.isPackaged || process.env.OPENRHO_TEST_ONBOARDING !== "1") return
 
       if (process.platform === "darwin") app.focus({ steal: true })
       win.focus()
@@ -297,7 +296,6 @@ export const mainWindows = Effect.fn("Window.make")(function* (input: {
       minWidth: 420,
       minHeight: 360,
       show: false,
-      autoHideMenuBar: true,
       ...appearance,
       webPreferences: {
         ...appearance.webPreferences,
@@ -306,6 +304,7 @@ export const mainWindows = Effect.fn("Window.make")(function* (input: {
     })
 
     allowRendererPermissions(win)
+    keepMenuBarAway(win)
     wireNavigationPolicy(win, (external) => runFork(openExternalURL(external)))
     wireRendererHeaders(win)
     manageWindowState(win, stateFile, state, displays)

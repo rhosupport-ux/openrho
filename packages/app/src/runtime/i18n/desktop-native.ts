@@ -233,7 +233,7 @@ const normalizeScript = (script?: string) => (script === "Aran" ? "Arab" : scrip
 
 export const DESKTOP_NATIVE_ENGLISH = {
   "desktop.microphoneUsage":
-    "OpenRho uses your microphone for voice calls and lets websites you allow in the browser pane use it.",
+    "OpenRho listens when you press the microphone or the Rho orb, and on voice calls. Websites you allow in the browser pane can use it too.",
   "desktop.cameraUsage": "OpenRho lets websites you allow in the browser pane use your camera.",
   "desktop.documentsFolderUsage":
     "OpenRho uses files in your Documents folder for projects you open and commands you run there.",
@@ -255,7 +255,7 @@ export const DESKTOP_NATIVE_ENGLISH = {
   "desktop.menu.reloadWebview": "Reload Webview",
   "desktop.menu.restart": "Restart",
   "desktop.menu.exportLogs": "Export Logs…",
-  "desktop.menu.newSession": "New Session",
+  "desktop.menu.newSession": "New Chat",
   "desktop.menu.openProject": "Open Project…",
   "desktop.menu.newWindow": "New Window",
   "desktop.menu.closeWindow": "Close Window",
@@ -277,8 +277,8 @@ export const DESKTOP_NATIVE_ENGLISH = {
   "desktop.menu.toggleFullScreen": "Toggle Full Screen",
   "desktop.menu.back": "Back",
   "desktop.menu.forward": "Forward",
-  "desktop.menu.previousSession": "Previous Session",
-  "desktop.menu.nextSession": "Next Session",
+  "desktop.menu.previousSession": "Previous Chat",
+  "desktop.menu.nextSession": "Next Chat",
   "desktop.menu.previousProject": "Previous Project",
   "desktop.menu.nextProject": "Next Project",
   "desktop.menu.minimize": "Minimize",
@@ -321,9 +321,19 @@ export const DESKTOP_NATIVE_ENGLISH = {
 
   "desktop.backgroundNotice.message": "OpenRho keeps running in the background",
   "desktop.backgroundNotice.detail":
-    "Your sessions, terminals and MCP servers keep going after you quit. You can change this anytime in Settings > General.",
+    "Chats that are still working finish by themselves. You can change this in Settings > Preferences.",
   "desktop.backgroundNotice.quit": "Quit",
   "desktop.backgroundNotice.openSettings": "Open Settings",
+
+  "desktop.phoneQuit.message": "Your phone can no longer reach this computer",
+  "desktop.phoneQuit.detail":
+    "While OpenRho is closed you cannot see or start chats here from your phone. To keep it ready, close the window instead.",
+  "desktop.phoneQuit.quit": "Quit",
+  "desktop.phoneQuit.keep": "Keep It Ready",
+
+  "desktop.tray.open": "Open OpenRho",
+  "desktop.tray.ready": "Ready for your phone",
+  "desktop.tray.quit": "Quit OpenRho",
 } as const
 
 export type DesktopNativeKey = keyof typeof DESKTOP_NATIVE_ENGLISH

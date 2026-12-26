@@ -1,8 +1,9 @@
 import { batch, createContext, onCleanup, useContext, type ParentProps } from "solid-js"
 import { createStore, produce, reconcile, type Store } from "solid-js/store"
 import path from "path"
-import { mkdirSync, readFileSync } from "fs"
-import { Flock } from "@opencode/util/flock"
+import { existsSync, mkdirSync, readFileSync } from "fs"
+import { Flock } from "@openrho/util/flock"
+import { earlierId } from "@openrho/util/legacy-name"
 import { writeJsonAtomic } from "../util/persistence"
 import { safeWatch } from "../util/watch"
 import { useTuiApp, useTuiPaths } from "./runtime"
@@ -45,7 +46,7 @@ function segment(value: string) {
   return value
 }
 
-export function createStorage(root: string, channel: string) {
+export function createStorage(root: string, channel: string, ours = "openrho.") {
   const entries = new Map<string, { readonly value: Entry<object>; readonly reload: () => void }>()
   const memories = new Map<string, MemoryEntry<object>>()
   const pending = new Set<Promise<void>>()
@@ -59,9 +60,12 @@ export function createStorage(root: string, channel: string) {
       const existing = entries.get(file)
       if (existing) return existing.value as Entry<Value>
 
+      // An add-on's file is named after its id. Until ours is written, what an earlier release saved is read.
+      const before = key.startsWith("plugin.") ? earlierId(key.slice("plugin.".length), ours) : undefined
+      const earlier = before && path.join(directory, segment(`plugin.${before}`) + ".json")
       const load = () => {
         try {
-          return clone(JSON.parse(readFileSync(file, "utf8")) as Value)
+          return clone(JSON.parse(readFileSync(earlier && !existsSync(file) ? earlier : file, "utf8")) as Value)
         } catch {
           return clone(options.initial)
         }

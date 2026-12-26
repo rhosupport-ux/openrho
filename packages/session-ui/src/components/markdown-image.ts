@@ -1,5 +1,5 @@
-import { abort } from "@opencode/util/abort"
-import { getFilename, isLineRangeHash, isMachinePath, parsePathLineSuffix } from "@opencode/util/path"
+import { abort } from "@openrho/util/abort"
+import { getFilename, isLineRangeHash, isMachinePath, parsePathLineSuffix } from "@openrho/util/path"
 import type { ReadMarkdownImage } from "../context/markdown"
 import { fileExtension, mediaKindFromPath } from "../pierre/media"
 import { layoutMediaBento, mediaBentoFits } from "./media-bento"

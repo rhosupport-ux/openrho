@@ -4,9 +4,9 @@ import path from "path"
 import { readFile } from "fs/promises"
 import { statSync } from "fs"
 import { Context, Effect, Layer, Schema } from "effect"
-import { makeLocationNode } from "@opencode/util/effect/app-node"
-import { FSUtil } from "@opencode/util/fs-util"
-import { Global } from "@opencode/util/global"
+import { makeLocationNode } from "@openrho/util/effect/app-node"
+import { FSUtil } from "@openrho/util/fs-util"
+import { Global } from "@openrho/util/global"
 import { Bus } from "../bus.js"
 import { State } from "../state.js"
 import { isAppExecutionAlias, which } from "../util/which.js"
@@ -51,7 +51,7 @@ export interface Interface extends State.Transformable<Editor> {
   readonly list?: () => Effect.Effect<Item[]>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/ShellSelect") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/ShellSelect") {}
 
 export const Event = {
   /** The configured shell changed, so whatever names the shell can refresh. */
@@ -172,7 +172,8 @@ function info(file: string, options?: Options, bin?: string): Item {
 
 export function args(file: string, command: string) {
   const n = name(file)
-  if (n === "cmd") return ["/c", command]
+  // cmd reads its line itself, quotes and all, so it must get it unescaped; the spawner sees to that for this form.
+  if (n === "cmd") return ["/d", "/s", "/c", `"${command}"`]
   if (ps(file)) return ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command]
   // zsh aborts the whole line on an unmatched glob; pass it through literally as bash does.
   if (n === "zsh") return ["+o", "nomatch", "-c", command]

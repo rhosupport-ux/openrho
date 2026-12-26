@@ -1,8 +1,8 @@
-import { showToast } from "@opencode/ui/toast"
+import { showToast } from "@openrho/ui/toast"
 import { createSignal, lazy, onCleanup, Suspense, untrack } from "solid-js"
-import { Command, createKeyed, SettingsPage, TitlebarItem, type SetupContext, type Plugin } from "@opencode/plugin/gui"
-import { onIdle } from "@opencode/plugin/gui/builtin"
-import { Updater } from "@opencode/plugin/gui/updater"
+import { Command, createKeyed, SettingsPage, type SetupContext, type Plugin } from "@openrho/plugin/gui"
+import { onIdle } from "@openrho/plugin/gui/builtin"
+import { Updater } from "@openrho/plugin/gui/updater"
 import { updaterAction } from "./action"
 import {
   ACTION_CHUNK_TIMEOUT_MS,
@@ -74,25 +74,9 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   // Settings rows are small; load them while idle so settings opens without a blank row.
   onCleanup(onIdle(() => void Section.preload()))
 
-  ctx.add(TitlebarItem, () => {
-    const current = state()
-    const installing = current?.status === "installing"
-    const ready = current?.status === "ready" || current?.status === "download-required"
-
-    if (!ready && !installing) return
-
-    return {
-      id: "update",
-      label: ctx.t("status.label"),
-      title: ctx.t(updaterAction(current, windowState()).label),
-      busy: installing,
-      run: () => act("install"),
-    }
-  })
-
   ctx.add(SettingsPage, {
     id: "updates",
-    page: "general",
+    page: "about",
     get title() {
       return ctx.t("section.title")
     },
@@ -183,12 +167,22 @@ function whatsNew(ctx: SetupContext<typeof definition>) {
     return { highlights }
   }
 
-  // The chunk loaded with the notes, so this resolves at once.
-  const open = async (content: WhatsNewContent) => {
-    const { openWhatsNew } = await import("./whats-new")
-
-    if (!ctx.signal.aborted) openWhatsNew(ctx, content.highlights)
-  }
+  // A person who just updated came to go on, so this says it in passing; the notes open when asked for.
+  const open = (content: WhatsNewContent) =>
+    ctx.toast.show({
+      title: ctx.t("updated.title", { version: ctx.app.version }),
+      description: ctx.t("updated.description"),
+      duration: 12_000,
+      actions: [
+        {
+          label: ctx.t("updated.notes"),
+          run: () =>
+            void import("./whats-new").then(({ openWhatsNew }) => {
+              if (!ctx.signal.aborted) openWhatsNew(ctx, content.highlights)
+            }),
+        },
+      ],
+    })
 
   start.effects.forEach(run)
 

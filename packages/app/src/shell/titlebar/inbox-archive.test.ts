@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import type { SessionInfo } from "@opencode/client/promise"
+import type { SessionInfo } from "@openrho/client/promise"
 import { createSessionRecency } from "@/runtime/server/data"
 import { moveInboxSession } from "./inbox-archive"
 

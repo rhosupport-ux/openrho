@@ -4,12 +4,12 @@ import { randomUUID } from "crypto"
 import fs from "fs/promises"
 import os from "os"
 import path from "path"
-import { define } from "@opencode/plugin/effect/plugin"
+import { define } from "@openrho/plugin/effect/plugin"
 import { Effect } from "effect"
 import { ChildProcess } from "effect/process"
-import { FileDiff } from "@opencode/schema/file-diff"
-import { Base, BranchList, FileStatus, Info, Mode } from "@opencode/schema/vcs"
-import { AppProcess } from "@opencode/util/process"
+import { FileDiff } from "@openrho/schema/file-diff"
+import { Base, BranchList, Counts, FileStatus, Info, Mode } from "@openrho/schema/vcs"
+import { AppProcess } from "@openrho/util/process"
 import { Environment } from "../../environment/index.js"
 import { Location } from "../../location.js"
 import type { Adapter, BranchOptions, DiffOptions, Untracked } from "../../vcs.js"
@@ -26,7 +26,7 @@ import {
 import type { Patch } from "../../vcs/patch.js"
 
 export const Plugin = define({
-  id: "opencode.vcs.git",
+  id: "openrho.vcs.git",
   effect: Effect.fn("VcsGitPlugin")(function* (ctx) {
     const environment = yield* Environment.Service
     if (!environment.local) return
@@ -52,6 +52,7 @@ export const Plugin = define({
             if (result.exitCode !== 0) return yield* Effect.fail(new Error("Git initialization failed"))
           }),
         info: () => adapter.info(),
+        counts: () => adapter.counts(),
         base: () => adapter.base(),
         branches: (input) => adapter.branches({ search: input.search, limit: input.limit }),
         status: () => adapter.status(),
@@ -79,6 +80,7 @@ function make(proc: AppProcess.Interface, input: { directory: string; worktree: 
       })
       return { branch: { current, default: root?.name } } satisfies Info
     }),
+    counts: () => ctx.git.counts(ctx.directory),
     base: () => ctx.git.base(ctx.directory),
     branches: Effect.fn("VcsGit.branches")(function* (options?: BranchOptions) {
       return yield* ctx.git.branches(ctx.directory, options)
@@ -366,6 +368,45 @@ function makeGit(proc: AppProcess.Interface, env?: Record<string, string>) {
     return result.exitCode === 0
   })
 
+  /** The branch HEAD is compared with for what is not pushed: its own upstream, else the same name on the first remote. */
+  const upstream = Effect.fn("VcsGit.upstream")(function* (cwd: string) {
+    const named = yield* run(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"], { cwd })
+    const name = named.exitCode === 0 ? named.text().trim() : ""
+    if (name) return name
+    const current = yield* branch(cwd)
+    const remote = yield* primary(cwd)
+    if (!current || !remote) return
+    if (!(yield* resolve(cwd, `refs/remotes/${remote}/${current}`))) return
+    return `${remote}/${current}`
+  })
+
+  /** Commits HEAD has that a ref does not, and the other way around, from one `git rev-list`. */
+  const revList = Effect.fnUntraced(function* (cwd: string, ref: string) {
+    const result = yield* run(["rev-list", "--left-right", "--count", `${ref}...HEAD`], { cwd })
+    if (result.exitCode !== 0) return
+    const [behind, ahead] = result.text().trim().split(/\s+/).map(Number)
+    if (!Number.isFinite(ahead) || !Number.isFinite(behind)) return
+    return { ahead: ahead as number, behind: behind as number }
+  })
+
+  const counts = Effect.fn("VcsGit.counts")(function* (cwd: string) {
+    if (!(yield* hasHead(cwd))) return null
+    // The review base the page names, else the repository's default branch.
+    const review = yield* base(cwd).pipe(Effect.catch(() => Effect.succeed(null)))
+    const fallback = review ? undefined : yield* defaultBranch(cwd)
+    const from = review?.ref ?? fallback?.ref
+    const against = from ? yield* revList(cwd, from) : undefined
+    const up = yield* upstream(cwd)
+    const own = up ? yield* revList(cwd, up) : undefined
+    if (!against && !own) return null
+
+    return {
+      ahead: against?.ahead ?? 0,
+      behind: against?.behind ?? 0,
+      ...(up && own ? { unpushed: own.ahead, upstream: up } : {}),
+    } satisfies Counts
+  })
+
   const mergeBase = Effect.fn("VcsGit.mergeBase")(function* (cwd: string, base: string) {
     const ref = yield* resolve(cwd, base)
     if (!ref) return
@@ -508,6 +549,7 @@ function makeGit(proc: AppProcess.Interface, env?: Record<string, string>) {
     branch,
     branches,
     base,
+    counts,
     defaultBranch,
     hasHead,
     mergeBase,
@@ -557,7 +599,7 @@ const untrackedBatch = Effect.fnUntraced(function* (
 
   return yield* Effect.acquireUseRelease(
     Effect.promise(async () => {
-      const base = path.join(os.tmpdir(), `opencode-untracked-${randomUUID()}`)
+      const base = path.join(os.tmpdir(), `openrho-untracked-${randomUUID()}`)
       await fs.writeFile(`${base}.list`, eligible.map((file) => `${file}\0`).join(""))
       return base
     }),

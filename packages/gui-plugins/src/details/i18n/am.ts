@@ -52,8 +52,6 @@ export default {
   "mcp.error.status": "ግንኙነት አልተሳካም",
   "mcp.error.actionLabel": "የ{{name}} ዝርዝሮች",
   "mcp.signIn.open": "ወደ {{name}} ግባ",
-  "mcp.signIn.description": "ወደ {{name}} እንዲገቡ አሳሽዎ ይከፈታል። OpenRhoን የሚያሄደውን ማሽን መድረስ ካልቻለ፣ የተዛወረበትን URL ከታች ይለጥፉ።",
-  "mcp.signIn.waiting": "ፍቃድን በመጠበቅ ላይ…",
   "mcp.signIn.failed": "ፍቃድ መስጠት አልተሳካም፡ {{error}}",
   "mcp.signIn.expired": "ፍቃዱ ጊዜው አልፎበታል",
   "mcp.signIn.openBrowser": "አሳሽ ክፈት",

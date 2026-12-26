@@ -1,8 +1,8 @@
 export * as Form from "./form.js"
 
-import { Form } from "@opencode/schema/form"
+import { Form } from "@openrho/schema/form"
 import { Cache, Context, Deferred, Duration, Effect, Exit, Layer, Option, Schema, Stream } from "effect"
-import { makeLocationNode } from "@opencode/util/effect/app-node"
+import { makeLocationNode } from "@openrho/util/effect/app-node"
 import { Bus } from "./bus.js"
 import { SessionEvent } from "./session/event.js"
 import { InteractionSettlement } from "./session/interaction-settlement.js"
@@ -34,7 +34,7 @@ export type Answer = typeof Answer.Type
 export const Reply = Form.Reply
 export type Reply = typeof Reply.Type
 
-export { Event } from "@opencode/schema/form"
+export { Event } from "@openrho/schema/form"
 
 export class NotFoundError extends Schema.TaggedError<NotFoundError>()("Form.NotFoundError", {
   id: ID,
@@ -78,6 +78,8 @@ export interface ReplyInput {
 
 export interface CancelOptions {
   readonly message?: string
+  /** The asker stopped waiting, for example because the engine closes. Nobody dismissed the question. */
+  readonly kept?: boolean
 }
 
 export interface ListInput {
@@ -95,7 +97,7 @@ export interface Interface {
   readonly cancel: (id: ID, options?: CancelOptions) => Effect.Effect<void, AlreadySettledError | NotFoundError>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/Form") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/Form") {}
 
 interface Entry {
   readonly form: Info
@@ -145,7 +147,7 @@ export const layer = Layer.effect(
           }
           yield* Cache.set(forms, id, entry)
           yield* bus.publish(Form.Event.Created, { form }).pipe(Effect.onError(() => Cache.invalidate(forms, id)))
-          if (closed) yield* cancel(id).pipe(Effect.orDie)
+          if (closed) yield* cancel(id, { kept: true }).pipe(Effect.orDie)
           return form
         }),
       ),
@@ -157,7 +159,7 @@ export const layer = Layer.effect(
           const form = yield* create(input)
           const entry = yield* requireEntry(form.id).pipe(Effect.orDie)
           return yield* restore(Deferred.await(entry.deferred)).pipe(
-            Effect.onInterrupt(() => Effect.ignore(cancel(form.id))),
+            Effect.onInterrupt(() => Effect.ignore(cancel(form.id, { kept: true }))),
           )
         }),
       ),
@@ -207,7 +209,11 @@ export const layer = Layer.effect(
             status: "cancelled",
             ...(options?.message === undefined ? {} : { message: options.message }),
           }
-          yield* bus.publish(Form.Event.Cancelled, { id, sessionID: entry.form.sessionID })
+          yield* bus.publish(Form.Event.Cancelled, {
+            id,
+            sessionID: entry.form.sessionID,
+            ...(options?.kept ? { kept: true } : {}),
+          })
           yield* Cache.set(forms, id, { ...entry, state: next })
           yield* Deferred.succeed(entry.deferred, next)
         }),
@@ -221,7 +227,7 @@ export const layer = Layer.effect(
       Effect.flatMap((entries) =>
         Effect.forEach(
           Array.from(entries).filter((entry) => entry.state.status === "pending"),
-          (entry) => cancel(entry.form.id).pipe(Effect.ignore),
+          (entry) => cancel(entry.form.id, { kept: true }).pipe(Effect.ignore),
           { discard: true },
         ),
       ),

@@ -55,9 +55,6 @@ export default {
   "mcp.error.status": "Միացումը ձախողվեց",
   "mcp.error.actionLabel": "{{name}}-ի մանրամասները",
   "mcp.signIn.open": "Մուտք գործել {{name}}",
-  "mcp.signIn.description":
-    "Ձեր դիտարկիչը կբացվի, որպեսզի կարողանաք մուտք գործել {{name}}։ Եթե այն չի կարողանում հասնել OpenRho-ն աշխատեցնող մեքենային, տեղադրեք ստորև այն URL-ը, որին այն վերահղվել է։",
-  "mcp.signIn.waiting": "Սպասում է թույլտվության…",
   "mcp.signIn.failed": "Լիազորումը ձախողվեց՝ {{error}}",
   "mcp.signIn.expired": "Լիազորման ժամկետը սպառվեց",
   "mcp.signIn.openBrowser": "Բացել դիտարկիչը",

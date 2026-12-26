@@ -215,6 +215,7 @@ export const dict = {
   "ui.tool.shell.timeout": "Հրամանի ժամանակը սպառվել է",
   "ui.tool.shell.cancelled": "Հրամանը չեղարկվել է",
   "ui.message.thought": "Միտք",
+  "ui.message.thoughtFor": "Միտք · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "Անցում {{model}} մոդելին",
   "ui.sessionTurn.retry.attemptLabel": "Փորձ {{attempt}}",
   "ui.sessionTurn.retry.attemptRetrying": "Փորձ {{attempt}} - {{line}}",

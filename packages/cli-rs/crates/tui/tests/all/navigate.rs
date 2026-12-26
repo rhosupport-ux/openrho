@@ -5,9 +5,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
-use opencode_local::cli_config::{Grouping, Info, Session, Verbosity};
-use opencode_store::{MAX_MESSAGES, PAGE_SIZE};
-use opencode_tui::{Deps, Route};
+use openrho_local::cli_config::{Grouping, Info, Session, Verbosity};
+use openrho_store::{MAX_MESSAGES, PAGE_SIZE};
+use openrho_tui::{Deps, Route};
 use opentui::widget::Widget;
 use serde_json::{Value, json};
 
@@ -656,7 +656,7 @@ fn the_history_window_pages_home_to_end_and_back_bounded() {
     let messages = turns(300);
     let ids: Vec<&str> = messages.iter().map(|message| message["id"].as_str().unwrap()).collect();
     let h = open(messages.clone(), Info::default());
-    let id = opencode_api::generated::SessionID::from("ses_n");
+    let id = openrho_api::generated::SessionID::from("ses_n");
     let check = || {
         let (loaded, detached) = h.tui.data.read(|state| {
             let loaded: Vec<String> = state.messages(&id).iter().map(|message| message.id().to_owned()).collect();
@@ -973,7 +973,7 @@ fn a_resize_in_the_frame_of_a_key_never_skips_rows() {
 
 #[test]
 fn freed_rows_go_back_to_the_system_once_the_reader_stops() {
-    let runs = opencode_tui::features::release::runs;
+    let runs = openrho_tui::features::release::runs;
     let h = open(turns(LONG), Info::default());
     h.press("ctrl+g");
     h.wait_for("┃  Question 1\n");

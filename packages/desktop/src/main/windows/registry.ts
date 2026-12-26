@@ -7,6 +7,25 @@ export function persistedWindowIDs(value: Schema.Json | undefined) {
   return value.filter((id): id is string => Predicate.isString(id) && id.length > 0)
 }
 
+/**
+ * The main window that had focus last, else the Settings window while it has focus. A window a plugin opened itself is
+ * never one: it holds no chat to act on.
+ */
+export function selectAppWindow<W extends { isDestroyed(): boolean }>(input: {
+  readonly focused: W | null
+  readonly main: readonly W[]
+  readonly last: W | undefined
+  readonly settings: W | undefined
+}) {
+  const { focused, last } = input
+
+  if (focused && input.main.includes(focused)) return focused
+
+  if (last && !last.isDestroyed()) return last
+
+  return focused && focused === input.settings && !focused.isDestroyed() ? focused : null
+}
+
 // Tracks open windows and the persisted window id list used to restore
 // windows (and their per-window persisted state) across app launches.
 export function createWindowRegistry<W>(persistence: {

@@ -1,25 +1,24 @@
-import { useDialog } from "@opencode/ui/context/dialog"
+import { useDialog } from "@openrho/ui/context/dialog"
 import { QueryClient, QueryClientProvider } from "@tanstack/solid-query"
 import { createSignal, type JSX } from "solid-js"
 import { usePlugin, type IpcClient } from "../../../plugin/src/gui/index"
 import { PluginContext } from "../../../plugin/src/gui/internal"
 import type { Pairing } from "../../../gui-plugins/src/pairing/contract"
-import { REMOTE_READ_RETRIES } from "../../../gui-plugins/src/pairing/machine"
+import { SCREEN_READ_RETRIES } from "../../../gui-plugins/src/pairing/machine"
+import type { PairedDevices } from "../../../gui-plugins/src/pairing/devices"
 import type { PairingAddressStore, PairingServer } from "../../../gui-plugins/src/pairing/page"
 // The pairing page renders inside the app's settings page, which brings these styles.
 import "@/settings/settings.css"
 
 export const pairingResponses = [
   "Normal",
-  "Remote read fails",
-  "Remote change fails",
   "Screen read fails",
   "Screen change fails",
-  "Tunnel connects slowly",
   "Code arrives slowly",
   "Code request fails",
   "Code refresh fails",
   "Copy fails",
+  "Remove fails",
 ] as const
 
 type Response = (typeof pairingResponses)[number]
@@ -29,21 +28,19 @@ async function slowResponse(signal?: AbortSignal) {
   signal?.throwIfAborted()
 }
 
-/** In-memory settings, tunnel discovery, codes and clipboard, scoped to one page instance. */
-export function pairingRemote(input: {
-  enabled: boolean
+/** In-memory settings, codes and clipboard, scoped to one page instance. */
+export function pairingFixture(input: {
   screenActive?: boolean
   response?: Response
   expiresIn?: number
+  paired?: PairedDevices
 }) {
   const state = {
-    enabled: input.enabled,
     screen: input.screenActive ?? false,
     issued: 0,
-    tunnelPolls: input.response === "Tunnel connects slowly" ? 3 : 0,
+    paired: input.paired ?? { devices: [] },
     // Exhaust the automatic read retries. A manual retry (or the next write, request or copy) can then succeed.
-    failures:
-      input.response === "Remote read fails" || input.response === "Screen read fails" ? REMOTE_READ_RETRIES + 1 : 1,
+    failures: input.response === "Screen read fails" ? SCREEN_READ_RETRIES + 1 : 1,
   }
 
   const fail = (operation: Response) => {
@@ -56,14 +53,7 @@ export function pairingRemote(input: {
   const server: PairingServer = {
     client: {
       server: {
-        info: async () => {
-          const urls = ["http://localhost.invalid"]
-
-          if (state.enabled && state.tunnelPolls === 0) urls.push("https://pairing.invalid")
-          if (state.tunnelPolls > 0) state.tunnelPolls -= 1
-
-          return { urls }
-        },
+        info: async () => ({ urls: ["http://localhost:4096"] }),
         pair: async ({ signal }) => {
           if (input.response === "Code arrives slowly") await slowResponse(signal)
           if (state.issued > 0) fail("Code refresh fails")
@@ -74,21 +64,21 @@ export function pairingRemote(input: {
 
           return { code, expires_in: input.expiresIn ?? 300 }
         },
+        paired: async () => state.paired,
+        unpair: async ({ deviceID }) => {
+          if (input.response === "Remove fails") await slowResponse()
+          fail("Remove fails")
+          state.paired = {
+            devices: state.paired.devices.filter((device) => device.id !== deviceID),
+            older: deviceID === "older" ? undefined : state.paired.older,
+          }
+        },
       },
     },
   }
 
   const client: IpcClient<typeof Pairing.spec> = {
-    remote: async () => {
-      fail("Remote read fails")
-
-      return state.enabled
-    },
-    setRemote: async (enabled, options) => {
-      await slowResponse(options?.signal)
-      fail("Remote change fails")
-      state.enabled = enabled
-    },
+    resetPassword: async (options) => slowResponse(options?.signal),
     screenActive: async () => {
       fail("Screen read fails")
 
@@ -98,6 +88,10 @@ export function pairingRemote(input: {
       fail("Screen change fails")
       state.screen = enabled
     },
+    // The computer has Tailscale and is signed in, so its own address comes at once.
+    tailscale: async () => ({ status: "ready" }),
+    tailscaleLogin: async () => ({ status: "ready" }),
+    tailscaleServe: async () => ({ status: "served", address: "https://computer.example.ts.net" }),
     state: () => undefined,
     on: () => () => undefined,
   }
@@ -143,7 +137,7 @@ export function PairingHost(props: { children: JSX.Element; copy?: () => Promise
         },
       },
     },
-    system: { value: { copy: props.copy ?? (async () => undefined) } },
+    system: { value: { copy: props.copy ?? (async () => undefined), openExternal: () => undefined } },
   })
 
   return scoped(() => (

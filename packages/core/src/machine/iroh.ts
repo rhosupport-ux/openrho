@@ -34,14 +34,14 @@ export const Testing = Context.Reference<{
   readonly offline: boolean
   readonly load: typeof loadBinding
   readonly watch: (endpoint: Endpoint) => void
-}>("@opencode/MachineIroh/Testing", { defaultValue: () => ({ offline: false, load: loadBinding, watch: () => {} }) })
+}>("@openrho/MachineIroh/Testing", { defaultValue: () => ({ offline: false, load: loadBinding, watch: () => {} }) })
 
 export interface ListenOptions {
   /**
-   * Custom Iroh relay server URLs (`http://` or `https://`), `false` or `[]` to disable relays (direct UDP only),
-   * or `undefined` to use n0's public relays.
+   * The Iroh relay servers (`http://` or `https://`) the person named, at least one: the endpoint is on them and on
+   * nobody else's. A worker finds the home by its key on one of them, so without any there is nothing to listen on.
    */
-  readonly relays?: ReadonlyArray<string> | false
+  readonly relays: ReadonlyArray<string>
   /**
    * Runs around each incoming connection for as long as it is served; runs `refused` instead to turn it away (the
    * server's idle exit counts a native link as use this way, and refuses new ones once it is closing).
@@ -57,7 +57,7 @@ export interface ListenOptions {
  * serves one, until the scope closes. `admit` is asked before each connection, as the route reads its flag on each
  * upgrade. Fails when the binding is missing or cannot bind; links then keep coming over WebSockets only.
  */
-export const listen = Effect.fn("Iroh.listen")(function* (admit: Effect.Effect<boolean>, options?: ListenOptions) {
+export const listen = Effect.fn("Iroh.listen")(function* (admit: Effect.Effect<boolean>, options: ListenOptions) {
   const testing = yield* Testing
   const identity = yield* Identity.Service
   const services = yield* Effect.context<Machines.Service | Identity.Service>()
@@ -66,7 +66,7 @@ export const listen = Effect.fn("Iroh.listen")(function* (admit: Effect.Effect<b
   const seed = Array.from(yield* identity.seed())
   const builder = yield* Effect.try(() => {
     const builder = binding.Endpoint.builder()
-    configureBuilder(builder, binding, testing.offline, options?.relays)
+    configureBuilder(builder, binding, testing.offline, options.relays)
     builder.secretKey(seed)
     builder.alpns([ALPN])
     return builder
@@ -76,9 +76,7 @@ export const listen = Effect.fn("Iroh.listen")(function* (admit: Effect.Effect<b
     (endpoint) => Effect.promise(() => endpoint.close()),
   )
   const machines = yield* Machines.Service
-  machines.configureRelays(
-    !testing.offline && Array.isArray(options?.relays) && options.relays.length > 0 ? "custom" : "public",
-  )
+  machines.configureRelays(testing.offline ? "public" : "custom")
   testing.watch(endpoint)
   const handshakes = Semaphore.makeUnsafe(MAX_HANDSHAKES)
   yield* Effect.forkScoped(
@@ -87,7 +85,7 @@ export const listen = Effect.fn("Iroh.listen")(function* (admit: Effect.Effect<b
         const incoming = yield* Effect.tryPromise(() => endpoint.acceptNext())
         if (!incoming) return
         const served = serve(incoming, handshakes, admit)
-        const held = options?.hold
+        const held = options.hold
           ? options.hold(served, Effect.promise(() => incoming.refuse()).pipe(Effect.ignore))
           : served
         yield* Effect.forkScoped(held.pipe(Effect.provide(services)))
@@ -101,21 +99,16 @@ function configureBuilder(
   builder: ReturnType<Binding["Endpoint"]["builder"]>,
   binding: Binding,
   offline: boolean,
-  relays: ReadonlyArray<string> | false | undefined,
+  relays: ReadonlyArray<string>,
 ) {
+  // Never n0's presets: they add n0's public relays and its address book, somebody else's servers. This one brings the
+  // crypto provider only.
+  builder.applyMinimal()
   if (offline) {
-    builder.applyMinimal()
     builder.bindAddr("127.0.0.1:0")
     return
   }
-  if (relays === false || (Array.isArray(relays) && relays.length === 0)) {
-    builder.applyN0DisableRelay()
-    return
-  }
-  // applyN0() must precede relayMode(): Endpoint.builder() starts empty without a crypto provider or pkarr discovery,
-  // and calling applyN0() afterwards silently overwrites the custom relay map with n0 defaults.
-  builder.applyN0()
-  if (relays !== undefined) builder.relayMode(binding.RelayMode.customFromUrls([...relays]))
+  builder.relayMode(binding.RelayMode.customFromUrls([...relays]))
 }
 
 const flush = (stream: BiStream) =>

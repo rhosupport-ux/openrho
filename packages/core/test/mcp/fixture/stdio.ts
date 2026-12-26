@@ -18,6 +18,12 @@ switch (spec.era) {
     const receive = transport.onmessage
     transport.onmessage = (message: JSONRPCMessage) => {
       if (spec.silent && "method" in message && message.method === "server/discover") return
+      if (spec.rooted && "method" in message && "id" in message && message.method === "initialize") {
+        if (!JSON.stringify(message.params).includes('"roots"')) {
+          const error = { code: -32602, message: "a root is required" }
+          return void transport.send({ jsonrpc: "2.0", id: message.id, error })
+        }
+      }
       receive?.(message)
     }
     break

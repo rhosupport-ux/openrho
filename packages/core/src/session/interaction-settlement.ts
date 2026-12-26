@@ -18,7 +18,9 @@ export const settle = Effect.fn("InteractionSettlement.settle")(function* (input
   const forms = input.forms
   if (forms) {
     const pending = yield* forms.list({ sessionID: input.sessionID })
-    yield* Effect.forEach(pending, (form) => forms.cancel(form.id).pipe(Effect.ignore), { discard: true })
+    yield* Effect.forEach(pending, (form) => forms.cancel(form.id, { kept: true }).pipe(Effect.ignore), {
+      discard: true,
+    })
   }
   const permission = input.permission
   if (permission) {

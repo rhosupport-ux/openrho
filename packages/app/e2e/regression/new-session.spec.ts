@@ -1,8 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
-import type { OpenCodeEvent, SessionMessageInfo, WorktreeDirectory } from "@opencode/client/promise"
-import { timelinePresets } from "@opencode/session-ui/timeline/detail"
+import type { OpenRhoEvent, SessionMessageInfo, WorktreeDirectory } from "@openrho/client/promise"
+import { timelinePresets } from "@openrho/session-ui/timeline/detail"
 import { draftHref, expectPath, holdRoute, NO_PROVIDER, project, provider, seed, sessionHref, T0 } from "../utils/app"
-import { mockOpenCodeServer } from "../utils/mock-server"
+import { mockOpenRhoServer } from "../utils/mock-server"
 import {
   newSessionBaseBranch,
   newSessionLocation,
@@ -10,15 +10,16 @@ import {
   openDraft,
   openSession,
   openWorktreeDraft,
+  workInACopy,
   type WorkspaceInput,
 } from "../utils/workspace"
-import { belowTheFrame, skipWhatTheFrameReplaces } from "../utils/openrho-frame"
+import { chatRow, skipWhatTheFrameReplaces } from "../utils/openrho-frame"
 
 skipWhatTheFrameReplaces()
 
-const directory = "C:/OpenCode/WorkspacePending"
+const directory = "C:/OpenRho/WorkspacePending"
 
-const workspace = "C:/OpenCode/pending-workspace"
+const workspace = "C:/OpenRho/pending-workspace"
 
 const projectID = "proj_workspace_pending"
 
@@ -36,36 +37,22 @@ const editor = (page: Page) => page.locator('[data-component="composer-editor"]'
 
 const submit = (page: Page) => page.locator('[data-action="composer-submit"]')
 
-test("new-session project picker and provider tip show keyboard focus", async ({ page }) => {
+test("the new session's project picker shows keyboard focus", async ({ page }) => {
   await openDraft(page, { name: "DraftFocus", provider: NO_PROVIDER })
-  await expect(page.getByRole("button", { name: "Session details", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Chat details", exact: true })).toHaveCount(0)
 
   const projectPicker = newSessionLocation(page)
-
-  const tip = page.locator('[data-component="new-session-tip"]')
-
-  const connect = tip.getByRole("button", { name: /Connect to 75\+ providers/ })
-
-  const dismiss = tip.getByRole("button", { name: "Dismiss", exact: true })
 
   await newSessionWorktree(page).press("Shift+Tab")
   await expect(projectPicker).toBeFocused()
   await expect(projectPicker).toHaveCSS("outline-style", "solid")
   await expect(projectPicker).not.toHaveCSS("transition-property", /\b(all|outline)\b/)
-
-  await expect(connect).toBeVisible()
-  await dismiss.press("Shift+Tab")
-  await expect(connect).toBeFocused()
-  await expect(connect).toHaveCSS("outline-style", "solid")
-  await page.keyboard.press("Tab")
-  await expect(dismiss).toBeFocused()
-  await expect(dismiss).toHaveCSS("outline-style", "solid")
 })
 
 const tabLink = (page: Page, sessionID: string) =>
   page.locator(`[data-titlebar-tab-link][href="${sessionHref(sessionID)}"]`)
 
-// A draft on the local project (C:/OpenCode/WorkspacePending) beside one other session tab.
+// A draft on the local project (C:/OpenRho/WorkspacePending) beside one other session tab.
 const pendingDraft = {
   name: "WorkspacePending",
   draftID,
@@ -84,13 +71,40 @@ test.use({
   permissions: ["clipboard-read", "clipboard-write"],
 })
 
+test("a new chat offers recent folders, another folder, and no folder", async ({ page }) => {
+  const created: unknown[] = []
+
+  const view = await openDraft(page, {
+    name: "FolderChoice",
+    provider: provider({ id: "folder-model", name: "Folder Model" }),
+    onSessionCreate: (body) => void created.push(body),
+  })
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const trigger = page.getByRole("button", { name: "Start in", exact: true })
+  await trigger.click()
+  const menu = page.getByRole("menu", { name: "Start in", exact: true })
+  await expect(menu.getByRole("menuitemradio", { name: /FolderChoice/ })).toBeVisible()
+  await expect(menu.getByRole("menuitem", { name: /Browse/ })).toBeVisible()
+  await page.setViewportSize({ width: 900, height: 900 })
+  const none = menu.getByRole("menuitemradio", { name: "No folder", exact: true })
+  await expect(none).toBeVisible()
+  await none.click()
+  await expect(trigger).toHaveText("No folder")
+  await expect(page.getByRole("button", { name: "Branch", exact: true })).toHaveCount(0)
+  await view.editor.fill("Start without choosing a folder")
+  await submit(page).click()
+  await expect.poll(() => created.length).toBe(1)
+  expect(created).toMatchObject([{ location: { directory: view.directory } }])
+})
+
 test("the location shortcuts choose worktrees from every state and keep cycling", async ({ page }) => {
-  const existing = "C:/OpenCode/LocationShortcut/.worktrees/quiet-river"
+  const existing = "C:/OpenRho/LocationShortcut/.worktrees/quiet-river"
 
   const view = await openDraft(page, {
     name: "LocationShortcut",
     vcs: (directory) => ({ current: directory === existing ? undefined : "dev", default: "main" }),
-    worktrees: () => [{ directory: "C:/OpenCode/LocationShortcut" }, { directory: existing, strategy: "git" }],
+    worktrees: () => [{ directory: "C:/OpenRho/LocationShortcut" }, { directory: existing, strategy: "git" }],
   })
 
   const modifier = await page.evaluate(() => (/Mac/i.test(navigator.platform) ? "Meta" : "Control"))
@@ -125,7 +139,7 @@ test("the location shortcuts choose worktrees from every state and keep cycling"
   await expect(worktree).toHaveText("No branch")
   await view.editor.press(`${modifier}+Alt+KeyO`)
   await expect(search).toBeFocused()
-  await page.getByRole("option", { name: /LocationShortcut dev C:\/OpenCode\/LocationShortcut$/ }).click()
+  await page.getByRole("option", { name: /LocationShortcut dev C:\/OpenRho\/LocationShortcut$/ }).click()
   await expect(view.editor).toBeFocused()
   await view.editor.press(cycle)
   await expect(base).toHaveText("from dev")
@@ -137,7 +151,7 @@ test("the location shortcuts choose worktrees from every state and keep cycling"
 })
 
 test("the main checkout shows its branch and is targeted when the draft opened in a worktree", async ({ page }) => {
-  const root = "C:/OpenCode/LocalFromWorktree"
+  const root = "C:/OpenRho/LocalFromWorktree"
 
   const worktree = `${root}/.worktrees/quiet-river`
 
@@ -155,11 +169,16 @@ test("the main checkout shows its branch and is targeted when the draft opened i
     seed: { tabs: [{ draft: "draft_localfromworktree", directory: worktree }] },
   })
 
-  const screen = page.locator('[data-component="new-session"]')
+  const branch = page.getByRole("button", { name: "Branch", exact: true })
 
-  await expect(newSessionWorktree(page)).toHaveText("checkout-branch")
-  await expect(screen.getByText("checkout-branch", { exact: true })).toHaveCount(1)
-  await expect(screen.getByText("worktree-branch", { exact: true })).toHaveCount(0)
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(branch).toHaveText("checkout-branch")
+    await expect(branch).toBeInViewport({ ratio: 1 })
+    await expect(workInACopy(page)).toHaveAttribute("aria-pressed", "false")
+    await expect(page.locator(".or-where").getByText("worktree-branch", { exact: true })).toHaveCount(0)
+  }
+
   await view.editor.fill("Run in the main checkout")
   await submit(page).click()
   await expect.poll(() => created).toEqual([{ directory: root }])
@@ -216,7 +235,7 @@ for (const binding of ["custom", "none"]) {
 
     await expect(keys).toHaveText(binding === "custom" ? [/P$/] : [])
     await newSessionWorktree(page).hover()
-    await expect(tooltip).toContainText("Isolate sessions with worktrees")
+    await expect(tooltip).toContainText("Isolate chats with worktrees")
 
     await expect(keys).toHaveText(binding === "custom" ? [/X$/] : [])
 
@@ -263,7 +282,7 @@ test("the worktree picker shortcut is disabled for non-Git projects", async ({ p
 })
 
 test("picker scrollbars overlay full-width rows and support dragging", async ({ page }) => {
-  const root = "C:/OpenCode/OverlayMenus"
+  const root = "C:/OpenRho/OverlayMenus"
 
   await openDraft(page, {
     name: "OverlayMenus",
@@ -316,12 +335,12 @@ test("picker scrollbars overlay full-width rows and support dragging", async ({ 
 for (const row of [
   {
     name: "POSIX",
-    directory: "/Users/alice/.local/share/opencode/worktree/123456/my-project",
+    directory: "/Users/alice/.local/share/openrho/worktree/123456/my-project",
     pattern: /^\/Users\/.*…\/123456\/my-project$/,
   },
   {
     name: "Windows",
-    directory: "C:\\Users\\alice\\Documents\\opencode\\worktree\\123456\\my-project",
+    directory: "C:\\Users\\alice\\Documents\\openrho\\worktree\\123456\\my-project",
     pattern: /^C:\\.*…\\123456\\my-project$/,
   },
 ]) {
@@ -352,57 +371,37 @@ for (const row of [
 }
 
 test("a new worktree uses the base branch chosen in the draft", async ({ page }) => {
-  const listed = Promise.withResolvers<string[]>()
-
   const searches: { directory: string; search?: string; limit?: number }[] = []
+  const branches = ["timeline-quotes", "release/base", ...Array.from({ length: 6 }, (_, index) => `topic-${index}`)]
 
   const view = await openWorktreeDraft(page, {
     name: "BranchContext",
     vcs: { current: "timeline-quotes", default: "main" },
-    branches: (input) => {
+    branches: async (input) => {
       searches.push(input)
 
-      return listed.promise
+      return branches.filter((branch) => branch.includes(input.search ?? ""))
     },
   })
 
-  const base = newSessionBaseBranch(page)
+  const branch = page.getByRole("button", { name: "Branch", exact: true })
+  const menu = page.getByRole("menu", { name: "Branch", exact: true })
+  await expect(branch).toHaveText("timeline-quotes")
+  await branch.click()
+  await expect(menu.getByText("Start the copy from", { exact: true })).toBeVisible()
+  await menu.getByRole("searchbox", { name: "Find a branch", exact: true }).fill("release")
+  await expect.poll(() => searches.at(-1)).toMatchObject({ directory: view.directory, search: "release" })
+  await expect(menu.getByRole("menuitemradio")).toHaveText(["release/base"])
+  await menu.getByRole("menuitemradio", { name: "release/base", exact: true }).click()
+  await expect(menu).toHaveCount(0)
+  await expect(branch).toHaveText("release/base")
+  await expect(workInACopy(page)).toHaveAttribute("aria-pressed", "true")
 
-  const search = page.getByRole("combobox", { name: "Search branches", exact: true })
-
-  await expect(base).toHaveText("from timeline-quotes")
-  await expect.poll(() => searches).toEqual([{ directory: view.directory, search: "", limit: 50 }])
-  await base.press("Enter")
-  await expect(base).toHaveAttribute("aria-expanded", "true")
-  await expect(search).toHaveCount(0)
-  listed.resolve(["timeline-quotes", "release/base"])
-  await expect(search).toBeFocused()
-  await expect(search).toHaveAttribute("aria-busy", "false")
-  await expect(page.getByRole("option", { name: "release/base", exact: true })).toBeVisible()
-  await search.fill("release")
-  await expect(search).toHaveAttribute("aria-busy", "false")
-  await expect(page.getByRole("option")).toHaveText(["release/base"])
-  await page.getByRole("option", { name: "release/base", exact: true }).click()
-  await expect(base).toHaveText("from release/base")
-  await expect(view.editor).toBeFocused()
-  expect(searches).toEqual([
-    { directory: view.directory, search: "", limit: 50 },
-    { directory: view.directory, search: "release", limit: 50 },
-  ])
-
+  // The choice stays, and stays in sight, in a phone-width window.
   await page.setViewportSize({ width: 390, height: 844 })
-  await expect(newSessionLocation(page)).toBeInViewport({ ratio: 1 })
-  await expect(base).toBeInViewport({ ratio: 1 })
-
-  // Confirming the current destination keeps the chosen base.
-  await newSessionLocation(page).click()
-  const projects = page.getByRole("combobox", { name: "Search projects", exact: true })
-  await expect(projects).toBeFocused()
-  await expect(page.getByRole("option", { selected: true })).toContainText("BranchContext")
-  await projects.press("ArrowRight")
-  await page.getByRole("option", { name: /^New worktree/, selected: true }).click()
-  await expect(base).toHaveText("from release/base")
-  await expect(view.editor).toBeFocused()
+  await expect(branch).toBeInViewport({ ratio: 1 })
+  await expect(branch).toHaveText("release/base")
+  await expect(workInACopy(page)).toBeInViewport({ ratio: 1 })
   await view.editor.fill("Use the selected base")
   await submit(page).click()
   await expect
@@ -415,13 +414,13 @@ test("a new worktree uses the base branch chosen in the draft", async ({ page })
 })
 
 test("the checkout branch opens the current project's worktree step", async ({ page }) => {
-  const existing = "C:/OpenCode/BranchWorktrees/.worktrees/quiet-river"
+  const existing = "C:/OpenRho/BranchWorktrees/.worktrees/quiet-river"
 
   const view = await openDraft(page, {
     name: "BranchWorktrees",
     project: { name: "Custom project" },
     vcs: (directory) => ({ current: directory === existing ? "quiet-river-branch" : "dev", default: "main" }),
-    worktrees: () => [{ directory: "C:/OpenCode/BranchWorktrees" }, { directory: existing, strategy: "git" }],
+    worktrees: () => [{ directory: "C:/OpenRho/BranchWorktrees" }, { directory: existing, strategy: "git" }],
   })
 
   const screen = page.locator('[data-component="new-session"]')
@@ -436,7 +435,7 @@ test("the checkout branch opens the current project's worktree step", async ({ p
 
   const selected = dialog.getByRole("option", { selected: true })
 
-  const main = /Custom project dev C:\/OpenCode\/BranchWorktrees$/
+  const main = /Custom project dev C:\/OpenRho\/BranchWorktrees$/
 
   const create = dialog.getByRole("option", { name: /^New worktree/ })
 
@@ -445,14 +444,14 @@ test("the checkout branch opens the current project's worktree step", async ({ p
   await expect(local).toHaveText("dev")
   await local.click()
   await expect(search).toBeFocused()
-  await expect(dialog.getByRole("group", { name: "Run session in", exact: true })).toBeVisible()
+  await expect(dialog.getByRole("group", { name: "Run chat in", exact: true })).toBeVisible()
   await expect(options.locator(".command-palette-title")).toHaveText(["Custom project", "New worktree", "quiet-river"])
   await search.press("ArrowDown")
   await expect(create).toHaveAttribute("data-active")
   await expect(selected).toHaveAccessibleName(main)
   // "Run session in" is the list's heading, not a Tab stop, and neither are the rows the search field names.
   await search.press("Tab")
-  await expect(dialog.getByText("Run session in", { exact: true })).not.toBeFocused()
+  await expect(dialog.getByText("Run chat in", { exact: true })).not.toBeFocused()
   await expect(dialog.locator('[role="option"]:focus')).toHaveCount(0)
   // The back arrow in the search field is, and it shows the ring.
   await search.focus()
@@ -725,7 +724,7 @@ test("a pending worktree session shows immediately, keeps its draft, and hands o
 }) => {
   const mock = await openWorktreeDraft(page, { ...pendingDraft, createdSessionTitle: "" })
   const label = page.locator('[data-titlebar-tab-slot][data-active="true"] [data-titlebar-tab-title]')
-  await expect(label).toHaveText("Session")
+  await expect(label).toHaveText("Chat")
   const pending = await submitPending(page, mock)
 
   const spinner = page.locator(
@@ -733,7 +732,7 @@ test("a pending worktree session shows immediately, keeps its draft, and hands o
   )
 
   await expect(spinner).toBeVisible()
-  await expect(label).toHaveText("Session")
+  await expect(label).toHaveText("Chat")
 
   await draftFollowUp(page)
   await expect(submit(page)).toBeDisabled()
@@ -772,7 +771,7 @@ test("a pending worktree session shows immediately, keeps its draft, and hands o
   await expect(pending.shimmer).toHaveCount(0)
   await expect(pending.message.locator('[data-slot="user-message-text"]')).toHaveText(text)
   await expect(editor(page)).toHaveText(followUp)
-  await expect(label).toHaveText("Session")
+  await expect(label).toHaveText("Chat")
   await submit(page).click()
   await expect
     .poll(() => mock.prompts)
@@ -794,17 +793,15 @@ test("a variant picked on a worktree draft stays with the session it starts, eve
   })
 
   const composer = page.locator('[data-component="composer"]')
-  const variant = composer.getByRole("button", { name: "Choose model variant", exact: true })
+  const variant = composer.locator('[data-pop="think"]')
 
-  // The Default variant control shows only while the pointer is over the composer.
-  await composer.hover()
   await variant.click()
-  await page.getByRole("menuitemradio", { name: "high", exact: true }).click()
-  await expect(variant).toHaveText("high")
+  await page.getByRole("menuitemradio", { name: "High" }).click()
+  await expect(variant).toHaveText("High")
   const pending = await submitPending(page, mock)
 
   // The session starts while another tab shows, so nothing shows the worktree when its selection is handed over.
-  await tabLink(page, otherID).click()
+  await chatRow(page, otherID).click()
   await expectPath(page, sessionHref(otherID))
   mock.worktree.resolve({ status: 200, json: { directory: workspace } })
   await expect.poll(() => mock.prompts.map((prompt) => prompt.sessionID)).toEqual([pending.sessionID])
@@ -816,13 +813,13 @@ test("a variant picked on a worktree draft stays with the session it starts, eve
     }),
   ])
 
-  await tabLink(page, pending.sessionID).click()
+  await chatRow(page, pending.sessionID).click()
   await expect(page).toHaveURL(pending.url)
   await expect(pending.message.locator('[data-slot="user-message-text"]')).toHaveText(text)
-  await expect(variant).toHaveText("high")
+  await expect(variant).toHaveText("High")
   await page.reload()
-  await expect(composer.locator('[data-action="composer-model"]')).toHaveText("Pending ModelFree")
-  await expect(variant).toHaveText("high")
+  await expect(composer.locator('[data-pop="model"]')).toContainText("Pending Model")
+  await expect(variant).toHaveText("High")
 })
 
 test("a pending worktree session keeps Session as its mobile title until the generated title arrives", async ({
@@ -831,13 +828,13 @@ test("a pending worktree session keeps Session as its mobile title until the gen
   await page.setViewportSize({ width: 390, height: 844 })
   const mock = await openWorktreeDraft(page, { ...pendingDraft, createdSessionTitle: "" })
   const label = page.locator('[data-slot="mobile-tab-title"]')
-  await expect(label).toHaveText("Session")
+  await expect(label).toHaveText("Chat")
   const pending = await submitPending(page, mock)
   await expect(page.locator('[data-slot="mobile-tabs-trigger"] [data-component="activity-ring"]')).toBeVisible()
   mock.worktree.resolve({ status: 200, json: { directory: workspace } })
   await expect(pending.shimmer).toHaveCount(0)
   await expect(submit(page)).toBeEnabled()
-  await expect(label).toHaveText("Session")
+  await expect(label).toHaveText("Chat")
   await mock.push([renamed(pending.sessionID)])
   await expect(label).toHaveText("Generated session title")
 })
@@ -949,9 +946,7 @@ test("the created session's composer keeps focus and a caret placed mid-draft", 
   await editor(page).press("Home")
   mock.worktree.resolve({ status: 200, json: { directory: workspace } })
 
-  await expect(page.locator("[data-session-title]").getByRole("heading", { level: 1 })).toHaveText(
-    "Created workspace session",
-  )
+  await expect(page.getByRole("heading", { level: 1, name: "Created workspace session" })).toBeVisible()
   await expect(pending.shimmer).toHaveCount(0)
   await expect(editor(page)).toHaveText(followUp)
   await expect(editor(page)).toBeFocused()
@@ -968,9 +963,7 @@ test("a user who leaves the pending composer keeps focus there once the session 
   await expect(editor(page)).not.toBeFocused()
   mock.worktree.resolve({ status: 200, json: { directory: workspace } })
 
-  await expect(page.locator("[data-session-title]").getByRole("heading", { level: 1 })).toHaveText(
-    "Created workspace session",
-  )
+  await expect(page.getByRole("heading", { level: 1, name: "Created workspace session" })).toBeVisible()
   await expect(pending.shimmer).toHaveCount(0)
   await expect(editor(page)).toHaveText(followUp)
   await expect(submit(page)).toBeEnabled()
@@ -986,9 +979,6 @@ for (const row of [
   { failure: "worktree", followUp: false, calls: ["worktree"] },
 ]) {
   test(`a ${row.failure} failure restores the draft (follow-up: ${row.followUp})`, async ({ page }) => {
-    // The worktree picker is OpenCode's new chat, which shows below OpenRho's breakpoint.
-    await belowTheFrame(page)
-
     const mock = await openWorktreeDraft(page, {
       ...pendingDraft,
       onSessionCreate: row.failure === "session" ? failFirstCreate : undefined,
@@ -1018,27 +1008,23 @@ for (const row of [
 
     if (row.followUp) return
     await expect(page.getByText("Failed to create worktree", { exact: true })).toBeVisible()
-    await expect(newSessionBaseBranch(page)).toHaveText("from main")
+    await expect(workInACopy(page)).toHaveAttribute("aria-pressed", "true")
     await expect(pending.message).toHaveCount(0)
-    await expect(tabLink(page, pending.sessionID)).toHaveCount(0)
+    await expect(chatRow(page, pending.sessionID)).toHaveCount(0)
     expect(mock.creates).toEqual([])
   })
 }
 
 test("retains the draft and reuses the created workspace after session creation fails", async ({ page }) => {
-  // The worktree picker is OpenCode's new chat, which shows below OpenRho's breakpoint.
-  await belowTheFrame(page)
-
   const mock = await openWorktreeDraft(page, { ...pendingDraft, onSessionCreate: failFirstCreate })
   const pending = await submitPending(page, mock)
 
   mock.worktree.resolve({ status: 200, json: { directory: workspace } })
 
   await expectPath(page, draftHref(draftID))
-  await expect(page.getByText("Failed to create session", { exact: true })).toBeVisible()
+  await expect(page.getByText("Failed to create chat", { exact: true })).toBeVisible()
   await expect(editor(page)).toHaveText(text)
   await expect(submit(page)).toBeEnabled()
-  await expect(page.locator('[data-slot="new-session-location-path"]')).toHaveText(workspace)
   await expect(pending.shimmer).toHaveCount(0)
   await expect(pending.message).toHaveCount(0)
   expect(mock.creates).toEqual([expect.objectContaining({ id: pending.sessionID, location: { directory: workspace } })])
@@ -1071,7 +1057,7 @@ test("keeps the draft on the main checkout when session creation fails, then ret
   await view.editor.fill(text)
   await submit(page).click()
 
-  await expect(page.getByText("Failed to create session", { exact: true })).toBeVisible()
+  await expect(page.getByText("Failed to create chat", { exact: true })).toBeVisible()
   await expectPath(page, draftHref(draftID))
   await expect(view.editor).toHaveText(text)
   await expect(submit(page)).toBeEnabled()
@@ -1110,15 +1096,13 @@ test("a stalled session create returns to the draft, and the Session it creates 
   await expect.poll(() => creates.length).toBe(1)
   const stalled = creates[0]!
   await expectPath(page, sessionHref(stalled))
-  await expect(page.locator('[data-component="session-preparing"]').getByRole("status")).toContainText(
-    "Starting session",
-  )
+  await expect(page.locator('[data-component="session-preparing"]').getByRole("status")).toContainText("Starting chat")
 
   // The create phase's time limit, below the request queue's 60 s wait for response headers.
   await page.clock.fastForward(30_000)
 
   await expectPath(page, draftHref(draftID))
-  await expect(page.getByText("Failed to create session", { exact: true })).toBeVisible()
+  await expect(page.getByText("Failed to create chat", { exact: true })).toBeVisible()
   await expect(
     page.getByText("The server took too long to respond. Send again to retry.", { exact: true }),
   ).toBeVisible()
@@ -1251,7 +1235,7 @@ test("executes a selected slash command after creating its worktree", async ({ p
       },
     ])
   // The server owns command expansion; the client receives the expanded inbox item.
-  // SAFETY: the fixture event matches the generated OpenCodeEvent shape for its type.
+  // SAFETY: the fixture event matches the generated OpenRhoEvent shape for its type.
   await mock.push([
     {
       id: "evt_workspace_review",
@@ -1263,7 +1247,7 @@ test("executes a selected slash command after creating its worktree", async ({ p
         inboxID: "msg_workspace_review",
         item: { type: "user", payload: { text: expanded }, delivery: "steer" },
       },
-    } as OpenCodeEvent,
+    } as OpenRhoEvent,
   ])
   await expect(pending.shimmer).toHaveCount(0)
   await expect(page.locator('[data-slot="user-message-text"]')).toHaveText(expanded)
@@ -1279,20 +1263,20 @@ test("the location dialog separates added projects from server projects and tags
   const entry = (id: string, directory: string, active: number) =>
     project({ id, directory, time: { created: T0, updated: T0, active: T0 + active } })
 
-  const remote = entry("proj_apollo_opencode", "/home/dax/opencode", 4)
+  const remote = entry("proj_apollo_openrho", "/home/dax/openrho", 4)
   const files: string[] = []
   page.on("request", (request) => {
     const url = new URL(request.url())
 
     if (url.origin === apollo && url.pathname === "/api/fs/list") files.push(url.pathname)
   })
-  await mockOpenCodeServer(page, {
+  await mockOpenRhoServer(page, {
     server: apollo,
     directory: remote.worktree,
     project: remote,
     vcs: { current: "apollo-release", default: "main" },
     projects: () => [remote, entry("proj_apollo_sst", "/home/dax/sst", 3)],
-    worktrees: () => [{ directory: remote.worktree }, { directory: "/home/dax/opencode-beta", strategy: "git" }],
+    worktrees: () => [{ directory: remote.worktree }, { directory: "/home/dax/openrho-beta", strategy: "git" }],
     provider: NO_PROVIDER,
     sessions: [],
     pageMessages: () => ({ items: [] }),
@@ -1306,7 +1290,7 @@ test("the location dialog separates added projects from server projects and tags
     ],
     usedProjects: { [apollo]: [remote.id] },
   })
-  const local = entry("proj_opencode", "C:/work/opencode", 2)
+  const local = entry("proj_openrho", "C:/work/openrho", 2)
 
   await openDraft(page, {
     name: "opencode",
@@ -1326,13 +1310,13 @@ test("the location dialog separates added projects from server projects and tags
   const rows = options.filter({ has: page.locator(".new-session-location-name") })
   const names = options.locator(".new-session-location-name")
   const paths = options.locator(".command-palette-description")
-  const heading = dialog.getByText("Run session in", { exact: true })
+  const heading = dialog.getByText("Run chat in", { exact: true })
   const arrow = dialog.locator(".new-session-location-search-back")
   const leading = dialog.locator("[data-slot='text-input-v2-leading-icon']")
   const input = dialog.locator("[data-slot='text-input-v2-input']")
   // Only the projects added to this client open expanded; other ready-server projects remain discoverable.
-  await expect(names).toHaveText(["opencodeapollo", "opencode"])
-  await expect(paths).toHaveText(["/home/dax/opencode", "C:/work/opencode"])
+  await expect(names).toHaveText(["openrhoapollo", "opencode"])
+  await expect(paths).toHaveText(["/home/dax/openrho", "C:/work/openrho"])
   const others = options.filter({ hasText: "Other projects" })
   await expect(others).toBeVisible()
   await expect(others.locator(".new-session-location-count")).toHaveText("2")
@@ -1381,7 +1365,7 @@ test("the location dialog separates added projects from server projects and tags
   expect(await leading.boundingBox()).toEqual(leadingBox)
   expect(await input.boundingBox()).toEqual(inputBox)
   await arrow.click()
-  await expect(names).toHaveText(["opencodeapollo", "opencode"])
+  await expect(names).toHaveText(["openrhoapollo", "opencode"])
   await expect(search).toBeFocused()
   await others.click()
   await expect(names).toHaveText(["console", "sstapollo"])
@@ -1390,22 +1374,22 @@ test("the location dialog separates added projects from server projects and tags
   await search.fill("")
   await expect(names).toHaveText(["console", "sstapollo"])
   await search.press("ArrowLeft")
-  await expect(names).toHaveText(["opencodeapollo", "opencode"])
+  await expect(names).toHaveText(["openrhoapollo", "opencode"])
   await search.press("ArrowRight")
   await expect(names).toHaveText(["console", "sstapollo"])
   await search.press("Backspace")
   await search.press("Enter")
   await expect(names).toHaveText(["console", "sstapollo"])
   await search.press("Escape")
-  await expect(names).toHaveText(["opencodeapollo", "opencode"])
+  await expect(names).toHaveText(["openrhoapollo", "opencode"])
 
   await search.fill("apollo")
-  await expect(names).toHaveText(["opencodeapollo", "sstapollo"])
+  await expect(names).toHaveText(["openrhoapollo", "sstapollo"])
   await expect(dialog.locator(".command-palette-group-title")).toHaveText("Other projects")
 
   // The worktree step keeps the project's avatar and server tag in its main-checkout row.
   await search.fill("opencode")
-  await expect(paths).toHaveText(["/home/dax/opencode", "C:/work/opencode"])
+  await expect(paths).toHaveText(["/home/dax/openrho", "C:/work/openrho"])
   await expect(rows.nth(0)).toHaveAttribute("aria-selected", "true")
   await page.keyboard.press("ArrowRight")
   // The worktree step has no "Add project".
@@ -1415,11 +1399,11 @@ test("the location dialog separates added projects from server projects and tags
   await expect(options.nth(0).locator('[data-component="tag"]')).toHaveText("apollo")
   await expect(dialog.getByRole("option", { selected: true })).toHaveCount(0)
   await search.fill("apollo-release")
-  await expect(options).toHaveText([/opencode.*apollo-release.*\/home\/dax\/opencode/])
+  await expect(options).toHaveText([/openrho.*apollo-release.*\/home\/dax\/openrho/])
   await search.fill("")
-  await expect(options.locator(".command-palette-title")).toHaveText(["opencode", "New worktree", "opencode-beta"])
+  await expect(options.locator(".command-palette-title")).toHaveText(["opencode", "New worktree", "openrho-beta"])
   await expect(dialog.getByRole("separator")).toHaveCount(1)
-  await search.fill("opencode-beta")
+  await search.fill("openrho-beta")
   await expect(options).toHaveCount(1)
   await expect(dialog.getByRole("separator")).toHaveCount(0)
   await search.fill("no-worktree-matches")
@@ -1435,7 +1419,7 @@ test("the location dialog separates added projects from server projects and tags
   await page.keyboard.press("Escape")
   await expect(heading).toBeVisible()
   await expect(search).toHaveValue("open")
-  await expect(options.locator(".command-palette-title")).toHaveText(["opencode", "New worktree", "opencode-beta"])
+  await expect(options.locator(".command-palette-title")).toHaveText(["opencode", "New worktree", "openrho-beta"])
   await expect(options.nth(0)).toHaveAttribute("data-active")
   await search.fill("")
   await expect(options.nth(0)).toHaveAttribute("data-active")
@@ -1488,7 +1472,7 @@ for (const binding of ["mod+alt+p", "none"]) {
   })
 }
 
-const accentRoot = "C:/OpenCode/WorkspaceAccent"
+const accentRoot = "C:/OpenRho/WorkspaceAccent"
 
 const accentWorkspace = `${accentRoot}/.worktrees/feature`
 
@@ -1496,7 +1480,7 @@ for (const row of [
   { name: "a managed worktree", directory: accentWorkspace, accent: true },
   {
     name: "the main root written with Windows case and separators",
-    directory: "c:\\OPENCODE\\workspaceaccent\\",
+    directory: "c:\\OPENRHO\\workspaceaccent\\",
     accent: false,
   },
 ]) {
@@ -1557,7 +1541,7 @@ for (const row of [
       (response) => new URL(response.url()).pathname === "/api/worktree" && response.request().method() === "GET",
     )
 
-    // SAFETY: the fixture event matches the generated OpenCodeEvent shape for its type.
+    // SAFETY: the fixture event matches the generated OpenRhoEvent shape for its type.
     await view.push([
       {
         id: "evt_accent_inventory",
@@ -1565,12 +1549,12 @@ for (const row of [
         type: "worktree.updated",
         data: { projectID: "proj_workspaceaccent" },
       },
-    ] as OpenCodeEvent[])
+    ] as OpenRhoEvent[])
     expect((await refreshed).ok()).toBe(true)
     await expect(page).toHaveURL(url)
     await expect(view.editor).toHaveText("Inspect this fixture workspace.")
     await expectBackground(send, "icon-button-contrast")
-    // SAFETY: the fixture event matches the generated OpenCodeEvent shape for its type.
+    // SAFETY: the fixture event matches the generated OpenRhoEvent shape for its type.
     await view.push([
       {
         id: "evt_accent_running",
@@ -1579,7 +1563,7 @@ for (const row of [
         durable: { aggregateID: "ses_workspace_accent", seq: 1, version: 1 },
         data: { sessionID: "ses_workspace_accent" },
       },
-    ] as OpenCodeEvent[])
+    ] as OpenRhoEvent[])
     await view.editor.fill("")
     const stop = composer.getByRole("button", { name: "Stop", exact: true })
     await expect(stop).toBeEnabled()
@@ -1588,7 +1572,7 @@ for (const row of [
 }
 
 function renamed(sessionID: string) {
-  // SAFETY: the fixture event matches the generated OpenCodeEvent shape for its type.
+  // SAFETY: the fixture event matches the generated OpenRhoEvent shape for its type.
   return {
     id: "evt_generated_title",
     type: "session.renamed",
@@ -1596,7 +1580,7 @@ function renamed(sessionID: string) {
     location: { directory: workspace },
     durable: { aggregateID: sessionID, seq: 1, version: 1 },
     data: { sessionID, title: "Generated session title" },
-  } as OpenCodeEvent
+  } as OpenRhoEvent
 }
 
 async function draftFollowUp(page: Page) {
@@ -1620,7 +1604,7 @@ async function submitPending(page: Page, mock: Awaited<ReturnType<typeof openWor
   const preparing = page.locator('[data-component="session-preparing"]')
   const message = page.locator('[data-component="user-message"]')
   const shimmer = preparing.getByRole("status").locator('[data-component="text-shimmer"]')
-  await expect(preparing.getByRole("heading", { level: 1 })).toHaveText("Session")
+  await expect(preparing.getByRole("heading", { level: 1 })).toHaveText("Chat")
   await expect(editor(page)).toBeEditable()
   await expect(submit(page)).toBeDisabled()
   await expect(preparing.locator('[data-component="user-message"]')).toHaveCount(1)

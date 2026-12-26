@@ -1,22 +1,26 @@
 export * as SessionTitle from "./title.js"
 
 import { isDeepStrictEqual } from "node:util"
-import { AI, Message, SystemPart } from "@opencode/ai/effect"
-import type { Agent } from "@opencode/schema/agent"
+import { AI, Message, SystemPart } from "@openrho/ai/effect"
+import type { Agent } from "@openrho/schema/agent"
 import { Context, Data, DateTime, Effect, Layer, Stream } from "effect"
 import { Database } from "../database/database.js"
 import { Bus } from "../bus.js"
-import { makeLocationNode } from "@opencode/util/effect/app-node"
-import { isExactRootFallback } from "@opencode/util/session-title-fallback"
-import { TextBoundary } from "@opencode/util/text-boundary"
+import { makeLocationNode } from "@openrho/util/effect/app-node"
+import { isExactRootFallback } from "@openrho/util/session-title-fallback"
+import { TextBoundary } from "@openrho/util/text-boundary"
 import { aiClient } from "../effect/app-node-platform.js"
 import { SessionContext } from "./context.js"
 import { SessionEvent } from "./event.js"
 import { SessionHistory } from "./history.js"
+import { SessionBeside } from "./beside.js"
+import { firstWords, isSmallTalk, opening, ownWords } from "./opening.js"
 import type { SessionRunnerModel } from "./runner/model.js"
 import { SessionSchema } from "./schema.js"
 import { SessionUsage } from "./usage.js"
 import { SessionStore } from "./store.js"
+
+export { isSmallTalk, opening }
 
 const MAX_LENGTH = 100
 const MAX_CONTEXT_LENGTH = 8_000
@@ -27,9 +31,14 @@ class TitleChanged extends Data.TaggedError("SessionTitle.TitleChanged") {}
 export interface Interface {
   /** Generates an initial title or regenerates one from bounded conversation history. */
   readonly generate: (sessionID: SessionSchema.ID) => Effect.Effect<void>
+  /**
+   * Whether a chat still waits for its name: it has none, only the person's first words, or one made from a greeting
+   * while they have asked for something since.
+   */
+  readonly due: (session: SessionSchema.Info) => Effect.Effect<boolean>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/SessionTitle") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/SessionTitle") {}
 
 const truncate = (value: string) =>
   value.length <= MAX_LENGTH ? value : `${TextBoundary.head(value, MAX_LENGTH - 3)}...`
@@ -48,6 +57,24 @@ export const isUntitled = (session: SessionSchema.Info) =>
     time: { created: DateTime.toEpochMillis(session.time.created) },
   })
 
+// What models call a chat that began with a greeting. Every word must be one of these: a name the person gave may well
+// have "Hello" in it ("Hello Kitty shop") and stays.
+const GREETING_WORDS = new Set(
+  "a an and the of to for with user users simple quick brief short friendly casual initial first general opening warm new hi hello hey greeting greetings introduction intro exchange message chat conversation session start starter started small talk check in checkin assistance help".split(
+    " ",
+  ),
+)
+const isGreetingTitle = (title: string) => {
+  if (title.length > 60) return false
+  if (isSmallTalk(title)) return true
+  const words = title.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+
+  return (
+    /\b(?:greetings?|hello|quick hi|small talk|check-?in|new conversation|conversation start(?:er)?)\b/i.test(title) &&
+    words.every((word) => GREETING_WORDS.has(word))
+  )
+}
+
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
@@ -57,12 +84,13 @@ export const layer = Layer.effect(
     const store = yield* SessionStore.Service
     const db = (yield* Database.Service).db
     // Generations in flight per session; a rename committed meanwhile marks them stale, even when it keeps the same text.
-    const inFlight = new Map<SessionSchema.ID, Set<{ renamed: boolean }>>()
+    const inFlight = new Map<SessionSchema.ID, Set<{ renamed: boolean; naming?: string }>>()
     // Location layers are rebuilt; remove the projector with this layer so it does not outlive it.
     const unproject = yield* bus.project(SessionEvent.Renamed, (event) =>
       Effect.sync(() =>
         inFlight.get(event.data.sessionID)?.forEach((watch) => {
-          watch.renamed = true
+          // Its own name on the way in is no reason to stop.
+          if (watch.naming !== event.data.title) watch.renamed = true
         }),
       ),
     )
@@ -129,10 +157,24 @@ export const layer = Layer.effect(
         .find((line) => line.length > 0)
     })
 
+    const due = Effect.fn("SessionTitle.due")(function* (session: SessionSchema.Info) {
+      // The talk names its side chat after what was asked, also when that is only "How is it going?".
+      if (SessionBeside.beside(session.metadata)) return false
+      if (isUntitled(session) || !session.title) return true
+      const texts = yield* SessionHistory.firstUserTexts(db, session.id)
+      const first = texts[0]
+      if (first === undefined || texts.every(isSmallTalk)) return false
+      return (
+        session.title === opening(first) ||
+        session.title === firstWords(texts) ||
+        (isSmallTalk(first) && isGreetingTitle(session.title))
+      )
+    })
+
     const generate = Effect.fn("SessionTitle.generate")(function* (sessionID: SessionSchema.ID) {
       const watch = yield* Effect.acquireRelease(
         Effect.sync(() => {
-          const watch = { renamed: false }
+          const watch: { renamed: boolean; naming?: string } = { renamed: false }
           inFlight.set(sessionID, (inFlight.get(sessionID) ?? new Set()).add(watch))
           return watch
         }),
@@ -147,14 +189,17 @@ export const layer = Layer.effect(
       if (!session) return
       const firstUser = yield* SessionHistory.firstUserMessage(db, session.id)
       if (!firstUser) return
-      const currentTitle = session.title && !isUntitled(session) ? session.title : undefined
+      const task = (yield* SessionHistory.firstUserTexts(db, session.id)).find((text) => !isSmallTalk(text))
+      const untitled = session.title === opening(firstUser.text) || (yield* due(session))
+      const currentTitle = session.title && !untitled ? session.title : undefined
       const text = currentTitle
         ? yield* store.context(session.id).pipe(
             Effect.map((messages) => {
               const original = `Original request:\n${TextBoundary.head(firstUser.text, MAX_FIRST_MESSAGE_LENGTH)}`
               const recent = messages
                 .flatMap((message) => {
-                  if (message.type === "user" && message.id !== firstUser.id) return [`User: ${message.text.trim()}`]
+                  if (message.type === "user" && message.id !== firstUser.id)
+                    return [`User: ${ownWords(message).trim()}`]
                   if (message.type !== "assistant") return []
                   const text = message.content
                     .flatMap((part) => (part.type === "text" ? [part.text.trim()] : []))
@@ -170,30 +215,30 @@ export const layer = Layer.effect(
             }),
             Effect.orElseSucceed(() => messagePrompt(firstUser.text, currentTitle)),
           )
-        : messagePrompt(firstUser.text)
-      const selection = yield* context.selectTitle(session)
-      if (!selection) return
-      const title =
-        (yield* attempt({ session, agent: selection.agent, text, model: selection.selected })) ??
-        (selection.primary && !isDeepStrictEqual(selection.selected.ref, selection.primary.ref)
-          ? yield* attempt({ session, agent: selection.agent, text, model: selection.primary })
-          : undefined)
+        : messagePrompt(task ?? firstUser.text)
+      // A greeting is its own name until something is asked; a model would call every such chat "Greeting".
+      const selection = task === undefined && untitled ? undefined : yield* context.selectTitle(session)
+      const made = selection
+        ? ((yield* attempt({ session, agent: selection.agent, text, model: selection.selected })) ??
+          (selection.primary && !isDeepStrictEqual(selection.selected.ref, selection.primary.ref)
+            ? yield* attempt({ session, agent: selection.agent, text, model: selection.primary })
+            : undefined))
+        : undefined
+      const title = made ?? (untitled ? opening(task ?? firstUser.text) : undefined)
       if (!title) return
-      const expectedSequence = (yield* Bus.latestSequence(db, sessionID)) + 1
       const current = yield* store.get(sessionID)
       if (!current || watch.renamed || current.title !== session.title || current.title === truncate(title)) return
+      watch.naming = truncate(title)
+      // The chat's running answer may write any number of times before this one gets its turn; only a new name counts.
       yield* bus
         .publish(
           SessionEvent.Renamed,
-          {
-            sessionID: session.id,
-            title: truncate(title),
-          },
-          { commit: (sequence) => (sequence === expectedSequence ? Effect.void : Effect.fail(new TitleChanged())) },
+          { sessionID: session.id, title: watch.naming },
+          { commit: () => (watch.renamed ? Effect.fail(new TitleChanged()) : Effect.void) },
         )
         .pipe(Effect.catchTag("SessionTitle.TitleChanged", () => Effect.void))
     }, Effect.scoped)
-    return Service.of({ generate })
+    return Service.of({ generate, due })
   }),
 )
 

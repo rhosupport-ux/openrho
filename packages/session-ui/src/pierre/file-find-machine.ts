@@ -41,6 +41,8 @@ export type FileFindEvent<M = Range> =
       readonly preferredRenderer: FindRenderer
     }
   | { readonly type: "highlights.failed"; readonly attempt: number }
+  /** Other rows are drawn now, as after a scroll: the matches are the same, their marks are not. */
+  | { readonly type: "rows.changed" }
   /** `stale` when a held range left the document, as when the virtualizer replaced its rows. */
   | { readonly type: "next.requested"; readonly dir: 1 | -1; readonly stale: boolean }
   | { readonly type: "position.updated"; readonly pos: FindBarPosition }
@@ -183,6 +185,8 @@ export function transitionFileFind<M>(state: FileFindState<M>, event: FileFindEv
     return { state: next, effects: [marks(next)] }
   }
 
+  if (event.type === "rows.changed") return { state, effects: state.matches.length > 0 ? [marks(state)] : NO_EFFECTS }
+
   if (event.type === "next.requested") {
     if (event.stale && query) return { state, effects: [scan(state.attempt, query, { step: event.dir }, true)] }
 
@@ -311,13 +315,19 @@ export function transitionFindHostRegistry<H>(
   }
 }
 
-/** `g` only steps an open bar; `f` reopens the open bar, else opens the one focus is in, then the preferred one. */
+/**
+ * `g` only steps an open bar; `f` reopens the open bar, else opens the one focus is in, then the preferred one. A view
+ * that is not on screen (a file in another side tab) is never chosen: its bar would open off screen and take the typing.
+ */
 export function selectShortcutHost<H>(
   state: FindHostRegistryState<H>,
   key: "f" | "g",
   contextHost: () => H | undefined,
+  shown: (host: H) => boolean = () => true,
 ) {
-  if (key === "g") return state.active
+  if (key === "g") return state.active && shown(state.active) ? state.active : undefined
 
-  return state.active ?? contextHost() ?? state.preferred ?? state.hosts.values().next().value
+  return [state.active, contextHost(), state.preferred, ...state.hosts].find(
+    (host): host is H => host !== undefined && shown(host),
+  )
 }

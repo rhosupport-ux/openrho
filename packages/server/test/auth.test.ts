@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test"
-import { ServerAuth } from "@opencode/server/auth"
+import { ServerAuth } from "@openrho/server/auth"
 import { Option, Redacted } from "effect"
 
-test("accepts only the fixed opencode username", () => {
+test("accepts only the fixed openrho username", () => {
   const config = { password: Option.some("secret"), username: "opencode" }
   expect(ServerAuth.authorized({ username: "opencode", password: Redacted.make("secret") }, config)).toBe(true)
   expect(ServerAuth.authorized({ username: "custom", password: Redacted.make("secret") }, config)).toBe(false)
@@ -73,4 +73,31 @@ test("empty passwords disable auth consistently and non-canonical expiry strings
   expect(ServerAuth.verifySession(`0x${Number(sessionExp).toString(16)}.${sessionMac}`, config)).toBe(false)
   expect(ServerAuth.verifyFileTicket(` ${fileExp}.${fileMac}`, "gpu:~/a.png", config, now)).toBe(false)
   expect(ServerAuth.verifyFileTicket(`+${fileExp}.${fileMac}`, "gpu:~/a.png", config, now)).toBe(false)
+})
+
+test("a file ticket cannot be passed on as someone else's", () => {
+  const config = { password: Option.some("secret"), username: "opencode" }
+  const now = Date.now()
+  const path = "gpu:~/a.png"
+  const phone = { type: "device", id: "A".repeat(22) } as const
+  const own = ServerAuth.issueFileTicket(config, path, now, phone)?.ticket ?? ""
+  expect(ServerAuth.verifyFileTicket(own, path, config, now)).toBe(true)
+  expect(ServerAuth.fileTicketDevice(own)).toEqual(phone)
+
+  const accepted = (ticket: string) => ServerAuth.verifyFileTicket(ticket, path, config, now)
+  const [stamp, mac] = own.split(".")
+  expect([`${stamp}.${mac}`, `${stamp}.${mac}.computer`, `${stamp}.${mac}.${"B".repeat(22)}`].map(accepted)).toEqual([
+    false,
+    false,
+    false,
+  ])
+
+  // A path that carries the text the signature separates its parts with.
+  for (const extra of ["computer", "x"]) {
+    const issued = ServerAuth.issueFileTicket(config, `${path}\n${extra}`, now, phone)?.ticket ?? ""
+    const [stamp, mac, owner] = issued.split(".")
+    expect(accepted(`${stamp}.${mac}.${extra}.${owner}`)).toBe(false)
+    expect(accepted(`${stamp}.${mac}.${extra}\n${owner}`)).toBe(false)
+    expect(accepted(`${stamp}.${mac}.${extra}`)).toBe(false)
+  }
 })

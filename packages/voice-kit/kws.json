@@ -1,0 +1,70 @@
+{
+  "credit": "Hey Rho is heard by a keyword model from the sherpa-onnx project (Apache-2.0), running on this computer.",
+  "licences": [
+    "Apache-2.0"
+  ],
+  "score": 1,
+  "threshold": 0.2,
+  "model": {
+    "id": "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01",
+    "licence": "Apache-2.0",
+    "source": "https://modelscope.cn/models/pkufool/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01",
+    "numThreads": 1,
+    "files": {
+      "encoder": {
+        "name": "encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
+        "url": "https://modelscope.cn/models/pkufool/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01/resolve/1fbfe6c5d370fa6c8d3b85b227133c1e16b19ff9/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
+        "bytes": 4807159,
+        "sha256": "1e721676515bcd42a186979733981213c66c80db680e1cc582dfedf3be76e678"
+      },
+      "decoder": {
+        "name": "decoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
+        "url": "https://modelscope.cn/models/pkufool/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01/resolve/1fbfe6c5d370fa6c8d3b85b227133c1e16b19ff9/decoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
+        "bytes": 277985,
+        "sha256": "e40ff43297abe815e8898494c17e71bba2152d9d40fa3eb803f75d0f7533329a"
+      },
+      "joiner": {
+        "name": "joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
+        "url": "https://modelscope.cn/models/pkufool/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01/resolve/1fbfe6c5d370fa6c8d3b85b227133c1e16b19ff9/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
+        "bytes": 163380,
+        "sha256": "eae9da0c7e1e6c6a3f4cc42d167899c388f6c6701b94cb96320e4f55df79624c"
+      },
+      "tokens": {
+        "name": "tokens.txt",
+        "url": "https://modelscope.cn/models/pkufool/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01/resolve/1fbfe6c5d370fa6c8d3b85b227133c1e16b19ff9/tokens.txt",
+        "bytes": 5006,
+        "sha256": "fd2ded4050a55d2b1578870ba8697d02371980217806b7558bd0a5cc60f3ba53"
+      }
+    }
+  },
+  "keywords": [
+    {
+      "display": "HEY_RHO",
+      "tokens": [
+        "▁HE",
+        "Y",
+        "▁",
+        "R",
+        "HO"
+      ]
+    },
+    {
+      "display": "HEY_ROW",
+      "tokens": [
+        "▁HE",
+        "Y",
+        "▁",
+        "ROW"
+      ]
+    },
+    {
+      "display": "HEY_ROE",
+      "tokens": [
+        "▁HE",
+        "Y",
+        "▁RO",
+        "E"
+      ]
+    }
+  ]
+}

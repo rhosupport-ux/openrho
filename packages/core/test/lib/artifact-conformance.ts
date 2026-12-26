@@ -3,9 +3,9 @@ export * as ArtifactConformance from "./artifact-conformance"
 import { expect } from "bun:test"
 import { eq } from "drizzle-orm"
 import { Effect, Exit } from "effect"
-import { Artifact } from "@opencode/core/artifact"
-import { ArtifactTable } from "@opencode/core/artifact/sql"
-import { Database } from "@opencode/core/database/database"
+import { Artifact } from "@openrho/core/artifact"
+import { ArtifactTable } from "@openrho/core/artifact/sql"
+import { Database } from "@openrho/core/database/database"
 
 const encoder = new TextEncoder()
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d])

@@ -1,10 +1,10 @@
-import type { OpenCodeClient, OpenCodeEvent } from "@opencode/client/effect"
-import type { Agent } from "@opencode/schema/agent"
-import type { Command } from "@opencode/schema/command"
-import type { Model } from "@opencode/schema/model"
-import type { Provider } from "@opencode/schema/provider"
-import type { Skill } from "@opencode/schema/skill"
-import { FSUtil } from "@opencode/util/fs-util"
+import type { OpenRhoClient, OpenRhoEvent } from "@openrho/client/effect"
+import type { Agent } from "@openrho/schema/agent"
+import type { Command } from "@openrho/schema/command"
+import type { Model } from "@openrho/schema/model"
+import type { Provider } from "@openrho/schema/provider"
+import type { Skill } from "@openrho/schema/skill"
+import { FSUtil } from "@openrho/util/fs-util"
 import { Cause, Deferred, Effect, Exit, Schedule, Semaphore, Stream, SubscriptionRef } from "effect"
 import { ACPError } from "./error"
 
@@ -41,7 +41,7 @@ type Entry = {
   loadedGeneration: number
 }
 
-const reloadOn = new Set<OpenCodeEvent["type"]>([
+const reloadOn = new Set<OpenRhoEvent["type"]>([
   "model.updated",
   "agent.updated",
   "command.updated",
@@ -49,7 +49,7 @@ const reloadOn = new Set<OpenCodeEvent["type"]>([
   "provider.updated",
 ])
 
-export const make = Effect.fnUntraced(function* (client: OpenCodeClient) {
+export const make = Effect.fnUntraced(function* (client: OpenRhoClient) {
   const scope = yield* Effect.scope
   const entries = new Map<string, Deferred.Deferred<Entry, ACPError.CatalogError>>()
   const connected = yield* Deferred.make<void>()
@@ -138,7 +138,7 @@ export const make = Effect.fnUntraced(function* (client: OpenCodeClient) {
 const poll = Schedule.spaced("25 millis").pipe(Schedule.upTo({ duration: "5 seconds" }))
 
 // A cold Location lists no plugins until activation finishes, and providers may still discover models after that.
-const load = Effect.fn("cli.acp.catalog.load")(function* (client: OpenCodeClient, cwd: string) {
+const load = Effect.fn("cli.acp.catalog.load")(function* (client: OpenRhoClient, cwd: string) {
   yield* client.plugin
     .list({ location: { directory: cwd } })
     .pipe(Effect.repeat({ until: (plugins) => plugins.data.length > 0, schedule: poll }), Effect.ignore)
@@ -147,7 +147,7 @@ const load = Effect.fn("cli.acp.catalog.load")(function* (client: OpenCodeClient
   )
 })
 
-const read = Effect.fnUntraced(function* (client: OpenCodeClient, cwd: string) {
+const read = Effect.fnUntraced(function* (client: OpenRhoClient, cwd: string) {
   const location = { directory: cwd }
   const [modelResult, defaultResult, agentResult, commandResult, skillResult, providerResult] = yield* Effect.all(
     [

@@ -1,5 +1,5 @@
 import type { Fetch } from "./device"
-import type { CredentialVault } from "./credential-vault"
+import { vaultProblem, type CredentialVault } from "./credential-vault"
 import { startDeviceSignIn } from "./device"
 import { commitCloudCredential, type CloudSession, type RevokeSession } from "./session"
 
@@ -32,6 +32,6 @@ export async function beginSignIn(
   send: Fetch = fetch,
 ) {
   const problem = await vault.available()
-  if (problem) throw new Error(`Secure credential storage is unavailable (${problem})`)
+  if (problem) throw new Error(vaultProblem(problem))
   return startDeviceSignIn(cloud, ask, send)
 }

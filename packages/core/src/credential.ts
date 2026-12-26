@@ -2,13 +2,14 @@ export * as Credential from "./credential.js"
 
 import { asc, desc, eq, type SQL } from "drizzle-orm"
 import { Cause, Clock, Context, Duration, Effect, Fiber, Layer, Schema } from "effect"
-import { Credential } from "@opencode/schema/credential"
-import { CredentialLegacy } from "@opencode/schema/credential-legacy"
-import { Integration } from "@opencode/schema/integration"
+import { Credential } from "@openrho/schema/credential"
+import { CredentialLegacy } from "@openrho/schema/credential-legacy"
+import { Integration } from "@openrho/schema/integration"
 import { Database } from "./database/database.js"
 import { Bus } from "./bus.js"
-import { makeGlobalNode } from "@opencode/util/effect/app-node"
-import { EffectFlock } from "@opencode/util/effect-flock"
+import { makeGlobalNode } from "@openrho/util/effect/app-node"
+import { EffectFlock } from "@openrho/util/effect-flock"
+import { CredentialSeal } from "./credential/seal.js"
 import { CredentialTable } from "./credential/sql.js"
 import { ErrorSummary } from "./util/error-summary.js"
 
@@ -48,6 +49,11 @@ export interface Interface {
   /** Returns one stored credential by ID. */
   readonly get: (id: ID) => Effect.Effect<Info | undefined>
   /**
+   * The row is a sealed sign-in whose key this server cannot get now: `get` answers as for a missing one, and
+   * deleting it without opening it would leave the sign-in valid at the provider.
+   */
+  readonly locked: (id: ID) => Effect.Effect<boolean>
+  /**
    * Refreshes a stored OAuth credential and saves the result. Every process and Location sharing the database
    * refreshes a credential one at a time, and concurrent callers share the running refresh, including its
    * failure. The row is read again under the lock: if `stale` is false, another caller already refreshed it and
@@ -80,7 +86,7 @@ export interface Interface {
   readonly remove: (id: ID) => Effect.Effect<void>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/Credential") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/Credential") {}
 
 const layer = Layer.effect(
   Service,
@@ -88,24 +94,25 @@ const layer = Layer.effect(
     const db = (yield* Database.Service).db
     const bus = yield* Bus.Service
     const flock = yield* EffectFlock.Service
+    const seal = yield* CredentialSeal.Service
     const scope = yield* Effect.scope
     const pending = new Map<ID, Fiber.Fiber<OAuth | undefined, unknown>>()
     // Rows written before v2.1 may carry the old key credential shape.
     const decode = Schema.decodeUnknownSync(CredentialLegacy.Value)
-    const stored = (row: typeof CredentialTable.$inferSelect) => {
+    // A sealed row this machine cannot open now (its key store is locked or gone) is left out, never shown as an empty key.
+    const stored = Effect.fnUntraced(function* (row: typeof CredentialTable.$inferSelect) {
       if (!row.integration_id) return
+      const value = yield* seal.open(row.id, row.value)
+      if (value === undefined) return
       return new Info({
         id: row.id,
         integrationID: row.integration_id,
         label: row.label,
-        value: decode(row.value),
+        value: decode(value),
       })
-    }
+    })
     const storedRows = (rows: ReadonlyArray<typeof CredentialTable.$inferSelect>) =>
-      rows.flatMap((row) => {
-        const credential = stored(row)
-        return credential ? [credential] : []
-      })
+      Effect.forEach(rows, stored).pipe(Effect.map((all) => all.filter((credential) => credential !== undefined)))
     const rows = (where?: SQL) =>
       db
         .select()
@@ -113,7 +120,7 @@ const layer = Layer.effect(
         .where(where)
         .orderBy(asc(CredentialTable.active), asc(CredentialTable.time_created), asc(CredentialTable.id))
         .all()
-        .pipe(Effect.orDie, Effect.map(storedRows))
+        .pipe(Effect.orDie, Effect.flatMap(storedRows))
     type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0]
     const currentActive = (tx: Transaction, integrationID: Integration.ID) =>
       tx
@@ -184,9 +191,13 @@ const layer = Layer.effect(
       ),
       all: () => rows(),
       list: Effect.fn("Credential.list")((integrationID) => rows(eq(CredentialTable.integration_id, integrationID))),
+      locked: Effect.fn("Credential.locked")(function* (id) {
+        const row = yield* db.select().from(CredentialTable).where(eq(CredentialTable.id, id)).get().pipe(Effect.orDie)
+        return row ? yield* seal.locked(row.value) : false
+      }),
       get: Effect.fn("Credential.get")(function* (id) {
         const row = yield* db.select().from(CredentialTable).where(eq(CredentialTable.id, id)).get().pipe(Effect.orDie)
-        return row ? stored(row) : undefined
+        return row ? yield* stored(row) : undefined
       }),
       create: Effect.fn("Credential.create")(function* (input) {
         const credential = new Info({
@@ -195,6 +206,7 @@ const layer = Layer.effect(
           label: input.label ?? "default",
           value: input.value,
         })
+        const value = yield* seal.seal(credential.id, credential.value)
         const activated = yield* db
           .transaction((tx) =>
             Effect.gen(function* () {
@@ -210,7 +222,7 @@ const layer = Layer.effect(
                   id: credential.id,
                   integration_id: credential.integrationID,
                   label: credential.label,
-                  value: credential.value,
+                  value,
                   active: activate,
                 })
                 .run()
@@ -273,9 +285,10 @@ const layer = Layer.effect(
           return
         }
         if (updates.label === credential.label && updates.value === undefined) return
+        const value = updates.value && (yield* seal.seal(id, updates.value))
         const updated = yield* db
           .update(CredentialTable)
-          .set({ label: updates.label, value: updates.value })
+          .set({ label: updates.label, value })
           .where(eq(CredentialTable.id, id))
           .returning({ id: CredentialTable.id })
           .get()
@@ -306,7 +319,7 @@ const layer = Layer.effect(
               const active = credential.integration_id ? yield* currentActive(tx, credential.integration_id) : undefined
               yield* tx.delete(CredentialTable).where(eq(CredentialTable.id, id)).run()
               if (!credential.integration_id || active?.id !== id)
-                return { switched: false as const, integrationID: credential.integration_id }
+                return { switched: false as const, integrationID: credential.integration_id, value: credential.value }
               const replacement = yield* tx
                 .select({ id: CredentialTable.id })
                 .from(CredentialTable)
@@ -318,11 +331,16 @@ const layer = Layer.effect(
                 switched: true as const,
                 integrationID: credential.integration_id,
                 credentialID: replacement?.id ?? null,
+                value: credential.value,
               }
             }),
           )
           .pipe(logFailure("credential remove failed", { credentialID: id }))
         if (!removed) return
+        // A sealed sign-in this server could not open was not ended at the provider: its row still goes, and the
+        // warning says the sign-in was left valid there.
+        if (seal.signIn(removed.value) && (yield* seal.open(id, removed.value)) === undefined)
+          yield* Effect.logWarning("a sealed sign-in was removed but not ended at the provider", { credentialID: id })
         yield* Effect.logInfo("credential removed", {
           credentialID: id,
           integrationID: removed.integrationID,
@@ -347,4 +365,8 @@ const layer = Layer.effect(
   }),
 )
 
-export const node = makeGlobalNode({ service: Service, layer, deps: [Database.node, Bus.node, EffectFlock.node] })
+export const node = makeGlobalNode({
+  service: Service,
+  layer,
+  deps: [Database.node, Bus.node, EffectFlock.node, CredentialSeal.node],
+})

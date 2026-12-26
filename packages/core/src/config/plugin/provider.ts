@@ -1,11 +1,11 @@
 export * as ConfigProviderPlugin from "./provider.js"
 
-import type { ModelEditor } from "@opencode/plugin/effect/model"
-import type { ProviderEditor } from "@opencode/plugin/effect/provider"
-import { define } from "@opencode/plugin/effect/plugin"
-import { Document, type Entry } from "@opencode/schema/config"
-import { ConfigProvider } from "@opencode/schema/config/provider"
-import { Money } from "@opencode/schema/money"
+import type { ModelEditor } from "@openrho/plugin/effect/model"
+import type { ProviderEditor } from "@openrho/plugin/effect/provider"
+import { define } from "@openrho/plugin/effect/plugin"
+import { Document, type Entry } from "@openrho/schema/config"
+import { ConfigProvider } from "@openrho/schema/config/provider"
+import { Money } from "@openrho/schema/money"
 import { Effect, Stream } from "effect"
 import { Config } from "../../config.js"
 import { Flag } from "../../flag.js"
@@ -16,7 +16,7 @@ import { ConfigIntegration } from "../integration.js"
 import { ConfigEntryObserver } from "./entry-observer.js"
 
 export const Plugin = define({
-  id: "opencode.config.provider",
+  id: "openrho.config.provider",
   effect: Effect.fn(function* (ctx) {
     const config = yield* Config.Service
     const flags = yield* Flag.Service
@@ -36,6 +36,8 @@ export const Plugin = define({
     yield* ctx.integration.transform((integrations) => {
       for (const [id, provider] of configuredProviders(loaded.entries)) {
         const integrationID = id
+        // A model's name alone says nothing of how the provider is signed in to: that stays as it was.
+        if (namesOnly(provider)) continue
         if (identity(provider) && !integrations.get(integrationID)) continue
         if (!integrations.get(integrationID)) {
           integrations.method.update({
@@ -208,7 +210,8 @@ function overlayProvider(
         integrationID: provider.integrationID,
       })
     if (integrationID) provider.integrationID = integrationID
-    provider.activation = "enabled"
+    // A model's name alone (`experimental.config.update`) is no reason to switch a known provider on without its key.
+    if (!current || !namesOnly(item)) provider.activation = "enabled"
     if (item.canonical !== undefined) provider.canonical = item.canonical
     if (item.name) provider.name = item.name
     if (item.package !== undefined) provider.package = item.package
@@ -218,6 +221,16 @@ function overlayProvider(
     if (item.body !== undefined) provider.body = Provider.mergeOverlay(provider.body, item.body)
   })
   return { current, source, changed }
+}
+
+function namesOnly(item: ConfigProvider.Info) {
+  const models = Object.values(item.models ?? {})
+
+  return (
+    models.length > 0 &&
+    Object.entries(item).every(([key, value]) => key === "models" || value === undefined) &&
+    models.every((model) => Object.values(model).every((value) => value === undefined))
+  )
 }
 
 /** Applies one configured model, first resetting it to `inherit.base` when it starts again from the catalog. */

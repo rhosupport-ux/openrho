@@ -1,12 +1,12 @@
-import type { SessionMessageInfo } from "@opencode/client/promise"
-import { DialogFooter, DialogHeader, DialogTitleGroup, Dialog } from "@opencode/ui/dialog"
-import { Button } from "@opencode/ui/button"
+import type { SessionMessageInfo } from "@openrho/client/promise"
+import { DialogFooter, DialogHeader, DialogTitleGroup, Dialog } from "@openrho/ui/dialog"
+import { Button } from "@openrho/ui/button"
 import { useNavigate } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, on, onCleanup, untrack, type Accessor } from "solid-js"
 import { Option, Schema } from "effect"
 import { notifySessionTabsRemoved } from "@/shell/titlebar/session-events"
 import { RenameDialog } from "@/shell/titlebar/project-session-row"
-import { useDialog } from "@opencode/ui/context/dialog"
+import { useDialog } from "@openrho/ui/context/dialog"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useSettings } from "@/settings/model"
 import { useWorkspaceLocation } from "@/workspaces/location"
@@ -42,11 +42,11 @@ import {
   type SessionHeaderTitleEvent,
 } from "./header-actions-machine"
 import { createTimelineProjection } from "./projection"
-import { createNextTimelineProjection } from "@opencode/session-ui/timeline-next"
+import { createNextTimelineProjection } from "@openrho/session-ui/timeline-next"
 import { useServer } from "@/runtime/server/current"
 import { useOpenRhoFrame } from "@/openrho/frame"
-import { OPENRHO_TIMELINE } from "@/openrho/model"
-import type { ReasoningMode } from "@opencode/session-ui/timeline/projection"
+import { openrhoTimeline } from "@/openrho/view-mode"
+import type { ReasoningMode } from "@openrho/session-ui/timeline/projection"
 
 const emptyMessages: SessionMessageInfo[] = []
 
@@ -113,9 +113,18 @@ export function createTimelineController(input: {
     ),
   )
 
+  const openrho = useOpenRhoFrame()
+
   // A handoff projects after visibility: its prompt commits any staged revert, so the boundary does not hide it.
   const projectedMessages = createMemo(() =>
-    applyTimelineMessageHandoff(visibleMessages(), handoffItem()!.value, input.session.data.info()),
+    applyTimelineMessageHandoff(visibleMessages(), handoffItem()!.value, input.session.data.info()).filter(
+      // The message box shows the thinking level; "Answer Now" switches it there and back.
+      (message) =>
+        !openrho() ||
+        message.type !== "model-switched" ||
+        message.previous?.providerID !== message.model.providerID ||
+        message.previous.id !== message.model.id,
+    ),
   )
 
   // Inputs that wait behind the active turn. A starting steer opens the next turn instead, so the turn before it
@@ -175,10 +184,8 @@ export function createTimelineController(input: {
 
   const showHeader = createMemo(() => !!input.session.identity.sessionID())
 
-  const openrho = useOpenRhoFrame()
-
   const timelineDetail = createMemo(() => {
-    const detail = openrho() ? OPENRHO_TIMELINE : settings.general.timelineDetail()
+    const detail = openrho() ? openrhoTimeline(settings.general.thinking()) : settings.general.timelineDetail()
 
     return {
       shell: { ...detail.shell },

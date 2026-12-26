@@ -1,6 +1,6 @@
 export * as ModelResolver from "./model-resolver.js"
 
-import { makeLocationNode } from "@opencode/util/effect/app-node"
+import { makeLocationNode } from "@openrho/util/effect/app-node"
 import {
   ai,
   DecisionModelCompatibility,
@@ -9,7 +9,7 @@ import {
   type DecisionModel,
   type ImageModel,
   type VideoModel,
-} from "@opencode/ai/effect"
+} from "@openrho/ai/effect"
 import { Context, Effect, Layer, Schema, Struct } from "effect"
 import { AISDK } from "./aisdk.js"
 import { Credential } from "./credential.js"
@@ -17,7 +17,7 @@ import { Identity } from "./identity.js"
 import { Integration } from "./integration.js"
 import { Capabilities, Compatibility, ID, Info, Model, Ref, VariantID } from "./model.js"
 import type { RuntimeInfo } from "./model.js"
-import { Npm } from "@opencode/util/npm"
+import { Npm } from "@openrho/util/npm"
 import { Provider } from "./provider.js"
 
 export class VariantUnavailableError extends Schema.TaggedError<VariantUnavailableError>()(
@@ -122,6 +122,8 @@ export interface Resolved {
   readonly ref: Ref
   /** Catalog capabilities used to shape requests before provider lowering. */
   readonly capabilities: Capabilities
+  /** The catalog knows it thinks; undefined when nobody says so. */
+  readonly thinks?: boolean
   /** Catalog pricing in dollars per million tokens. */
   readonly cost: Info["cost"]
   /** Catalog token limits used by Core for context management. */
@@ -157,7 +159,7 @@ export interface Interface {
   readonly resolveDecision: (ref: Ref) => Effect.Effect<DecisionModel | undefined, MediaError>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/ModelResolver") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/ModelResolver") {}
 
 // Variant resolution adds request-local overlays without changing the committed model snapshot.
 export const withVariant = (
@@ -435,7 +437,7 @@ const nativeCredentialSettings = (model: RuntimeInfo, specifier: string, credent
   if (credential.type === "key") return { apiKey: credential.key }
   if (credential.type === "oauth") return tokenSettings(specifier, credential.access)
   // The Bedrock plugin projects the saved profile into settings; SigV4 keeps an ambient bearer token from taking over.
-  if (specifier.startsWith("@opencode/ai/providers/amazon-bedrock")) return { auth: "sigv4" }
+  if (specifier.startsWith("@openrho/ai/providers/amazon-bedrock")) return { auth: "sigv4" }
   // The Azure plugin's request hooks replace this with an Entra ID token from the Azure CLI; it only gets the
   // request past the package's own credential check.
   if (model.providerID === Provider.ID.azure) return tokenSettings(specifier, "azure-cli")
@@ -443,11 +445,11 @@ const nativeCredentialSettings = (model: RuntimeInfo, specifier: string, credent
 }
 
 const tokenSettings = (specifier: string, token: string) => {
-  if (specifier === "@opencode/ai/providers/anthropic" || specifier === "@opencode/ai/providers/anthropic-compatible")
+  if (specifier === "@openrho/ai/providers/anthropic" || specifier === "@openrho/ai/providers/anthropic-compatible")
     return { authToken: token }
   if (
-    specifier === "@opencode/ai/providers/google-vertex" ||
-    specifier.startsWith("@opencode/ai/providers/google-vertex/")
+    specifier === "@openrho/ai/providers/google-vertex" ||
+    specifier.startsWith("@openrho/ai/providers/google-vertex/")
   )
     return { accessToken: token }
   return { apiKey: token }
@@ -559,6 +561,8 @@ export const layer = Layer.effect(
           ...(variant === undefined ? {} : { variant }),
         }),
         capabilities: selected.capabilities,
+        thinks:
+          selected.compatibility?.reasoningField !== undefined || selected.variants.some((item) => item.id !== "none"),
         cost: selected.cost,
         limit: selected.limit,
         compaction: runtimeInfo.settings?.compaction,
@@ -635,27 +639,27 @@ const API_KEY_AUTH_PACKAGES: ReadonlySet<string> = new Set([
   "@ai-sdk/xai",
   "@openrouter/ai-sdk-provider",
   "@ai-sdk/azure",
-  "@opencode/ai/providers/openai",
-  "@opencode/ai/providers/anthropic",
-  "@opencode/ai/providers/anthropic-compatible",
-  "@opencode/ai/providers/baseten",
-  "@opencode/ai/providers/cerebras",
-  "@opencode/ai/providers/cloudflare-ai-gateway",
-  "@opencode/ai/providers/cloudflare-workers-ai",
-  "@opencode/ai/providers/deepinfra",
-  "@opencode/ai/providers/deepseek",
-  "@opencode/ai/providers/fireworks",
-  "@opencode/ai/providers/openai-compatible",
-  "@opencode/ai/providers/openai-compatible/decisions",
-  "@opencode/ai/providers/google",
-  "@opencode/ai/providers/google/interactions",
-  "@opencode/ai/providers/groq",
-  "@opencode/ai/providers/mistral",
-  "@opencode/ai/providers/togetherai",
-  "@opencode/ai/providers/vercel-ai-gateway",
-  "@opencode/ai/providers/xai",
-  "@opencode/ai/providers/openrouter",
-  "@opencode/ai/providers/azure",
+  "@openrho/ai/providers/openai",
+  "@openrho/ai/providers/anthropic",
+  "@openrho/ai/providers/anthropic-compatible",
+  "@openrho/ai/providers/baseten",
+  "@openrho/ai/providers/cerebras",
+  "@openrho/ai/providers/cloudflare-ai-gateway",
+  "@openrho/ai/providers/cloudflare-workers-ai",
+  "@openrho/ai/providers/deepinfra",
+  "@openrho/ai/providers/deepseek",
+  "@openrho/ai/providers/fireworks",
+  "@openrho/ai/providers/openai-compatible",
+  "@openrho/ai/providers/openai-compatible/decisions",
+  "@openrho/ai/providers/google",
+  "@openrho/ai/providers/google/interactions",
+  "@openrho/ai/providers/groq",
+  "@openrho/ai/providers/mistral",
+  "@openrho/ai/providers/togetherai",
+  "@openrho/ai/providers/vercel-ai-gateway",
+  "@openrho/ai/providers/xai",
+  "@openrho/ai/providers/openrouter",
+  "@openrho/ai/providers/azure",
 ])
 
 function usesAPIKeyAuth(packageName: string | undefined) {
@@ -663,8 +667,8 @@ function usesAPIKeyAuth(packageName: string | undefined) {
   if (name === undefined) return false
   return (
     API_KEY_AUTH_PACKAGES.has(name) ||
-    name.startsWith("@opencode/ai/providers/openai/") ||
-    name.startsWith("@opencode/ai/providers/azure/")
+    name.startsWith("@openrho/ai/providers/openai/") ||
+    name.startsWith("@openrho/ai/providers/azure/")
   )
 }
 

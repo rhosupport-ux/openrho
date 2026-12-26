@@ -237,6 +237,7 @@ export const dict = {
   "ui.tool.shell.timeout": "명령어 시간 초과",
   "ui.tool.shell.cancelled": "명령어 취소됨",
   "ui.message.thought": "생각",
+  "ui.message.thoughtFor": "생각 · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "{{model}} 모델로 전환됨",
   "ui.sessionTurn.retry.attemptLabel": "시도 {{attempt}}",
   "ui.sessionTurn.retry.attemptRetrying": "{{attempt}}번째 시도 - {{line}}",

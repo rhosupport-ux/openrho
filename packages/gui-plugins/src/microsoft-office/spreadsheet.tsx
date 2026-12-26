@@ -1,8 +1,8 @@
 import { createMemo, createSignal, createUniqueId, For, onCleanup, Show, untrack } from "solid-js"
 import { createStore } from "solid-js/store"
 import { createResizeObserver } from "@solid-primitives/resize-observer"
-import { Loader } from "@opencode/ui/loader"
-import { showToast } from "@opencode/ui/toast"
+import { Loader } from "@openrho/ui/loader"
+import { showToast } from "@openrho/ui/toast"
 import {
   cellAtPoint,
   extendTo,
@@ -20,10 +20,12 @@ import {
   type Selection,
   type SelectionLimits,
 } from "@betteroffice/xlsx/headless"
-import { createKeyed, createLatest, usePlugin } from "@opencode/plugin/gui"
-import type { FileViewerProps } from "@opencode/plugin/gui/file"
+import { createKeyed, createLatest, usePlugin } from "@openrho/plugin/gui"
+import type { FileViewerProps } from "@openrho/plugin/gui/file"
 import { externalUrl } from "./links"
 import { paper } from "./paper"
+import { PointBar } from "./point-bar"
+import { pointed } from "./pointed"
 import { columnName, contains, coverMerges, hiddenAt, lastCell, settleMerges, skipHidden } from "./sheet-cells"
 import {
   headerHeight,
@@ -129,13 +131,13 @@ export default function OfficeSpreadsheet(props: FileViewerProps) {
         </Show>
       }
     >
-      {(opened) => <SpreadsheetWorkbook opened={opened.value} />}
+      {(opened) => <SpreadsheetWorkbook opened={opened.value} path={props.path} />}
     </Show>
   )
 }
 
 /** One opened workbook: its sheet tabs and the grid of the sheet on show. A reloaded file mounts a new one. */
-function SpreadsheetWorkbook(props: { opened: Opened }) {
+function SpreadsheetWorkbook(props: { opened: Opened; path: string }) {
   const ctx = usePlugin()
   const panel = createUniqueId()
 
@@ -248,6 +250,7 @@ function SpreadsheetWorkbook(props: { opened: Opened }) {
           {(shown) => (
             <SpreadsheetGrid
               client={props.opened.client}
+              path={props.path}
               layout={shown.layout}
               target={shown.target}
               onNavigate={navigate}
@@ -292,6 +295,7 @@ function SpreadsheetWorkbook(props: { opened: Opened }) {
  */
 function SpreadsheetGrid(props: {
   client: Client
+  path: string
   layout: SheetLayout
   target: CellAddr | undefined
   onNavigate: (sheet: string, cell: CellAddr) => void
@@ -680,7 +684,34 @@ function SpreadsheetGrid(props: {
     scroller?.scrollTo({ left: info().initialScrollX, top: info().initialScrollY })
   }
 
+  // The bar to say what should change comes with the first cell somebody picks, and Escape lets it go.
+  const [pointing, setPointing] = createSignal(false)
+
+  const address = (row: number, col: number) => `${columnName(col)}${row + 1}`
+
+  const part = async () => {
+    const range = selected()
+    const cells = (range.bottom - range.top + 1) * (range.right - range.left + 1)
+
+    // Read before waiting, so the note names the sheet the cells were picked on. A large block is named by its corners.
+    const where = sheet()
+    const sheetName = name()
+
+    const text =
+      cells > 200 ? undefined : await props.client.call("copy", { sheet: where, range }).catch(() => undefined)
+
+    return pointed({
+      kind: "cells",
+      path: props.path,
+      sheet: sheetName,
+      from: address(range.top, range.left),
+      to: address(range.bottom, range.right),
+      text: text || undefined,
+    })
+  }
+
   const select = (selection: Selection) => {
+    setPointing(true)
     setState("selection", selection)
     schedule()
   }
@@ -956,6 +987,14 @@ function SpreadsheetGrid(props: {
       return
     }
 
+    // Escape lets the bar under the grid go.
+    if (event.key === "Escape" && pointing()) {
+      event.preventDefault()
+      setPointing(false)
+
+      return
+    }
+
     // Tab leaves the grid for the next control rather than moving the active cell, and Alt keeps its browser meaning.
     if (event.key === "Tab" || event.altKey || event.isComposing) return
 
@@ -1047,85 +1086,102 @@ function SpreadsheetGrid(props: {
   }
 
   return (
-    <div class="relative flex min-h-0 flex-1 border-t border-v2-border-border-muted">
-      {/* Grids keep their column order in right-to-left layouts, as spreadsheet apps do. */}
-      {/* The scroller is the grid screen readers hear: its rows are the block around the active cell, which it points
+    <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div class="relative flex min-h-0 flex-1 border-t border-v2-border-border-muted">
+        {/* Grids keep their column order in right-to-left layouts, as spreadsheet apps do. */}
+        {/* The scroller is the grid screen readers hear: its rows are the block around the active cell, which it points
           at as the active descendant, while the canvas shows the cells. */}
-      <div
-        ref={scroller}
-        dir="ltr"
-        tabIndex={0}
-        role="grid"
-        aria-label={name()}
-        aria-readonly="true"
-        aria-multiselectable="true"
-        aria-rowcount={lastCell.row + 2}
-        aria-colcount={lastCell.col + 2}
-        aria-activedescendant={activeCell()}
-        class="peer relative min-h-0 min-w-0 flex-1 select-none overflow-auto outline-none"
-        // A sheet keeps its own colours in every theme, as Excel shows it.
-        style={{ background: paper, cursor: state.hover.cursor }}
-        title={state.hover.title}
-        onScroll={scrolled}
-        onKeyDown={key}
-        onPointerDown={press}
-        onPointerMove={move}
-        onPointerUp={release}
-        onPointerCancel={cancel}
-        onLostPointerCapture={cancel}
-      >
         <div
-          aria-hidden="true"
-          class="pointer-events-none absolute left-0 top-0"
-          style={{ width: `${area().width}px`, height: `${area().height}px` }}
-        />
-        <div aria-hidden="true" class="sticky left-0 top-0 h-0 w-0">
-          <canvas ref={canvas} class="absolute left-0 top-0 block" />
-        </div>
-        <div class="sr-only">
-          <div role="row" aria-rowindex={1}>
-            <span role="columnheader" aria-colindex={1} />
-            <For each={readable().columns}>
-              {(col) => (
-                <span role="columnheader" aria-colindex={col + 2}>
-                  {columnName(col)}
-                </span>
+          ref={scroller}
+          dir="ltr"
+          tabIndex={0}
+          role="grid"
+          aria-label={name()}
+          aria-readonly="true"
+          aria-multiselectable="true"
+          aria-rowcount={lastCell.row + 2}
+          aria-colcount={lastCell.col + 2}
+          aria-activedescendant={activeCell()}
+          class="peer relative min-h-0 min-w-0 flex-1 select-none overflow-auto outline-none"
+          // A sheet keeps its own colours in every theme, as Excel shows it.
+          style={{ background: paper, cursor: state.hover.cursor }}
+          title={state.hover.title}
+          onScroll={scrolled}
+          onKeyDown={key}
+          onPointerDown={press}
+          onPointerMove={move}
+          onPointerUp={release}
+          onPointerCancel={cancel}
+          onLostPointerCapture={cancel}
+        >
+          <div
+            aria-hidden="true"
+            class="pointer-events-none absolute left-0 top-0"
+            style={{ width: `${area().width}px`, height: `${area().height}px` }}
+          />
+          <div aria-hidden="true" class="sticky left-0 top-0 h-0 w-0">
+            <canvas ref={canvas} class="absolute left-0 top-0 block" />
+          </div>
+          <div class="sr-only">
+            <div role="row" aria-rowindex={1}>
+              <span role="columnheader" aria-colindex={1} />
+              <For each={readable().columns}>
+                {(col) => (
+                  <span role="columnheader" aria-colindex={col + 2}>
+                    {columnName(col)}
+                  </span>
+                )}
+              </For>
+            </div>
+            <For each={readable().rows}>
+              {(row) => (
+                <div role="row" aria-rowindex={row.row + 2}>
+                  <span role="rowheader" aria-colindex={1}>
+                    {row.row + 1}
+                  </span>
+                  <For each={row.cells}>
+                    {(cell) => (
+                      <span
+                        role="gridcell"
+                        id={cellID(cell)}
+                        aria-colindex={cell.col + 2}
+                        aria-selected={contains(selected(), cell)}
+                      >
+                        {cell.text}
+                      </span>
+                    )}
+                  </For>
+                </div>
               )}
             </For>
           </div>
-          <For each={readable().rows}>
-            {(row) => (
-              <div role="row" aria-rowindex={row.row + 2}>
-                <span role="rowheader" aria-colindex={1}>
-                  {row.row + 1}
-                </span>
-                <For each={row.cells}>
-                  {(cell) => (
-                    <span
-                      role="gridcell"
-                      id={cellID(cell)}
-                      aria-colindex={cell.col + 2}
-                      aria-selected={contains(selected(), cell)}
-                    >
-                      {cell.text}
-                    </span>
-                  )}
-                </For>
-              </div>
-            )}
-          </For>
         </div>
+        {/* The canvas would cover the scroller's own outline, so the focus ring is laid over both. */}
+        <div class="pointer-events-none absolute inset-0 peer-focus-visible:shadow-[inset_0_0_0_2px_var(--v2-border-border-focus)]" />
+        <Show when={paintFailed()}>
+          <div
+            role="status"
+            class="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-md bg-v2-background-bg-base px-3 py-1.5 text-12-regular text-v2-text-text-muted shadow-[var(--v2-elevation-raised)]"
+          >
+            {ctx.t("sheet.paintFailed")}
+          </div>
+        </Show>
       </div>
-      {/* The canvas would cover the scroller's own outline, so the focus ring is laid over both. */}
-      <div class="pointer-events-none absolute inset-0 peer-focus-visible:shadow-[inset_0_0_0_2px_var(--v2-border-border-focus)]" />
-      <Show when={paintFailed()}>
-        <div
-          role="status"
-          class="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-md bg-v2-background-bg-base px-3 py-1.5 text-12-regular text-v2-text-text-muted shadow-[var(--v2-elevation-raised)]"
-        >
-          {ctx.t("sheet.paintFailed")}
-        </div>
-      </Show>
+      <PointBar
+        label={
+          pointing()
+            ? pointed({
+                kind: "cells",
+                path: props.path,
+                sheet: name(),
+                from: address(selected().top, selected().left),
+                to: address(selected().bottom, selected().right),
+              }).label
+            : undefined
+        }
+        part={part}
+        onClose={() => setPointing(false)}
+      />
     </div>
   )
 }

@@ -1,6 +1,6 @@
 import { Effect, JsonSchema, Schema, SchemaIssue } from "effect"
 import type { StandardJSONSchemaV1, StandardSchemaV1 } from "effect/StandardSchema"
-import type { Content } from "@opencode/schema/tool"
+import type { Content } from "@openrho/schema/tool"
 import { ToolFailure } from "./schema/errors.js"
 import type { ToolCallPart } from "./schema/messages.js"
 import {

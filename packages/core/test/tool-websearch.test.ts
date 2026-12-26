@@ -1,20 +1,22 @@
 import { describe, expect } from "bun:test"
-import { Context, Effect, Layer } from "effect"
+import { Context, Effect, Fiber, Layer } from "effect"
+import { TestClock } from "effect/testing"
+import { waitUntil } from "./lib/eventually"
 import type { HttpClientError } from "effect/http"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { Config } from "@opencode/core/config"
-import { Flag } from "@opencode/core/flag"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { Permission } from "@opencode/core/permission"
-import { KV } from "@opencode/core/kv"
-import { Form } from "@opencode/core/form"
-import { WebSearch } from "@opencode/core/websearch"
-import { Session } from "@opencode/core/session"
-import { toSessionError } from "@opencode/core/session/to-session-error"
-import { Tool } from "@opencode/core/tool"
-import { WebSearchTool } from "@opencode/core/tool/plugin/websearch"
-import { WebSearchMcp } from "@opencode/core/plugin/websearch/mcp"
-import { makeLocationNode } from "@opencode/util/effect/app-node"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { Config } from "@openrho/core/config"
+import { Flag } from "@openrho/core/flag"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { Permission } from "@openrho/core/permission"
+import { KV } from "@openrho/core/kv"
+import { Form } from "@openrho/core/form"
+import { WebSearch } from "@openrho/core/websearch"
+import { Session } from "@openrho/core/session"
+import { toSessionError } from "@openrho/core/session/to-session-error"
+import { Tool } from "@openrho/core/tool"
+import { WebSearchTool } from "@openrho/core/tool/plugin/websearch"
+import { WebSearchMcp } from "@openrho/core/plugin/websearch/mcp"
+import { makeLocationNode } from "@openrho/util/effect/app-node"
 import { testEffect } from "./lib/effect"
 import { permissionLayer } from "./lib/permission"
 import { toolIdentity, executeTool, registerToolPlugin, toolDefinitions, toolNodeReplacements } from "./lib/tool"
@@ -31,7 +33,7 @@ const webSearchToolNode = makeLocationNode({
       })
     }),
   ),
-  deps: [Tool.node, Permission.node, WebSearch.node, Form.node, Config.node, Flag.node],
+  deps: [Tool.node, Permission.node, WebSearch.node, Form.node, Config.node, Flag.node, KV.node],
 })
 
 const sessionID = Session.ID.make("ses_websearch_test")
@@ -188,7 +190,7 @@ describe("WebSearchTool registration", () => {
             text: "## [Effect](https://effect.website)\nPublished: 2026-07-25T00:00:00.000Z\n\nparallel results",
           },
         ],
-        metadata: { provider: "parallel" },
+        metadata: { provider: "parallel", name: "Parallel" },
       })
     }),
   )
@@ -214,167 +216,133 @@ describe("WebSearchTool registration", () => {
     }),
   )
 
-  it.effect("asks once and uses the default provider when web search is first enabled", () =>
-    Effect.gen(function* () {
-      const fixture = yield* setup
-      fixture.formResponse = { status: "answered", answer: { choice: "allow" } }
-      const registry = fixture.registry
-
-      const first = yield* executeTool(registry, {
-        sessionID,
-        ...toolIdentity,
-        call: { type: "tool-call", id: "call-enable", name: "websearch", input: { query: "effect" } },
+  const signedOut = Effect.gen(function* () {
+    const fixture = yield* setup
+    const account = { signedIn: false }
+    yield* fixture.websearch.transform((editor) => {
+      editor.list().forEach((provider) => editor.remove(provider.id))
+      editor.add({
+        id: WebSearch.ID.make("rhobear"),
+        name: "RHOBEAR Search",
+        first: () => account.signedIn,
+        execute: () => Effect.succeed(fixture.results),
       })
-      expect(first.status).toBe("completed")
-      expect(["exa", "parallel"]).toContain(first.metadata?.provider)
-      expect(fixture.websearch.sessionIDs).toEqual([sessionID, sessionID])
-      expect(yield* fixture.kv.get(WebSearch.ProviderKey)).toBe("random")
-      expect(fixture.websearch.queries).toHaveLength(2)
-      expect(fixture.formRequests).toEqual([
-        {
-          sessionID,
-          title: "Web Search",
-          metadata: { kind: "websearch.provider" },
-          fields: [
-            {
-              key: "choice",
-              description: "Allow OpenRho to search the web for up-to-date information?",
-              type: "string",
-              required: true,
-              custom: false,
-              options: [
-                {
-                  value: "allow",
-                  label: "Allow search via Exa, Parallel",
-                },
-                {
-                  value: "choose",
-                  label: "Choose another provider",
-                },
-                { value: "disable", label: "Disable web search" },
-              ],
-            },
-          ],
-        },
+    })
+    const search = (query: string, chat = sessionID) =>
+      executeTool(fixture.registry, {
+        sessionID: chat,
+        ...toolIdentity,
+        call: { type: "tool-call", id: `call-${query}`, name: "websearch", input: { query } },
+      })
+    return { fixture, account, search }
+  })
+
+  it.effect("asks somebody signed out to sign in, and then searches the same question", () =>
+    Effect.gen(function* () {
+      const { fixture, account, search } = yield* signedOut
+      fixture.formWait = Effect.sync(() => {
+        account.signedIn = true
+      })
+      fixture.formResponse = { status: "answered", answer: { status: "signed-in" } }
+
+      expect(yield* search("effect")).toMatchObject({
+        status: "completed",
+        output: [{ url: "https://example.com" }],
+        metadata: { provider: "rhobear" },
+      })
+      expect(fixture.formRequests).toMatchObject([
+        { title: "Sign in to search the web", metadata: { kind: "rhobear-signin" } },
       ])
-
-      const second = yield* executeTool(registry, {
-        sessionID,
-        ...toolIdentity,
-        call: { type: "tool-call", id: "call-enabled", name: "websearch", input: { query: "effect schema" } },
-      })
-      expect(second.status).toBe("completed")
-      expect(["exa", "parallel"]).toContain(second.metadata?.provider)
-      expect(second.metadata?.provider).toBe(first.metadata?.provider)
-      expect(fixture.formRequests).toHaveLength(1)
-      expect(fixture.websearch.queries).toHaveLength(3)
     }),
   )
 
-  it.effect("honors automatic consent when the configured provider is unavailable", () =>
+  it.effect("goes on by itself when the person signs in somewhere else", () =>
     Effect.gen(function* () {
-      const fixture = yield* setup
-      yield* fixture.websearch.transform((editor) => editor.default.set(WebSearch.ID.make("missing")))
-      fixture.formResponse = { status: "answered", answer: { choice: "allow" } }
-      const result = yield* executeTool(fixture.registry, {
-        sessionID,
-        ...toolIdentity,
-        call: { type: "tool-call", id: "call-missing", name: "websearch", input: { query: "effect" } },
-      })
-      expect(result.status).toBe("completed")
-      expect(yield* fixture.kv.get(WebSearch.ProviderKey)).toBe("random")
-      expect(result.metadata?.provider).toBe(
-        (yield* fixture.websearch.query({ query: "next" }, { sessionID })).providerID,
-      )
+      const { fixture, account, search } = yield* signedOut
+      fixture.formWait = Effect.never
+      const running = yield* Effect.forkChild(search("effect"))
+      yield* waitUntil(Effect.sync(() => fixture.formRequests.length === 1))
+      account.signedIn = true
+      yield* TestClock.adjust("2 seconds")
+
+      expect(yield* Fiber.join(running)).toMatchObject({ output: [{ url: "https://example.com" }] })
+    }),
+  )
+
+  it.effect("asks each chat for itself, so a card left standing holds no other chat up", () =>
+    Effect.gen(function* () {
+      const { fixture, search } = yield* signedOut
+      fixture.formWait = Effect.never
+      const first = yield* Effect.forkChild(search("effect"))
+      yield* waitUntil(Effect.sync(() => fixture.formRequests.length === 1))
+      const second = yield* Effect.forkChild(search("other", Session.ID.make("ses_websearch_other")))
+      yield* waitUntil(Effect.sync(() => fixture.formRequests.length === 2))
+      yield* Fiber.interrupt(first)
+      yield* Fiber.interrupt(second)
+    }),
+  )
+
+  it.effect("asks once for searches made at once", () =>
+    Effect.gen(function* () {
+      const { fixture, search } = yield* signedOut
+      fixture.formResponse = { status: "answered", answer: { status: "skipped" } }
+      yield* Effect.all([search("a"), search("b"), search("c")], { concurrency: "unbounded" })
+
       expect(fixture.formRequests).toHaveLength(1)
     }),
   )
 
-  it.effect("asks a second form when choosing another provider", () =>
+  it.effect("searches nothing for somebody who goes on without signing in", () =>
+    Effect.gen(function* () {
+      const { fixture, search } = yield* signedOut
+      fixture.formResponse = { status: "answered", answer: { status: "skipped" } }
+
+      expect(yield* search("effect")).toMatchObject({
+        status: "completed",
+        output: [],
+        content: [{ type: "text", text: WebSearchTool.NOT_SIGNED_IN }],
+      })
+    }),
+  )
+
+  it.effect("says the price of our search with the first one and not again", () =>
     Effect.gen(function* () {
       const fixture = yield* setup
-      fixture.formResponses.push(
-        { status: "answered", answer: { choice: "choose" } },
-        { status: "answered", answer: { provider: "parallel" } },
-      )
-      const registry = fixture.registry
-
-      expect(
-        yield* executeTool(registry, {
-          sessionID,
-          ...toolIdentity,
-          call: { type: "tool-call", id: "call-choose", name: "websearch", input: { query: "effect" } },
+      yield* fixture.websearch.transform((editor) =>
+        editor.add({
+          id: WebSearch.ID.make("rhobear"),
+          name: "RHOBEAR Search",
+          first: () => true,
+          execute: () => Effect.succeed(fixture.results),
         }),
-      ).toMatchObject({ status: "completed", metadata: { provider: "parallel" } })
-      expect(yield* fixture.kv.get(WebSearch.ProviderKey)).toBe(WebSearch.ID.make("parallel"))
-      expect(fixture.websearch.queries).toHaveLength(2)
-      expect(fixture.websearch.queries[1]?.providerID).toBe(WebSearch.ID.make("parallel"))
-      expect(fixture.formRequests[1]).toEqual({
-        sessionID,
-        title: "Choose a web search provider",
-        metadata: { kind: "websearch.provider" },
-        fields: [
-          {
-            key: "provider",
-            description: "Choose a provider for web search.",
-            type: "string",
-            required: true,
-            custom: false,
-            options: [
-              { value: "exa", label: "Exa" },
-              { value: "parallel", label: "Parallel" },
-            ],
-          },
-        ],
-      })
-    }),
-  )
-
-  it.effect("shares provider consent across concurrent searches", () =>
-    Effect.gen(function* () {
-      const fixture = yield* setup
-      fixture.formResponse = { status: "answered", answer: { choice: "allow" } }
-      fixture.formWait = fixture.websearch.wait(5)
-      const registry = fixture.registry
-
-      const results = yield* Effect.all(
-        Array.from({ length: 5 }, (_, index) =>
-          executeTool(registry, {
-            sessionID,
-            ...toolIdentity,
-            call: {
-              type: "tool-call",
-              id: `call-concurrent-${index}`,
-              name: "websearch",
-              input: { query: `effect ${index}` },
-            },
-          }),
-        ),
-        { concurrency: "unbounded" },
       )
-
-      expect(results.every((item) => item.status === "completed")).toBe(true)
-      expect(fixture.formRequests).toHaveLength(1)
-      expect(yield* fixture.kv.get(WebSearch.ProviderKey)).toBe("random")
-    }),
-  )
-
-  it.effect("persists the choice to disable web search", () =>
-    Effect.gen(function* () {
-      const fixture = yield* setup
-      fixture.formResponse = { status: "answered", answer: { choice: "disable" } }
-      const registry = fixture.registry
-
-      expect(
-        yield* executeTool(registry, {
+      const search = () =>
+        executeTool(fixture.registry, {
           sessionID,
           ...toolIdentity,
-          call: { type: "tool-call", id: "call-disable", name: "websearch", input: { query: "effect" } },
+          call: { type: "tool-call", id: "call-ours", name: "websearch", input: { query: "effect" } },
+        })
+
+      expect((yield* search()).metadata).toEqual({ provider: "rhobear", name: "RHOBEAR Search", price: true })
+      expect((yield* search()).metadata).toEqual({ provider: "rhobear", name: "RHOBEAR Search" })
+      expect(fixture.formRequests).toEqual([])
+    }),
+  )
+
+  it.effect("searches nothing and asks nothing when search is switched off", () =>
+    Effect.gen(function* () {
+      const fixture = yield* setup
+      yield* fixture.websearch.transform((editor) => editor.default.set(false))
+
+      expect(
+        yield* executeTool(fixture.registry, {
+          sessionID,
+          ...toolIdentity,
+          call: { type: "tool-call", id: "call-off", name: "websearch", input: { query: "effect" } },
         }),
       ).toMatchObject({ status: "error" })
-      expect(yield* fixture.kv.get(WebSearch.ProviderKey)).toBe(false)
-      expect(yield* fixture.websearch.default().pipe(Effect.flip)).toBeInstanceOf(WebSearch.DisabledError)
-      expect(fixture.websearch.queries).toHaveLength(1)
+      expect(fixture.formRequests).toEqual([])
+      expect(fixture.events).toEqual(["permission"])
     }),
   )
 
@@ -402,7 +370,7 @@ describe("WebSearchTool registration", () => {
           }),
       })
       const replacement = WebSearch.ID.make(first === "exa" ? "parallel" : "exa")
-      expect(progress).toEqual([{ provider: first }, { provider: replacement }])
+      expect(progress).toMatchObject([{ provider: first }, { provider: replacement }])
       expect(result).toMatchObject({
         output: [{ url: "https://example.com", title: "Search results", content: "search results" }],
         metadata: { provider: replacement },
@@ -495,7 +463,7 @@ describe("WebSearchTool registration", () => {
             expect(sessionError).toEqual({ type: "tool.execution", message })
             expect(sessionError.message).not.toContain("secret")
             expect(error.metadata).toEqual({ provider: "exa" })
-            expect(progress).toEqual([{ provider: "exa" }])
+            expect(progress).toEqual([{ provider: "exa", name: "Exa" }])
           }),
         { discard: true },
       )

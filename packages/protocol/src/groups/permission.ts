@@ -1,9 +1,10 @@
-import { Agent } from "@opencode/schema/agent"
-import { Location } from "@opencode/schema/location"
-import { Permission } from "@opencode/schema/permission"
-import { PermissionSaved } from "@opencode/schema/permission-saved"
-import { Project } from "@opencode/schema/project"
-import { Session } from "@opencode/schema/session"
+import { Agent } from "@openrho/schema/agent"
+import { Guard } from "@openrho/schema/guard"
+import { Location } from "@openrho/schema/location"
+import { Permission } from "@openrho/schema/permission"
+import { PermissionSaved } from "@openrho/schema/permission-saved"
+import { Project } from "@openrho/schema/project"
+import { Session } from "@openrho/schema/session"
 import { Context, Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, HttpApiSchema, OpenApi } from "effect/http-api"
 import {
@@ -148,6 +149,7 @@ export const makePermissionGroup = <
         payload: Schema.Struct({
           decision: Permission.Reply,
           message: Schema.String.pipe(Schema.optional),
+          ...Guard.Answer.fields,
         }),
         success: HttpApiSchema.NoContent,
         error: [SessionNotFoundError, PermissionNotFoundError],

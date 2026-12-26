@@ -1,11 +1,11 @@
 import { expect } from "bun:test"
-import { AIHttpClient } from "@opencode/core/effect/app-node-platform"
-import { Credential } from "@opencode/core/credential"
-import { Integration } from "@opencode/core/integration"
-import { Model } from "@opencode/core/model"
-import { ModelsDev } from "@opencode/core/models-dev"
-import { Provider } from "@opencode/core/provider"
-import { Voice } from "@opencode/core/voice"
+import { AIHttpClient } from "@openrho/core/effect/app-node-platform"
+import { Credential } from "@openrho/core/credential"
+import { Integration } from "@openrho/core/integration"
+import { Model } from "@openrho/core/model"
+import { ModelsDev } from "@openrho/core/models-dev"
+import { Provider } from "@openrho/core/provider"
+import { Voice } from "@openrho/core/voice"
 import { Effect, Layer } from "effect"
 import { HttpClient, type HttpClientRequest, HttpClientResponse } from "effect/http"
 import { TestClock } from "effect/testing"
@@ -25,10 +25,10 @@ const keys: Record<string, string> = {
   stored: "sk-stored",
   XAI_API_KEY: "xai-env-key",
   GEMINI_API_KEY: "gemini-env-key",
-  OPENCODE_API_KEY: "opencode-env-key",
+  OPENRHO_API_KEY: "openrho-env-key",
 }
 
-// A ChatGPT sign-in can't start voice sessions, so resolving one fails the test; an OpenCode Console sign-in can.
+// A ChatGPT sign-in can't start voice sessions, so resolving one fails the test; an Upstream Console sign-in can.
 const resolveCredential: Integration.Interface["connection"]["resolve"] = (connection) => {
   if (connection.type === "env") return Effect.succeed(Credential.Key.make({ type: "key", key: keys[connection.name] }))
   if (connection.id === "chatgpt") return Effect.die("a ChatGPT sign-in was resolved")
@@ -61,13 +61,13 @@ const modelsDev = Layer.mock(ModelsDev.Service, {
         ],
         xai: [voice("grok-voice-3.0", "Grok Voice 3.0", "realtime", "2026-10-14")],
         google: [voice("gemini-3.8-live", "Gemini 3.8 Live", "bidi-generate-content", "2026-09-15")],
-        opencode: [voice("gpt-live-1", "GPT-Live 1", "live", "2026-09-10")],
+        openrho: [voice("gpt-live-1", "GPT-Live 1", "live", "2026-09-10")],
       }).map(([id, voices]) => ({
         info: {
           id: Provider.ID.make(id),
           name: id,
           activation: "auto" as const,
-          package: "@opencode/ai/providers/openai",
+          package: "@openrho/ai/providers/openai",
         },
         models: [],
         voices,
@@ -77,7 +77,7 @@ const modelsDev = Layer.mock(ModelsDev.Service, {
 })
 
 // A realtime model the model service lists, as models.dev or config leaves it on.
-const realtime = (provider: string, id: string, name: string, baseURL = "https://opencode.ai/inference/openai/v1") => ({
+const realtime = (provider: string, id: string, name: string, baseURL = "https://example.com/inference/openai/v1") => ({
   ...Model.Info.default(Provider.ID.make(provider), Model.ID.make(id)),
   type: "realtime",
   name,
@@ -91,7 +91,7 @@ const onModels = [
   realtime("openai", "gpt-realtime-2.1", "GPT-Realtime-2.1"),
   realtime("xai", "grok-voice-3.0", "Grok Voice 3.0"),
   realtime("google", "gemini-3.8-live", "Gemini 3.8 Live"),
-  realtime("opencode", "gpt-live-1", "GPT-Live 1"),
+  realtime("openrho", "gpt-live-1", "GPT-Live 1"),
 ]
 
 const mockModels = (models: readonly Model.Info[] = onModels) =>
@@ -208,23 +208,23 @@ it.effect("uses the first key or env connection Integration lists and never a Ch
   }),
 )
 
-// OpenRho is a hard fork: no voice session ever starts on OpenCode's servers. An OpenCode Console sign-in or
-// OPENCODE_API_KEY is not a voice key; GPT-Live runs on OpenAI's API with an OpenAI key.
-it.effect("never starts a voice session on OpenCode's servers, whatever OpenCode credential the server holds", () =>
+// OpenRho is a hard fork: no voice session ever starts on upstream's servers. An Upstream Console sign-in or
+// OPENRHO_API_KEY is not a voice key; GPT-Live runs on OpenAI's API with an OpenAI key.
+it.effect("never starts a voice session on OpenRho's servers, whatever OpenRho credential the server holds", () =>
   Effect.gen(function* () {
     const requests: HttpClientRequest.HttpClientRequest[] = []
-    const opencode = { opencode: [credential("console", "oauth")] }
+    const openrho = { openrho: [credential("console", "oauth")] }
 
-    const signedIn = yield* start("gpt-live-1", { openai: [credential("chatgpt", "oauth")], ...opencode }, requests).pipe(
+    const signedIn = yield* start("gpt-live-1", { openai: [credential("chatgpt", "oauth")], ...openrho }, requests).pipe(
       Effect.flip,
     )
     expect(signedIn).toMatchObject({ _tag: "Voice.UnavailableError", service: "openai" })
-    expect(signedIn.message).not.toContain("OpenCode")
-    const env = yield* start("gpt-live-1", { opencode: [{ type: "env", name: "OPENCODE_API_KEY" }] }, requests).pipe(
+    expect(signedIn.message).not.toContain("OpenRho")
+    const env = yield* start("gpt-live-1", { openrho: [{ type: "env", name: "OPENRHO_API_KEY" }] }, requests).pipe(
       Effect.flip,
     )
     expect(env).toMatchObject({ _tag: "Voice.UnavailableError", service: "openai" })
-    yield* start("gpt-live-1", { openai: [credential("active", "key")], ...opencode }, requests)
+    yield* start("gpt-live-1", { openai: [credential("active", "key")], ...openrho }, requests)
 
     expect(requests.map((req) => [req.url, req.headers.authorization])).toEqual([
       ["https://api.openai.com/v1/live/sessions", "Bearer sk-active"],
@@ -325,10 +325,10 @@ it.effect("lists voice models with availability and default without resolving cr
       default: "grok-voice-3.0",
     })
 
-    // An OpenCode Console sign-in adds nothing: voice never runs on OpenCode's servers (hard fork).
+    // An Upstream Console sign-in adds nothing: voice never runs on OpenRho's servers (hard fork).
     const chatGPTOnly = yield* summary({ openai: [credential("chatgpt", "oauth")] })
     expect(
-      yield* summary({ openai: [credential("chatgpt", "oauth")], opencode: [credential("console", "oauth")] }),
+      yield* summary({ openai: [credential("chatgpt", "oauth")], openrho: [credential("console", "oauth")] }),
     ).toEqual(chatGPTOnly)
 
     expect(chatGPTOnly).toEqual({

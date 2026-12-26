@@ -4,6 +4,7 @@ import { createStore } from "solid-js/store"
 import { createComposerEditor } from "@/composer/editor/interaction"
 import type { ComposerPersistedState } from "@/composer/types"
 import { DialogLabRuntime, LAB_RHOBEAR, LAB_DIRECTORY, LAB_PROJECTS, LAB_SERVER } from "@/lab/dialog-runtime"
+import { OpenRhoLabFrame } from "@/lab/openrho-frame"
 import { useLocal } from "@/providers/models/selection"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useDirectoryPicker } from "@/workspaces/selection/picker"
@@ -22,7 +23,13 @@ const worktrees = {
   "no project": "main",
 }
 
-type DraftArgs = { location: keyof typeof worktrees; prompt: string; fresh?: boolean; signsIn?: boolean }
+type DraftArgs = {
+  location: keyof typeof worktrees
+  prompt: string
+  fresh?: boolean
+  signsIn?: boolean
+  framed?: boolean
+}
 
 const projects = LAB_PROJECTS.map((project) => ({
   ...project,
@@ -51,6 +58,7 @@ function DraftLanding(props: DraftArgs & { directory: string; setDirectory: (dir
     available: PromptProject[]
     worktree?: string
     branch?: string
+    noFolder?: boolean
     location: DraftArgs["location"]
     activity: string
     agent: string
@@ -58,7 +66,7 @@ function DraftLanding(props: DraftArgs & { directory: string; setDirectory: (dir
 
   const select = (directory: string, _server?: string, workspace = "main") => {
     props.setDirectory(directory)
-    setState({ worktree: workspace, branch: undefined, location: "main" })
+    setState({ worktree: workspace, branch: undefined, noFolder: false, location: "main" })
   }
 
   createEffect(
@@ -71,6 +79,7 @@ function DraftLanding(props: DraftArgs & { directory: string; setDirectory: (dir
           available: value === "no project" ? [] : projects,
           worktree: worktrees[value],
           branch: undefined,
+          noFolder: false,
           activity: "",
         })
       },
@@ -81,6 +90,8 @@ function DraftLanding(props: DraftArgs & { directory: string; setDirectory: (dir
     controls: () => ({
       available: state.available,
       directory: props.directory,
+      noFolder: !!state.noFolder,
+      clear: () => setState({ noFolder: true, worktree: undefined, branch: undefined }),
       select,
       add: (title) =>
         pickDirectory({
@@ -106,6 +117,7 @@ function DraftLanding(props: DraftArgs & { directory: string; setDirectory: (dir
   })
 
   const checkout = createNewSessionWorkspaceController({
+    noFolder: () => !!state.noFolder,
     selectedWorktree: () => state.worktree,
     selectedBranch: () => state.branch,
     setSelectedWorktree: (next) => setState({ worktree: next, location: "main" }),
@@ -174,7 +186,13 @@ function DraftLanding(props: DraftArgs & { directory: string; setDirectory: (dir
 
   return (
     <div class="relative flex h-dvh w-full flex-col bg-v2-background-bg-deep p-2">
-      <NewSessionView composer={composer} project={project} workspace={workspace} location={openLocation} />
+      <NewSessionView
+        composer={composer}
+        project={project}
+        workspace={workspace}
+        select={() => undefined}
+        location={openLocation}
+      />
       <Show when={state.activity}>
         <output class="absolute inset-x-4 bottom-4 text-center text-12-regular text-text-weak">{state.activity}</output>
       </Show>
@@ -195,13 +213,19 @@ export default {
       signIn={args.signsIn ? "completes" : undefined}
     >
       <AboutYouProvider>
-        <DraftLab {...args} />
+        <Show when={args.framed} fallback={<DraftLab {...args} />}>
+          <OpenRhoLabFrame>
+            <DraftLab {...args} />
+          </OpenRhoLabFrame>
+        </Show>
       </AboutYouProvider>
     </DialogLabRuntime>
   ),
 }
 
 export const MainCheckout = {}
+
+export const InTheOpenRhoFrame = { args: { framed: true } }
 
 /** OpenRho's first run: nothing connected, so the new chat asks for the RHOBEAR sign-in. */
 export const FreshInstall = { args: { fresh: true } }

@@ -1,15 +1,16 @@
 export * as FileSystem from "./filesystem.js"
 
-import { Entry, FileSystem, FindInput, Write } from "@opencode/schema/filesystem"
-import { makeLocationNode } from "@opencode/util/effect/app-node"
-import { FSUtil } from "@opencode/util/fs-util"
+import { Entry, FileSystem, FindInput, Write } from "@openrho/schema/filesystem"
+import { makeLocationNode } from "@openrho/util/effect/app-node"
+import { FSUtil } from "@openrho/util/fs-util"
 import { Context, Effect, Layer, Option, PlatformError, Schema, Stream } from "effect"
 import { Environment } from "./environment/index.js"
 import { UnavailableError } from "./filesystem/error.js"
 import { FileSystemSearch } from "./filesystem/search.js"
+import { GuardPlace } from "./guard/place.js"
 import { Location } from "./location.js"
 import { AbsolutePath, PositiveInt, RelativePath } from "./schema.js"
-export { Entry, Match, Submatch } from "@opencode/schema/filesystem"
+export { Entry, Match, Submatch } from "@openrho/schema/filesystem"
 export { UnavailableError } from "./filesystem/error.js"
 
 export interface ReadInput {
@@ -105,7 +106,7 @@ export interface Interface {
   readonly write: (input: WriteInput) => Effect.Effect<Write, UnavailableError>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/FileSystem") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/FileSystem") {}
 
 const UNAVAILABLE_MESSAGE = "Filesystem is not available in this environment (no execution plane)"
 
@@ -179,6 +180,16 @@ const baseLayer = Layer.effect(
         const realpath = environment.local ? environment.files.realpath : undefined
         const target = realpath ? yield* mapMissing(realpath(absolute), input.path) : absolute
         if (realpath && !FSUtil.contains(root, target, envPath)) return yield* new NotFoundError({ path: input.path })
+        // A name that only looks innocent, such as a link or a shortened name inside the folder, is not a way to a
+        // key file. The key file itself stays readable, as the person's own editor opens it.
+        // Only the part below the project's folder counts: a project folder called `bitwarden` is not a key.
+        const below = (from: string, to: string) => `/${envPath.relative(from, to)}`
+        if (
+          realpath &&
+          GuardPlace.secret(below(root, target)) &&
+          !GuardPlace.secret(below(location.directory, absolute))
+        )
+          return yield* new NotFoundError({ path: input.path })
         // Zero-byte ranged read checks existence, file kind, size, and mtime without transferring file bytes
         // until the caller actually consumes stream().
         const probe = yield* mapMissing(environment.files.read(target, { offset: 0, length: 0 }), input.path)
@@ -197,9 +208,34 @@ const baseLayer = Layer.effect(
         // Navigation can leave the cwd without activating another Location.
         const directory = envPath.resolve(location.directory, input.path ?? ".")
         const items = yield* mapMissing(environment.files.list(directory), RelativePath.make(input.path ?? "."))
-        return items
+        // A read follows a symlink, so the list shows one as what it points to: an AGENTS.md linked to a notes file is
+        // a file here, as it is to the engine. A dangling link, or one whose target cannot be read, is left out. A
+        // local read also refuses a target outside the location root, so a listed link must not offer what it refuses.
+        // A folder link stays out, as it did before: its target may be an ancestor, which the tree would walk forever.
+        const realpath = environment.local ? environment.files.realpath : undefined
+        const typed = yield* Effect.forEach(
+          items,
+          (item) =>
+            item.type !== "symlink"
+              ? Effect.succeed<Environment.DirEntry | undefined>(item)
+              : Environment.typeFollowing(environment.files, envPath.join(directory, item.name)).pipe(
+                  Effect.flatMap((type) => {
+                    if (!realpath) return Effect.succeed({ name: item.name, type })
+                    if (type === "directory") return Effect.succeed(undefined)
+                    return realpath(envPath.join(directory, item.name)).pipe(
+                      Effect.map((target) =>
+                        FSUtil.contains(root, target, envPath) ? { name: item.name, type } : undefined,
+                      ),
+                      Effect.catch(() => Effect.succeed(undefined)),
+                    )
+                  }),
+                  Effect.catch(() => Effect.succeed(undefined)),
+                ),
+          { concurrency: 8 },
+        )
+        return typed
           .flatMap((item) => {
-            if (item.type !== "file" && item.type !== "directory") return []
+            if (!item || (item.type !== "file" && item.type !== "directory")) return []
             const absolute = envPath.join(directory, item.name)
             const relative = envPath.relative(location.directory, absolute) || "."
             return [

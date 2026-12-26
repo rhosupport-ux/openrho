@@ -10,9 +10,11 @@ export type ArtifactKind =
   | "mermaid"
   | "table"
   | "font"
+  | "model"
   | "document"
   | "spreadsheet"
   | "presentation"
+  | "whiteboard"
   | "text"
 
 const officeKinds = new Map<string, ArtifactKind>([
@@ -59,6 +61,11 @@ const mimes = new Map([
   ["mermaid", "text/vnd.mermaid"],
   ["csv", "text/csv"],
   ["tsv", "text/tab-separated-values"],
+  ["stl", "model/stl"],
+  ["3mf", "model/3mf"],
+  ["obj", "model/obj"],
+  ["glb", "model/gltf-binary"],
+  ["gltf", "model/gltf+json"],
   ["ttf", "font/ttf"],
   ["otf", "font/otf"],
   ["woff", "font/woff"],
@@ -66,6 +73,7 @@ const mimes = new Map([
   ["docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
   ["xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
   ["pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"],
+  ["excalidraw", "application/vnd.excalidraw+json"],
 ])
 
 function artifactExtension(path: string) {
@@ -88,8 +96,10 @@ export function artifactKind(path: string): ArtifactKind {
   if (mime === "text/markdown") return "markdown"
   if (mime === "text/vnd.mermaid") return "mermaid"
   if (mime === "text/csv" || mime === "text/tab-separated-values") return "table"
+  if (mime === "application/vnd.excalidraw+json") return "whiteboard"
   if (mime.startsWith("image/")) return "image"
   if (mime.startsWith("audio/")) return "audio"
   if (mime.startsWith("font/")) return "font"
+  if (mime.startsWith("model/")) return "model"
   return officeKinds.get(mime) ?? "video"
 }

@@ -1,8 +1,8 @@
 //! Shell tab and its output dialog.
 
 use super::{Inner, Page, Row, RowState, Tab, window};
-use opencode_api::generated::{LocationQueryInput, SessionMessageShellStatus, ShellRemoveInput};
-use opencode_store::Shell;
+use openrho_api::generated::{LocationQueryInput, SessionMessageShellStatus, ShellRemoveInput};
+use openrho_store::Shell;
 
 use crate::prelude::*;
 

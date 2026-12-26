@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import { ChatCompletions } from "@opencode/ai/apis"
-import { Api, ai, Provider, StreamEvent } from "@opencode/ai"
+import { ChatCompletions } from "@openrho/ai/apis"
+import { Api, ai, Provider, StreamEvent } from "@openrho/ai"
 import { sseEvents } from "./lib/sse.js"
 
 describe("custom providers from the Promise entry", () => {

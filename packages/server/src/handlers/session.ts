@@ -1,17 +1,22 @@
-import { FileSystem } from "@opencode/core/filesystem"
-import { Instance } from "@opencode/core/instance/service"
-import { Session } from "@opencode/core/session"
-import { SessionContextUsage } from "@opencode/core/session/context-usage"
-import { SessionStats } from "@opencode/core/session/stats"
-import { SessionTitle } from "@opencode/core/session/title"
-import { SessionTransfer } from "@opencode/core/session/transfer"
-import { InstructionEntry } from "@opencode/core/session/instruction-entry"
-import { Form } from "@opencode/core/form"
+import { FileSystem } from "@openrho/core/filesystem"
+import { Instance } from "@openrho/core/instance/service"
+import { Automation } from "@openrho/core/automation"
+import { Job } from "@openrho/core/job"
+import { Session } from "@openrho/core/session"
+import { SessionStates } from "@openrho/core/session/state"
+import { SessionContextUsage } from "@openrho/core/session/context-usage"
+import { SessionStats } from "@openrho/core/session/stats"
+import { SessionTitle } from "@openrho/core/session/title"
+import { SessionTransfer } from "@openrho/core/session/transfer"
+import { InstructionEntry } from "@openrho/core/session/instruction-entry"
+import { Form } from "@openrho/core/form"
+import { Model } from "@openrho/core/model"
+import { Variant } from "@openrho/core/variant"
 import { DateTime, Effect, Stream } from "effect"
 import { HttpServerResponse } from "effect/http"
 import { HttpApiBuilder, HttpApiSchema } from "effect/http-api"
-import { SessionMediaMessageResponse } from "@opencode/protocol/groups/message"
-import { SessionMediaInboxResponse } from "@opencode/protocol/groups/session"
+import { SessionMediaMessageResponse } from "@openrho/protocol/groups/message"
+import { SessionMediaInboxResponse } from "@openrho/protocol/groups/session"
 import { Api } from "../api"
 import { wantsMediaRefs } from "../media-uri"
 import {
@@ -27,8 +32,8 @@ import {
   ServiceUnavailableError,
   SessionBusyError,
   SkillNotFoundError,
-} from "@opencode/protocol/errors"
-import { AbsolutePath } from "@opencode/core/schema"
+} from "@openrho/protocol/errors"
+import { AbsolutePath } from "@openrho/core/schema"
 import { locationErrors } from "../location"
 import { failedMessageDecode, failedSnapshot, missingMessage, missingSession, skillLoadFailed } from "./session-error"
 
@@ -39,6 +44,8 @@ function missingForm(id: Form.ID) {
 export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handlers) =>
   Effect.gen(function* () {
     const session = yield* Session.Service
+    const jobs = yield* Job.Service
+    const automations = yield* Automation.Service
     const transfer = yield* SessionTransfer.Service
     const instructions = yield* InstructionEntry.Service
     const instances = yield* Instance.Service
@@ -88,11 +95,51 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
         Effect.as(HttpApiSchema.NoContent.make()),
       )
 
+    const scope = yield* Effect.scope
+    // The person has waited long enough for a thought: stop it, and ask again for less of it.
+    const rethink = Effect.fnUntraced(function* (info: Session.Info, think: "answer" | "less") {
+      const sessionID = info.id
+      const last = (yield* session
+        .messages({ sessionID, limit: 1, order: "desc" })
+        .pipe(Effect.catchTag("Session.NotFoundError", missingSession), Effect.orDie))[0]
+      const part = last?.type === "assistant" ? last.content.at(-1) : undefined
+      if (last?.type !== "assistant" || part?.type !== "reasoning" || part.time?.completed) return false
+      const used = last.model
+      const model = yield* Model.Service.use((models) => models.get(used.providerID, used.id)).pipe(
+        instances.provide(info),
+        Effect.orElseSucceed(() => undefined),
+      )
+      const level = model && (think === "less" ? Variant.lower : Variant.lowest)(model, used.variant)
+      if (think === "less" && !level) return false
+      if (!(yield* session.interrupt(sessionID))) return false
+      const say = (text: string) =>
+        session.prompt({ sessionID, text }).pipe(Effect.catchTag("Session.NotFoundError", missingSession), Effect.orDie)
+      const use = (variant: Model.VariantID | undefined) =>
+        session
+          .switchModel({ sessionID, model: { providerID: used.providerID, id: used.id, variant } })
+          .pipe(
+            Effect.catchTag("Session.NotFoundError", missingSession),
+            // It moved to another computer meanwhile, and answers there.
+            Effect.catchTag("Session.ClosedError", () => Effect.void),
+          )
+      if (level) yield* use(level)
+      yield* say(think === "less" ? "Think less, and go on." : "Answer now with what you have.")
+      // One quick answer is not a new choice of level: the old one comes back unless the person chose another meanwhile.
+      if (think === "answer" && level)
+        yield* Effect.gen(function* () {
+          yield* session.wait(sessionID)
+          const now = (yield* session.get(sessionID)).model
+          if (now?.providerID === used.providerID && now.id === used.id && now.variant === level)
+            yield* use(info.model?.variant)
+        }).pipe(Effect.ignore, Effect.forkIn(scope))
+      return true
+    })
+
     return handlers
       .handle(
         "session.list",
         Effect.fnUntraced(function* (ctx) {
-          return yield* session
+          const page = yield* session
             .list(ctx.query)
             .pipe(
               Effect.catchTag(
@@ -100,6 +147,12 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
                 (error) => new InvalidCursorError({ message: error.message }),
               ),
             )
+          const data = yield* SessionStates.describe(page.data).pipe(
+            Effect.provideService(Session.Service, session),
+            Effect.provideService(Job.Service, jobs),
+            Effect.provideService(Automation.Service, automations),
+          )
+          return { ...page, data }
         }),
       )
       .handle(
@@ -219,7 +272,12 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
       .handle(
         "session.remove",
         Effect.fnUntraced(function* (ctx) {
-          yield* session.remove(ctx.params.sessionID).pipe(Effect.catchTag("Session.NotFoundError", missingSession))
+          yield* session
+            .remove(ctx.params.sessionID)
+            .pipe(
+              Effect.catchTag("Session.NotFoundError", missingSession),
+              Effect.catchTag("Session.ClosedError", closedSession),
+            )
           return HttpApiSchema.NoContent.make()
         }),
       )
@@ -252,7 +310,10 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
         Effect.fnUntraced(function* (ctx) {
           yield* session
             .switchAgent({ sessionID: ctx.params.sessionID, agent: ctx.payload.agent })
-            .pipe(Effect.catchTag("Session.NotFoundError", missingSession))
+            .pipe(
+              Effect.catchTag("Session.NotFoundError", missingSession),
+              Effect.catchTag("Session.ClosedError", closedSession),
+            )
           return HttpApiSchema.NoContent.make()
         }),
       )
@@ -261,7 +322,10 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
         Effect.fnUntraced(function* (ctx) {
           yield* session
             .switchModel({ sessionID: ctx.params.sessionID, model: ctx.payload.model })
-            .pipe(Effect.catchTag("Session.NotFoundError", missingSession))
+            .pipe(
+              Effect.catchTag("Session.NotFoundError", missingSession),
+              Effect.catchTag("Session.ClosedError", closedSession),
+            )
           return HttpApiSchema.NoContent.make()
         }),
       )
@@ -680,7 +744,8 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
       .handle(
         "session.interrupt",
         Effect.fnUntraced(function* (ctx) {
-          yield* requireSession(ctx.params.sessionID)
+          const info = yield* requireSession(ctx.params.sessionID)
+          if (ctx.query.think) return { interrupted: yield* rethink(info, ctx.query.think) }
           return { interrupted: yield* session.interrupt(ctx.params.sessionID, { resume: ctx.query.resume }) }
         }),
       )

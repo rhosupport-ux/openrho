@@ -1,9 +1,9 @@
 export * as Pty from "./pty.js"
 
-import { makeLocationNode } from "@opencode/util/effect/app-node"
+import { makeLocationNode } from "@openrho/util/effect/app-node"
 import type { Disp, Proc } from "#pty"
 import { Context, Effect, Layer, Schema, Types } from "effect"
-import { Pty } from "@opencode/schema/pty"
+import { Pty } from "@openrho/schema/pty"
 import { Bus } from "./bus.js"
 import { EnvironmentHost } from "./environment/host.js"
 import { Environment } from "./environment/index.js"
@@ -50,7 +50,7 @@ export const UpdateInput = Pty.UpdateInput
 
 export type UpdateInput = typeof UpdateInput.Type
 
-export { Event } from "@opencode/schema/pty"
+export { Event } from "@openrho/schema/pty"
 
 export type AttachInput = {
   // Absolute output cursor to replay from. -1 tails from the current end; omitted replays the full retained buffer.
@@ -95,7 +95,7 @@ export interface Interface {
   readonly attach: (id: ID, input: AttachInput) => Effect.Effect<Attachment, NotFoundError | ExitedError>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/Pty") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/Pty") {}
 
 const layer = Layer.effect(
   Service,
@@ -185,7 +185,7 @@ const layer = Layer.effect(
         ...process.env,
         ...input.env,
         TERM: "xterm-256color",
-        OPENCODE_TERMINAL: "1",
+        OPENRHO_TERMINAL: "1",
       } as Record<string, string>
       if (process.platform === "win32") {
         env.LC_ALL = "C.UTF-8"

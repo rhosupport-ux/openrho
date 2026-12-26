@@ -202,6 +202,7 @@ function fixture(input: { session?: Commit; agents?: Agent[]; config?: ConfigMod
     sdk: {
       scope: ServerScope.local,
       connection: { status: () => state.connection },
+      api: { experimental: { provider: { refused: async () => [] } } },
       event: {
         on(type: string, handler: (event: Event) => void) {
           const handlers = events.get(type) ?? new Set()
@@ -283,6 +284,9 @@ function selection(local: ReturnType<typeof useLocal>) {
     variant: local.model.variant.current(),
   }
 }
+
+// Nobody chose a level and the maker names none: a model that can think does think (unsaidLevel).
+const UNSAID = "high"
 
 test("restores durable agents even when the agent selector is hidden", () => {
   const f = fixture({ session: durable("b", "high", "plan") })
@@ -403,11 +407,11 @@ test("a promoted draft leaves the next draft empty even when its Session is neve
   const { local } = f.mount()
   local.agent.set("plan")
   local.model.set(key("b"))
-  local.model.variant.set("high")
-  local.session.promote(f.directory, "ses_a", { agent: "plan", model: key("b"), variant: "high", choices: {} })
-  expect(selection(local)).toEqual({ agent: "build", model: "a", variant: undefined })
+  local.model.variant.set("low")
+  local.session.promote(f.directory, "ses_a", { agent: "plan", model: key("b"), variant: "low", choices: {} })
+  expect(selection(local)).toEqual({ agent: "build", model: "a", variant: UNSAID })
   f.set("route", "id", "ses_a")
-  expect(selection(local)).toEqual({ agent: "plan", model: "b", variant: "high" })
+  expect(selection(local)).toEqual({ agent: "plan", model: "b", variant: "low" })
 })
 
 test("promoting into a workspace no provider shows writes it there and only there", () => {
@@ -443,7 +447,7 @@ test("promoting into a workspace no provider shows writes it there and only ther
   opened.agent.set("plan")
   expect(selection(opened)).toEqual({ agent: "plan", model: "c", variant: "low" })
   worktree.set("route", "id", "ses_other")
-  expect(selection(opened)).toEqual({ agent: "build", model: "a", variant: undefined })
+  expect(selection(opened)).toEqual({ agent: "build", model: "a", variant: UNSAID })
   opened.agent.set("plan")
   expect(selection(opened)).toEqual({ agent: "plan", model: "c", variant: "low" })
 })
@@ -492,10 +496,10 @@ test("restores each agent's model and variant after provider remount", () => {
 })
 
 test("changing models drops the old variant even when both models support it", () => {
-  const f = fixture({ session: durable("a", "high") })
+  const f = fixture({ session: durable("a", "low") })
   const { local } = f.mount()
   local.model.set(key("b"))
-  expect(selection(local)).toEqual({ agent: "build", model: "b", variant: undefined })
+  expect(selection(local)).toEqual({ agent: "build", model: "b", variant: UNSAID })
   f.setPreferences("variant", "provider/c", "low")
   local.model.set(key("c"))
   expect(local.model.variant.current()).toBe("low")
@@ -519,7 +523,7 @@ test("uses historical message selection only when durable and local selection ar
   const f = fixture()
   const { local } = f.mount()
   local.session.restore({ sessionID: "ses_b", agent: "plan", model: key("b") })
-  expect(selection(local)).toEqual({ agent: "build", model: "a", variant: undefined })
+  expect(selection(local)).toEqual({ agent: "build", model: "a", variant: UNSAID })
   local.session.restore({ sessionID: "ses_a", agent: "plan", model: { ...key("b"), variant: "low" } })
   expect(selection(local)).toEqual({ agent: "plan", model: "b", variant: "low" })
   local.model.variant.set("high")
@@ -558,29 +562,29 @@ test("global and agent model/variant defaults react to configuration replacement
   expect(selection(local)).toEqual({ agent: "build", model: "c", variant: "high" })
   f.set("agents", [agent("build")])
   f.set("config", "provider/b")
-  expect(selection(local)).toEqual({ agent: "build", model: "b", variant: undefined })
+  expect(selection(local)).toEqual({ agent: "build", model: "b", variant: UNSAID })
 })
 
 test("durable and explicitly selected Default override a saved variant preference", () => {
   const f = fixture({
     session: durable("a"),
-    preferred: "high",
+    preferred: "low",
     config: { providerID: "provider", model: "a", variant: "low" },
   })
 
   const { local } = f.mount()
-  expect(local.model.variant.current()).toBeUndefined()
+  expect(local.model.variant.current()).toBe(UNSAID)
   local.model.variant.set(undefined)
   expect(f.preferences.store.variant["provider/a"]).toBe("default")
   f.set("route", "id", "ses_b")
-  expect(local.model.variant.current()).toBeUndefined()
+  expect(local.model.variant.current()).toBe(UNSAID)
   f.set("route", "id", "ses_a")
   f.setPreferences("variant", "provider/a", "high")
-  expect(local.model.variant.current()).toBeUndefined()
+  expect(local.model.variant.current()).toBe(UNSAID)
   f.set("route", "id", "ses_b")
   expect(local.model.variant.current()).toBe("high")
   f.set("route", "id", "ses_a")
-  expect(local.model.variant.current()).toBeUndefined()
+  expect(local.model.variant.current()).toBe(UNSAID)
 })
 
 test("waits for both commit acknowledgments, then releases only the matching draft", () => {
@@ -698,13 +702,16 @@ test("external session model change updates the composer immediately when visibl
   // Simulate selecting & sending a default-variant model, then receiving an external switch while viewing ses_a.
   local.model.set(modelOne)
   local.model.trackSessionCommit("ses_a", { agent: "build", model: modelOne, variant: undefined })
-  f.set("sessions", "ses_a", { agent: "build", model: { providerID: "provider-b", id: "model-two", variant: "default" } })
+  f.set("sessions", "ses_a", {
+    agent: "build",
+    model: { providerID: "provider-b", id: "model-two", variant: "default" },
+  })
   f.emit("session.model.selected", "ses_a")
   expect({
     provider: local.model.current()?.provider.id,
     model: local.model.current()?.id,
     variant: local.model.variant.current(),
-  }).toEqual({ provider: "provider-b", model: "model-two", variant: undefined })
+  }).toEqual({ provider: "provider-b", model: "model-two", variant: UNSAID })
 
   // Now stage a local override on ses_a, switch to ses_b, and have an external switch update ses_a off-screen.
   local.model.set(modelOne)

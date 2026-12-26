@@ -48,8 +48,9 @@ import {
   takeDraft,
 } from "./draft-stash"
 import { usePromptRestore } from "../../prompt/restore"
-import { Provider } from "@opencode/schema/provider"
-import { Skill } from "@opencode/schema/skill"
+import { Provider } from "@openrho/schema/provider"
+import { AT_THE_COMPUTER } from "@openrho/schema/rho-asked"
+import { Skill } from "@openrho/schema/skill"
 import { computePromptTraits } from "../../prompt/traits"
 import { expandPastedTextPlaceholders, expandTrackedPastedText } from "../../prompt/part"
 import { usePromptStash } from "../../prompt/stash"
@@ -84,7 +85,7 @@ import { Keymap, type KeymapCommand } from "../../context/keymap"
 import { useInteractivity } from "../../context/interactivity"
 import { abbreviateHome } from "../../runtime"
 import { Slot } from "../../plugin/render"
-import type { SessionInbox } from "@opencode/schema/session-inbox"
+import type { SessionInbox } from "@openrho/schema/session-inbox"
 import {
   deduplicatePromptImages,
   preserveMentionlessPromptAttachments,
@@ -96,7 +97,7 @@ import { directoryRecentValue } from "../../prompt/directory-completion"
 import { useWorkingDirectoryActions } from "../../ui/working-directory-actions"
 import { truncateFilePath } from "../../ui/file-path"
 import { PromptMetadataRow } from "./metadata"
-import { rhoProviderName } from "../rho-look"
+import { rhoProviderName, useRhoLook } from "../rho-look"
 import { LiveRow } from "./live-row"
 
 export type PromptProps = {
@@ -117,6 +118,8 @@ export type PromptProps = {
 export type PromptRef = {
   focused: boolean
   empty: boolean
+  /** The caret is on the first line and no list of suggestions is open, so Up has nothing to do in the text. */
+  top: boolean
   current: PromptInfo
   mode: "normal" | "shell"
   setMode(mode: "normal" | "shell"): void
@@ -124,6 +127,7 @@ export type PromptRef = {
   reset(): void
   blur(): void
   focus(): void
+  insert(text: string): void
   submit(): void
 }
 
@@ -255,6 +259,7 @@ export function Prompt(props: PromptProps) {
   const exit = useExit()
   const dimensions = useTerminalDimensions()
   const theme = useTheme()
+  const look = useRhoLook()
   const newDesigns = useNewDesigns()
   const { currentSyntax: syntax } = useThemes()
   const animationsEnabled = createMemo(() => config.animations ?? true)
@@ -776,6 +781,9 @@ export function Prompt(props: PromptProps) {
         !input.isDestroyed && !input.plainText && !files?.length && !agents?.length && !skills?.length && !pasted.length
       )
     },
+    get top() {
+      return !auto()?.visible && !input.isDestroyed && input.scrollY + input.visualCursor.visualRow === 0
+    },
     get current() {
       return store.prompt
     },
@@ -788,6 +796,9 @@ export function Prompt(props: PromptProps) {
     },
     blur() {
       input.blur()
+    },
+    insert(text) {
+      if (!input.isDestroyed) input.insertText(text)
     },
     setMode(mode) {
       setStore("mode", mode)
@@ -854,8 +865,12 @@ export function Prompt(props: PromptProps) {
     input.focusable = true
     // Slot/plugin updates can remount the background prompt while a dialog is open.
     // Keep focus with the dialog and let the prompt reclaim it after the dialog closes.
-    // An inline tool permission starts with its answer keys focused; clicking the composer still opts into typing.
-    if (!input.focused && !asking()) input.focus()
+    // A question in an action card gets the keyboard only when the person goes to it, never in the middle of a word.
+    if (promptRef.answering) {
+      input.blur()
+      return
+    }
+    if (!input.focused) input.focus()
   })
 
   createEffect(() => {
@@ -1577,6 +1592,7 @@ export function Prompt(props: PromptProps) {
           files: promptFilesForServer(kept?.files ?? entry.files, localServer, promptMediaDirectory(paths.state)),
           agents: entry.agents,
           skills: entry.skills?.length ? entry.skills : undefined,
+          metadata: AT_THE_COMPUTER,
           delivery,
           gate: newSession?.gate,
           // Commit the captured selection after earlier admissions, including
@@ -1816,7 +1832,7 @@ export function Prompt(props: PromptProps) {
         if (!shell().length) return undefined
         return `Run a command… "${shell()[store.placeholder % shell().length]}"`
       }
-      if (asking()) return "Answer above, or type what rho should do instead"
+      if (asking()) return "Answer above with tab, or type what rho should do instead"
       if (status() === "running") return "Type to steer, or wait"
       if (!list().length) return undefined
       return `Message rho   "${list()[store.placeholder % list().length]}"`
@@ -2063,6 +2079,7 @@ export function Prompt(props: PromptProps) {
                   return
                 }
                 if (r.button !== 0) return
+                promptRef.answer(undefined)
                 r.target?.focus()
                 const extmark = input.extmarks
                   .getAtOffset(input.cursorOffset)
@@ -2108,7 +2125,7 @@ export function Prompt(props: PromptProps) {
                   <Match when={move.progress()}>
                     {(progress) => (
                       <box paddingLeft={3} height={1} minHeight={0} flexShrink={1}>
-                        <Spinner color={theme.hue.accent[500]}>
+                        <Spinner color={look.work}>
                           {progress()}
                           <span style={{ fg: theme.text.muted }}>{".".repeat(move.creatingDots())}</span>
                         </Spinner>

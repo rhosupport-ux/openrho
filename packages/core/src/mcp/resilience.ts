@@ -1,7 +1,7 @@
 export * as McpResilience from "./resilience.js"
 
-import type { Mcp } from "@opencode/schema/mcp"
-import { Hash } from "@opencode/util/hash"
+import type { Mcp } from "@openrho/schema/mcp"
+import { Hash } from "@openrho/util/hash"
 import { and, gte, lt, lte, or, sql } from "drizzle-orm"
 import { Clock, Effect, Schema } from "effect"
 import { Database } from "../database/database.js"
@@ -14,7 +14,22 @@ export interface Retained {
   readonly tools: ReadonlyArray<McpClient.Tool>
   readonly instructions?: string
   readonly skills: ReadonlyArray<McpClient.Skill>
+  readonly offers?: Offers
 }
+
+/** What a server lists beside its tools. Known, a server need not run for it to be shown. */
+export interface Offers {
+  readonly prompts: ReadonlyArray<McpClient.Prompt>
+  readonly resources: ReadonlyArray<McpClient.Resource>
+  readonly templates: ReadonlyArray<McpClient.ResourceTemplate>
+}
+
+/** Whether a stopped server has anything to be asked for, and so a way to start again. */
+export const wakeable = (known: Retained) =>
+  known.offers !== undefined &&
+  [known.tools, known.skills, known.offers.prompts, known.offers.resources, known.offers.templates].some(
+    (listed) => listed.length > 0,
+  )
 
 export interface Retry {
   readonly failures: number
@@ -92,11 +107,57 @@ export const savedKey = (input: {
     ),
   )
 
+// How long a server stays without use before it stops. One that keeps a page, a project or something it started gets the hour its directory gets.
+export const IDLE_MS = 10 * 60_000
+export const IDLE_HOLDING_MS = 60 * 60_000
+
 const Saved = Schema.Struct({
   updated: Schema.Number,
   instructions: Schema.optional(Schema.String),
   // Checked against the SDK's skill schema when read back (`McpClient.decodeSkills`), since this module can't load the SDK.
   skills: Schema.Array(Schema.Unknown).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+  // Missing in a listing saved before servers slept.
+  offers: Schema.optional(
+    Schema.Struct({
+      prompts: Schema.Array(
+        Schema.StructWithRest(
+          Schema.Struct({
+            name: Schema.String,
+            title: Schema.optional(Schema.String),
+            description: Schema.optional(Schema.String),
+            arguments: Schema.optional(
+              Schema.mutable(
+                Schema.Array(
+                  Schema.Struct({
+                    name: Schema.String,
+                    description: Schema.optional(Schema.String),
+                    required: Schema.optional(Schema.Boolean),
+                  }),
+                ),
+              ),
+            ),
+          }),
+          [Schema.Record(Schema.String, Schema.Unknown)],
+        ),
+      ),
+      resources: Schema.Array(
+        Schema.Struct({
+          name: Schema.String,
+          uri: Schema.String,
+          description: Schema.optional(Schema.String),
+          mimeType: Schema.optional(Schema.String),
+        }),
+      ),
+      templates: Schema.Array(
+        Schema.Struct({
+          name: Schema.String,
+          uriTemplate: Schema.String,
+          description: Schema.optional(Schema.String),
+          mimeType: Schema.optional(Schema.String),
+        }),
+      ),
+    }),
+  ),
   tools: Schema.Array(
     Schema.Struct({
       name: Schema.String,

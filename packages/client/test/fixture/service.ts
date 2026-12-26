@@ -12,10 +12,10 @@ if (mode === "record-start") {
   process.exit(1)
 }
 if (mode === "environment") {
-  await writeFile(registration + ".environment", process.env.OPENCODE_SERVICE_ENV_TEST ?? "")
-  await writeFile(registration + ".handoff", process.env.OPENCODE_PTY_HANDOFF ?? "null")
-  const { OPENCODE_DISABLE_FREE_MODELS, PATH, HOME } = process.env
-  await writeFile(registration + ".desktop-env", JSON.stringify({ OPENCODE_DISABLE_FREE_MODELS, PATH, HOME }))
+  await writeFile(registration + ".environment", process.env.OPENRHO_SERVICE_ENV_TEST ?? "")
+  await writeFile(registration + ".handoff", process.env.OPENRHO_PTY_HANDOFF ?? "null")
+  const { OPENRHO_DISABLE_FREE_MODELS, PATH, HOME } = process.env
+  await writeFile(registration + ".desktop-env", JSON.stringify({ OPENRHO_DISABLE_FREE_MODELS, PATH, HOME }))
 }
 if (mode === "signal") process.kill(process.pid, process.platform === "win32" ? "SIGTERM" : "SIGKILL")
 
@@ -93,19 +93,19 @@ const server = Bun.serve({
     }
     if (mode === "starting" && !(await Bun.file(registration + ".release").exists()))
       return Response.json(
-        { version, pid: process.pid, urls: [server.url.toString()], paths: { tmp: "/tmp/opencode" } },
+        { version, pid: process.pid, urls: [server.url.toString()], paths: { tmp: "/tmp/openrho" } },
         { status: 503 },
       )
     if (mode === "failed-owner")
       return Response.json(
-        { version, pid: process.pid, urls: [server.url.toString()], paths: { tmp: "/tmp/opencode" } },
+        { version, pid: process.pid, urls: [server.url.toString()], paths: { tmp: "/tmp/openrho" } },
         { status: 500 },
       )
     return Response.json({
       version,
       pid: process.pid,
       urls: [server.url.toString()],
-      paths: { tmp: "/tmp/opencode" },
+      paths: { tmp: "/tmp/openrho" },
     })
   },
 })

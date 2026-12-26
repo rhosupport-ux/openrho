@@ -1,16 +1,15 @@
-import type { PluginInfo } from "@opencode/client"
-import { Button } from "@opencode/ui/button"
-import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
-import { ErrorDetails } from "@opencode/ui/error-details"
-import { Icon } from "@opencode/ui/icon"
-import { Loader } from "@opencode/ui/loader"
-import { createMcpSignIn, type McpSignInFailure } from "@opencode/ui/mcp-sign-in"
-import { MenuScroll } from "@opencode/ui/menu-scroll"
-import { RedirectPasteForm } from "@opencode/ui/redirect-paste"
-import { Switch } from "@opencode/ui/switch"
-import { showToast } from "@opencode/ui/toast"
-import { Tooltip } from "@opencode/ui/tooltip"
-import { TruncatedText } from "@opencode/ui/truncated-text"
+import type { PluginInfo } from "@openrho/client"
+import { Button } from "@openrho/ui/button"
+import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@openrho/ui/dialog"
+import { ErrorDetails } from "@openrho/ui/error-details"
+import { Icon } from "@openrho/ui/icon"
+import { createMcpSignIn, type McpSignInFailure } from "@openrho/ui/mcp-sign-in"
+import { McpSignInDialog } from "@openrho/ui/mcp-sign-in/dialog"
+import { MenuScroll } from "@openrho/ui/menu-scroll"
+import { Switch } from "@openrho/ui/switch"
+import { showToast } from "@openrho/ui/toast"
+import { Tooltip } from "@openrho/ui/tooltip"
+import { TruncatedText } from "@openrho/ui/truncated-text"
 import {
   children,
   createMemo,
@@ -26,9 +25,9 @@ import {
   type JSX,
 } from "solid-js"
 import { createStore } from "solid-js/store"
-import { createKeyed, useDrawer, usePlugin, type MountedSession, type ServerRef } from "@opencode/plugin/gui"
+import { createKeyed, useDrawer, usePlugin, type MountedSession, type ServerRef } from "@openrho/plugin/gui"
 import { globalConfigDirectory, serviceConfigFile } from "./config-file"
-import { builtinContext } from "@opencode/plugin/gui/builtin"
+import { builtinContext } from "@openrho/plugin/gui/builtin"
 import { createFlyoutMotion } from "./flyout-motion"
 import {
   configActionView,
@@ -102,29 +101,39 @@ export function SessionServerPanel(props: ServiceProps & { mobile?: boolean; mcp
   const name = () => (ctx.servers.list().length < 2 ? ctx.t("server") : props.session.server.name)
 
   return (
+    // A computer opened through the account's door has no add-ons, skills or plugins of its own to show here.
     <Show
-      when={props.directory}
-      keyed
+      when={props.session.server.reach.addons}
       fallback={
         <section class="session-summary-card" data-section="server">
           <ServerHeading name={name()} />
         </section>
       }
     >
-      {(directory) => (
-        // Another server starts its lists and flyout afresh.
-        <Show when={props.session.server.id} keyed>
-          <ServiceMenu
-            session={props.session}
-            directory={directory}
-            shown={props.shown}
-            mobile={props.mobile}
-            name={name()}
-            mcp={props.mcp}
-            onClose={props.onClose}
-          />
-        </Show>
-      )}
+      <Show
+        when={props.directory}
+        keyed
+        fallback={
+          <section class="session-summary-card" data-section="server">
+            <ServerHeading name={name()} />
+          </section>
+        }
+      >
+        {(directory) => (
+          // Another server starts its lists and flyout afresh.
+          <Show when={props.session.server.id} keyed>
+            <ServiceMenu
+              session={props.session}
+              directory={directory}
+              shown={props.shown}
+              mobile={props.mobile}
+              name={name()}
+              mcp={props.mcp}
+              onClose={props.onClose}
+            />
+          </Show>
+        )}
+      </Show>
     </Show>
   )
 }
@@ -995,7 +1004,7 @@ function ServiceConfigLink(props: { owner: ServiceProps; service: Service }) {
   )
 }
 
-// Starts a draft session in the global configuration's directory that asks OpenCode to set the service up.
+// Starts a draft session in the global configuration's directory that asks OpenRho to set the service up.
 function ServiceSetup(props: { owner: ServiceProps; service: Service }) {
   const ctx = usePlugin()
 
@@ -1328,7 +1337,7 @@ function createMcpController(server: ServerRef, directory: string, release: () =
       const ref = { directory }
 
       ctx.dialogs.open((dialog) => (
-        <McpSignInDialog
+        <McpSignIn
           server={server}
           name={effect.name}
           integrationID={signIn.integrationID}
@@ -1529,7 +1538,7 @@ function statusError(status: McpServerStatus | undefined) {
 
 // Waits for an MCP sign-in that also accepts the redirect URL pasted from the browser, for when the browser cannot
 // reach the machine running the server (SSH, a remote desktop connection, a container). Like the app's MCPs dialog.
-function McpSignInDialog(props: {
+function McpSignIn(props: {
   server: ServerRef
   name: string
   integrationID: string
@@ -1564,9 +1573,6 @@ function McpSignInDialog(props: {
     message: (error) => error.message,
   })
 
-  const view = signIn.view
-  const dispatch = signIn.dispatch
-
   const failure = (value: McpSignInFailure) => {
     if (value.type === "auth-expired") return ctx.t("mcp.signIn.failed", { error: ctx.t("mcp.signIn.expired") })
 
@@ -1578,55 +1584,16 @@ function McpSignInDialog(props: {
   }
 
   return (
-    <Dialog>
-      <DialogHeader>
-        <DialogTitleGroup title={ctx.t("mcp.signIn.open", { name: props.name })} />
-      </DialogHeader>
-      <DialogBody>
-        <div class="flex flex-col gap-5 px-3 pb-3 text-[13px] font-[440] leading-5 tracking-[-0.04px] text-v2-text-text-muted">
-          <div>{ctx.t("mcp.signIn.description", { name: props.name })}</div>
-          <Show
-            when={view().failure}
-            fallback={
-              <div class="flex items-center gap-2">
-                <Loader class="size-4 shrink-0 text-v2-icon-icon-muted" />
-                <span>{ctx.t("mcp.signIn.waiting")}</span>
-              </div>
-            }
-          >
-            {(current) => (
-              <div role="alert" class="text-v2-state-fg-danger">
-                {failure(current())}
-              </div>
-            )}
-          </Show>
-          <Show when={view().showOpenBrowser || view().canRetry}>
-            <div class="flex flex-wrap items-center gap-2">
-              <Show when={view().showOpenBrowser}>
-                <Button variant="neutral" icon="arrow-up-right" onClick={() => dispatch({ type: "browser.open" })}>
-                  {ctx.t("mcp.signIn.openBrowser")}
-                </Button>
-              </Show>
-              <Show when={view().canRetry}>
-                <Button variant="neutral" onClick={() => dispatch({ type: "retry.requested" })}>
-                  {ctx.t("common.retry")}
-                </Button>
-              </Show>
-            </div>
-          </Show>
-          <Show when={view().showForm}>
-            <RedirectPasteForm
-              value={view().value}
-              error={view().entryError}
-              locked={view().locked}
-              submitting={view().submitting}
-              autofocus
-              onInput={(value) => dispatch({ type: "paste.changed", value })}
-              onSubmit={() => dispatch({ type: "paste.submitted" })}
-            />
-          </Show>
-        </div>
-      </DialogBody>
-    </Dialog>
+    <McpSignInDialog
+      signIn={signIn}
+      failure={failure}
+      words={{
+        title: ctx.t("mcp.signIn.finish"),
+        back: ctx.t("mcp.signIn.back"),
+        lost: ctx.t("mcp.signIn.lost"),
+        openBrowser: ctx.t("mcp.signIn.openBrowser"),
+        retry: ctx.t("common.retry"),
+      }}
+    />
   )
 }

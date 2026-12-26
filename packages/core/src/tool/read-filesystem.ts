@@ -2,12 +2,13 @@ export * as ReadToolFileSystem from "./read-filesystem.js"
 
 import path from "path"
 import { pathToFileURL } from "url"
-import { TextBoundary } from "@opencode/util/text-boundary"
+import { TextBoundary } from "@openrho/util/text-boundary"
 import { Effect, Schema } from "effect"
 import { Environment } from "../environment/index.js"
 import type { Files } from "../environment/index.js"
 import { Mime } from "../mime.js"
 import { AbsolutePath, NonNegativeInt, PositiveInt } from "../schema.js"
+import { OfficeText } from "./office-text.js"
 
 export const MAX_READ_LINES = 2_000
 export const MAX_READ_BYTES = 50 * 1024
@@ -15,6 +16,7 @@ export const MAX_MEDIA_INGEST_BYTES = 20 * 1024 * 1024
 const FIRST_CHUNK = 256 * 1024
 const MAX_SCAN_CHUNK = 4 * 1024 * 1024
 const TAIL_LINES = 100
+const CONVERTED = AbsolutePath.make("/converted.txt")
 export const EXCERPT_CHARS = 2_000
 // Enough UTF-8 bytes for the excerpt, including a BOM and a partial code point at the end.
 const EXCERPT_BYTES = 4 * (EXCERPT_CHARS + 1)
@@ -40,6 +42,15 @@ export class MediaIngestLimitError extends Schema.TaggedError<MediaIngestLimitEr
   }
 }
 
+export class OfficeFileError extends Schema.TaggedError<OfficeFileError>()("ReadTool.OfficeFileError", {
+  resource: Schema.String,
+  reason: Schema.String,
+}) {
+  override get message() {
+    return `Cannot read ${this.resource}: ${this.reason}`
+  }
+}
+
 export class PathKindError extends Schema.TaggedError<PathKindError>()("ReadTool.PathKindError", {
   resource: Schema.String,
   expected: Schema.Literals(["a file", "a file or directory"]),
@@ -62,6 +73,7 @@ export type ReadError =
   | Environment.Failed
   | BinaryFileError
   | MediaIngestLimitError
+  | OfficeFileError
   | PathKindError
   | DirectoryOffsetError
 
@@ -143,6 +155,26 @@ export const read = Effect.fn("ReadTool.read")(function* (
       name: virtual ? path.posix.basename(input) : path.basename(input),
       bytes: whole.bytes,
     }
+  }
+
+  // A file somebody only named like one, plain text in truth, is read as the text it is.
+  if (OfficeText.handles(resource) && first.bytes.includes(0)) {
+    if (first.info.size > MAX_MEDIA_INGEST_BYTES)
+      return yield* new MediaIngestLimitError({ resource, maximumBytes: MAX_MEDIA_INGEST_BYTES })
+    const whole = yield* readFile(files, input, resource)
+    const result = yield* Effect.promise(() => OfficeText.convert(resource, whole.bytes))
+    if (result.type === "failed") return yield* new OfficeFileError({ resource, reason: result.reason })
+    // Its text is paged like any other file's.
+    const bytes = new TextEncoder().encode(result.text)
+    const text = Environment.makeFiles(Environment.makeMemoryDriver())
+    yield* text.write(CONVERTED, bytes)
+    return yield* textPage(
+      text,
+      CONVERTED,
+      resource,
+      { bytes: bytes.subarray(0, FIRST_CHUNK), info: { size: bytes.length } },
+      page,
+    )
   }
 
   const paged = first.info.size > MAX_READ_BYTES || page.offset !== undefined || page.limit !== undefined

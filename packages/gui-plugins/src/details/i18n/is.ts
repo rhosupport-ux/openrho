@@ -54,9 +54,6 @@ export default {
   "mcp.error.status": "Tenging mistókst",
   "mcp.error.actionLabel": "Upplýsingar um {{name}}",
   "mcp.signIn.open": "Skrá inn á {{name}}",
-  "mcp.signIn.description":
-    "Vafrinn opnast svo þú getir skráð þig inn á {{name}}. Ef hann nær ekki sambandi við vélina sem keyrir OpenRho skaltu líma slóðina sem honum var vísað á hér fyrir neðan.",
-  "mcp.signIn.waiting": "Bíður eftir heimild…",
   "mcp.signIn.failed": "Heimild mistókst: {{error}}",
   "mcp.signIn.expired": "Heimild útrunnin",
   "mcp.signIn.openBrowser": "Opna vafra",

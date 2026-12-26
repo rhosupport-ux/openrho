@@ -12,33 +12,33 @@ import {
   Suspense,
   lazy,
   type JSX,
-  useContext,
 } from "solid-js"
 import { createStore } from "solid-js/store"
 import { Portal } from "solid-js/web"
 import { createResizeObserver } from "@solid-primitives/resize-observer"
 import { createMediaQuery } from "@solid-primitives/media"
 import { Key } from "@solid-primitives/keyed"
-import { FileIcon } from "@opencode/ui/file-icon"
-import { Icon } from "@opencode/ui/icon"
-import { IconButton } from "@opencode/ui/icon-button"
-import { Loader } from "@opencode/ui/loader"
+import { FileIcon } from "@openrho/ui/file-icon"
+import { Icon } from "@openrho/ui/icon"
+import { IconButton } from "@openrho/ui/icon-button"
+import { Loader } from "@openrho/ui/loader"
 import { ProviderModelIcon } from "@/providers/models/provider-group"
 import { usePlatform } from "@/runtime/platform/platform"
-import { useI18n } from "@opencode/ui/context/i18n"
-import { Button } from "@opencode/ui/button"
-import { Keybind } from "@opencode/ui/keybind"
-import { Menu } from "@opencode/ui/menu"
-import { MenuScroll } from "@opencode/ui/menu-scroll"
-import { Tooltip } from "@opencode/ui/tooltip"
-import { AttachmentCard } from "@opencode/session-ui/attachment-card"
-import { useMarkdown } from "@opencode/session-ui/context/markdown"
-import { ProgressCircle } from "@opencode/ui/progress-circle"
+import { useI18n } from "@openrho/ui/context/i18n"
+import { Button } from "@openrho/ui/button"
+import { Keybind } from "@openrho/ui/keybind"
+import { Menu } from "@openrho/ui/menu"
+import { MenuScroll } from "@openrho/ui/menu-scroll"
+import { Tooltip } from "@openrho/ui/tooltip"
+import { AttachmentCard } from "@openrho/session-ui/attachment-card"
+import TurningModel, { isModelFile } from "@openrho/session-ui/turning-model"
+import { useMarkdown } from "@openrho/session-ui/context/markdown"
+import { ProgressCircle } from "@openrho/ui/progress-circle"
 import type { Upload } from "../attachments/uploads"
-import { CommentCard, commentCardTarget, quoteTooltip } from "@opencode/session-ui/comment-card"
-import { typeLabel } from "@opencode/session-ui/message-file"
-import { getFilename } from "@opencode/util/path"
-import { Skill } from "@opencode/schema/skill"
+import { CommentCard, commentCardTarget, quoteTooltip } from "@openrho/session-ui/comment-card"
+import { typeLabel } from "@openrho/session-ui/message-file"
+import { getFilename } from "@openrho/util/path"
+import { Skill } from "@openrho/schema/skill"
 import type {
   ComposerAgentPart,
   ComposerAttachment,
@@ -47,6 +47,7 @@ import type {
   ComposerFilePart,
   ComposerOption,
   ComposerPrompt,
+  ComposerSecretPart,
   ComposerSkillPart,
   ComposerSuggestion,
 } from "../types"
@@ -70,8 +71,12 @@ import {
 import { composerHistoryPreviewHeight, composerPopoverActiveID, isComposerPopoverOpen } from "../suggestions/machine"
 import { QuoteCommentEditor } from "./quote-comment"
 import { selectQuoteCommentView, type QuoteCommentController } from "../quote-comment-machine"
-import { OpenRhoPlaceholder, useOpenRhoFrame } from "@/openrho/frame"
-import { OpenRhoAgentPicker } from "@/openrho/agent-picker"
+import { useOpenRhoFrame } from "@/openrho/frame"
+import { GoButton, StopButton } from "@/openrho/box/go-button"
+import { stopBeside } from "@/openrho/box/go-does"
+import { BoxMore } from "@/openrho/box/more"
+import { useT } from "@/openrho/use-t"
+import type { PrivateMarks } from "@/secrets/private-hold"
 import "../attachments/attachments.css"
 import "./editor.css"
 import "@/shell/palette-menu.css"
@@ -109,6 +114,12 @@ export type ComposerEditorProps = {
   borderUnderlay?: boolean
   class?: string
   modelControl?: JSX.Element
+  /** Stands before the model's pills and does not wait for them. */
+  leadControl?: JSX.Element
+  /** The empty box's words, in place of the usual ones. */
+  placeholder?: () => string | undefined
+  /** What the round button does while there is nothing to send. */
+  onTalk?: () => void
   modelControlsVisible?: boolean
   /** The model control sets the variant and speed itself, so their own selects stay out of the composer. */
   modelControlTunes?: boolean
@@ -121,6 +132,9 @@ export type ComposerEditorProps = {
   suggestionBoundary?: () => HTMLElement | undefined
   secrets?: readonly ComposerSecretItem[]
   secretEditor?: JSX.Element
+  /** The microphone, beside Send. */
+  dictation?: JSX.Element
+  onStop?: () => void
   secretLabel?: string
   onAddSecret?: () => void
   onSecretClick?: (secret: ComposerSecretItem) => void
@@ -130,11 +144,16 @@ export type ComposerEditorProps = {
 export function ComposerEditor(props: ComposerEditorProps) {
   const i18n = useI18n()
   const openrho = useOpenRhoFrame()
-  const placeholder = useContext(OpenRhoPlaceholder)
   const markdown = useMarkdown()
   const platform = usePlatform()
   const state = props.controller.state
   const view = props.controller.view
+
+  const stop = () => {
+    props.onStop?.()
+    props.controller.stop()
+  }
+
   const suggestionsID = createUniqueId()
 
   // Command and mention suggestions keep focus in the editor, which points at the active row; history has its own input.
@@ -358,6 +377,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
               uploads={props.controller.uploads()}
               comments={props.controller.comments()}
               files={props.controller.files()}
+              privateMarks={props.controller.privateMarks}
               activeAttachmentID={activeAttachmentID()}
               secrets={props.secrets}
               activeCommentID={state.activeContextID}
@@ -540,7 +560,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
                 classList={{ "font-mono! tracking-[-0.04px]": mode() === "shell" }}
                 style={{ "unicode-bidi": mode() === "normal" ? "plaintext" : undefined, "text-align": "start" }}
               >
-                {(mode() === "normal" ? placeholder() : undefined) ??
+                {(mode() === "normal" ? props.placeholder?.() : undefined) ??
                   view.placeholder?.() ??
                   (mode() === "shell"
                     ? i18n.t("ui.promptInput.placeholder.shell")
@@ -573,6 +593,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
                 onCommands={props.controller.openCommands}
                 onContext={props.controller.openContext}
                 onShell={props.controller.openShell}
+                more={openrho() ? () => <BoxMore onBegin={props.controller.begin} /> : undefined}
               />
             </div>
           </Show>
@@ -591,27 +612,21 @@ export function ComposerEditor(props: ComposerEditorProps) {
             style={buttons()}
           >
             <div ref={controlsContent} class="flex h-full w-max min-w-full items-center gap-0.5">
-              {/* OpenRho picks who the chat talks to (rho on a machine); the build and plan modes stay on their keys. */}
-              <Show
-                when={openrho()}
-                fallback={
-                  <Show when={view.agent} keyed>
-                    {(control) => (
-                      <ComposerEditorConfiguredSelect
-                        fitMenuToOptions
-                        title={i18n.t("ui.promptInput.chooseAgent")}
-                        keybind={["Mod", "."]}
-                        control={control}
-                      />
-                    )}
-                  </Show>
-                }
-              >
-                <OpenRhoAgentPicker />
+              {/* In OpenRho the agent is one of the box's own pills (openrho/box), with the model and its thinking. */}
+              <Show when={!openrho() && view.agent} keyed>
+                {(control) => (
+                  <ComposerEditorConfiguredSelect
+                    fitMenuToOptions
+                    title={i18n.t("ui.promptInput.chooseAgent")}
+                    keybind={["Mod", "."]}
+                    control={control}
+                  />
+                )}
               </Show>
+              {props.leadControl}
               <Show when={props.modelControlsVisible ?? true}>
                 {props.modelControl}
-                <Show when={!props.modelControlTunes && view.variant} keyed>
+                <Show when={!openrho() && !props.modelControlTunes && view.variant} keyed>
                   {(control) => (
                     <Show when={control.options().length > 1}>
                       <ComposerEditorConfiguredSelect
@@ -624,7 +639,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
                     </Show>
                   )}
                 </Show>
-                <Show when={!props.modelControlTunes && view.speed} keyed>
+                <Show when={!openrho() && !props.modelControlTunes && view.speed} keyed>
                   {(control) => (
                     // Hidden at the standard speed, so it adds nothing to the composer until a speed is chosen with
                     // the speed command.
@@ -669,16 +684,45 @@ export function ComposerEditor(props: ComposerEditorProps) {
                   </span>
                 </Button>
               </Show>
-              <ComposerEditorSubmitButton
-                mode={mode()}
-                stopping={view.submit.stopping()}
-                busy={view.submit.busy?.() ?? false}
-                disabled={!props.controller.canSubmit()}
-                sendLabel={i18n.t("ui.promptInput.send")}
-                stopLabel={i18n.t("ui.promptInput.stop")}
-                onSubmit={() => props.controller.submit()}
-                onStop={props.controller.stop}
-              />
+              <Show when={mode() === "normal" && !view.draftOnly}>{props.dictation}</Show>
+              <Show
+                when={openrho() && mode() === "normal"}
+                fallback={
+                  <ComposerEditorSubmitButton
+                    mode={mode()}
+                    stopping={view.submit.stopping()}
+                    busy={view.submit.busy?.() ?? false}
+                    disabled={!props.controller.canSubmit()}
+                    sendLabel={i18n.t("ui.promptInput.send")}
+                    stopLabel={i18n.t("ui.promptInput.stop")}
+                    onSubmit={() => props.controller.submit()}
+                    onStop={stop}
+                  />
+                }
+              >
+                {/* While the chat works the round button sends or talks, so Stop stands beside it. */}
+                <Show
+                  when={stopBeside(
+                    view.submit.stoppable?.() ?? view.submit.stopping(),
+                    !!props.controller.value() || props.controller.dictation.attached() > 0,
+                    !!props.onTalk,
+                  )}
+                >
+                  <StopButton label={i18n.t("ui.promptInput.stop")} onStop={stop} />
+                </Show>
+                <GoButton
+                  working={view.submit.stopping()}
+                  words={!!props.controller.value()}
+                  attached={props.controller.dictation.attached() > 0}
+                  busy={view.submit.busy?.() ?? false}
+                  disabled={!props.controller.canSubmit()}
+                  sendLabel={i18n.t("ui.promptInput.send")}
+                  stopLabel={i18n.t("ui.promptInput.stop")}
+                  onTalk={props.onTalk}
+                  onSend={() => props.controller.submit()}
+                  onStop={stop}
+                />
+              </Show>
             </div>
           </Show>
         </div>
@@ -722,6 +766,8 @@ function renderComposerEditor(editor: HTMLDivElement, prompt: ComposerPrompt) {
         mention.dataset.id = part.id
         mention.dataset.name = part.name
       }
+
+      if (part.type === "secret") mention.dataset.name = part.name
 
       if (part.type === "attachment") {
         mention.dataset.attachmentId = part.attachmentID
@@ -771,6 +817,21 @@ function parseComposerEditor(editor: HTMLDivElement) {
 
     if (original?.type === "session") {
       parts.push({ ...original, content, start: position, end: position + content.length })
+      position += content.length
+
+      return
+    }
+
+    if (element.dataset.mention === "secret") {
+      const secret: ComposerSecretPart = {
+        type: "secret",
+        name: element.dataset.name ?? content,
+        content,
+        start: position,
+        end: position + content.length,
+      }
+
+      parts.push(original?.type === "secret" ? { ...original, ...secret } : secret)
       position += content.length
 
       return
@@ -890,6 +951,8 @@ function ComposerAttachments(props: {
   comments?: ComposerComment[]
   // Files attached without a mention, such as one restored from a prompt another client sent.
   files?: Extract<ComposerComment, { type: "file" }>[]
+  /** The files the person marked private; the box's file menu writes them. */
+  privateMarks?: PrivateMarks
   activeAttachmentID?: string
   secrets?: readonly ComposerSecretItem[]
   activeCommentID?: string
@@ -911,6 +974,8 @@ function ComposerAttachments(props: {
   searchPaths?: (query: string) => Promise<string[]>
 }) {
   const i18n = useI18n()
+  const t = useT()
+  const [menu, setMenu] = createSignal<{ path: string; x: number; y: number }>()
   const percent = (upload: Upload) => (upload.size === 0 ? 100 : Math.floor((upload.loaded / upload.size) * 100))
   // A quote added with its editor open renders its chip in the same update, so the anchors are reactive.
   const [anchors, setAnchors] = createStore<Record<string, HTMLElement | undefined>>({})
@@ -1043,7 +1108,8 @@ function ComposerAttachments(props: {
             {(attachment) => {
               const image = attachment.mime.startsWith("image/")
               // Restored drafts and history carry image ids only, and path attachments carry no bytes; both load when shown.
-              const [url] = createResource(() => image && attachment, props.preview)
+              const model = isModelFile(attachment.filename)
+              const [url] = createResource(() => (image || model) && attachment, props.preview)
               // Read state rather than the resource so loading never suspends; the route boundary would detach the screen and drop editor focus.
               const src = () => (url.state === "ready" ? url() : undefined)
               const missing = () => url.state === "errored" || (url.state === "ready" && !url())
@@ -1065,6 +1131,11 @@ function ComposerAttachments(props: {
                     "shadow-[0_0_0_2px_var(--v2-border-border-focus)]": active(),
                     "opacity-55": dimmed(),
                   }}
+                  onContextMenu={(event) => {
+                    if (attachment.type !== "path" || !props.privateMarks) return
+                    event.preventDefault()
+                    setMenu({ path: attachment.path, x: event.clientX, y: event.clientY })
+                  }}
                 >
                   <Tooltip
                     value={attachment.type === "path" ? attachment.path : attachment.filename}
@@ -1072,52 +1143,81 @@ function ComposerAttachments(props: {
                     contentClass="break-all"
                   >
                     <Show
-                      when={image && !missing()}
+                      when={!(model && src())}
                       fallback={
                         <div
-                          onMouseDown={(event) => {
-                            if (event.altKey) event.preventDefault()
-                          }}
-                          onClick={(event) => {
-                            if (!event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return
-                            event.preventDefault()
-                            props.onAttachmentMention?.(attachment)
-                          }}
+                          class="flex rounded-[6px] bg-v2-background-bg-layer-01"
+                          onClick={(event) => tile && props.onAttachmentClick?.(attachment, tile)}
                         >
-                          <AttachmentCard title={attachment.filename} active={active()}>
-                            {typeLabel(attachment.filename, attachment.mime, i18n.t("ui.common.file"))}
-                          </AttachmentCard>
+                          <TurningModel
+                            class="h-[78px] w-[104px]"
+                            label={attachment.filename}
+                            load={(signal) => fetch(src()!, { signal }).then((response) => response.arrayBuffer())}
+                          />
                         </div>
                       }
                     >
-                      <Show when={src()} fallback={<div class="w-[78px] h-[52px]" />}>
-                        {(value) => (
-                          <img
-                            src={value()}
-                            alt={attachment.filename}
-                            class="w-[78px] h-[52px] rounded-[6px] object-cover"
+                      <Show
+                        when={image && !missing()}
+                        fallback={
+                          <div
                             onMouseDown={(event) => {
                               if (event.altKey) event.preventDefault()
                             }}
                             onClick={(event) => {
-                              if (event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
-                                event.preventDefault()
-                                props.onAttachmentMention?.(attachment)
-
-                                return
-                              }
-
-                              props.onAttachmentClick?.(attachment, event.currentTarget)
+                              if (!event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return
+                              event.preventDefault()
+                              props.onAttachmentMention?.(attachment)
                             }}
-                          />
-                        )}
+                          >
+                            <AttachmentCard
+                              title={attachment.filename}
+                              active={active()}
+                              clickable={attachment.type === "path"}
+                              onClick={() =>
+                                attachment.type === "path" && tile && props.onAttachmentClick?.(attachment, tile)
+                              }
+                            >
+                              {typeLabel(
+                                attachment.filename,
+                                attachment.mime,
+                                i18n.t(
+                                  attachment.mime === "application/x-directory" ? "ui.common.folder" : "ui.common.file",
+                                ),
+                              )}
+                            </AttachmentCard>
+                          </div>
+                        }
+                      >
+                        <Show when={src()} fallback={<div class="w-[78px] h-[52px]" />}>
+                          {(value) => (
+                            <img
+                              src={value()}
+                              alt={attachment.filename}
+                              class="w-[78px] h-[52px] rounded-[6px] object-cover"
+                              onMouseDown={(event) => {
+                                if (event.altKey) event.preventDefault()
+                              }}
+                              onClick={(event) => {
+                                if (event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
+                                  event.preventDefault()
+                                  props.onAttachmentMention?.(attachment)
+
+                                  return
+                                }
+
+                                props.onAttachmentClick?.(attachment, event.currentTarget)
+                              }}
+                            />
+                          )}
+                        </Show>
+                        <div
+                          class="absolute inset-0 rounded-[6px] pointer-events-none"
+                          classList={{
+                            "shadow-[inset_0_0_0_0.5px_var(--v2-border-border-base)]": !active(),
+                          }}
+                        />
                       </Show>
-                      <div
-                        class="absolute inset-0 rounded-[6px] pointer-events-none"
-                        classList={{
-                          "shadow-[inset_0_0_0_0.5px_var(--v2-border-border-base)]": !active(),
-                        }}
-                      />
                     </Show>
                   </Tooltip>
                   <button
@@ -1163,6 +1263,45 @@ function ComposerAttachments(props: {
           data-slot="composer-attachments-fade-right"
           class="pointer-events-none absolute inset-y-0 end-0 z-10 w-6 bg-[linear-gradient(to_left,var(--v2-background-bg-base),transparent)] rtl:bg-[linear-gradient(to_right,var(--v2-background-bg-base),transparent)]"
         />
+        <Show when={props.privateMarks}>
+          {(marks) => (
+            <Menu
+              modal={false}
+              placement="bottom-start"
+              gutter={2}
+              open={!!menu()}
+              onOpenChange={(open) => {
+                if (!open) setMenu(undefined)
+              }}
+            >
+              {/* Portaled so a transformed ancestor never offsets the fixed trigger. */}
+              <Portal>
+                <Menu.Trigger
+                  as="span"
+                  aria-hidden="true"
+                  disabled
+                  class="pointer-events-none fixed size-px"
+                  style={{ left: `${menu()?.x ?? 0}px`, top: `${menu()?.y ?? 0}px` }}
+                />
+              </Portal>
+              <Menu.Portal>
+                <Menu.Content onCloseAutoFocus={(event) => event.preventDefault()}>
+                  <Menu.Item
+                    onSelect={() => {
+                      const target = menu()
+
+                      if (!target) return
+                      marks().set(target.path, !marks().has(target.path))
+                      setMenu(undefined)
+                    }}
+                  >
+                    {t(menu() && marks().has(menu()!.path) ? "openrho.private.mark.off" : "openrho.private.mark.on")}
+                  </Menu.Item>
+                </Menu.Content>
+              </Menu.Portal>
+            </Menu>
+          )}
+        </Show>
         <Show when={editing()} keyed>
           {(current) => (
             <Show when={anchors[current.key]}>
@@ -1217,6 +1356,8 @@ function ComposerEditorAddMenu(props: {
   onCommands: () => void
   onContext: () => void
   onShell: () => void
+  /** What OpenRho adds at the end. */
+  more?: () => JSX.Element
 }) {
   const focus = pointerFocusReturn()
 
@@ -1264,6 +1405,7 @@ function ComposerEditorAddMenu(props: {
             <Menu.Item onSelect={props.onShell} shortcut="!">
               {props.shellLabel}
             </Menu.Item>
+            {props.more?.()}
           </Menu.Content>
         </Menu.Portal>
       </Menu>

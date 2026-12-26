@@ -1,5 +1,5 @@
-import { DialogBody, DialogTitle } from "@opencode/ui/dialog"
-import { SearchHighlight, SearchList } from "@opencode/ui/search-list"
+import { DialogBody, DialogTitle } from "@openrho/ui/dialog"
+import { SearchHighlight, SearchList } from "@openrho/ui/search-list"
 import { createMemo, createSignal, Show } from "solid-js"
 import { matchesModelSearch } from "@/providers/models/search"
 import { useLanguage } from "@/runtime/i18n/language"

@@ -1,15 +1,17 @@
 import { Show, createEffect, createMemo, onCleanup, untrack } from "solid-js"
-import { Button } from "@opencode/ui/button"
-import { useDialog } from "@opencode/ui/context/dialog"
-import { Dialog, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
-import { getFilename } from "@opencode/util/path"
+import { Button } from "@openrho/ui/button"
+import { useDialog } from "@openrho/ui/context/dialog"
+import { Dialog, DialogFooter, DialogHeader, DialogTitleGroup } from "@openrho/ui/dialog"
+import { getFilename } from "@openrho/util/path"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { usePluginServers } from "@/runtime/plugin/servers"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { useGlobal } from "@/runtime/server/runtime"
 import { showToast } from "@/shell/notifications/toast"
+import { useCommand } from "@/shell/commands/command"
 import { useTabs } from "@/shell/tabs/tabs"
+import { ring, STARTING } from "@/voice/dial"
 import {
   INITIAL_DEEP_LINK_STATE,
   transitionDeepLinks,
@@ -21,7 +23,7 @@ import {
 import { promptPreview } from "./prompt-preview"
 import { findSession } from "./session"
 
-/** Opens the `opencode://` links the desktop app receives, for as long as the shell lives. */
+/** Opens the `openrho://` links the desktop app receives, for as long as the shell lives. */
 export function useDeepLinks() {
   const platform = usePlatform()
   const servers = useServers()
@@ -29,6 +31,7 @@ export function useDeepLinks() {
   const tabs = useTabs()
   const dialog = useDialog()
   const language = useLanguage()
+  const command = useCommand()
   const pluginServers = usePluginServers()
 
   const own = createMemo(() => servers.list.find(ServerConnection.builtin))
@@ -85,11 +88,27 @@ export function useDeepLinks() {
 
   const openLink = async (own: ServerConnection.Key, link: DeepLink, signal: AbortSignal) => {
     if (link.type === "session") return openSession(own, link.sessionID, signal)
+    if (link.type === "call")
+      return ring(
+        () => command.trigger("tab.new"),
+        () => showToast({ title: language.t("openrho.talk.noBrain") }),
+        STARTING,
+      )
     const ctx = untrack(() => global.serverCtx(own))
 
     if (!ctx) return
+
+    if (link.type === "new-session" && link.directory === undefined) {
+      const directory =
+        (ctx.projects.last() ?? ctx.projects.used()[0])?.worktree ?? ctx.data.location.default().directory
+
+      if (directory) await tabs.newDraft({ server: own, directory }, link.prompt)
+
+      return
+    }
+
     // A project that can't be added shows the server's error (`projects.add`); one that can opens in a new session.
-    const project = await ctx.projects.add(link.directory)
+    const project = await ctx.projects.add(link.directory!)
 
     if (!project) return
 
@@ -170,23 +189,31 @@ function DialogOpenDeepLink(props: { link: FolderDeepLink; onOpen: () => void })
     dialog.close()
   }
 
+  const folder = () => props.link.directory
+
   return (
     <Dialog fit>
       <DialogHeader>
         <DialogTitleGroup
-          title={language.t("deepLink.open.title", { name: getFilename(props.link.directory) })}
+          title={
+            folder()
+              ? language.t("deepLink.open.title", { name: getFilename(folder()) })
+              : language.t("openrho.remix.title")
+          }
           description={
             <div class="flex flex-col gap-2">
-              <div>{language.t("deepLink.open.description")}</div>
-              <div class="flex flex-col gap-1">
-                <span class="text-11-regular text-v2-text-text-faint">{language.t("deepLink.open.folder")}</span>
-                <code
-                  dir="ltr"
-                  class="block w-fit max-w-full rounded-[4px] bg-[color-mix(in_oklch,var(--v2-text-text-base)_8%,transparent)] px-1 py-0.5 font-mono text-xs font-medium leading-4 text-v2-text-text-base break-all"
-                >
-                  {props.link.directory}
-                </code>
-              </div>
+              <div>{language.t(folder() ? "deepLink.open.description" : "openrho.remix.text")}</div>
+              <Show when={folder()}>
+                <div class="flex flex-col gap-1">
+                  <span class="text-11-regular text-v2-text-text-faint">{language.t("deepLink.open.folder")}</span>
+                  <code
+                    dir="ltr"
+                    class="block w-fit max-w-full rounded-[4px] bg-[color-mix(in_oklch,var(--v2-text-text-base)_8%,transparent)] px-1 py-0.5 font-mono text-xs font-medium leading-4 text-v2-text-text-base break-all"
+                  >
+                    {folder()}
+                  </code>
+                </div>
+              </Show>
               <Show when={prompt()}>
                 {(text) => (
                   <div class="flex flex-col gap-1">
@@ -200,7 +227,7 @@ function DialogOpenDeepLink(props: { link: FolderDeepLink; onOpen: () => void })
                   </div>
                 )}
               </Show>
-              <div>{language.t("deepLink.open.warning")}</div>
+              <div>{language.t(folder() ? "deepLink.open.warning" : "openrho.remix.note")}</div>
             </div>
           }
         />
@@ -211,7 +238,7 @@ function DialogOpenDeepLink(props: { link: FolderDeepLink; onOpen: () => void })
           {language.t("common.cancel")}
         </Button>
         <Button type="button" variant="contrast" onClick={accept}>
-          {language.t("deepLink.open.button")}
+          {language.t(folder() ? "deepLink.open.button" : "openrho.remix.open")}
         </Button>
       </DialogFooter>
     </Dialog>

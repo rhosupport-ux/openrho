@@ -10,17 +10,18 @@ import {
   Switch,
   type JSX,
 } from "solid-js"
-import { ActivityRing } from "@opencode/ui/activity-ring"
+import { ActivityRing } from "@openrho/ui/activity-ring"
 import { createResizeObserver } from "@solid-primitives/resize-observer"
-import { Button } from "@opencode/ui/button"
-import { Icon } from "@opencode/ui/icon"
-import { IconButton } from "@opencode/ui/icon-button"
-import { Keybind } from "@opencode/ui/keybind"
-import { Loader } from "@opencode/ui/loader"
-import { Menu } from "@opencode/ui/menu"
-import { TextInput } from "@opencode/ui/text-input"
+import { Button } from "@openrho/ui/button"
+import { Icon } from "@openrho/ui/icon"
+import { IconButton } from "@openrho/ui/icon-button"
+import { Keybind } from "@openrho/ui/keybind"
+import { Loader } from "@openrho/ui/loader"
+import { Menu } from "@openrho/ui/menu"
+import { TextInput } from "@openrho/ui/text-input"
 import { useLanguage } from "@/runtime/i18n/language"
 import type { ServerConnection } from "@/runtime/server/registry"
+import { reach } from "@/runtime/server/reach"
 import { useGlobal } from "@/runtime/server/runtime"
 import { useCommand } from "@/shell/commands/command"
 import { SessionTabAvatarView } from "@/shell/layout/session-tab-avatar"
@@ -832,7 +833,8 @@ function ProjectMenuItems(props: { server: ServerConnection.Key; projectID: stri
 
   return (
     <>
-      <Show when={props.actions.onEditProject}>
+      {/* A computer opened through the account's door keeps no project settings to edit here. */}
+      <Show when={reach(props.server).settings ? props.actions.onEditProject : undefined}>
         {(edit) => (
           <Menu.Item onSelect={() => edit()(props.server, props.projectID)}>
             {language.t("dialog.project.edit.title")}
@@ -842,7 +844,7 @@ function ProjectMenuItems(props: { server: ServerConnection.Key; projectID: stri
       <Show when={props.actions.onCloseProject}>
         {(close) => (
           <>
-            <Show when={props.actions.onEditProject}>
+            <Show when={props.actions.onEditProject && reach(props.server).settings}>
               <Menu.Separator />
             </Show>
             <Menu.Item onSelect={() => close()(props.server, props.projectID)}>{language.t("common.close")}</Menu.Item>

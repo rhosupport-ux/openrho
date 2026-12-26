@@ -20,17 +20,12 @@ export function serviceVersion(input: {
   return input.version
 }
 
-// Retrying on timeout can also replace a server stuck in a migration longer than 120 s, which is accepted.
-export function shouldRetryEnsure(version: string | undefined, message: string) {
-  if (version !== undefined) return false
-
-  return (
-    message === "Background service failed to start" ||
-    message === "Timed out waiting for the background service to start"
-  )
+/** Every failed start is tried once more, except a service of another protocol, which a second try meets again. */
+export function shouldRetryEnsure(message: string) {
+  return !message.startsWith("Background service uses an incompatible health protocol")
 }
 
-export function stageName(version: string, arch = process.arch) {
+export function stageName(version: string, arch: string = process.arch) {
   return `${version}-${arch}`.replace(/[^a-zA-Z0-9._-]/g, "-")
 }
 

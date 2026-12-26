@@ -217,6 +217,7 @@ export const dict = {
   "ui.tool.shell.timeout": "ពាក្យបញ្ជាអស់ពេល",
   "ui.tool.shell.cancelled": "ពាក្យបញ្ជាត្រូវបានបោះបង់",
   "ui.message.thought": "គំនិត",
+  "ui.message.thoughtFor": "គំនិត · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "បានប្ដូរទៅ {{model}}",
   "ui.sessionTurn.retry.attemptLabel": "ការព្យាយាម {{attempt}}",
   "ui.sessionTurn.retry.attemptRetrying": "ព្យាយាម {{attempt}} - {{line}}",

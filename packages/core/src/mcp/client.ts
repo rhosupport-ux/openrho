@@ -47,10 +47,11 @@ import {
   Semaphore,
   Stream,
 } from "effect"
-import { ConfigMCP } from "@opencode/schema/config/mcp"
-import { Mcp } from "@opencode/schema/mcp"
-import type { Session } from "@opencode/schema/session"
-import { isRecord } from "@opencode/util/record"
+import { ConfigMCP } from "@openrho/schema/config/mcp"
+import { Mcp } from "@openrho/schema/mcp"
+import type { Session } from "@openrho/schema/session"
+import { AT_THE_COMPUTER } from "@openrho/schema/rho-asked"
+import { isRecord } from "@openrho/util/record"
 import { codecFor } from "../tool/runtime.js"
 import { McpStdio } from "./stdio.js"
 import { McpTarget } from "./target.js"
@@ -81,7 +82,7 @@ const DEFAULT_EXECUTION_TIMEOUT = 12 * 60 * 60 * 1_000 // 12 hours
 const ATTACHED_EXECUTION_TIMEOUT = 10 * 60 * 1_000 // 10 minutes
 const TERMINATE_TIMEOUT = 1_000
 /** How long a server has to answer the version probe before it is taken for a legacy one. */
-export const ProbeTimeout = Context.Reference<number>("@opencode/McpClient/ProbeTimeout", {
+export const ProbeTimeout = Context.Reference<number>("@openrho/McpClient/ProbeTimeout", {
   defaultValue: () => 5_000,
 })
 // SEP-2243 HeaderMismatch; the SDK does not export the constant.
@@ -294,6 +295,8 @@ export interface Connection {
       readonly name: string
       readonly args?: Record<string, unknown>
       readonly sessionID?: Session.ID
+      /** The prompt behind this call was typed at the computer (rho/asked). */
+      readonly atTheComputer?: boolean
     } & PerRequest,
   ) => Effect.Effect<CallToolResult, Error>
   /** MCP Events, when the connection declared them and negotiated 2026-07-28 with a server that offers them. Experimental; see `Events`. */
@@ -364,8 +367,11 @@ export interface ConnectOptions {
   readonly authProvider?: AuthProvider
   readonly elicitation?: ElicitationHandler
   readonly clientInfo?: Implementation
-  /** False declares no roots and leaves `roots/list` unanswered, for a connection no one directory owns. */
-  readonly roots?: boolean
+  /**
+   * False declares no roots and leaves `roots/list` unanswered, for a connection no one directory owns. A function is
+   * asked for the directory each time, and hears that way that the server wants to know.
+   */
+  readonly roots?: boolean | (() => string | undefined)
   /** Experimental: declares MCP Events, a beta extension, and exposes `Connection.events` for a 2026-07-28 server that offers them. */
   readonly events?: boolean
   /** Experimental: declares MCP Skills, a beta extension, and exposes `Connection.skills` for a server that offers them. */
@@ -446,7 +452,7 @@ export const connect = Effect.fnUntraced(function* (options: ConnectOptions) {
       capabilities: {
         ...(elicitation ? { elicitation: { form: {}, url: {} } } : {}),
         // Legacy era only: roots are deprecated as of 2026-07-28 and modern servers cannot request them.
-        // Some legacy servers refuse to run without one (https://github.com/anomalyco/opencode/issues/2308).
+        // Some legacy servers refuse to run without one (https://github.com/rhobear75/rho/issues/2308).
         ...(options.roots === false ? {} : { roots: {} }),
         ...(options.events || options.skills || options.apps
           ? {
@@ -475,7 +481,10 @@ export const connect = Effect.fnUntraced(function* (options: ConnectOptions) {
       runFork(Effect.logWarning("mcp transport error", { server, error: lastError }))
     }
     if (options.roots !== false)
-      client.setRequestHandler("roots/list", () => ({ roots: [{ uri: pathToFileURL(options.directory).href }] }))
+      client.setRequestHandler("roots/list", () => {
+        const directory = typeof options.roots === "function" ? options.roots() : options.directory
+        return { roots: directory === undefined ? [] : [{ uri: pathToFileURL(directory).href }] }
+      })
     if (options.events) {
       const opened = (meta: typeof Subscription.Type) => streams.get(String(meta[SUBSCRIPTION_ID]))
       const deliver = (meta: typeof Subscription.Type, message: EventMessage) => {
@@ -580,17 +589,15 @@ export const connect = Effect.fnUntraced(function* (options: ConnectOptions) {
           args: target.args,
           cwd: McpStdio.resolveCwd(options.directory, target.config.cwd),
           environment: {
-            ...(command === "opencode" ? { BUN_BE_BUN: "1" } : {}),
+            ...(command === "openrho" ? { BUN_BE_BUN: "1" } : {}),
             ...target.config.environment,
           },
         }).pipe(Effect.flatMap((transport) => initialize(transport, protocol)))
       // Some legacy servers exit on the auto probe's unknown request (Python SDK 1.3 does), so respawn for initialize.
-      // A shared connection (no roots) can't be legacy, so the pool opens its own private one instead.
       return yield* spawn(protocol).pipe(
         Effect.catchIf(
           (error) =>
             protocol === "auto" &&
-            options.roots !== false &&
             error instanceof SdkError &&
             (error.code === SdkErrorCode.ConnectionClosed || error.code === SdkErrorCode.EraNegotiationFailed),
           () => spawn("legacy"),
@@ -975,7 +982,14 @@ export const connect = Effect.fnUntraced(function* (options: ConnectOptions) {
               {
                 name: input.name,
                 arguments: input.args ?? {},
-                ...(input.sessionID === undefined ? {} : { _meta: { "ai.opencode/sessionID": input.sessionID } }),
+                ...(input.sessionID === undefined
+                  ? {}
+                  : {
+                      _meta: {
+                        "ai.openrho/sessionID": input.sessionID,
+                        ...(input.atTheComputer ? AT_THE_COMPUTER : {}),
+                      },
+                    }),
               },
               {
                 signal: claim(signal, input),

@@ -3,7 +3,9 @@ export * as DesktopStorage from "./index"
 import { app, BrowserWindow } from "electron"
 import { Context, Effect, Layer, Path } from "effect"
 import { marks } from "../lifecycle/marks"
+import { carryState, dropEarlierSettings } from "./carry"
 import { openDatabase } from "./database"
+import { SETTINGS_STORE, STATE_PREFIX } from "./keys"
 import { setStorageSnapshotProvider } from "./snapshot"
 import { createDraftStore } from "./drafts"
 import { importLegacyStores } from "./legacy"
@@ -12,7 +14,7 @@ import { readEnableState } from "../plugin/enable-state"
 
 export type Interface = ReturnType<typeof make>
 
-export class Service extends Context.Service<Service, Interface>()("opencode/desktop/DesktopStorage") {}
+export class Service extends Context.Service<Service, Interface>()("openrho/desktop/DesktopStorage") {}
 
 export const layer = Layer.effect(
   Service,
@@ -36,6 +38,9 @@ export const layer = Layer.effect(
       ),
       Effect.catch((error) => Effect.logWarning("failed to import legacy store files", { error })),
     )
+
+    if (carryState(storage.db, STATE_PREFIX)) dropEarlierSettings(path.join(userData, SETTINGS_STORE), STATE_PREFIX)
+
     const wire = (_event: Electron.Event | undefined, win: BrowserWindow) => win.on("session-end", storage.flush)
     app.on("before-quit", storage.flush)
     app.on("browser-window-created", wire)

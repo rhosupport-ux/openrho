@@ -1,7 +1,7 @@
 import { describe, expect } from "bun:test"
-import { Permission } from "@opencode/core/permission"
-import { Session } from "@opencode/core/session"
-import { McpTool } from "@opencode/core/tool/mcp"
+import { Permission } from "@openrho/core/permission"
+import { Session } from "@openrho/core/session"
+import { McpTool } from "@openrho/core/tool/mcp"
 import { Effect, Layer } from "effect"
 import { testEffect } from "../lib/effect"
 import { permissionLayer } from "../lib/permission"
@@ -154,7 +154,9 @@ describe("MCP Apps", () => {
       yield* appCall("refresh")
       expect(asked.at(-1)).toMatchObject({
         action: "charts_refresh",
-        metadata: { input: { range: "week" }, app: true },
+        // The question says that a panel asks and whose, and "Just go" does not answer for it.
+        metadata: { input: { range: "week" }, app: true, connector: { server: "charts", tool: "refresh" } },
+        later: true,
         sessionID: SESSION,
       })
 
@@ -191,13 +193,20 @@ describe("MCP Apps", () => {
       })
       expect(asked).toEqual([])
       yield* read("docs://readme")
-      expect(asked).toMatchObject([{ action: "opencode_read_mcp_resource", resources: ["charts:docs://readme"] }])
+      expect(asked).toMatchObject([
+        {
+          action: "openrho_read_mcp_resource",
+          resources: ["charts:docs://readme"],
+          metadata: { app: true },
+          later: true,
+        },
+      ])
     }),
   )
 
   it.live("leave tools and calls as they were while the flag is off", () =>
     Effect.gen(function* () {
-      const { place, initialized, call } = yield* setup("mcp_skills")
+      const { place, initialized, call } = yield* setup("mcp_skills,-mcp_apps")
       expect(JSON.stringify(initialized)).not.toContain("io.modelcontextprotocol/ui")
       expect((yield* place.tools.snapshot()).definitions.map((tool) => tool.name)).toContain("charts_refresh")
       expect((yield* call("charts_chart")).metadata).toBeUndefined()

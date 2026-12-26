@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "@openrho/voice-kit",
+  "version": "2.5.1",
+  "type": "module",
+  "license": "MIT",
+  "private": true,
+  "description": "Kyutai Pocket TTS on this computer, plus the streamed RHOBEAR voice, the person's own speech provider, and dictation.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./engine-child": "./src/engine-child.ts",
+    "./dictation-child": "./src/dictation-child.ts",
+    "./turn-child": "./src/turn-child.ts",
+    "./kws-child": "./src/kws-child.ts"
+  },
+  "scripts": {
+    "test": "bun test --timeout 30000",
+    "typecheck": "bun check --no-script",
+    "typecheck:tsc": "tsc --noEmit"
+  },
+  "dependencies": {
+    "sherpa-onnx-node": "2.0.4",
+    "ws": "8.21.0"
+  },
+  "devDependencies": {
+    "@tsconfig/bun": "catalog:",
+    "@types/bun": "catalog:",
+    "@types/ws": "8.18.1",
+    "@typescript/native": "catalog:"
+  }
+}

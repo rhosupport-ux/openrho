@@ -1,6 +1,6 @@
-import type { AgentListOutput, ModelListOutput, ProviderListOutput } from "@opencode/client/promise"
+import type { AgentListOutput, ModelListOutput, ProviderListOutput } from "@openrho/client/promise"
 import type { Agent, Project, Provider, ProviderListResponse } from "@/runtime/server/types"
-import type { Project as CurrentProject } from "@opencode/client/promise"
+import type { Project as CurrentProject } from "@openrho/client/promise"
 import { unwrap } from "solid-js/store"
 
 export { pathKey as directoryKey, type PathKey as DirectoryKey } from "@/workspaces/path-key"
@@ -72,6 +72,7 @@ export function normalizeProviderList(
 
     if (!provider || model.status === "deprecated") continue
     const cost = model.cost.find((item) => item.tier === undefined) ?? model.cost[0]
+    const tiers = model.cost.flatMap((item) => (item.tier ? [{ ...item, tier: item.tier }] : []))
     provider.models[model.id] = {
       id: model.id,
       providerID: model.providerID,
@@ -113,6 +114,7 @@ export function normalizeProviderList(
           read: cost?.cache.read ?? 0,
           write: cost?.cache.write ?? 0,
         },
+        ...(tiers.length ? { tiers } : {}),
       },
       limit: model.limit,
       status: model.status,
@@ -120,6 +122,8 @@ export function normalizeProviderList(
       headers: model.headers ?? {},
       release_date: model.time.released === 0 ? "" : new Date(model.time.released).toISOString().slice(0, 10),
       variants: Object.fromEntries(model.variants.map((variant) => [variant.id, variant.settings ?? {}])),
+      defaultVariant: model.defaultVariant,
+      thoughts: model.thoughts,
       speed: model.experimental?.speed,
       promotion: model.experimental?.promotion,
     }

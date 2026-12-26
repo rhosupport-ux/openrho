@@ -1,6 +1,6 @@
 //! Scroll commands, history loading, and the jump-to-latest hint.
 
-use opencode_local::cli_config::{Grouping, Info, SubmitScroll, Verbosity};
+use openrho_local::cli_config::{Grouping, Info, SubmitScroll, Verbosity};
 use opentui::input::MouseEventKind;
 
 use super::grouping::DEFAULT_VERBOSITY;
@@ -200,8 +200,8 @@ impl Inner {
     /// it asks for, also at an edge: `session.first`'s jump ends, the window reveals rows or follows, the hint and the
     /// tab's anchor follow, and the plugins told about the transcript hear of the move. `Edge::Bottom` is the tail, as
     /// "Jump to latest" goes.
-    fn plugin_scroll(&self, verb: &opencode_plugin::abi::v2::Scroll) {
-        use opencode_plugin::abi::v2::{Edge, Scroll};
+    fn plugin_scroll(&self, verb: &openrho_plugin::abi::v2::Scroll) {
+        use openrho_plugin::abi::v2::{Edge, Scroll};
         let Some(tui) = self.tui.upgrade() else { return };
         self.transcript.clear_resize_pin();
         let scroll = self.transcript.scroll();
@@ -221,7 +221,7 @@ impl Inner {
             }
             Scroll::Edge { edge: Edge::Bottom } => {
                 self.to_bottom(&tui);
-                opencode_plugin::behave::transcript_moved(&tui.app);
+                openrho_plugin::behave::transcript_moved(&tui.app);
                 return;
             }
             _ => return,
@@ -233,7 +233,7 @@ impl Inner {
             self.transcript.follow(&tui, !up);
         }
         self.update_away();
-        opencode_plugin::behave::transcript_moved(&tui.app);
+        openrho_plugin::behave::transcript_moved(&tui.app);
     }
 
     /// "Jump to latest" and the scrollbar in the theme.
@@ -254,7 +254,7 @@ impl Inner {
         let padding = u16::from(scrollbar);
         scroll.content_view().padding_edge(Edge::Right, padding);
         scroll.wrapper_view().padding_edge(Edge::Right, padding);
-        opencode_ui::scroll::apply(scroll, crate::dialogs::scroll_config(info));
+        openrho_ui::scroll::apply(scroll, crate::dialogs::scroll_config(info));
     }
 
     /// Register scroll commands with their focus and mode restrictions.
@@ -301,7 +301,7 @@ impl Inner {
             ),
             command(
                 "session.verbosity.cycle",
-                &format!("Verbosity: {}", opencode_ui::locale::titlecase(verbosity.as_str())),
+                &format!("Verbosity: {}", openrho_ui::locale::titlecase(verbosity.as_str())),
                 |_, tui| {
                     let current =
                         tui.settings.info().session.and_then(|session| session.verbosity).unwrap_or(DEFAULT_VERBOSITY);
@@ -508,7 +508,7 @@ impl Inner {
     }
 
     /// Mounts the rows below the window, or past the loaded ones reads the next newer page while the window stops short
-    /// of the tail and holds fewer than [`opencode_store::MAX_MESSAGES`]. `then` runs once what came is laid out, with
+    /// of the tail and holds fewer than [`openrho_store::MAX_MESSAGES`]. `then` runs once what came is laid out, with
     /// whether anything did (a page that fails or does not publish does not). Returns false when nothing is below.
     pub(super) fn below(&self, tui: &Tui, then: impl FnOnce(&Inner, &Tui, bool) + 'static) -> bool {
         let laid = bind!(self.this, |inner, tui: &Tui, more: bool| {
@@ -526,7 +526,7 @@ impl Inner {
             return true;
         }
         let room = self.transcript.session().is_some_and(|session| {
-            tui.data.read(|state| state.messages(&session).len() < opencode_store::MAX_MESSAGES)
+            tui.data.read(|state| state.messages(&session).len() < openrho_store::MAX_MESSAGES)
         });
         room && self.transcript.load_newer(tui, laid)
     }
@@ -543,7 +543,7 @@ impl Inner {
         if let Some(session) = self.transcript.session() {
             tui.app.spawn(
                 tui.data.message_latest(&session),
-                bind!(self.this, |inner, _, result: Result<(), opencode_store::Error>| {
+                bind!(self.this, |inner, _, result: Result<(), openrho_store::Error>| {
                     if let (Err(error), Some(tui)) = (result, inner.tui.upgrade()) {
                         tui.toasts.error(error.tui_message());
                     }

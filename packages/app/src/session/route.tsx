@@ -3,9 +3,9 @@ import { Title } from "@solidjs/meta"
 import { useParams } from "@solidjs/router"
 import { createStore } from "solid-js/store"
 import { makeEventListener } from "@solid-primitives/event-listener"
-import { DataProvider } from "@opencode/session-ui/context"
-import { SessionUserMessage } from "@opencode/session-ui/message"
-import { TextShimmer } from "@opencode/ui/text-shimmer"
+import { DataProvider } from "@openrho/session-ui/context"
+import { SessionUserMessage } from "@openrho/session-ui/message"
+import { TextShimmer } from "@openrho/ui/text-shimmer"
 import { CommentsProvider } from "@/composer/comments"
 import { readPromptPresentation } from "@/composer/comment-note"
 import { FileProvider } from "@/workspaces/files/model"
@@ -146,6 +146,12 @@ function PreparingSession(props: { sessionID: string; pending: PendingSession })
   const providers = useProviders(() => props.pending.draft.directory)
   const settings = useSettings()
 
+  const first = () => {
+    const { message, selection } = props.pending
+
+    return message && selection && { message, selection }
+  }
+
   return (
     <SessionStatePanel>
       <DataProvider
@@ -160,19 +166,23 @@ function PreparingSession(props: { sessionID: string; pending: PendingSession })
       >
         <div data-component="session-preparing" class="min-h-0 flex-1 overflow-y-auto">
           <SessionIdentityHeader sessionID={props.sessionID} />
-          <div class="mx-auto w-full min-w-0 px-4 pb-5 md:max-w-session md:px-6">
-            <SessionUserMessage
-              sessionID={props.sessionID}
-              message={props.pending.message}
-              fold={settings.general.foldUserMessages()}
-              comments={readPromptPresentation(props.pending.message.metadata)?.comments}
-              historicalAgent={props.pending.selection.agent}
-              historicalModel={{
-                id: props.pending.selection.model.modelID,
-                providerID: props.pending.selection.model.providerID,
-                variant: props.pending.selection.variant,
-              }}
-            />
+          <div class="mx-auto w-full min-w-0 px-session pb-5 md:max-w-session">
+            <Show when={first()}>
+              {(first) => (
+                <SessionUserMessage
+                  sessionID={props.sessionID}
+                  message={first().message}
+                  fold={settings.general.foldUserMessages()}
+                  comments={readPromptPresentation(first().message.metadata)?.comments}
+                  historicalAgent={first().selection.agent}
+                  historicalModel={{
+                    id: first().selection.model.modelID,
+                    providerID: first().selection.model.providerID,
+                    variant: first().selection.variant,
+                  }}
+                />
+              )}
+            </Show>
             <div
               role="status"
               class="mt-3 flex min-h-6 items-center text-[13px] font-medium leading-[var(--line-height-compact)] text-v2-text-text-muted"

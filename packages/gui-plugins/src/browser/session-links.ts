@@ -1,5 +1,5 @@
-import type { SessionMessageAssistantTool, SessionMessageInfo } from "@opencode/client/promise"
-import type { IconName } from "@opencode/plugin/gui"
+import type { SessionMessageAssistantTool, SessionMessageInfo } from "@openrho/client/promise"
+import type { IconName } from "@openrho/plugin/gui"
 import { Predicate, Schema } from "effect"
 import { artifactAddress, artifactLink } from "./artifact-link"
 import { bare, MAX_URL_LENGTH, pageKey } from "./history/page"
@@ -209,10 +209,6 @@ export function classifySessionLink(raw: string, options: SessionLinkOptions = {
   if (!key) return undefined
   const host = parsed.hostname.toLowerCase()
   const detail = bare(normalized)
-
-  const consoleMatch = matchConsole(parsed, host, normalized, key, detail)
-
-  if (consoleMatch) return consoleMatch
 
   const githubMatch = matchGitHub(parsed, host, normalized, key, detail)
 
@@ -488,21 +484,6 @@ function extractToolLinks(tool: SessionMessageAssistantTool): Array<{ url: strin
   const inputUrl = tool.state.input.url
 
   return Predicate.isString(inputUrl) ? [{ url: inputUrl }] : []
-}
-
-function matchConsole(parsed: URL, host: string, url: string, key: string, detail: string): ClassifiedLink | undefined {
-  const segments = parsed.pathname.split("/").filter(Boolean)
-
-  if ((host !== "opncd.ai" && !host.endsWith(".opncd.ai")) || segments.length === 0) return undefined
-
-  return {
-    url,
-    key,
-    kind: "console",
-    title: "Artifact",
-    detail,
-    fallbackIcon: "file-document",
-  }
 }
 
 function matchGitHub(parsed: URL, host: string, url: string, key: string, detail: string): ClassifiedLink | undefined {

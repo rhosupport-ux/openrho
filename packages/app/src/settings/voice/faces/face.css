@@ -1,0 +1,9 @@
+.or-voice-face {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+}
+.or-voice-chip:has(.or-voice-face) {
+  padding-left: 4px;
+}

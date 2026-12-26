@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test"
-import { timelineCategories } from "@opencode/session-ui/timeline/detail"
 import {
   accountMeter,
   agentName,
@@ -10,8 +9,6 @@ import {
   OPENRHO_TIMELINE,
   outOfCredit,
   thisComputer,
-  toolCard,
-  toolView,
 } from "./model"
 
 describe("agentName", () => {
@@ -37,52 +34,8 @@ describe("chatState", () => {
   })
 })
 
-describe("toolCard", () => {
-  test("OpenCode's tools read as the mockup's cards", () => {
-    expect(toolCard({ name: "websearch", input: { query: "bakery sites" }, status: "completed" })).toEqual({
-      icon: "search",
-      title: { key: "openrho.tool.search" },
-      summary: "bakery sites",
-      state: "done",
-    })
-    expect(
-      toolCard({
-        name: "write",
-        input: { filePath: "/home/me/site/index.html", content: "a\nb\nc" },
-        status: "completed",
-      }),
-    ).toEqual({ icon: "files", title: { key: "openrho.tool.write" }, summary: "index.html · 3 lines", state: "done" })
-    expect(
-      toolCard({
-        name: "bash",
-        input: { command: "npx serve site", description: "Start the preview" },
-        status: "running",
-      }),
-    ).toEqual({ icon: "shell", title: { key: "openrho.tool.command" }, summary: "Start the preview", state: "running" })
-    expect(toolCard({ name: "imagine_generate", input: { prompt: "Photo of the bread" }, status: "error" })).toEqual({
-      icon: "imagine",
-      title: { key: "openrho.tool.imagine" },
-      summary: "Photo of the bread",
-      state: "failed",
-    })
-    expect(toolCard({ name: "forge_generate", input: { prompt: "a mug" }, status: "completed" })).toEqual({
-      icon: "forge",
-      title: { key: "openrho.tool.forge" },
-      summary: "a mug",
-      state: "done",
-    })
-    expect(toolCard({ name: "read", input: { filePath: "src/app.ts" }, status: "streaming" }).state).toBe("running")
-    expect(toolCard({ name: "mystery", input: {}, status: "completed" })).toEqual({
-      icon: "core",
-      title: { text: "mystery" },
-      summary: "",
-      state: "done",
-    })
-  })
-})
-
 describe("inboxState", () => {
-  // The sidebar's chats show the mockup's words; OpenCode's inbox already knows each chat's status.
+  // The sidebar's chats show the mockup's words; OpenRho's inbox already knows each chat's status.
   test.each([
     ["approval", "needs-you"],
     ["input", "needs-you"],
@@ -101,6 +54,10 @@ describe("accountMeter", () => {
     expect(accountMeter("RHOBEAR · $18.42 left")).toEqual({ kind: "credit", credit: "$18.42", empty: false })
     expect(accountMeter("RHOBEAR · $0.00 left")).toEqual({ kind: "credit", credit: "$0.00", empty: true })
   })
+  test("a plan's credits, so a person who just bought one is not told they are out of credit", () => {
+    expect(accountMeter("RHOBEAR · 2,950 plan credits left")).toEqual({ kind: "plan", credit: "2,950", empty: false })
+    expect(accountMeter("RHOBEAR · 0 plan credits left")).toEqual({ kind: "plan", credit: "0", empty: true })
+  })
   test("nothing to show before the balance loads or when signed out", () => {
     expect(accountMeter("RHOBEAR")).toBeUndefined()
     expect(accountMeter(undefined)).toBeUndefined()
@@ -108,37 +65,17 @@ describe("accountMeter", () => {
 })
 
 describe("OPENRHO_TIMELINE", () => {
-  // builds-2: every step is its own card, closed until opened.
-  test("every category stands alone; steps with details start closed", () => {
-    for (const category of timelineCategories) expect(OPENRHO_TIMELINE[category].placement).toBe("separate")
+  test("steps and thoughts in a row are one group; what it says and the agents it starts stand alone", () => {
+    for (const category of ["shell", "edit", "thinking", "notices", "tools"] as const)
+      expect(OPENRHO_TIMELINE[category].placement).toBe("grouped")
+
+    for (const category of ["commentary", "subagents"] as const)
+      expect(OPENRHO_TIMELINE[category].placement).toBe("separate")
     expect([OPENRHO_TIMELINE.shell.details, OPENRHO_TIMELINE.edit.details, OPENRHO_TIMELINE.thinking.details]).toEqual([
       "collapsed",
       "collapsed",
       "collapsed",
     ])
-  })
-})
-
-describe("toolCard edge cases", () => {
-  test("a tool named like an Object property is an unknown tool, not a crash", () => {
-    for (const name of ["constructor", "toString", "hasOwnProperty"]) {
-      expect(toolCard({ name, input: {}, status: "running" })).toEqual({
-        icon: "core",
-        title: { text: name },
-        summary: "",
-        state: "running",
-      })
-    }
-  })
-  test("a Windows path shows its file name", () => {
-    expect(
-      toolCard({ name: "read", input: { filePath: "C:\\Users\\me\\site\\index.html" }, status: "completed" }).summary,
-    ).toBe("index.html")
-  })
-  test("a file ending in a newline counts its lines, not one more", () => {
-    expect(
-      toolCard({ name: "write", input: { filePath: "a.txt", content: "a\nb\nc\n" }, status: "completed" }).summary,
-    ).toBe("a.txt · 3 lines")
   })
 })
 
@@ -148,24 +85,8 @@ describe("outOfCredit", () => {
     expect(outOfCredit("Your RHOBEAR balance has run out. Add credit at https://api.rhobear.ai/buy/api")).toBe(true)
     expect(outOfCredit("Error: Your RHOBEAR balance has run out.")).toBe(true)
   })
-  test("any other error keeps OpenCode's card", () => {
+  test("any other error keeps OpenRho's card", () => {
     expect(outOfCredit("Rate limited: try again in 30 seconds")).toBe(false)
-  })
-})
-
-describe("toolView", () => {
-  test("outside OpenRho's frame every tool keeps OpenCode's row", () => {
-    expect(toolView(false, "read")).toBe("opencode")
-  })
-  test("tools that ask the person something or track work keep OpenCode's row in the frame too", () => {
-    for (const tool of ["question", "request_secret", "todowrite", "subagent", "task"])
-      expect(toolView(true, tool)).toBe("opencode")
-  })
-  test("a script keeps OpenCode's row, which shows its calls, output, runtime error and code", () => {
-    expect(toolView(true, "execute")).toBe("opencode")
-  })
-  test("any other tool is a card in the frame", () => {
-    expect(toolView(true, "read")).toBe("card")
   })
 })
 
@@ -179,7 +100,7 @@ describe("creditCard", () => {
 })
 
 describe("machinePick", () => {
-  test("the current machine just closes the menu; another opens OpenCode's location picker", () => {
+  test("the current machine just closes the menu; another opens OpenRho's location picker", () => {
     expect(machinePick(true)).toBe("close")
     expect(machinePick(false)).toBe("move")
   })

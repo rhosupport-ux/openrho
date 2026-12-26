@@ -2,7 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { existsSync, readFileSync } from "node:fs"
 
-// The Rust TUI's usage dialogs, sidebar limit, prompt-row limit label and low-limit toasts all read OpenCode
+// The Rust TUI's usage dialogs, sidebar limit, prompt-row limit label and low-limit toasts all read OpenRho
 // Console's limits; the TypeScript TUI dropped them (#64), so the Rust one does too.
 const root = new URL("../packages/cli-rs/crates/tui/", import.meta.url).pathname
 const read = (file) => readFileSync(`${root}${file}`, "utf8")

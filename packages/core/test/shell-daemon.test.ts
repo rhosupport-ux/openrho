@@ -4,18 +4,18 @@ import { appendFile, mkdir, rm, utimes, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { Context, Effect, Fiber, Layer } from "effect"
 import { TestClock } from "effect/testing"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { PersistentPty } from "@opencode/core/persistent-pty"
-import { Config } from "@opencode/core/config"
-import { Environment } from "@opencode/core/environment/index"
-import { Location } from "@opencode/core/location"
-import { AbsolutePath } from "@opencode/core/schema"
-import { Shell } from "@opencode/core/shell"
-import { Bus } from "@opencode/core/bus"
-import { Global } from "@opencode/util/global"
-import { FSUtil } from "@opencode/util/fs-util"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { AppProcess } from "@opencode/util/process"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { PersistentPty } from "@openrho/core/persistent-pty"
+import { Config } from "@openrho/core/config"
+import { Environment } from "@openrho/core/environment/index"
+import { Location } from "@openrho/core/location"
+import { AbsolutePath } from "@openrho/core/schema"
+import { Shell } from "@openrho/core/shell"
+import { Bus } from "@openrho/core/bus"
+import { Global } from "@openrho/util/global"
+import { FSUtil } from "@openrho/util/fs-util"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { AppProcess } from "@openrho/util/process"
 import { hostEnvironmentLayer } from "./fixture/environment"
 import { tempGlobalLayer } from "./fixture/global"
 import { location, tempLocationLayer } from "./fixture/location"
@@ -34,8 +34,8 @@ describe("Shell on the process daemon", () => {
     Effect.gen(function* () {
       const env = yield* daemonShells()
       yield* Effect.promise(() => mkdir(path.join(env.directory, "sub")))
-      process.env.OPENCODE_TEST_REMOVED = "1"
-      yield* Effect.addFinalizer(() => Effect.sync(() => delete process.env.OPENCODE_TEST_REMOVED))
+      process.env.OPENRHO_TEST_REMOVED = "1"
+      yield* Effect.addFinalizer(() => Effect.sync(() => delete process.env.OPENRHO_TEST_REMOVED))
       yield* env.withShell(env.directory, (shell) =>
         Effect.gen(function* () {
           const info = yield* shell.create(
@@ -48,8 +48,8 @@ describe("Shell on the process daemon", () => {
             },
             (invocation) =>
               Effect.sync(() => {
-                delete invocation.env.OPENCODE_TEST_REMOVED
-                invocation.env.OPENCODE_TEST_UNSET = undefined
+                delete invocation.env.OPENRHO_TEST_REMOVED
+                invocation.env.OPENRHO_TEST_UNSET = undefined
               }),
           )
           const [request] = env.created()
@@ -67,10 +67,10 @@ describe("Shell on the process daemon", () => {
               timeoutDeadline: expect.any(Number),
             },
           })
-          expect(request?.env).toMatchObject({ TERM: "xterm-256color", OPENCODE_TERMINAL: "1" })
-          expect(request?.env).not.toHaveProperty("OPENCODE_TEST_REMOVED")
-          expect(request?.env).not.toHaveProperty("OPENCODE_TEST_UNSET")
-          expect(info).toMatchObject({ status: "running", pid: 1001, cwd: path.join(env.directory, "sub") })
+          expect(request?.env).toMatchObject({ TERM: "xterm-256color", OPENRHO_TERMINAL: "1" })
+          expect(request?.env).not.toHaveProperty("OPENRHO_TEST_REMOVED")
+          expect(request?.env).not.toHaveProperty("OPENRHO_TEST_UNSET")
+          expect(info).toMatchObject({ status: "running", pid: 5_000_001, cwd: path.join(env.directory, "sub") })
           expect(env.spawned()).toBe(0)
 
           env.daemon.output(1, "first\nsecond")
@@ -619,8 +619,8 @@ it.live("the spawner recreates the output directory removed while the Location i
   ),
 )
 
-// Against the real opencode-pty, like server/test/persistent-pty.test.ts.
-const binary = process.env.OPENCODE_PTY_BIN ?? binaryPath
+// Against the real openrho-pty, like server/test/persistent-pty.test.ts.
+const binary = process.env.OPENRHO_PTY_BIN ?? binaryPath
 const real = binary !== undefined && existsSync(binary) ? it.live : it.live.skip
 
 describe("Shell on a real process daemon", () => {
@@ -633,8 +633,8 @@ describe("Shell on a real process daemon", () => {
         const state = path.join(data, "state")
         const global = Global.layerWith({ data, state })
         const started = () => existsSync(path.join(state, "pty")) && readdirSync(path.join(state, "pty")).length > 0
-        process.env.OPENCODE_TEST_REMOVED = "1"
-        yield* Effect.addFinalizer(() => Effect.sync(() => delete process.env.OPENCODE_TEST_REMOVED))
+        process.env.OPENRHO_TEST_REMOVED = "1"
+        yield* Effect.addFinalizer(() => Effect.sync(() => delete process.env.OPENRHO_TEST_REMOVED))
         yield* Effect.gen(function* () {
           const shell = yield* Shell.Service
           const pty = yield* PersistentPty.Service
@@ -644,12 +644,12 @@ describe("Shell on a real process daemon", () => {
             {
               shell: windows ? (Bun.which("pwsh") ?? "powershell.exe") : "/bin/sh",
               command: windows
-                ? "if ($env:OPENCODE_TEST_REMOVED) { exit 1 }; [Console]::Out.Write('unset|' + $env:TERM + '|' + $PWD.Path + [char]10 + 'tail')"
-                : 'printf "%s|%s|%s\\n" "${OPENCODE_TEST_REMOVED:-unset}" "$TERM" "$(pwd)"; printf tail',
+                ? "if ($env:OPENRHO_TEST_REMOVED) { exit 1 }; [Console]::Out.Write('unset|' + $env:TERM + '|' + $PWD.Path + [char]10 + 'tail')"
+                : 'printf "%s|%s|%s\\n" "${OPENRHO_TEST_REMOVED:-unset}" "$TERM" "$(pwd)"; printf tail',
             },
             (invocation) =>
               Effect.sync(() => {
-                delete invocation.env.OPENCODE_TEST_REMOVED
+                delete invocation.env.OPENRHO_TEST_REMOVED
               }),
           )
           expect(started()).toBe(true)
@@ -679,4 +679,55 @@ describe("Shell on a real process daemon", () => {
       }),
     { timeout: 20_000 },
   )
+
+  for (const daemon of [true, false])
+    (daemon ? real : it.live)(
+      `a stopped command takes a child along that ignores SIGTERM, ${daemon ? "with" : "without"} the daemon`,
+      () =>
+        Effect.gen(function* () {
+          // On Windows the job object, or taskkill, takes the tree.
+          if (windows) return
+          const data = (yield* tmpdirScoped()).path
+          const directory = (yield* tmpdirScoped()).path
+          yield* Effect.gen(function* () {
+            const shell = yield* Shell.Service
+            const info = yield* shell.create({
+              shell: "/bin/sh",
+              command: `sh -c 'trap "" TERM; echo $$; while :; do sleep 1; done' & wait`,
+            })
+            const said = shell.output(info.id).pipe(Effect.map((output) => Number(output.output.trim())))
+            yield* until(said.pipe(Effect.map((pid) => pid > 0)))
+            const child = yield* said
+            const lives = () => {
+              try {
+                return process.kill(child, 0)
+              } catch {
+                return false
+              }
+            }
+            expect(lives()).toBe(true)
+            yield* shell.stop(info.id, "killed")
+            expect((yield* shell.wait(info.id)).status).toBe("killed")
+            yield* until(() => !lives())
+          }).pipe(
+            Effect.scoped,
+            Effect.provideService(Shell.StopGrace, "50 millis"),
+            Effect.provide(
+              AppNodeBuilder.build(LayerNode.group([Shell.node, Global.node, PersistentPty.node]), [
+                Location.node.replace(
+                  Layer.succeed(
+                    Location.Service,
+                    Location.Service.of(location(Location.Ref.make({ directory: AbsolutePath.make(directory) }))),
+                  ),
+                ),
+                Global.node.replace(Global.layerWith({ data, state: path.join(data, "state") })),
+                Config.node.replace(Config.testLayer()),
+                Environment.node.replace(hostEnvironmentLayer),
+                ...(daemon ? [] : [PersistentPty.node.replace(disabledPersistentPtyLayer)]),
+              ]),
+            ),
+          )
+        }),
+      { timeout: 20_000 },
+    )
 })

@@ -1,8 +1,9 @@
 export * as AgentPlugin from "./agent.js"
 
-import { define } from "@opencode/plugin/effect/plugin"
+import { define } from "@openrho/plugin/effect/plugin"
 import { Effect } from "effect"
 import { Agent } from "../agent.js"
+import { RhoChat } from "../rho/chat.js"
 
 const PROMPT_EXPLORE = `You are a file search specialist. You excel at thoroughly navigating and exploring codebases.
 
@@ -50,13 +51,22 @@ Rules:
 - If the conversation ends with an imperative statement or request to the user (e.g. "Now please run the command and paste the console output"), always include that exact request in the summary`
 
 export const Plugin = define({
-  id: "opencode.agent",
+  id: "openrho.agent",
   effect: Effect.fn(function* (ctx) {
     yield* ctx.agent.transform((editor) => {
       editor.update(Agent.defaultID, (item) => {
         item.name = Agent.Name.make("Build")
         item.description = "The default agent. Executes tools based on configured permissions."
         item.mode = "primary"
+        item.permissions.push({ action: "question", resource: "*", effect: "allow" })
+      })
+
+      editor.update(RhoChat.agentID, (item) => {
+        item.name = Agent.Name.make("Chat")
+        item.description =
+          "For talking and everyday things: mail, reminders, looking things up. Without the coding tools."
+        item.mode = "primary"
+        item.system = RhoChat.PROMPT
         item.permissions.push({ action: "question", resource: "*", effect: "allow" })
       })
 

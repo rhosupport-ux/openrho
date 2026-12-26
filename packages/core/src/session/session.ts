@@ -1,11 +1,11 @@
 export * as Session from "./session.js"
 
 import { DateTime, Effect, Fiber, Scope } from "effect"
-import type { Agent } from "@opencode/schema/agent"
-import type { Model } from "@opencode/schema/model"
-import type { Permission } from "@opencode/schema/permission"
-import { Event } from "@opencode/schema/event"
-import { FSUtil } from "@opencode/util/fs-util"
+import type { Agent } from "@openrho/schema/agent"
+import type { Model } from "@openrho/schema/model"
+import type { Permission } from "@openrho/schema/permission"
+import { Event } from "@openrho/schema/event"
+import { FSUtil } from "@openrho/util/fs-util"
 import { Bus } from "../bus.js"
 import { CodeModeAgents } from "../codemode/agents.js"
 import { Database } from "../database/database.js"
@@ -59,10 +59,16 @@ export const make = Effect.fn("Session.make")(function* () {
     if (!session) return yield* new NotFoundError({ sessionID })
     return session
   })
-  const requireOpen = (session: SessionSchema.Info) =>
-    CodeModeAgents.isClosedWorker(session.id, session.metadata) || CodeModeAgents.isStopping(session.id)
-      ? Effect.fail(new ClosedError({ sessionID: session.id }))
-      : Effect.void
+  /** Not while it works on another computer: what is written here meanwhile would stand in the way of what comes back. */
+  const requireHere = Effect.fnUntraced(function* (sessionID: SessionSchema.ID) {
+    const away = yield* store.away(sessionID)
+    if (away) return yield* new ClosedError({ sessionID, to: away.to })
+  })
+  const requireOpen = Effect.fnUntraced(function* (session: SessionSchema.Info) {
+    if (CodeModeAgents.isClosedWorker(session.id, session.metadata) || CodeModeAgents.isStopping(session.id))
+      return yield* new ClosedError({ sessionID: session.id })
+    yield* requireHere(session.id)
+  })
   const message = Effect.fn("Session.message")(function* (sessionID: SessionSchema.ID, messageID: SessionMessage.ID) {
     const stored = yield* store.message(messageID)
     return stored?.sessionID === sessionID ? stored.message : undefined
@@ -110,6 +116,7 @@ export const make = Effect.fn("Session.make")(function* () {
     input: { agent: Agent.ID },
   ) {
     const session = yield* get(sessionID)
+    yield* requireHere(sessionID)
     // Without a stored agent the Session runs as its Location's default, which its last step records.
     const current =
       session.agent ??
@@ -122,6 +129,7 @@ export const make = Effect.fn("Session.make")(function* () {
     input: { model: Model.Ref },
   ) {
     const session = yield* get(sessionID)
+    yield* requireHere(sessionID)
     if (
       session.model?.providerID === input.model.providerID &&
       session.model.id === input.model.id &&
@@ -320,7 +328,8 @@ export const make = Effect.fn("Session.make")(function* () {
     input: { messageID: SessionMessage.ID; files?: boolean; beforeRestore?: Effect.Effect<void> },
   ) {
     const session = yield* get(sessionID)
-    if (yield* execution.isActive(sessionID)) return yield* new BusyError({ sessionID })
+    if ((yield* execution.isActive(sessionID)) || (yield* store.away(sessionID)))
+      return yield* new BusyError({ sessionID })
     return yield* SessionRevert.stage({
       session,
       messageID: input.messageID,
@@ -336,7 +345,8 @@ export const make = Effect.fn("Session.make")(function* () {
   })
   const clear = Effect.fn("Session.revert.clear")(function* (sessionID: SessionSchema.ID) {
     const session = yield* get(sessionID)
-    if (yield* execution.isActive(sessionID)) return yield* new BusyError({ sessionID })
+    if ((yield* execution.isActive(sessionID)) || (yield* store.away(sessionID)))
+      return yield* new BusyError({ sessionID })
     yield* SessionRevert.clear(session).pipe(
       Effect.provideService(Instance.Service, instances),
       Effect.provideService(Bus.Service, bus),
@@ -345,7 +355,8 @@ export const make = Effect.fn("Session.make")(function* () {
   })
   const commit = Effect.fn("Session.revert.commit")(function* (sessionID: SessionSchema.ID) {
     const session = yield* get(sessionID)
-    if (yield* execution.isActive(sessionID)) return yield* new BusyError({ sessionID })
+    if ((yield* execution.isActive(sessionID)) || (yield* store.away(sessionID)))
+      return yield* new BusyError({ sessionID })
     return yield* SessionRevert.commit(bus, session)
   })
   const revert = { stage, clear, commit }

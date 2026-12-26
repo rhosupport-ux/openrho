@@ -216,6 +216,7 @@ export const dict = {
   "ui.tool.shell.timeout": "ކޮމާންޑްގެ ވަގުތު ހަމަވެއްޖެއެވެ",
   "ui.tool.shell.cancelled": "ކޮމާންޑް ކެންސަލްކުރެވުނެވެ",
   "ui.message.thought": "ވިސްނުން",
+  "ui.message.thoughtFor": "ވިސްނުން · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "\u2068{{model}}\u2069 އަށް ބަދަލުވެއްޖެއެވެ",
 
   "ui.sessionTurn.retry.attemptLabel": "ފަހަރު \u2068{{attempt}}\u2069",

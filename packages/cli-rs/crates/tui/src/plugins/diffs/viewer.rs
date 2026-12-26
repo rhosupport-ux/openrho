@@ -4,10 +4,10 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use opencode_api::generated::{FileDiffInfo, FileDiffInfoStatus};
-use opencode_plugin::abi::interact::{Handled, OpenPanel, PanelInput};
-use opencode_plugin::abi::v2::{ContentRef, DiffView, Scroll, ScrollAlign, Target};
-use opencode_plugin::abi::{self, Host, Read};
+use openrho_api::generated::{FileDiffInfo, FileDiffInfoStatus};
+use openrho_plugin::abi::interact::{Handled, OpenPanel, PanelInput};
+use openrho_plugin::abi::v2::{ContentRef, DiffView, Scroll, ScrollAlign, Target};
+use openrho_plugin::abi::{self, Host, Read};
 
 use super::keys::Action;
 use super::tree::{self, Expanded, Tree};
@@ -66,8 +66,8 @@ impl Mode {
         [Mode::Branch, Mode::Committed, Mode::Working, Mode::Turn].into_iter().find(|mode| mode.key() == key)
     }
 
-    pub fn vcs(self) -> opencode_api::generated::VcsMode {
-        use opencode_api::generated::VcsMode;
+    pub fn vcs(self) -> openrho_api::generated::VcsMode {
+        use openrho_api::generated::VcsMode;
         match self {
             Mode::Committed => VcsMode::Committed,
             Mode::Working => VcsMode::Working,
@@ -403,8 +403,8 @@ impl Viewer {
             .or_else(|| self.reported.get(&self.base_key).cloned().flatten())
     }
 
-    pub fn location_query(&self) -> Option<opencode_api::generated::LocationQueryInput> {
-        Some(opencode_api::generated::LocationQueryInput { directory: Some(self.location.directory.clone()) })
+    pub fn location_query(&self) -> Option<openrho_api::generated::LocationQueryInput> {
+        Some(openrho_api::generated::LocationQueryInput { directory: Some(self.location.directory.clone()) })
     }
 
     pub fn run(&mut self, host: &dyn Host, diffs: &Diffs, action: Action) -> Handled {

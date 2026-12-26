@@ -27,10 +27,23 @@
   "include": [
     "src",
     "src/marketplace/catalog.json",
+    "src/openrho/market/model-facts.json",
+    "src/openrho/market/model-standings.json",
+    "src/openrho/errors/errors.json",
+    "src/openrho/errors/provider-fixtures.json",
+    "vendor/rhobear-design/parts/orb-backdrop/orb-frames.js",
     "component-tests",
     "playwright.components.config.ts",
     "../lab/playwright/*.ts",
-    "package.json"
+    "package.json",
+    "vendor/rhobear-design/motion/motion.js",
+    "vendor/rhobear-design/parts/orb-at-work/*.js",
+    "vendor/rhobear-design/parts/success-moment/*.js",
+    "vendor/rhobear-design/parts/dot-loading/*.js",
+    "vendor/rhobear-design/parts/picture-wait/*.js",
+    "vendor/rhobear-design/parts/place-signs/*.js",
+    "vendor/rhobear-design/parts/step-signs/*.js",
+    "vendor/rhobear-design/parts/state-symbols/*.js"
   ],
   "exclude": ["dist", "ts-dist"]
 }

@@ -2,7 +2,7 @@ import "../../app/src/index.css"
 
 import { createResource, Show, type Component, type JSX } from "solid-js"
 import { Dynamic, render } from "solid-js/web"
-import type { ColorScheme } from "@opencode/ui/theme"
+import type { ColorScheme } from "@openrho/ui/theme"
 import { findState } from "virtual:lab-index"
 import { PluginLab } from "./plugin"
 import { LabProviders } from "./providers"

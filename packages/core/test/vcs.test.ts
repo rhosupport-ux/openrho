@@ -4,22 +4,22 @@ import fs from "fs/promises"
 import path from "path"
 import { Cause, Context, Deferred, Effect, Exit, Fiber, Layer, Option, Schema, Scope, Stream } from "effect"
 import { TestClock } from "effect/testing"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { AppProcess } from "@opencode/util/process"
-import { FSUtil } from "@opencode/util/fs-util"
-import { Git } from "@opencode/core/git"
-import { Bus } from "@opencode/core/bus"
-import { Environment, makeFiles, makeMemoryDriver } from "@opencode/core/environment/index"
-import { Location } from "@opencode/core/location"
-import { Workspace } from "@opencode/schema/workspace"
-import { AbsolutePath } from "@opencode/core/schema"
-import { State } from "@opencode/core/state"
-import { Vcs } from "@opencode/core/vcs"
-import { VcsGitPlugin } from "@opencode/core/plugin/vcs/git"
-import type { VcsDefinition, VcsDiffInput } from "@opencode/plugin/effect/vcs"
-import { FileSystem } from "@opencode/schema/filesystem"
-import { VcsEvent } from "@opencode/schema/vcs-event"
-import { git, initGit } from "./fixture/git"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { AppProcess } from "@openrho/util/process"
+import { FSUtil } from "@openrho/util/fs-util"
+import { Git } from "@openrho/core/git"
+import { Bus } from "@openrho/core/bus"
+import { Environment, makeFiles, makeMemoryDriver } from "@openrho/core/environment/index"
+import { Location } from "@openrho/core/location"
+import { Workspace } from "@openrho/schema/workspace"
+import { AbsolutePath } from "@openrho/core/schema"
+import { State } from "@openrho/core/state"
+import { Vcs } from "@openrho/core/vcs"
+import { VcsGitPlugin } from "@openrho/core/plugin/vcs/git"
+import type { VcsDefinition, VcsDiffInput } from "@openrho/plugin/effect/vcs"
+import { FileSystem } from "@openrho/schema/filesystem"
+import { VcsEvent } from "@openrho/schema/vcs-event"
+import { git, initGit, withRemote } from "./fixture/git"
 import { location } from "./fixture/location"
 import { tmpdirScoped } from "./fixture/tmpdir"
 import { it, testEffect } from "./lib/effect"
@@ -174,6 +174,43 @@ describe.concurrent("Vcs", () => {
         yield* registration.dispose
         expect(yield* vcs.info()).toEqual({ provider: "git", branch: { current: "main", default: undefined } })
       }),
+    ),
+  )
+
+  it.live("counts what is ahead of the base, and what is not pushed", () =>
+    withRemote(({ source }) =>
+      Effect.gen(function* () {
+        const vcs = yield* Vcs.Service
+        const context = host()
+        yield* VcsGitPlugin.Plugin.effect({
+          ...context,
+          vcs: { ...context.vcs, transform: vcs.transform, reload: vcs.reload },
+        })
+
+        expect(yield* vcs.counts()).toEqual({ ahead: 0, behind: 0, unpushed: 0, upstream: "origin/main" })
+
+        yield* Effect.promise(async () => {
+          await git(source, "checkout", "-b", "fix")
+          await fs.writeFile(path.join(source, "README.md"), "two\n")
+          await git(source, "add", "README.md")
+          await git(source, "commit", "-m", "two")
+          await git(source, "push", "-u", "origin", "fix")
+          await fs.writeFile(path.join(source, "README.md"), "three\n")
+          await git(source, "add", "README.md")
+          await git(source, "commit", "-m", "three")
+          await git(source, "push")
+        })
+
+        expect(yield* vcs.counts()).toEqual({ ahead: 2, behind: 0, unpushed: 0, upstream: "origin/fix" })
+
+        yield* Effect.promise(async () => {
+          await fs.writeFile(path.join(source, "README.md"), "four\n")
+          await git(source, "add", "README.md")
+          await git(source, "commit", "-m", "four")
+        })
+
+        expect(yield* vcs.counts()).toEqual({ ahead: 3, behind: 0, unpushed: 1, upstream: "origin/fix" })
+      }).pipe(provide(source, { git: true, worktree: source })),
     ),
   )
 
@@ -1080,7 +1117,7 @@ describe.concurrent("Vcs", () => {
           await fs.writeFile(path.join(directory, "feature.txt"), "feature\n")
           await commitAll(directory, "feature")
           await $`git branch --set-upstream-to=release feature`.cwd(directory).quiet()
-          await $`git config branch.feature.opencode-merge-base refs/heads/release`.cwd(directory).quiet()
+          await $`git config branch.feature.openrho-merge-base refs/heads/release`.cwd(directory).quiet()
         })
         const vcs = yield* Vcs.Service
         expect(yield* vcs.base().pipe(Effect.flip)).toMatchObject({ message: "Choose a review base" })
@@ -1214,7 +1251,7 @@ describe.concurrent("Vcs", () => {
           await commitAll(directory, "v2")
           await $`git update-ref refs/remotes/origin/v2 HEAD`.cwd(directory).quiet()
           await $`git checkout -b feature origin/v2`.cwd(directory).quiet()
-          await $`git config branch.feature.opencode-merge-base refs/remotes/origin/dev`.cwd(directory).quiet()
+          await $`git config branch.feature.openrho-merge-base refs/remotes/origin/dev`.cwd(directory).quiet()
           await fs.writeFile(path.join(directory, "feature.txt"), "feature\n")
           await commitAll(directory, "feature")
           await fs.writeFile(path.join(directory, "second.txt"), "second\n")
@@ -1246,9 +1283,9 @@ describe.concurrent("Vcs", () => {
         ])
         expect(yield* Effect.promise(() => fs.readFile(path.join(directory, ".git/config"), "utf8"))).toBe(config)
         expect(
-          yield* Effect.promise(() => Bun.file(path.join(directory, ".git/opencode-review.json")).exists()),
+          yield* Effect.promise(() => Bun.file(path.join(directory, ".git/openrho-review.json")).exists()),
         ).toBeFalse()
-        yield* Effect.promise(() => $`git config branch.feature.opencode-merge-base missing`.cwd(directory).quiet())
+        yield* Effect.promise(() => $`git config branch.feature.openrho-merge-base missing`.cwd(directory).quiet())
         expect(yield* vcs.base()).toEqual({ name: "v2", ref: "refs/remotes/origin/v2", source: "reflog" })
         yield* Effect.promise(() => $`git checkout -b uncertain HEAD`.cwd(directory).quiet())
         expect(yield* vcs.base().pipe(Effect.flip)).toMatchObject({ message: "Choose a review base" })
@@ -1319,7 +1356,7 @@ describe.concurrent("Vcs", () => {
         })
         expect(yield* git.history.branch(linked)).toBeUndefined()
         expect(
-          yield* Effect.promise(() => Bun.file(path.join(linked.gitDirectory, "opencode-review.json")).exists()),
+          yield* Effect.promise(() => Bun.file(path.join(linked.gitDirectory, "openrho-review.json")).exists()),
         ).toBeFalse()
         yield* Effect.gen(function* () {
           const vcs = yield* Vcs.Service
@@ -1337,21 +1374,21 @@ describe.concurrent("Vcs", () => {
           expect(yield* vcs.base()).toEqual({ name: "v2", ref: "refs/remotes/origin/v2", source: "reflog" })
         }).pipe(provide(linked.worktree, { git: true }))
         expect(
-          yield* Effect.promise(() => Bun.file(path.join(linked.gitDirectory, "opencode-review.json")).exists()),
+          yield* Effect.promise(() => Bun.file(path.join(linked.gitDirectory, "openrho-review.json")).exists()),
         ).toBeFalse()
         const fromHead = yield* git.worktree.create({
           repository,
           directory: AbsolutePath.make(path.join(directory, "from-head")),
         })
         expect(
-          yield* Effect.promise(() => Bun.file(path.join(fromHead.gitDirectory, "opencode-review.json")).exists()),
+          yield* Effect.promise(() => Bun.file(path.join(fromHead.gitDirectory, "openrho-review.json")).exists()),
         ).toBeFalse()
         const detached = yield* git.worktree.create({
           repository: fromHead,
           directory: AbsolutePath.make(path.join(directory, "detached-source")),
         })
         expect(
-          yield* Effect.promise(() => Bun.file(path.join(detached.gitDirectory, "opencode-review.json")).exists()),
+          yield* Effect.promise(() => Bun.file(path.join(detached.gitDirectory, "openrho-review.json")).exists()),
         ).toBeFalse()
       }),
     ),

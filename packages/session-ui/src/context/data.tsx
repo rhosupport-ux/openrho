@@ -1,20 +1,38 @@
+import type { Component } from "solid-js"
 import type {
   ExperimentalMcpAppCallInput,
   FileDiffInfo,
   McpAppCallResult,
   McpResourceContent,
+  ModelInfo,
   SessionInfo,
   SessionStatus,
   ShellOutputInput,
   ShellOutputOutput,
-} from "@opencode/client/promise"
-import { createSimpleContext } from "@opencode/ui/context"
+} from "@openrho/client/promise"
+import type { JSX } from "solid-js"
+import { createSimpleContext } from "@openrho/ui/context"
 import { PreloadMultiFileDiffResult } from "@pierre/diffs/ssr"
 
 export type SessionSummary = Pick<SessionInfo, "id" | "parentID" | "title" | "time">
 
 type ProviderCatalog = {
-  all: Map<string, { models: Record<string, { name: string; speed?: { base: string; id: string } }> }>
+  all: Map<
+    string,
+    {
+      name?: string
+      models: Record<
+        string,
+        {
+          name: string
+          speed?: { base: string; id: string }
+          thoughts?: ModelInfo["thoughts"]
+          variants?: Record<string, unknown>
+          defaultVariant?: string
+        }
+      >
+    }
+  >
   default: {
     [key: string]: string
   }
@@ -37,6 +55,14 @@ type Data = {
   session_diff_preload?: {
     [sessionID: string]: PreloadMultiFileDiffResult<unknown, undefined>[]
   }
+}
+
+/** Reads a reply aloud, when the host can. `playing` names the reply that is read by itself, without the bar. */
+export type ReadAloudHost = {
+  readonly playing: (id: string) => boolean
+  readonly toggle: (id: string, text: string) => void
+  /** Puts the reply's Listen bar into this place; the answer takes it out again. A reading goes on out of sight. */
+  readonly bar?: (into: HTMLElement, id: string, text: () => string) => () => void
 }
 
 /** Names a finished turn by its Session and the user message that opened it. */
@@ -82,6 +108,13 @@ export type McpAppSource = {
     arguments: NonNullable<ExperimentalMcpAppCallInput["arguments"]>
   }) => Promise<McpAppCallResult>
   openLink: (url: string) => void
+  /** A connector's name as a person reads it; its id without this. */
+  name?: (server: string) => string
+  /**
+   * Who stands behind a connector, by the address it is reached at and never by a name it gives itself: the host, none
+   * where it runs on this computer, and whether it is our own, whose panels ask nothing.
+   */
+  maker?: (server: string) => { readonly host?: string; readonly ours: boolean } | undefined
   /** The app's version, which views read in `hostInfo`. */
   version: string
 }
@@ -114,6 +147,9 @@ export type SecretRequestHost = {
   }) => Promise<void>
 }
 
+/** Draws the app's own card for a waiting `connect_app` call, or nothing when this client is not asked. */
+export type ConnectAppHost = (input: { readonly callID?: string }) => JSX.Element | undefined
+
 export const {
   use: useData,
   provider: DataProvider,
@@ -134,8 +170,12 @@ export const {
     toolFile?: ToolFileSource
     mcpApp?: McpAppSource
     secretRequest?: SecretRequestHost
+    connectApp?: ConnectAppHost
     onNavigateToSession?: NavigateToSessionFn
     onSessionHref?: SessionHrefFn
+    readAloud?: ReadAloudHost
+    /** What the host puts beside Copy under an answer: the app's thumbs. */
+    answerActions?: Component<{ id: string; text: string; model?: { id: string; providerID: string } }>
     /** Resolved feature flags of the session's location, from the server's experimental flag endpoint. */
     flags?: Readonly<Record<string, boolean>>
   }) => {
@@ -170,8 +210,13 @@ export const {
       peekMedia: props.peekMedia,
       toolFile: props.toolFile,
       mcpApp: props.mcpApp,
+      readAloud: props.readAloud,
+      answerActions: props.answerActions,
       get secretRequest() {
         return props.secretRequest
+      },
+      get connectApp() {
+        return props.connectApp
       },
     }
   },

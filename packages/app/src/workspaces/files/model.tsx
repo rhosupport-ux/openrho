@@ -1,17 +1,18 @@
 import { batch, createComputed, createEffect, createMemo, on, onCleanup, untrack } from "solid-js"
+import { makeEventListener } from "@solid-primitives/event-listener"
 import { createStore, produce, reconcile, unwrap } from "solid-js/store"
-import type { FileContent } from "@opencode/plugin/gui"
-import { abort } from "@opencode/util/abort"
-import { isFileNotFoundError } from "@opencode/client/promise"
-import { createSimpleContext } from "@opencode/ui/context"
+import type { FileContent } from "@openrho/plugin/gui"
+import { abort } from "@openrho/util/abort"
+import { isFileNotFoundError } from "@openrho/client/promise"
+import { createSimpleContext } from "@openrho/ui/context"
 import { showToast } from "@/shell/notifications/toast"
 import { useParams } from "@solidjs/router"
-import { getDirectory, getFilename, isMachinePath } from "@opencode/util/path"
+import { getDirectory, getFilename, isMachinePath } from "@openrho/util/path"
 import { useWorkspaceLocation } from "@/workspaces/location"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePluginAttachment } from "@/runtime/plugin/host-apis"
 import { createPathHelpers, machineFileMatches, splitMachineFile } from "./path"
-import { artifactKind, artifactMime } from "@opencode/util/artifact"
+import { artifactKind, artifactMime } from "@openrho/util/artifact"
 import { usePlatform } from "@/runtime/platform/platform"
 import { fileStreamUrl, machineFileStreamUrl, serverRelativeUrl } from "@/runtime/server/api"
 import { fileContentFromBytes, headStreamedFile, streamedFileContent, streamedKinds } from "./artifact"
@@ -38,7 +39,11 @@ export type { FileSelection, SelectedLineRange, FileState }
 
 export { selectionFromLines }
 
-export const { use: useFile, provider: FileProvider, context: FileContext } = createSimpleContext({
+export const {
+  use: useFile,
+  provider: FileProvider,
+  context: FileContext,
+} = createSimpleContext({
   name: "File",
   gate: false,
   init: () => {
@@ -345,11 +350,16 @@ export const { use: useFile, provider: FileProvider, context: FileContext } = cr
       )
     }
 
+    // Files whose tab closed. Nobody says when they change after that, so the next open reads them again: a viewer
+    // that saves would otherwise write its old copy over what an agent did meanwhile.
+    const unwatched = new Set<string>()
+
     const load = (input: string, options?: { force?: boolean; silent?: boolean }) => {
       const file = path.normalize(input)
 
       if (!file) return Promise.resolve()
-      dispatch({ type: "load.requested", path: file, force: Boolean(options?.force), silent: Boolean(options?.silent) })
+      const force = unwatched.delete(file) || Boolean(options?.force)
+      dispatch({ type: "load.requested", path: file, force, silent: Boolean(options?.silent) })
       const current = unwrap(store).machine
 
       if (current.status !== "active" || !selectFileLoading(current.files[file])) return Promise.resolve()
@@ -428,6 +438,31 @@ export const { use: useFile, provider: FileProvider, context: FileContext } = cr
       onCleanup(stop)
     })
 
+    // The server watches no folder, only the files that stand open. So the folders on screen are listed again when
+    // something is likely to have changed them: an agent's step, a command, or the person coming back from another app.
+    let due: ReturnType<typeof setTimeout> | undefined
+
+    const refreshFolders = () => {
+      due ??= setTimeout(() => {
+        due = undefined
+        void tree.refreshShown()
+      }, 300)
+    }
+
+    onCleanup(() => clearTimeout(due))
+    createEffect(() => {
+      const event = sdk().event
+
+      const stops = [
+        event.on("session.tool.success", refreshFolders),
+        event.on("session.tool.failed", refreshFolders),
+        event.on("session.shell.ended", refreshFolders),
+      ]
+
+      onCleanup(() => stops.forEach((stop) => stop()))
+    })
+    makeEventListener(window, "focus", refreshFolders)
+
     // The server watches a file for 24 hours from the latest request, so file tabs ask when they open or are shown,
     // and the open tabs ask again on reconnect (a restarted server forgets its watches). Older servers lack the route.
     const watch = (input: string) => {
@@ -439,6 +474,8 @@ export const { use: useFile, provider: FileProvider, context: FileContext } = cr
 
     const unwatch = (input: string) => {
       const file = path.normalize(input)
+
+      if (file) unwatched.add(file)
 
       if (!file || path.absolute(file)) return
       void serverSDK.api.experimental.file.unwatch({ path: file, location: { directory: scope() } }).catch(() => {})
@@ -485,6 +522,7 @@ export const { use: useFile, provider: FileProvider, context: FileContext } = cr
       tree: {
         list: tree.listDir,
         refresh: (input: string) => tree.listDir(input, { force: true }),
+        refreshShown: tree.refreshShown,
         state: tree.dirState,
         children: tree.children,
         expand: tree.expandDir,

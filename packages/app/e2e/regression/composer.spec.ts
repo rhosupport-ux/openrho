@@ -75,7 +75,7 @@ test("mention a session by title, send its stable token, and open its own tab", 
   await expect(view.editor.locator('[data-mention="session"]')).toHaveText("@Auth middleware")
   // The mention's context menu copies the ID it stands for; the rest of the editor keeps the native menu.
   await view.editor.locator('[data-mention="session"]').click({ button: "right" })
-  await page.getByRole("menuitem", { name: "Copy Session ID", exact: true }).click()
+  await page.getByRole("menuitem", { name: "Copy Chat ID", exact: true }).click()
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(target)
   await expect(page.getByRole("menu")).toHaveCount(0)
   await view.editor.press("End")
@@ -92,7 +92,7 @@ test("mention a session by title, send its stable token, and open its own tab", 
 })
 
 test("a bare @ lists sessions, and a multi-word title matches while file search is slow", async ({ page }) => {
-  const target = "ses_0123456789opencodeconsolex"
+  const target = "ses_0123456789orchardsconsolex"
   const prompts: Parameters<NonNullable<MockServerConfig["onPrompt"]>>[0]["body"][] = []
 
   const view = await openSession(page, {
@@ -101,13 +101,13 @@ test("a bare @ lists sessions, and a multi-word title matches while file search 
     sessions: [
       { id: "ses_mention_search_source", title: "Review the plan" },
       { id: "ses_0123456789homesessionabcde", title: "HOME" },
-      { id: target, title: "OPENCODE CONSOLE" },
+      { id: target, title: "OPENRHO CONSOLE" },
       { id: "ses_0123456789backhomeabcdefgh", title: "Back home", created: T0 + 2 },
       {
         id: "ses_0123456789otherprojecthome",
         title: "HOME elsewhere",
         projectID: "proj_other",
-        directory: "C:/OpenCode/Other",
+        directory: "C:/OpenRho/Other",
         created: T0 + 3,
       },
     ],
@@ -121,7 +121,7 @@ test("a bare @ lists sessions, and a multi-word title matches while file search 
   // A bare @ offers only this project's sessions.
   await view.editor.pressSequentially("Compare with @")
   await expect(suggestions.getByRole("option", { name: /HOME/ })).toBeVisible()
-  await expect(suggestions.getByRole("option", { name: /OPENCODE CONSOLE/ })).toBeVisible()
+  await expect(suggestions.getByRole("option", { name: /OPENRHO CONSOLE/ })).toBeVisible()
   await expect(suggestions.getByRole("option", { name: /HOME elsewhere/ })).toHaveCount(0)
 
   // Typed matches rank this project first, then the exact title, a title start and a later word, ahead of recency.
@@ -140,9 +140,9 @@ test("a bare @ lists sessions, and a multi-word title matches while file search 
   await files.arrived
   await view.editor.pressSequentially(" con")
   await expect(suggestions.getByRole("option", { name: /HOME/ })).toHaveCount(0)
-  await expect(suggestions.locator("[data-suggestion-id][data-active]")).toContainText("OPENCODE CONSOLE")
+  await expect(suggestions.locator("[data-suggestion-id][data-active]")).toContainText("OPENRHO CONSOLE")
   await view.editor.press("Enter")
-  await expect(view.editor.locator('[data-mention="session"]')).toHaveText("@OPENCODE CONSOLE")
+  await expect(view.editor.locator('[data-mention="session"]')).toHaveText("@OPENRHO CONSOLE")
   files.release()
 
   // Prose after a completed mention neither reopens the popover nor lets it take Enter.
@@ -189,309 +189,6 @@ test("closing the @ menu aborts its session search", async ({ page }) => {
     search.release()
   }
 })
-
-test("the free usage limit opens the Go dialog once, swaps the composer for the free limit panel, and restores the prompt", async ({
-  page,
-  context,
-}) => {
-  await page.clock.setFixedTime(T0)
-  await context.route("https://**", (route) => route.fulfill({ body: "Sign in" }))
-  const sessionID = "ses_free_limit"
-  const model = { id: "big-pickle", providerID: "opencode" }
-  const state = { authorized: false }
-
-  const view = await openSession(page, {
-    name: "FreeLimit",
-    sessions: [{ id: sessionID, agent: "build", model }],
-    onFileWrite: () => undefined,
-    provider: () => ({
-      all: [
-        {
-          id: "opencode",
-          name: "OpenCode",
-          models: {
-            "big-pickle": {
-              id: "big-pickle",
-              name: "Big Pickle",
-              cost: { input: 0, output: 0 },
-              limit: { context: 200_000 },
-            },
-          },
-        },
-        ...(state.authorized
-          ? [
-              {
-                id: "opencode-go",
-                integrationID: "opencode",
-                name: "Anomaly / OpenCode Go",
-                models: {
-                  "glm-5-go": {
-                    id: "glm-5-go",
-                    name: "GLM-5 Go",
-                    cost: { input: 1, output: 1 },
-                    limit: { context: 200_000 },
-                  },
-                },
-              },
-            ]
-          : []),
-      ],
-      connected: state.authorized ? ["opencode", "opencode-go"] : ["opencode"],
-      default: { build: "opencode/big-pickle" },
-    }),
-    integrations: () => [
-      {
-        id: "opencode",
-        name: "OpenCode",
-        methods: [
-          { id: "device", type: "oauth", label: "OpenCode account" },
-          { type: "key", label: "API key (service account)" },
-        ],
-        connections: state.authorized
-          ? [{ type: "credential", id: "cred_console", label: "Anomaly", method: "oauth" }]
-          : [],
-      },
-      { id: "opencode-go", name: "OpenCode Go", methods: [{ type: "key" }], connections: [] },
-    ],
-    onIntegrationOAuth: () => ({ url: "https://auth.example.test/device?user_code=GOGO-1234" }),
-    onIntegrationOAuthStatus: () => {
-      state.authorized = true
-
-      return "complete"
-    },
-    pageMessages: () => ({
-      items: [
-        { id: "msg_free_user", type: "user", text: "Refactor the parser", time: { created: T0 } },
-        { id: "msg_free_assistant", type: "assistant", agent: "build", model, content: [], time: { created: T0 + 1 } },
-      ],
-    }),
-  })
-
-  await expect(page.getByText("Refactor the parser", { exact: true })).toBeVisible()
-
-  const error = {
-    type: "provider.free-limit",
-    message: "Free usage limit reached.",
-    status: 429,
-    retryAfterMs: 3_600_000,
-  }
-
-  const durable = (seq: number) => ({ aggregateID: sessionID, seq, version: 1 as const })
-  const location = { directory: view.directory }
-
-  await view.push([
-    {
-      id: "evt_free_limit_1",
-      created: T0 + 2,
-      type: "session.step.failed",
-      location,
-      durable: durable(1),
-      data: { sessionID, assistantMessageID: "msg_free_assistant", error },
-    },
-  ])
-
-  const upsell = page.getByRole("dialog", { name: "Free limit reached" })
-  await expect(upsell).toContainText("Your free messages reset at")
-  await expect(page.getByText(/^You've used today's free messages\. They reset at /)).toBeVisible()
-  // With no paid provider the panel stands in for the composer until Go is connected.
-  await expect(page.locator('[data-component="session-free-limit"]')).toContainText("Free usage resets at")
-  await expect(view.editor).toHaveCount(0)
-  await expect(page.getByText("Free usage limit reached.")).toHaveCount(0)
-
-  // Subscribe -> OpenCode sign-in -> choosing the workspace's Go model switches the model in the current session
-  // without opening a new draft tab.
-  await upsell.getByRole("button", { name: "Subscribe", exact: true }).click()
-  const connect = page.getByRole("dialog", { name: "Connect OpenCode", exact: true })
-  await connect.getByRole("button", { name: "Sign in with OpenCode", exact: true }).click()
-  const connected = page.getByRole("dialog", { name: "Connected to OpenCode" })
-  await connected.getByRole("combobox", { name: "Search OpenCode models", exact: true }).fill("glm")
-  await connected.getByRole("option", { name: "GLM-5 Go", exact: true }).click()
-  await expect(page.getByRole("dialog")).toHaveCount(0)
-  await expectPath(page, sessionHref(sessionID))
-  await expect(page.locator("[data-titlebar-tab-slot]")).toHaveCount(1)
-  await expect(page.locator('[data-action="composer-model"]')).toContainText("GLM-5 Go")
-  await expect(view.editor).toHaveText("Refactor the parser")
-
-  // After the 24-hour window, "Don't show again" permanently suppresses the dialog across reloads, and an attachment-only draft survives.
-  const day2 = T0 + 2 * 86_400_000
-  await page.clock.setFixedTime(day2)
-
-  await view.push([
-    {
-      id: "evt_free_limit_2",
-      created: day2 + 1,
-      type: "session.step.started",
-      location,
-      durable: durable(2),
-      data: { sessionID, assistantMessageID: "msg_free_assistant_2", agent: "build", model, started: day2 + 1 },
-    },
-    {
-      id: "evt_free_limit_3",
-      created: day2 + 2,
-      type: "session.step.failed",
-      location,
-      durable: durable(3),
-      data: { sessionID, assistantMessageID: "msg_free_assistant_2", error },
-    },
-  ])
-
-  await upsell.getByRole("button", { name: "Don't show again", exact: true }).click()
-  await expect(upsell).toHaveCount(0)
-
-  const later = T0 + 4 * 86_400_000
-  await page.clock.setFixedTime(later)
-  await page.reload()
-  await expect(view.editor).toBeVisible()
-  await view.editor.fill("")
-  await page.locator('input[type="file"]').setInputFiles({
-    name: "diagram.png",
-    mimeType: "image/png",
-    buffer: Buffer.from("png-bytes"),
-  })
-  await expect(
-    page.locator('[data-component="composer-attachments"]').getByRole("img", { name: "diagram.png", exact: true }),
-  ).toBeVisible()
-
-  await view.push([
-    {
-      id: "evt_free_limit_4",
-      created: later + 3,
-      type: "session.step.started",
-      location,
-      durable: durable(4),
-      data: { sessionID, assistantMessageID: "msg_free_assistant_3", agent: "build", model, started: later + 3 },
-    },
-    {
-      id: "evt_free_limit_5",
-      created: later + 4,
-      type: "session.step.failed",
-      location,
-      durable: durable(5),
-      data: { sessionID, assistantMessageID: "msg_free_assistant_3", error },
-    },
-  ])
-
-  await expect(page.getByRole("status").filter({ hasText: "You've used today's free messages." })).toBeVisible()
-  await expect(page.getByRole("dialog")).toHaveCount(0)
-  await expect(
-    page.locator('[data-component="composer-attachments"]').getByRole("img", { name: "diagram.png", exact: true }),
-  ).toBeVisible()
-  await expect(view.editor).toHaveText("")
-})
-
-for (const action of ["tray", "picker"] as const) {
-  test(`the Go usage limit restores the prompt and dismisses the tray when switching models through the ${action}`, async ({
-    page,
-    context,
-  }) => {
-    await page.clock.setFixedTime(T0)
-    await context.route("https://opencode.ai/**", (route) => route.fulfill({ body: "Go" }))
-    const sessionID = "ses_go_limit"
-    const model = { id: "glm-5-go", providerID: "opencode-go" }
-
-    const view = await openSession(page, {
-      name: "GoLimit",
-      sessions: [{ id: sessionID, agent: "build", model }],
-      onFileWrite: () => undefined,
-      provider: () => ({
-        all: [
-          {
-            id: "opencode",
-            name: "OpenCode",
-            models: {
-              "big-pickle": {
-                id: "big-pickle",
-                name: "Big Pickle",
-                cost: { input: 0, output: 0 },
-                limit: { context: 200_000 },
-              },
-            },
-          },
-          {
-            id: "opencode-go",
-            name: "OpenCode Go",
-            models: {
-              "glm-5-go": {
-                id: "glm-5-go",
-                name: "GLM-5 Go",
-                cost: { input: 1, output: 1 },
-                limit: { context: 200_000 },
-              },
-            },
-          },
-        ],
-        connected: ["opencode", "opencode-go"],
-        default: { build: "opencode-go/glm-5-go" },
-      }),
-      pageMessages: () => ({
-        items: [
-          { id: "msg_go_user", type: "user", text: "Refactor the parser", time: { created: T0 } },
-          { id: "msg_go_assistant", type: "assistant", agent: "build", model, content: [], time: { created: T0 + 1 } },
-        ],
-      }),
-    })
-
-    await expect(page.getByText("Refactor the parser", { exact: true })).toBeVisible()
-    // Loading the selected model clears the tray, just like switching models does.
-    const modelButton = page.locator('[data-action="composer-model"]')
-    await expect(modelButton).toContainText("GLM-5 Go")
-
-    // The refusal OpenCode Console sends a Go subscriber at a limit, as core records it.
-    const body = {
-      type: "error",
-      error: { type: "GoUsageLimitError", message: "Go usage limit exceeded" },
-      metadata: { workspace: "wrk_go_limit", limitName: "5 hour" },
-    }
-
-    await view.push([
-      {
-        id: "evt_go_limit_1",
-        created: T0 + 2,
-        type: "session.step.failed",
-        location: { directory: view.directory },
-        durable: { aggregateID: sessionID, seq: 1, version: 1 },
-        data: {
-          sessionID,
-          assistantMessageID: "msg_go_assistant",
-          error: {
-            type: "provider.go-limit",
-            message: "OpenCode Go 5 hour usage limit reached.",
-            status: 429,
-            response: { body: JSON.stringify(body) },
-            retryAfterMs: 3_600_000,
-          },
-        },
-      },
-    ])
-
-    const tray = page.locator('[data-component="session-go-limit-tray"]')
-    await expect(tray).toContainText(/Go 5 hour usage limit reached\. It resets at .+?\./)
-    await expect(
-      page.getByRole("status").filter({ hasText: /^You've reached your usage limit\. It resets at / }),
-    ).toBeVisible()
-    await expect(view.editor).toHaveText("Refactor the parser")
-    await expect(page.getByText("OpenCode Go 5 hour usage limit reached.")).toHaveCount(0)
-    await expect(page.getByRole("dialog")).toHaveCount(0)
-
-    // Extra Usage is turned on from the workspace's Go page in OpenCode Console.
-    const popup = page.waitForEvent("popup")
-    await tray.getByRole("button", { name: "Turn on Extra Usage", exact: true }).click()
-    await expect(await popup).toHaveURL("https://opencode.ai/console/wrk_go_limit/go")
-
-    if (action === "tray") await tray.getByRole("button", { name: "Switch to a free model", exact: true }).click()
-
-    if (action === "picker") {
-      await modelButton.click()
-      const picker = page.getByRole("dialog", { name: "Select model", exact: true })
-      await picker.getByRole("combobox", { name: "Search models", exact: true }).fill("Big Pickle")
-      await picker.getByRole("option", { name: /Big Pickle/ }).click()
-    }
-
-    await expect(modelButton).toContainText("Big Pickle")
-    await expect(tray).toHaveCount(0)
-    await expect(view.editor).toHaveText("Refactor the parser")
-  })
-}
 
 test("ChatGPT's usage limit opens the ChatGPT usage dialog", async ({ page }) => {
   await page.clock.setFixedTime(T0)
@@ -542,7 +239,7 @@ test("ChatGPT's usage limit opens the ChatGPT usage dialog", async ({ page }) =>
 })
 
 test("a catalog refresh cannot replace an existing session's model", async ({ page }) => {
-  const alpha = { id: "alpha", name: "Alpha", variants: { high: {} } }
+  const alpha = { id: "alpha", name: "Alpha", variants: { low: {}, high: {} } }
   const beta = { id: "beta", name: "Beta" }
   const catalog = { current: provider(alpha, beta) }
   const switches: unknown[] = []
@@ -558,11 +255,11 @@ test("a catalog refresh cannot replace an existing session's model", async ({ pa
     sessions: [{ id: sessionID, agent: "build", model: { id: "alpha", providerID: "opencode", variant: "high" } }],
     provider: () => catalog.current,
     onPrompt: (input) => void prompts.push(input.body),
-    seed: { storage: { "opencode.global.dat:model": { recent: [{ providerID: "opencode", modelID: "beta" }] } } },
+    seed: { storage: { "openrho.global.dat:model": { recent: [{ providerID: "opencode", modelID: "beta" }] } } },
   })
 
-  const control = page.locator('[data-action="composer-model"]')
-  await expect(control).toHaveText("AlphaFree")
+  const control = modelPill(page)
+  await expect(control).toHaveText("Alpha")
   await view.editor.fill("Keep my selected model")
 
   catalog.current = provider(beta)
@@ -577,7 +274,9 @@ test("a catalog refresh cannot replace an existing session's model", async ({ pa
   ])
   await expect(control).toHaveText("alpha (unavailable)")
   await view.editor.press("Enter")
-  await expect(page.getByText("Select an agent and model", { exact: true })).toBeVisible()
+  await expect(
+    page.getByText("alpha is not here any more. Pick another model, and your message goes by itself."),
+  ).toBeVisible()
   await expect(view.editor).toHaveText("Keep my selected model")
   expect(switches).toEqual([])
   expect(prompts).toEqual([])
@@ -592,9 +291,9 @@ test("a catalog refresh cannot replace an existing session's model", async ({ pa
       data: {},
     },
   ])
-  await expect(control).toHaveText("AlphaFree")
-  await expect(page.getByRole("button", { name: "Choose model variant", exact: true })).toHaveText("high")
-  await view.editor.press("Enter")
+  await expect(control).toHaveText("Alpha")
+  await expect(page.locator('[data-pop="think"]')).toHaveText("High")
+  // The held message goes by itself, once, now that its model is back.
   await expect.poll(() => prompts.length).toBe(1)
   // The session already runs Alpha high, so the send has no switch to make.
   expect(switches).toEqual([])
@@ -611,11 +310,8 @@ test("a catalog refresh cannot replace an existing session's model", async ({ pa
   ])
   await expect(control).toHaveText("alpha (unavailable)")
   await control.click()
-  await page
-    .getByRole("dialog", { name: "Select model" })
-    .getByRole("button", { name: "Beta Free", exact: true })
-    .click()
-  await expect(control).toHaveText("BetaFree")
+  await modelMenu(page).getByRole("menuitemradio", { name: /^Beta/ }).click()
+  await expect(control).toHaveText("Beta")
   await view.editor.fill("Use the replacement I chose")
   await view.editor.press("Enter")
   await expect.poll(() => prompts.length).toBe(2)
@@ -628,7 +324,7 @@ test("an existing session's model never shows a fallback while its agent loads",
     name: "AgentPending",
     sessions: [{ id: sessionID, agent: "build", model: { id: "alpha", providerID: "opencode" } }],
     provider: provider({ id: "alpha", name: "Alpha" }, { id: "beta", name: "Beta" }),
-    seed: { storage: { "opencode.global.dat:model": { recent: [{ providerID: "opencode", modelID: "beta" }] } } },
+    seed: { storage: { "openrho.global.dat:model": { recent: [{ providerID: "opencode", modelID: "beta" }] } } },
   })
   const agents = Promise.withResolvers<void>()
   await page.route(/\/api\/agent(\?|$)/, async (route) => {
@@ -642,7 +338,7 @@ test("an existing session's model never shows a fallback while its agent loads",
     window.__chipTexts = seen
 
     const tick = () => {
-      const text = document.querySelector('[data-action="composer-model"]')?.textContent
+      const text = document.querySelector('[data-pop="model"] .or-pill-name')?.textContent
 
       if (text) seen.add(text)
       requestAnimationFrame(tick)
@@ -660,15 +356,15 @@ test("an existing session's model never shows a fallback while its agent loads",
   await Promise.all(catalog)
   await expect(page.locator('[data-component="composer-editor"]')).toBeEditable()
 
-  const control = page.locator('[data-action="composer-model"]')
+  const control = modelPill(page)
   // The recent model must not stand in for the session's model while its agent is unresolved. The chip may stay
   // hidden or name the session's own model, which the loaded selection then keeps.
   await agentRequested
   const agentLoaded = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/agent")
   agents.resolve()
   await agentLoaded
-  await expect(control).toHaveText("AlphaFree")
-  expect(await page.evaluate(() => [...(window.__chipTexts ?? [])])).toEqual(["AlphaFree"])
+  await expect(control).toHaveText("Alpha")
+  expect(await page.evaluate(() => [...(window.__chipTexts ?? [])])).toEqual(["Alpha"])
 })
 
 test("a send pressed while the Location's plugins activate waits, Esc cancels it, and it sends once catalogs load", async ({
@@ -719,7 +415,7 @@ test("a send pressed while the Location's plugins activate waits, Esc cancels it
 test("an opened session in another Location names its model from a loaded catalog before its agents load", async ({
   page,
 }) => {
-  const other = "C:/OpenCode/WarmOther"
+  const other = "C:/OpenRho/WarmOther"
   await mockWorkspace(page, {
     name: "WarmOpen",
     sessions: [
@@ -733,13 +429,16 @@ test("an opened session in another Location names its model from a loaded catalo
         model: { id: "beta", providerID: "opencode", variant: "high" },
       },
     ],
-    provider: provider({ id: "alpha", name: "Alpha" }, { id: "beta", name: "Beta (latest)", variants: { high: {} } }),
+    provider: provider(
+      { id: "alpha", name: "Alpha" },
+      { id: "beta", name: "Beta (latest)", variants: { low: {}, high: {} } },
+    ),
     seed: { settings: { appearance: { tabLayout: "vertical" } } },
   })
 
-  const control = page.locator('[data-action="composer-model"]')
+  const control = modelPill(page)
   await page.goto(sessionHref("ses_warm_here"))
-  await expect(control).toHaveText("AlphaFree")
+  await expect(control).toHaveText("Alpha")
 
   const held = await holdRoute(
     page,
@@ -750,8 +449,7 @@ test("an opened session in another Location names its model from a loaded catalo
   try {
     await openChatAt(page, sessionHref("ses_warm_there", SERVER))
     await held.arrived
-    await expect(control).toHaveText("BetaFree")
-    await expect(page.getByRole("button", { name: "Choose model variant" })).toHaveText("high")
+    await expect(control).toHaveText("Beta")
     const painted = await control.elementHandle()
 
     const loaded = ["/api/agent", "/api/config"].map((path) =>
@@ -762,20 +460,13 @@ test("an opened session in another Location names its model from a loaded catalo
       }),
     )
 
-    // A click before the catalog loads waits for it, and Escape gives up the wait, so the dialog cannot pop up later.
-    await control.click()
-    await expect(control).toHaveAttribute("aria-busy", "true")
-    await page.keyboard.press("Escape")
-    await expect(control).not.toHaveAttribute("aria-busy")
-
-    // A click before the catalog loads opens the dialog once it does.
-    await control.click()
-    await expect(control).toHaveAttribute("aria-busy", "true")
     held.release()
     await Promise.all(loaded)
-    await expect(page.getByRole("dialog")).toBeVisible()
+    await control.click()
+    await expect(modelMenu(page)).toBeVisible()
+    await expect(page.locator('[data-pop="think"]')).toHaveText("High")
     // The loaded selection keeps the same chip instead of replacing it.
-    await expect(control).toHaveText("BetaFree")
+    await expect(control).toHaveText("Beta")
     expect(await painted?.evaluate((element) => element.isConnected)).toBe(true)
   } finally {
     held.release()
@@ -788,9 +479,7 @@ declare global {
   }
 }
 
-test("a managed composer label follows direct connections, not picker filtering or model identity", async ({
-  page,
-}) => {
+test("a chosen model stays chosen while other providers come and go", async ({ page }) => {
   const sessionID = "ses_managed_provider"
   const connected = { direct: false }
   const switches: unknown[] = []
@@ -808,7 +497,7 @@ test("a managed composer label follows direct connections, not picker filtering 
         {
           id: "opencode",
           integrationID: "opencode",
-          name: "Foo / OpenCode",
+          name: "Foo / OpenRho",
           models: {},
         },
         {
@@ -834,7 +523,7 @@ test("a managed composer label follows direct connections, not picker filtering 
     onPrompt: (input) => void prompts.push(input.body),
     seed: {
       storage: {
-        "opencode.global.dat:model": {
+        "openrho.global.dat:model": {
           user: [
             { providerID: "console-openai", modelID: "gpt", visibility: "show" },
             { providerID: "openai", modelID: "direct-model", visibility: "show" },
@@ -844,10 +533,9 @@ test("a managed composer label follows direct connections, not picker filtering 
     },
   })
 
-  const control = page.locator('[data-action="composer-model"]')
-  const picker = page.getByRole("dialog", { name: "Select model", exact: true })
-  const selected = picker.locator('[data-option-key="console-openai:gpt"]')
-  await expect(control).toHaveText("Foo / Bar / GPT")
+  const control = modelPill(page)
+  const selected = modelMenu(page).getByRole("menuitemradio", { name: /^GPT/ })
+  await expect(control).toHaveText("GPT")
 
   connected.direct = true
   await view.push([
@@ -866,17 +554,15 @@ test("a managed composer label follows direct connections, not picker filtering 
       data: {},
     },
   ])
-  await expect(control).toHaveText("OpenRho / Foo / Bar / GPT")
-  await expect(control).toHaveAccessibleName("OpenRho / Foo / Bar / GPT")
+  // One more provider changes nothing about the model that was chosen.
+  await expect(control).toHaveText("GPT")
   await control.click()
-  const search = picker.getByRole("combobox", { name: "Search models", exact: true })
-  await expect(picker.locator('[data-option-key="openai:direct-model"]')).toBeVisible()
-  await search.fill("GPT")
-  await expect(picker.locator('[data-option-key="openai:direct-model"]')).toHaveCount(0)
-  await expect(selected).toHaveAttribute("aria-current", "true")
-  await expect(control).toHaveText("OpenRho / Foo / Bar / GPT")
-  await search.press("Escape")
-  await expect(picker).toBeHidden()
+  await expect(modelMenu(page).getByRole("menuitemradio", { name: /^Direct Model/ })).toBeVisible()
+  await modelMenu(page).getByRole("searchbox").fill("GPT")
+  await expect(modelMenu(page).getByRole("menuitemradio", { name: /^Direct Model/ })).toHaveCount(0)
+  await expect(selected).toHaveAttribute("aria-checked", "true")
+  await page.keyboard.press("Escape")
+  await expect(modelMenu(page)).toHaveCount(0)
 
   connected.direct = false
   await view.push([
@@ -895,7 +581,7 @@ test("a managed composer label follows direct connections, not picker filtering 
       data: {},
     },
   ])
-  await expect(control).toHaveText("Foo / Bar / GPT")
+  await expect(control).toHaveText("GPT")
 
   await view.editor.fill("Keep the managed provider selected")
   await view.editor.press("Enter")
@@ -903,6 +589,11 @@ test("a managed composer label follows direct connections, not picker filtering 
   expect(prompts[0]).toMatchObject({ text: "Keep the managed provider selected" })
   expect(switches).toEqual([])
 })
+
+/** The pill with the model's name under the message box, and the list it opens. */
+const modelPill = (page: Page) => page.locator('[data-pop="model"] .or-pill-name')
+
+const modelMenu = (page: Page) => page.getByRole("menu", { name: /^Model: / })
 
 async function draft(page: Page) {
   const { editor } = await openDraft(page, { name: "ComposerDraft", provider: NO_PROVIDER })
@@ -927,28 +618,29 @@ async function expectCaretVisible(input: Locator) {
     .toBe(true)
 }
 
-test("keeps a 25000-line crash report editable in a new session", async ({ page }) => {
-  const input = await draft(page)
-  const text = "Thread 0 Crashed:\n" + "0   Example  0x0000000100000000 frame + 32\n".repeat(25000) + "End of report"
-  await page.evaluate((text) => navigator.clipboard.writeText(text), text)
+test("a 25000-line crash report becomes a file, and one press brings the text back into the box", async ({ page }) => {
+  const written: number[] = []
 
-  const events = await input.evaluateHandle((element) => {
-    const events = { count: 0 }
-    element.addEventListener("input", () => events.count++)
-
-    return events
+  const { editor: input } = await openDraft(page, {
+    name: "ComposerLongPaste",
+    provider: NO_PROVIDER,
+    onFileWrite: (file) => void written.push(file.body.length),
   })
 
+  await input.click()
+  const text = "Thread 0 Crashed:\n" + "0   Example  0x0000000100000000 frame + 32\n".repeat(25000) + "End of report"
+  await page.evaluate((text) => navigator.clipboard.writeText(text), text)
   await page.keyboard.press("ControlOrMeta+V")
-  await expect.poll(async () => (await input.innerText()) === text).toBe(true)
-  expect(await events.evaluate((events) => events.count)).toBe(1)
+  await expect(page.locator('[data-component="composer"]')).toContainText("Pasted")
   await expect(input).toBeFocused()
-  await expectCaretVisible(input)
+  await expect.poll(() => written).toEqual([text.length])
+  await page.keyboard.type("Why?")
+  await expect(input).toHaveText("Why?")
+  await page.getByRole("button", { name: "Put it in the box" }).click()
+  await expect.poll(async () => (await input.innerText()).length).toBeGreaterThan(1_000_000)
+  await expect(input).toBeFocused()
   await page.keyboard.type("!")
-  await expect.poll(async () => (await input.innerText()) === text + "!").toBe(true)
-  await expectCaretVisible(input)
-  await page.keyboard.press("ControlOrMeta+Home")
-  await page.keyboard.press("ControlOrMeta+End")
+  await expect.poll(async () => (await input.innerText()).slice(-15)).toBe("End of report!".padStart(15, "\n"))
   await expectCaretVisible(input)
 })
 
@@ -1236,7 +928,7 @@ test("shows the dropzone and attaches a dropped file", async ({ page }) => {
     .toEqual([
       {
         path: expect.stringMatching(/\/uploads\/[0-9a-f-]{36}\/dropzone\.txt$/),
-        directory: "C:/OpenCode/ComposerDraft",
+        directory: "C:/OpenRho/ComposerDraft",
         body: "Dropzone fixture",
       },
     ])
@@ -1326,8 +1018,8 @@ test("keeps a narrow session composer contained when invoking a built-in", async
   await page.getByRole("menuitem", { name: "Commands" }).click()
   await page.locator('[data-suggestion-id="model.choose"]').click()
 
-  const dialog = page.getByRole("dialog", { name: "Select model", exact: true })
-  const search = dialog.getByRole("combobox", { name: "Search models", exact: true })
+  const dialog = modelMenu(page)
+  const search = dialog.getByRole("searchbox")
   await expect(search).toBeFocused()
   await expect(editor).toHaveText("keep me")
   await page.keyboard.press("Escape")
@@ -1340,9 +1032,7 @@ test("keeps a narrow session composer contained when invoking a built-in", async
   await expect(editor).toBeEmpty()
 })
 
-test("keeps focus in a dialog that replaces the model dialog and returns it to the composer caret", async ({
-  page,
-}) => {
+test("a choice from the model list returns the focus to the composer caret", async ({ page }) => {
   const { editor } = await openSession(page, {
     name: "ComposerDialogFocus",
     provider: provider({ id: "paid", name: "Paid", cost: { input: 1, output: 1 } }),
@@ -1353,28 +1043,17 @@ test("keeps focus in a dialog that replaces the model dialog and returns it to t
   await editor.press("ArrowLeft")
   await editor.press("ArrowLeft")
   await editor.press("ArrowLeft")
-  // Clicking the trigger leaves focus at the caret, so the replacing dialog returns it there.
-  await page.locator('[data-component="composer"] [data-action="composer-model"]').click()
-
-  const models = page.getByRole("dialog", { name: "Select model", exact: true })
-  await expect(models.getByRole("combobox", { name: "Search models", exact: true })).toBeFocused()
-  await models.getByRole("button", { name: "Manage models", exact: true }).click()
-  await expect(models).toBeHidden()
-
-  const manage = page.getByRole("dialog", { name: "Manage models", exact: true })
-  const search = manage.getByRole("searchbox", { name: "Search models", exact: true })
-  await expect(search).toBeFocused()
-  // Code behind the dialog that focuses the composer must not pull focus out of the open dialog.
-  await editor.evaluate((element) => element.focus())
-  await expect(search).toBeFocused()
-  await page.keyboard.press("Escape")
-  await expect(manage).toBeHidden()
+  // Choosing from the list gives the focus back to where the person was writing.
+  await page.locator('[data-component="composer"]').locator('[data-pop="model"]').click()
+  await expect(modelMenu(page).getByRole("searchbox")).toBeFocused()
+  await modelMenu(page).getByRole("menuitemradio", { name: /^Paid/ }).click()
+  await expect(modelMenu(page)).toHaveCount(0)
   await expect(editor).toBeFocused()
   await page.keyboard.type(",")
   await expect(editor).toHaveText("keep, me")
 })
 
-test("lists OpenCode's free models in the model picker however old they are", async ({ page }) => {
+test("lists OpenRho's free models in the model picker however old they are", async ({ page }) => {
   await page.clock.setFixedTime(T0)
   const year = { released: T0 - 365 * 24 * 60 * 60 * 1000 }
   await openSession(page, {
@@ -1386,11 +1065,11 @@ test("lists OpenCode's free models in the model picker however old they are", as
     ),
   })
 
-  await page.locator('[data-component="composer"] [data-action="composer-model"]').click()
-  const models = page.getByRole("dialog", { name: "Select model", exact: true })
-  await expect(models.locator('[data-option-key="opencode:new-paid"]')).toBeVisible()
-  await expect(models.locator('[data-option-key="opencode:big-pickle"]')).toBeVisible()
-  await expect(models.locator('[data-option-key="opencode:old-paid"]')).toHaveCount(0)
+  await modelPill(page).click()
+  const model = (name: RegExp) => modelMenu(page).getByRole("menuitemradio", { name })
+  await expect(model(/^New Paid/)).toBeVisible()
+  await expect(model(/^Big Pickle/)).toBeVisible()
+  await expect(model(/^Old Paid/)).toHaveCount(0)
 })
 
 test("lists slash commands in their built-in order", async ({ page }) => {
@@ -1415,28 +1094,17 @@ test("lists slash commands in their built-in order", async ({ page }) => {
     "/compact",
     "/fork",
     "/export",
+    "/copy",
     "/open",
     "/terminal",
     "/mcp",
     "/model",
-    "/usage",
+    "/server",
     "/connect",
     "/reload",
     "/agent",
     "/btw",
   ])
-})
-
-test("/usage opens the Usage dialog", async ({ page }) => {
-  const { editor } = await openSession(page, { name: "ComposerUsage", provider: NO_PROVIDER })
-
-  await editor.fill("/usage")
-  await expect(page.locator('[data-suggestion-id="usage.view"]')).toHaveAttribute("data-active", "")
-  await editor.press("Enter")
-  // The mock server reports no Console sign-in, so the dialog says so.
-  const usage = page.getByRole("dialog", { name: "Usage", exact: true })
-  await expect(usage.getByText("Not signed in to OpenCode Console", { exact: true })).toBeVisible()
-  await expect(editor).toBeEmpty()
 })
 
 test("/reload reloads the server's configuration once and reports it", async ({ page }) => {
@@ -1503,7 +1171,7 @@ test("/fork forks once while its request is pending, can retry a failure, and re
 
   // "Full session" leads the list; the newest prompt sits right below it. A second Enter while the fork runs sends
   // nothing.
-  await expect(dialog.getByRole("option").first()).toHaveText("Full session")
+  await expect(dialog.getByRole("option").first()).toHaveText("Full chat")
   await search.press("ArrowDown")
   await expect(newest).toHaveAttribute("data-active", "")
   await search.press("Enter")
@@ -1551,7 +1219,7 @@ test("/fork's Full session copies the whole history and opens with an empty comp
   await editor.press("Enter")
 
   const dialog = page.getByRole("dialog", { name: "Fork from message", exact: true })
-  const full = dialog.getByRole("option", { name: "Full session", exact: true })
+  const full = dialog.getByRole("option", { name: "Full chat", exact: true })
   await expect(full).toHaveAttribute("data-active", "")
 
   // A bare Enter takes the first row, as in the TUI.
@@ -1563,9 +1231,9 @@ test("/fork's Full session copies the whole history and opens with an empty comp
   expect(forks).toEqual([undefined])
 })
 
-// OpenRho's frame names who the chat talks to in place of OpenCode's prompt and follow-up hints; shell mode keeps its
+// OpenRho's frame names who the chat talks to in place of upstream's prompt and follow-up hints; shell mode keeps its
 // example.
-const message = "Message rho"
+const message = "Message Rho"
 
 test("the shell shortcut toggles modes and keeps explicit bindings", async ({ page }) => {
   const view = await openDraft(page, {
@@ -1602,7 +1270,11 @@ test("the shell shortcut toggles modes and keeps explicit bindings", async ({ pa
 
 for (const row of [
   { state: "an idle" },
-  { state: "a running", sessionStatus: { ses_placeholder: { type: "running" } } },
+  {
+    state: "a running",
+    says: "Add something while Rho works",
+    sessionStatus: { ses_placeholder: { type: "running" } },
+  },
   {
     state: "an idle queued",
     inbox: [
@@ -1626,7 +1298,7 @@ for (const row of [
     })
 
     const scroll = page.locator('[data-component="composer-scroll"]')
-    await expect(scroll).toHaveText(message)
+    await expect(scroll).toHaveText(row.says ?? message)
     await editor.pressSequentially("!")
     await expect(scroll).toHaveText("Enter shell command… git status")
   })
@@ -1657,57 +1329,6 @@ test("a sent shell command returns the composer to prompt mode, and ! enters she
   // The editor reads the draft's mode, so it agrees with the draft the send reset.
   await editor.pressSequentially("!")
   await expect(scroll).toHaveText("Enter shell command… git status")
-})
-
-test("lists each Console provider as its own section under the name the server sends", async ({ page }) => {
-  // Paid, so the workspace's own OpenCode model is not listed with the free models.
-  const model = (id: string, name: string) => ({
-    [id]: { id, name, cost: { input: 1, output: 1 }, limit: { context: 200_000 } },
-  })
-
-  const managed = (id: string, canonical: string, name: string, models: ReturnType<typeof model>) => ({
-    id,
-    canonical,
-    integrationID: "opencode",
-    name,
-    models,
-  })
-
-  await openSession(page, {
-    name: "ComposerConsoleProviders",
-    provider: {
-      all: [
-        // Names are opaque: one shaped like "<workspace> / OpenCode" says nothing about the others.
-        managed("opencode", "opencode", "Foo / OpenCode", model("console-model", "Console Model")),
-        managed("console-google", "google", "Foo / Google", model("managed-gemini", "Managed Gemini")),
-        managed("console-openai", "openai", "xyz", model("managed-gpt", "Managed GPT")),
-        { id: "google", canonical: "google", name: "Google", models: model("direct-gemini", "Direct Gemini") },
-      ],
-      connected: ["opencode", "console-google", "console-openai", "google"],
-      default: { providerID: "opencode", modelID: "console-model" },
-    },
-    seed: {
-      storage: {
-        "opencode.global.dat:model": {
-          user: [
-            ["opencode", "console-model"],
-            ["console-google", "managed-gemini"],
-            ["console-openai", "managed-gpt"],
-            ["google", "direct-gemini"],
-          ].map(([providerID, modelID]) => ({ providerID, modelID, visibility: "show" })),
-          recent: [],
-          variant: {},
-        },
-      },
-    },
-  })
-
-  const trigger = page.locator('[data-component="composer"] [data-action="composer-model"]')
-  await trigger.click()
-  const menu = page.getByRole("dialog", { name: "Select model", exact: true })
-  await expect(menu.getByRole("option", { name: "Direct Gemini", exact: true })).toBeVisible()
-  const headings = menu.locator('[data-slot="search-list-header"]')
-  await expect(headings).toHaveText(["Foo / OpenCode", "Google", "Foo / Google", "xyz"], { useInnerText: true })
 })
 
 test("pastes into the composer from the session view but not into other inputs", async ({ page }) => {

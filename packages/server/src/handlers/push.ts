@@ -1,13 +1,17 @@
 import { Effect, Option } from "effect"
+import { HttpServerRequest } from "effect/http"
 import { HttpApiSchema } from "effect/http-api"
-import { PushList } from "@opencode/core/push/list"
-import { InvalidRequestError, PushDeviceNotFoundError } from "@opencode/protocol/errors"
-import { Session } from "@opencode/core/session"
-import type { Push } from "@opencode/schema/push"
+import { PushList } from "@openrho/core/push/list"
+import { FROM_AWAY_HEADER } from "@openrho/core/rho/key-door"
+import { InvalidRequestError, PushDeviceNotFoundError } from "@openrho/protocol/errors"
+import { Session } from "@openrho/core/session"
+import type { Push } from "@openrho/schema/push"
+import { PairedDevices } from "../paired-devices"
 
 export const makePush = Effect.gen(function* () {
   const list = yield* PushList.Service
   const sessions = yield* Session.Service
+  const devices = yield* PairedDevices.Service
 
   const invalid = (error: PushList.InvalidError) => new InvalidRequestError({ message: error.reason })
   const notFound = (error: PushList.NotFoundError) =>
@@ -24,10 +28,14 @@ export const makePush = Effect.gen(function* () {
       return { data: yield* list.info() }
     }),
     register: Effect.fn("PushHandler.register")(function* (id: Push.DeviceID, payload: Push.Register) {
-      return { data: yield* list.register(id, payload).pipe(Effect.mapError(invalid)) }
+      const request = yield* HttpServerRequest.HttpServerRequest
+      yield* devices.signsOn(id, request.headers[FROM_AWAY_HEADER] !== undefined)
+      const data = yield* list.register(id, payload).pipe(Effect.mapError(invalid))
+      yield* devices.notifies(id, payload.name)
+      return { data }
     }),
     remove: Effect.fn("PushHandler.remove")(function* (id: Push.DeviceID) {
-      yield* list.remove(id)
+      yield* devices.silence(id)
       return HttpApiSchema.NoContent.make()
     }),
     update: Effect.fn("PushHandler.update")(function* (id: Push.DeviceID, payload: Push.DevicePatch) {

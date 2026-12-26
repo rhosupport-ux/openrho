@@ -55,9 +55,6 @@ export default {
   "mcp.error.status": "ချိတ်ဆက်မှု မအောင်မြင်ပါ",
   "mcp.error.actionLabel": "{{name}} ၏ အသေးစိတ်",
   "mcp.signIn.open": "{{name}} သို့ အကောင့်ဝင်ရန်",
-  "mcp.signIn.description":
-    "{{name}} သို့ အကောင့်ဝင်နိုင်ရန် သင့်ဘရောက်ဇာ ပွင့်လာမည်။ OpenRho လုပ်ဆောင်နေသော စက်သို့ မရောက်နိုင်ပါက ၎င်း လမ်းလွှဲပေးခဲ့သော URL ကို အောက်တွင် ကူးထည့်ပါ။",
-  "mcp.signIn.waiting": "ခွင့်ပြုချက်ကို စောင့်နေသည်…",
   "mcp.signIn.failed": "ခွင့်ပြုချက် မအောင်မြင်ပါ: {{error}}",
   "mcp.signIn.expired": "ခွင့်ပြုချက် သက်တမ်းကုန်သွားပါပြီ",
   "mcp.signIn.openBrowser": "ဘရောက်ဇာ ဖွင့်ရန်",

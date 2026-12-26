@@ -1,7 +1,7 @@
-// `debug paths db` with a relative `OPENCODE_DB`, which resolves against the data directory.
+// `debug paths db` with a relative `OPENRHO_DB`, which resolves against the data directory.
 import { defineCli } from "../../cli/run"
 
 export default defineCli({
   args: ["debug", "paths", "db"],
-  env: { OPENCODE_DB: "../custom/./my.db" },
+  env: { OPENRHO_DB: "../custom/./my.db" },
 })

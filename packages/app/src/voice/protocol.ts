@@ -52,9 +52,19 @@ export const decodeArguments = Schema.decodeUnknownSync(
       directory: Schema.optional(Schema.String),
       title: Schema.optional(Schema.String),
       text: Schema.optional(Schema.String),
-      delivery: Schema.optional(Schema.Literals(["steer", "queue"])),
       model: Schema.optional(Schema.String),
       variant: Schema.optional(Schema.String),
+      picture: Schema.optional(Schema.Boolean),
+      path: Schema.optional(Schema.String),
+      from: Schema.optional(Schema.Number),
+      sort: Schema.optional(Schema.Literals(["newest", "needs_me", "project", "agent"])),
+      form_id: Schema.optional(Schema.String),
+      answers: Schema.optional(
+        Schema.Record(
+          Schema.String,
+          Schema.Union([Schema.String, Schema.Number, Schema.Boolean, Schema.mutable(Schema.Array(Schema.String))]),
+        ),
+      ),
     }),
   ),
 )

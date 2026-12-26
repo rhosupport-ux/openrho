@@ -1,10 +1,15 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
-import type { SessionMessageAssistant, SessionMessageInfo, ShellInfo } from "@opencode/client/promise"
-import { timelinePresets } from "@opencode/session-ui/timeline/detail"
+import type { SessionMessageAssistant, SessionMessageInfo, ShellInfo } from "@openrho/client/promise"
+import { timelinePresets } from "@openrho/session-ui/timeline/detail"
 import { createTwoFilesPatch } from "diff"
 import { readSessionDraftText } from "../utils/drafts"
 import { holdRoute } from "../utils/app"
-import { openChatAt, openStep, skipWhatTheFrameReplaces } from "../utils/openrho-frame"
+import {
+  openChatAt,
+  openRunningStep,
+  openStep,
+  skipWhatTheFrameReplaces,
+} from "../utils/openrho-frame"
 import {
   assistantID,
   assistantMessage,
@@ -122,16 +127,19 @@ test.describe("static projection", () => {
           time: { created: 5 },
         },
         { id: "msg_skill", type: "skill", skill: "review", name: "Review", text: "instructions", time: { created: 6 } },
+        { id: "msg_fork", type: "synthetic", text: "copied", description: "Fork notice", time: { created: 7 } },
       ],
     })
 
     const notices = page.locator('[data-slot="session-timeline-notice"]')
-    await expect(notices).toHaveCount(4)
+    await expect(notices).toHaveCount(5)
     await expect(notices.nth(0)).toHaveText(/^Agent changed\s*Explore$/)
     await expect(notices.nth(1)).toContainText("Explore finished · Search code")
     await expect(notices.nth(2)).toContainText("Continuing after restart")
     await expect(notices.nth(3)).toContainText("Skill · Review")
+    await expect(notices.nth(4)).toHaveText("From here on, this is a copy of the other chat")
     await expect(notices).toHaveClass([
+      /text-v2-text-text-faint/,
       /text-v2-text-text-faint/,
       /text-v2-text-text-faint/,
       /text-v2-text-text-faint/,
@@ -276,7 +284,7 @@ test.describe("static projection", () => {
     const loaded = group.locator('[data-component="tool-loaded-item"]')
     await expect(loaded).toHaveCount(2)
     await expect(loaded.nth(0)).toHaveAttribute("aria-label", "Loaded ocpr, effect, ui-pr-screenshots skills")
-    await expect(loaded.nth(1)).toHaveAttribute("aria-label", "Loaded opencode skill")
+    await expect(loaded.nth(1)).toHaveAttribute("aria-label", "Loaded openrho skill")
   })
 
   test("leaves tools expanded by settings outside the collapsed stack", async ({ page }) => {
@@ -306,6 +314,7 @@ test("combines adjacent patch calls and repeated files into one group", async ({
   const [first, second] = ["prt_patch_first", "prt_patch_second"]
 
   const timeline = await setupTimeline(page, {
+    viewport: { width: 760, height: 900 },
     settings: { timelineDetail: { ...detailed, edit: { placement: "separate", details: "collapsed" } } },
     messages: [
       userMessage(),
@@ -483,9 +492,8 @@ test("does not remount an edit diff when a sibling part arrives", async ({ page 
     ],
   })
 
-  const tool = page.locator(`[data-timeline-part-id="${editID}"]`)
-  // OpenRho's frame draws the edit as a card, which opens on OpenCode's diff.
-  await openStep(tool)
+  // OpenRho's frame draws the edit as a line, which opens on upstream's diff.
+  const tool = await openStep(page, editID)
   await expect(tool.locator('[data-component="file"][data-mode="diff"]')).toBeVisible()
 
   const markers = () =>
@@ -532,6 +540,7 @@ for (const transition of ["reasoning-end", "idle", "retry"] as const) {
     const text = "## Inspecting stability\n\nThe timeline is ready for the next step."
 
     const timeline = await setupTimeline(page, {
+      viewport: { width: 760, height: 900 },
       messages: [userMessage(), assistantMessage([reasoningPart(id, text)], { completed: false })],
       settings: { timelineDetail: { ...detailed, thinking: { placement: "separate", details: "collapsed" } } },
     })
@@ -693,6 +702,7 @@ test("shows a background subagent's outcome as its own row where it finished", a
 
 test("holds undelivered input still while live status above it comes and goes", async ({ page }) => {
   const timeline = await setupTimeline(page, {
+    viewport: { width: 760, height: 900 },
     sessionStatus: { [sessionID]: { type: "busy" } },
     messages: [
       userMessage(),
@@ -837,6 +847,7 @@ test.describe("Working", () => {
   for (const name of ["shell", "patch", "subagent"] as const) {
     test(`hides Working during ${name} input and execution, then restores it on completion`, async ({ page }) => {
       const timeline = await setupTimeline(page, {
+        viewport: { width: 760, height: 900 },
         messages: [userMessage(), assistantMessage([], { completed: false })],
         settings: {
           timelineDetail: { ...timelinePresets[0].value, shell: { placement: "separate", details: "collapsed" } },
@@ -883,6 +894,7 @@ test.describe("Working", () => {
 
   test("keeps Working while a new read joins a standalone read group", async ({ page }) => {
     const timeline = await setupTimeline(page, {
+      viewport: { width: 760, height: 900 },
       messages: [
         userMessage(),
         assistantMessage(
@@ -976,7 +988,7 @@ test.describe("Working", () => {
 
   test("replaces Working with Retry and restores it on recovery", async ({ page }) => {
     const assistant = assistantMessage([], { completed: false })
-    const timeline = await setupTimeline(page, { messages: [userMessage(), assistant] })
+    const timeline = await setupTimeline(page, { viewport: { width: 760, height: 900 }, messages: [userMessage(), assistant] })
     const working = page.locator('[data-component="session-working"]')
     await expect(working).toBeVisible()
 
@@ -995,6 +1007,7 @@ test.describe("Working", () => {
 
   test("hides Working while assistant text streams", async ({ page }) => {
     const timeline = await setupTimeline(page, {
+      viewport: { width: 760, height: 900 },
       messages: [userMessage(), assistantMessage([], { completed: false })],
     })
 
@@ -1566,20 +1579,20 @@ test.describe("compaction", () => {
 
     await timeline.send(compactionStarted({ sessionID, reason: "manual", recent: "" }))
     const compaction = page.locator('[data-component="session-compaction-message"]')
-    await expect(compaction.getByText("Session compaction started", { exact: true })).toBeVisible()
-    await expect(compaction.getByRole("status").getByLabel("Compacting", { exact: true })).toBeVisible()
+    await expect(compaction.getByText("Started shortening the chat", { exact: true })).toBeVisible()
+    await expect(compaction.getByRole("status").getByLabel("Shortening the chat", { exact: true })).toBeVisible()
     await expect(compaction.locator('[data-component="text-shimmer"]')).toHaveAttribute("data-active", "true")
-    await expect(compaction.getByText("Session compacted", { exact: true })).toHaveCount(0)
+    await expect(compaction.getByText("Shortened the chat", { exact: true })).toHaveCount(0)
     await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible()
-    await expect(page.locator('[data-component="session-working"]')).toHaveCount(0)
+    await expect(page.locator('[data-component="openrho-working"]')).toHaveCount(0)
 
     await page.setViewportSize({ width: 480, height: 900 })
-    await expect(compaction.getByText("Session compaction started", { exact: true })).toBeInViewport()
+    await expect(compaction.getByText("Started shortening the chat", { exact: true })).toBeInViewport()
 
     await timeline.send(compactionDelta({ sessionID, text: "## Checkpoint\n\nStreamed implementation details." }))
     await expect(compaction.getByRole("heading", { name: "Checkpoint" })).toBeVisible()
     await expect(compaction).toContainText("Streamed implementation details.")
-    const running = compaction.getByRole("status").getByLabel("Compacting", { exact: true })
+    const running = compaction.getByRole("status").getByLabel("Shortening the chat", { exact: true })
     await expect(running).toBeVisible()
     await expect
       .poll(async () => {
@@ -1589,7 +1602,7 @@ test.describe("compaction", () => {
         return !!summary && !!status && status.y >= summary.y + summary.height
       })
       .toBe(true)
-    await expect(compaction.getByText("Session compacted", { exact: true })).toHaveCount(0)
+    await expect(compaction.getByText("Shortened the chat", { exact: true })).toHaveCount(0)
 
     await timeline.send(
       compactionEnded({
@@ -1601,19 +1614,19 @@ test.describe("compaction", () => {
     )
     await expect(compaction).toContainText("Final implementation details.")
     await expect(compaction).not.toContainText("Streamed implementation details.")
-    await expect(compaction.getByText("Session compaction started", { exact: true })).toBeVisible()
-    await expect(compaction.getByText("Session compacted", { exact: true })).toBeVisible()
+    await expect(compaction.getByText("Started shortening the chat", { exact: true })).toBeVisible()
+    await expect(compaction.getByText("Shortened the chat", { exact: true })).toBeVisible()
     await expect
       .poll(async () => {
         const summary = await compaction.locator('[data-component="text-part"]').boundingBox()
-        const done = await compaction.getByText("Session compacted", { exact: true }).boundingBox()
+        const done = await compaction.getByText("Shortened the chat", { exact: true }).boundingBox()
 
         return !!summary && !!done && done.y >= summary.y + summary.height
       })
       .toBe(true)
     await expect(compaction.getByRole("status")).toHaveCount(0)
     await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible()
-    await expect(page.locator('[data-component="session-working"]')).toBeVisible()
+    await expect(page.locator('[data-component="openrho-working"]')).toBeVisible()
   })
 
   test("shows an automatic compaction as one quiet divider", async ({ page }) => {
@@ -1628,11 +1641,11 @@ test.describe("compaction", () => {
     const divider = compaction.locator('[data-slot="session-compaction-divider"]')
     await expect(divider).toHaveAttribute("data-state", "running")
     await expect(compaction).not.toContainText("Partial automatic summary.")
-    await expect(compaction).not.toContainText("Session compaction started")
+    await expect(compaction).not.toContainText("Started shortening the chat")
 
     await timeline.send(compactionEnded({ sessionID, reason: "auto", text: "## Checkpoint\n\nAutomatic details." }))
     await expect(divider).toHaveAttribute("data-state", "done")
-    await expect(divider).toHaveAccessibleName("Compacted")
+    await expect(divider).toHaveAccessibleName("Shortened the chat")
     await expect(compaction).not.toContainText("Automatic details.")
     await divider.click()
     await expect(compaction).toContainText("Automatic details.")
@@ -1668,21 +1681,21 @@ test.describe("compaction", () => {
         type: "compaction.failed",
         message: 'Error: {"error":{"type":"ProviderError","message":"The provider rejected the summary."}}',
       },
-      label: "Session compaction failed",
+      label: "Could not shorten the chat",
       shown: "ProviderError: The provider rejected the summary.",
     },
     cancelled: {
       reason: "manual",
       partial: "Summary before cancellation.",
       error: { type: "aborted", message: "Cancellation detail should stay hidden." },
-      label: "Session compaction cancelled",
+      label: "Stopped shortening the chat",
       shown: undefined,
     },
     interrupted: {
       reason: "auto",
       partial: "Partial automatic summary.",
       error: { type: "compaction.interrupted", message: "Compaction was interrupted" },
-      label: "Session compaction interrupted",
+      label: "Shortening the chat was interrupted",
       shown: undefined,
     },
   } as const
@@ -1736,12 +1749,12 @@ test.describe("compaction", () => {
       for (const [index, name] of names.entries()) {
         const outcome = outcomes[name]
         const compaction = compactions.nth(index)
-        await expect(compaction.getByText("Session compaction started", { exact: true })).toHaveCount(0)
+        await expect(compaction.getByText("Started shortening the chat", { exact: true })).toHaveCount(0)
         await expect(compaction.getByText(outcome.label, { exact: true })).toBeVisible()
 
         for (const other of labels.filter((label) => label !== outcome.label))
           await expect(compaction.getByText(other, { exact: true })).toHaveCount(0)
-        await expect(compaction.getByText("Session compacted", { exact: true })).toHaveCount(0)
+        await expect(compaction.getByText("Shortened the chat", { exact: true })).toHaveCount(0)
         await expect(compaction.getByRole("status")).toHaveCount(0)
         await expect(compaction).not.toContainText(outcome.partial)
 
@@ -1989,12 +2002,10 @@ test.describe("shell completion", () => {
       shellOutput: ({ id }) => (id === background.id ? "Checking project\n" : undefined),
     })
 
-    const card = page.locator('[data-timeline-part-id="call_foreground"]')
-    const shimmer = card.locator('[data-component="text-shimmer"]')
-    // OpenRho's frame draws the step as a card, which opens on OpenCode's shell row.
-    await openStep(card)
-    await expect(shimmer).toHaveAttribute("data-active", "true")
-    await expect(card.locator('[data-slot="bash-result"]')).toHaveText("Checking project")
+    // OpenRho's working line holds the running step and opens on upstream's shell row; done, it is a line of its own.
+    const working = await openRunningStep(page)
+    await expect(working.locator('[data-component="text-shimmer"]')).toHaveAttribute("data-active", "true")
+    await expect(working.locator('[data-slot="bash-result"]')).toHaveText("Checking project")
     await timeline.transport.send({
       id: "evt_foreground_complete",
       created: 3,
@@ -2009,8 +2020,9 @@ test.describe("shell completion", () => {
         metadata: { status: "completed", exit: 0 },
       },
     })
-    await expect(shimmer).toHaveAttribute("data-active", "false")
-    await expect(card.locator('[data-slot="bash-result"]')).toHaveText(
+    const step = await openStep(page, "call_foreground")
+    await expect(step.locator('[data-component="text-shimmer"]')).toHaveAttribute("data-active", "false")
+    await expect(step.locator('[data-slot="bash-result"]')).toHaveText(
       "Checking project\nCheck finished\nCommand exited with code 0.",
     )
   })
@@ -2415,8 +2427,8 @@ test("highlights the exact duplicate passage whenever its quote comment is open"
   await expect(jump).toHaveCount(0)
 
   for (const palette of [
-    { colorScheme: "dark" as const, background: "color(srgb 0.635294 0.737255 1 / 0.25)" },
-    { colorScheme: "light" as const, background: "color(srgb 0.133333 0.219608 0.560784 / 0.1)" },
+    { colorScheme: "dark" as const, background: "color(srgb 0.666667 0.647059 0.964706 / 0.25)" },
+    { colorScheme: "light" as const, background: "color(srgb 0.156863 0.0784314 0.392157 / 0.1)" },
   ]) {
     await page.emulateMedia({ colorScheme: palette.colorScheme })
     await expect
@@ -2625,7 +2637,7 @@ test("retains a long quote's source across reload without scrolling when its edi
   await expect(chip).toContainText("Retained quote comment")
   await expect.poll(highlighted).toEqual([])
 
-  // Leave for a new chat in OpenRho's sidebar, where OpenCode went Home, then come back through the chat's row.
+  // Leave for a new chat in OpenRho's sidebar, where upstream went Home, then come back through the chat's row.
   const href = new URL(page.url()).pathname
   await page.getByRole("button", { name: "New chat", exact: true }).click()
   await expect(chip).toHaveCount(0)
@@ -2840,14 +2852,14 @@ test("quotes table rows and diff lines selected across a diff viewer", async ({ 
     onPrompt: (input) => void prompts.push(String(input.body.text)),
   })
 
-  // OpenRho's frame draws the edit as a card, which opens on OpenCode's diff.
-  await openStep(page.locator('[data-timeline-part-id="prt_quote_edit"]'))
+  // OpenRho's frame draws the edit as a line, which opens on upstream's diff.
+  await openStep(page, "prt_quote_edit")
   const removed = page.locator('[data-line-type="change-deletion"][data-line]')
   const added = page.locator('[data-line-type="change-addition"][data-line]')
   await expect(added).toHaveText("export const value = 'after'")
   await expect
     .poll(() => added.evaluate((element) => getComputedStyle(element, "::selection").backgroundColor))
-    .toBe("color(srgb 0.133333 0.219608 0.560784 / 0.1)")
+    .toBe("color(srgb 0.156863 0.0784314 0.392157 / 0.1)")
 
   const drag = async (from: Locator, to: Locator) => {
     const start = await from.boundingBox()

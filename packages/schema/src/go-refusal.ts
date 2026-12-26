@@ -25,7 +25,7 @@ const decodeBody = Schema.decodeUnknownOption(
   ),
 )
 
-/** What OpenCode Console's Go refusal says in its envelope's top-level `metadata`, from a provider error body. */
+/** What Upstream Console's Go refusal says in its envelope's top-level `metadata`, from a provider error body. */
 export function decode(body: string | undefined) {
   if (body === undefined) return undefined
   const metadata = Option.getOrUndefined(decodeBody(body))?.metadata

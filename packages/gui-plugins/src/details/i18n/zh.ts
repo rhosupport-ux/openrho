@@ -52,9 +52,6 @@ export default {
   "mcp.error.status": "连接失败",
   "mcp.error.actionLabel": "{{name}} 的详情",
   "mcp.signIn.open": "登录 {{name}}",
-  "mcp.signIn.description":
-    "浏览器将打开，以便你登录 {{name}}。如果浏览器无法访问运行 OpenRho 的机器，请将它被重定向到的 URL 粘贴到下方。",
-  "mcp.signIn.waiting": "等待授权…",
   "mcp.signIn.failed": "授权失败：{{error}}",
   "mcp.signIn.expired": "授权已过期",
   "mcp.signIn.openBrowser": "打开浏览器",

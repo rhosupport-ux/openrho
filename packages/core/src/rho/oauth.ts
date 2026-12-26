@@ -1,5 +1,5 @@
-import type { IntegrationOAuthMethodRegistration } from "@opencode/plugin/effect/integration"
-import { Flock } from "@opencode/util/flock"
+import type { IntegrationOAuthMethodRegistration } from "@openrho/plugin/effect/integration"
+import { Flock } from "@openrho/util/flock"
 import { Deferred, Effect, Exit } from "effect"
 import { join } from "node:path"
 import { readFile } from "node:fs/promises"
@@ -7,8 +7,8 @@ import { Credential } from "../credential"
 import { Integration } from "../integration"
 import { OauthLoopback } from "../oauth/loopback"
 import { endDeviceSession } from "./account"
-import type { CredentialVault } from "./credential-vault"
-import { awaitDeviceApproval, cloudBase, finishBrowserSignIn, startBrowserSignIn, type BrowserMethod, type Fetch } from "./device"
+import { vaultProblem, type CredentialVault } from "./credential-vault"
+import { awaitDeviceApproval, cancelBrowserSignIn, cloudBase, finishBrowserSignIn, startBrowserSignIn, type BrowserMethod, type Fetch } from "./device"
 import { forgetInferenceKey, inferenceKeyReachesClaude, provisionInferenceKey, recoverPendingInferenceKey } from "./inference"
 import { beginSignIn, completeSignIn } from "./login"
 import { forgetMachine } from "./machine"
@@ -282,6 +282,9 @@ const browserLabels: Record<BrowserMethod, string> = {
 }
 type Landing = { code: string } | { error: string }
 
+/** How long this computer listens for its sign-in to come back, and tells the cloud so: mail can be slow, and people too. */
+const BROWSER_WAIT_SECONDS = 60 * 60
+
 /**
  * Sign in through the browser (rhobear-builds#330): the cloud starts Apple, Google, GitHub or an emailed link at
  * auth.rhobear.ai and lands the browser back on this computer's loopback port with a one-use code. Only this attempt
@@ -295,7 +298,7 @@ export function makeRhoBrowserOAuth(deps: Deps, kind: BrowserMethod): Integratio
       const email = kind === "email" ? yield* Effect.try({ try: () => emailOf(answer), catch: (cause) => cause }) : undefined
       const url = yield* Effect.try({ try: () => cloudOf(answer), catch: (cause) => cause })
       const problem = yield* Effect.promise(() => deps.vault.available())
-      if (problem) return yield* Effect.fail(new Error(`Secure credential storage is unavailable (${problem})`))
+      if (problem) return yield* Effect.fail(new Error(vaultProblem(problem)))
       const landed = yield* Deferred.make<{ landing: Landing; response: import("node:http").ServerResponse }>()
       let handoff = ""
       const { port } = yield* OauthLoopback.listenLoopback({
@@ -313,12 +316,20 @@ export function makeRhoBrowserOAuth(deps: Deps, kind: BrowserMethod): Integratio
         },
       })
       const started = yield* Effect.tryPromise({
-        try: () => startBrowserSignIn(url, { method: kind, port, label: deps.label, ...(email ? { email } : {}) }, deps.send),
+        try: () => startBrowserSignIn(url, { method: kind, port, label: deps.label, waits: BROWSER_WAIT_SECONDS, ...(email ? { email } : {}) }, deps.send),
         catch: (cause) => cause,
       })
       handoff = started.handoff
+      // Closed, expired or given up: this port closes with it, so the cloud must stop sending the browser here.
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          if (!Deferred.isDoneUnsafe(landed)) void cancelBrowserSignIn(url, { handoff: started.handoff, secret: started.secret }, deps.send).catch(() => undefined)
+        }),
+      )
       return {
         mode: "auto" as const,
+        // A minute longer than the cloud was told, so the cloud always ends it first.
+        expiresAt: (deps.now ?? Date.now)() + (BROWSER_WAIT_SECONDS + 60) * 1000,
         url: started.url ?? url,
         instructions: email ? `Open the sign-in link we sent to ${email} on this computer.` : `Finish signing in with ${browserLabels[kind].replace("Continue with ", "")} in your browser.`,
         callback: Effect.gen(function* () {

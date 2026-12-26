@@ -56,6 +56,25 @@ const schema: Omit<DatabaseMigration.Imperative, "id"> = {
         );
       `)
       yield* tx.run(`
+        CREATE TABLE \`automation_run\` (
+          \`automation_id\` text NOT NULL,
+          \`run\` integer NOT NULL,
+          \`at\` integer NOT NULL,
+          \`outcome\` text NOT NULL,
+          \`session_id\` text,
+          \`message_id\` text,
+          \`usage_known\` integer DEFAULT false NOT NULL,
+          \`tokens_input\` integer DEFAULT 0 NOT NULL,
+          \`tokens_output\` integer DEFAULT 0 NOT NULL,
+          \`tokens_reasoning\` integer DEFAULT 0 NOT NULL,
+          \`tokens_cache_read\` integer DEFAULT 0 NOT NULL,
+          \`tokens_cache_write\` integer DEFAULT 0 NOT NULL,
+          \`cost\` real DEFAULT 0 NOT NULL,
+          \`time_updated\` integer NOT NULL,
+          CONSTRAINT \`automation_run_pk\` PRIMARY KEY(\`automation_id\`, \`run\`)
+        );
+      `)
+      yield* tx.run(`
         CREATE TABLE \`automation\` (
           \`id\` text PRIMARY KEY,
           \`project_id\` text NOT NULL,
@@ -71,12 +90,14 @@ const schema: Omit<DatabaseMigration.Imperative, "id"> = {
           \`run_count\` integer DEFAULT 0 NOT NULL,
           \`failures\` integer DEFAULT 0 NOT NULL,
           \`last_run_at\` integer,
+          \`last_due_at\` integer,
           \`last_message_id\` text,
           \`last_outcome\` text,
           \`last_output\` text,
           \`retry_at\` integer,
           \`state\` text,
           \`event_position\` text,
+          \`away\` text,
           \`time_created\` integer NOT NULL,
           \`time_updated\` integer NOT NULL
         );
@@ -239,6 +260,31 @@ const schema: Omit<DatabaseMigration.Imperative, "id"> = {
         );
       `)
       yield* tx.run(`
+        CREATE TABLE \`question\` (
+          \`id\` text PRIMARY KEY,
+          \`revision\` integer DEFAULT 0 NOT NULL,
+          \`state\` text NOT NULL,
+          \`by\` text NOT NULL,
+          \`session_id\` text,
+          \`source\` text,
+          \`part\` integer DEFAULT 0 NOT NULL,
+          \`words\` text NOT NULL,
+          \`words_key\` text NOT NULL,
+          \`why\` text,
+          \`advice\` text,
+          \`choices\` text,
+          \`multiple\` integer DEFAULT false NOT NULL,
+          \`here\` integer DEFAULT true NOT NULL,
+          \`answer\` text,
+          \`answered_by\` text,
+          \`time_asked\` integer NOT NULL,
+          \`time_answered\` integer,
+          \`time_created\` integer NOT NULL,
+          \`time_updated\` integer NOT NULL,
+          CONSTRAINT \`fk_question_session_id_session_v2_id_fk\` FOREIGN KEY (\`session_id\`) REFERENCES \`session_v2\`(\`id\`) ON DELETE CASCADE
+        );
+      `)
+      yield* tx.run(`
         CREATE TABLE \`blob_ref\` (
           \`session_id\` text NOT NULL,
           \`message_id\` text NOT NULL,
@@ -367,6 +413,7 @@ const schema: Omit<DatabaseMigration.Imperative, "id"> = {
           \`time_archived\` integer,
           \`time_suspended\` integer,
           \`resume_attempts\` integer DEFAULT 0 NOT NULL,
+          \`away\` text,
           CONSTRAINT \`fk_session_v2_project_id_project_id_fk\` FOREIGN KEY (\`project_id\`) REFERENCES \`project\`(\`id\`) ON DELETE CASCADE
         );
       `)
@@ -400,6 +447,10 @@ const schema: Omit<DatabaseMigration.Imperative, "id"> = {
       `)
       yield* tx.run(`CREATE INDEX \`artifact_project_idx\` ON \`artifact\` (\`project_id\`,\`time_updated\`);`)
       yield* tx.run(`CREATE INDEX \`artifact_session_idx\` ON \`artifact\` (\`session_id\`);`)
+      yield* tx.run(`CREATE INDEX \`automation_run_at_idx\` ON \`automation_run\` (\`automation_id\`,\`at\`);`)
+      yield* tx.run(
+        `CREATE INDEX \`automation_run_unknown_idx\` ON \`automation_run\` (\`automation_id\`) WHERE "automation_run"."usage_known" = 0;`,
+      )
       yield* tx.run(`CREATE INDEX \`automation_project_idx\` ON \`automation\` (\`project_id\`);`)
       yield* tx.run(`CREATE INDEX \`automation_session_idx\` ON \`automation\` (\`session_id\`);`)
       yield* tx.run(
@@ -420,6 +471,11 @@ const schema: Omit<DatabaseMigration.Imperative, "id"> = {
       yield* tx.run(
         `CREATE UNIQUE INDEX \`permission_project_action_resource_idx\` ON \`permission\` (\`project_id\`,\`action\`,\`resource\`);`,
       )
+      yield* tx.run(
+        `CREATE UNIQUE INDEX \`question_session_words_idx\` ON \`question\` (\`session_id\`,\`words_key\`);`,
+      )
+      yield* tx.run(`CREATE INDEX \`question_source_idx\` ON \`question\` (\`source\`);`)
+      yield* tx.run(`CREATE INDEX \`question_state_idx\` ON \`question\` (\`state\`);`)
       yield* tx.run(`CREATE INDEX \`blob_ref_hash_idx\` ON \`blob_ref\` (\`hash\`);`)
       yield* tx.run(`CREATE INDEX \`blob_ref_session_seq_idx\` ON \`blob_ref\` (\`session_id\`,\`seq\`);`)
       yield* tx.run(

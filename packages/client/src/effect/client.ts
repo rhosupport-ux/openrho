@@ -1,22 +1,22 @@
-export * as OpenCode from "./client.js"
+export * as OpenRho from "./client.js"
 
 import { Cause, Context, Effect, Stream } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { SharedEvents } from "../shared-events.js"
-import { ClientError, OpenCode } from "./generated/index.js"
+import { ClientError, OpenRho } from "./generated/index.js"
 import type { EventSubscribeInput } from "./api.js"
 import { RpcClientRuntime } from "./rpc.js"
 import type { RpcCallOptions } from "../promise/rpc.js"
 
 type EventType = NonNullable<EventSubscribeInput["types"]>[number]
 
-const CurrentHeaders = Context.Reference<RpcCallOptions["headers"]>("@opencode/client/effect/rpc/headers", {
+const CurrentHeaders = Context.Reference<RpcCallOptions["headers"]>("@openrho/client/effect/rpc/headers", {
   defaultValue: () => undefined,
 })
 
-export const make = Effect.fn("OpenCode.make")(function* (options?: { readonly baseUrl?: URL | string }) {
+export const make = Effect.fn("OpenRho.make")(function* (options?: { readonly baseUrl?: URL | string }) {
   const httpClient = yield* HttpClient.HttpClient
-  const raw = yield* OpenCode.make(options).pipe(
+  const raw = yield* OpenRho.make(options).pipe(
     Effect.provideService(
       HttpClient.HttpClient,
       HttpClient.mapRequestEffect(httpClient, (request) =>

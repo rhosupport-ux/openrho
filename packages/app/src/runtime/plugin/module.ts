@@ -1,25 +1,26 @@
+import { currentSpecifier } from "@openrho/plugin/legacy-name"
 import {
   evaluatePluginBundle,
   inertModule,
   mainOnlyModule,
   type PluginModule,
   type Entry,
-} from "@opencode/plugin/gui/host"
+} from "@openrho/plugin/gui/host"
 
 // Plugin bundles share the host's module instances, so tokens, contexts and schemas they import are the same objects
 // the host checks against. In a window, the main SDK's name resolves to the window SDK.
 const modules = {
   effect: () => import("effect"),
-  "@opencode/plugin/gui": () => import("@opencode/plugin/gui"),
-  "@opencode/plugin/gui/main": () => import("@opencode/plugin/gui"),
-  "@opencode/plugin/gui/file": () => import("@opencode/plugin/gui/file"),
-  "@opencode/plugin/gui/review": () => import("@opencode/plugin/gui/review"),
-  "@opencode/plugin/gui/browser": () => import("@opencode/plugin/gui/browser"),
-  "@opencode/plugin/rpc": () => import("@opencode/plugin/rpc"),
-  "@opencode/schema/rpc": () => import("@opencode/schema/rpc"),
-  "@opencode/client": () => import("@opencode/client"),
-  "@opencode/client/effect": () => import("@opencode/client/effect"),
-  "@opencode/client/solid": () => import("@opencode/client/solid"),
+  "@openrho/plugin/gui": () => import("@openrho/plugin/gui"),
+  "@openrho/plugin/gui/main": () => import("@openrho/plugin/gui"),
+  "@openrho/plugin/gui/file": () => import("@openrho/plugin/gui/file"),
+  "@openrho/plugin/gui/review": () => import("@openrho/plugin/gui/review"),
+  "@openrho/plugin/gui/browser": () => import("@openrho/plugin/gui/browser"),
+  "@openrho/plugin/rpc": () => import("@openrho/plugin/rpc"),
+  "@openrho/schema/rpc": () => import("@openrho/schema/rpc"),
+  "@openrho/client": () => import("@openrho/client"),
+  "@openrho/client/effect": () => import("@openrho/client/effect"),
+  "@openrho/client/solid": () => import("@openrho/client/solid"),
   "solid-js": () => import("solid-js"),
   "solid-js/web": () => import("solid-js/web"),
   "solid-js/store": () => import("solid-js/store"),
@@ -41,7 +42,7 @@ export async function pluginDefinition(id: string, code: string): Promise<Entry>
     evaluatePluginBundle(code, {
       process: "window",
       require: (name) => {
-        const module = loaded.get(name)
+        const module = loaded.get(currentSpecifier(name, "@openrho/"))
 
         if (module) return module
 

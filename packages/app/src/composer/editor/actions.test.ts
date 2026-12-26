@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { createStore, unwrap } from "solid-js/store"
-import { Skill } from "@opencode/schema/skill"
+import { Skill } from "@openrho/schema/skill"
 import type { ComposerPersistedState } from "../types"
 import { createComposerEditorActions } from "./actions"
 
@@ -27,6 +27,26 @@ function createPromptStore() {
 }
 
 describe("Composer store", () => {
+  test("replaces text between two offsets, keeps mentions and attachments, and carries the caret", () => {
+    const prompt = createPromptStore()
+    prompt.setText("ask  now")
+    prompt.setCursor(4)
+    prompt.addMention({ type: "file", path: "a.ts", content: "@a.ts", start: 0, end: 0 })
+    const inline = () => prompt.state.prompt.map((part) => ("content" in part ? part.content : "")).join("")
+    const before = inline()
+    const end = before.length
+    prompt.setCursor(end)
+    prompt.replaceText(end, end, " one")
+    prompt.replaceText(end, end + 4, " one two")
+    expect(inline()).toBe(`${before} one two`)
+    expect(prompt.state.cursor).toBe(end + 8)
+    prompt.setCursor(1)
+    prompt.replaceText(end, end + 8, " three")
+    expect([inline(), prompt.state.cursor]).toEqual([`${before} three`, 1])
+    expect(prompt.state.prompt.map((part) => part.type)).toContain("file")
+    expect(prompt.state.prompt.at(-1)?.type).toBe("image")
+  })
+
   test("updates prompt text and cursor together while preserving attachments", () => {
     const prompt = createPromptStore()
 

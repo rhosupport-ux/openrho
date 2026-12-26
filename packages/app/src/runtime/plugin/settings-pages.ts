@@ -1,5 +1,5 @@
 import { createMemo } from "solid-js"
-import { SettingsPage } from "@opencode/plugin/gui"
+import { SettingsPage } from "@openrho/plugin/gui"
 import { usePluginHost } from "./host"
 
 /** The settings pages plugins contribute. */
@@ -17,7 +17,7 @@ export function createSettingsPages() {
     /** Their tab values. */
     tabs,
     /** Sections on a host page, or with `section`, the rows placed in that host section. */
-    sections: (page: "general" | "servers", section?: "general") =>
+    sections: (page: "general" | "servers" | "about", section?: "general") =>
       items().filter((item) => item.value.page === page && item.value.section === section),
   }
 }

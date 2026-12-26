@@ -3,33 +3,34 @@ import { $ } from "bun"
 import { fileURLToPath } from "url"
 import path from "path"
 import { SqliteClient } from "@effect/sql-sqlite-bun"
-import { EffectDrizzleSqlite } from "@opencode/core/database/drizzle"
+import { EffectDrizzleSqlite } from "@openrho/core/database/drizzle"
 import { Deferred, Effect, Fiber, Layer } from "effect"
 import { Reactivity } from "effect/reactivity"
 import { SqlClient, Statement } from "effect/sql"
 import { sql } from "drizzle-orm"
-import { DatabaseMigration } from "@opencode/core/database/migration"
-import { migrations } from "@opencode/core/database/migration.gen"
-import workspaceNameMigration from "@opencode/core/database/migration/20260410174513_workspace-name"
-import { Database } from "@opencode/core/database/database"
+import { DatabaseMigration } from "@openrho/core/database/migration"
+import { migrations } from "@openrho/core/database/migration.gen"
+import workspaceNameMigration from "@openrho/core/database/migration/20260410174513_workspace-name"
+import { Database } from "@openrho/core/database/database"
 import { tmpdir } from "./fixture/tmpdir"
-import legacyCredentialsMigration from "@opencode/core/database/migration/20260805200742_import_legacy_credentials"
-import worktreeMigration from "@opencode/core/database/migration/20260812213948_worktree"
-import previousV2Migration from "@opencode/core/database/migration/20260804233008_loose_psylocke"
-import workspaceMigration from "@opencode/core/database/migration/20260808023530_workspace_domain"
-import executionClaimsMigration from "@opencode/core/database/migration/20260811161259_execution_claim_attempts"
-import sessionInboxMigration from "@opencode/core/database/migration/20260812181746_session_inbox"
-import sessionViewedStateMigration from "@opencode/core/database/migration/20260819222447_session_viewed_state"
-import azureCliCredentialMigration from "@opencode/core/database/migration/20261007190000_azure_cli_external_credential"
-import dropSessionPendingMigration from "@opencode/core/database/migration/20261025154125_drop_session_pending"
-import scheduleMigration from "@opencode/core/database/migration/20261026223005_schedule"
-import scheduleChecksMigration from "@opencode/core/database/migration/20261029165540_schedule_checks"
-import automationMigration from "@opencode/core/database/migration/20261116043204_automation"
-import automationEventPosition from "@opencode/core/database/migration/20261116181958_automation_event_position"
-import automationActiveIndex from "@opencode/core/database/migration/20261116213417_automation_active_index"
-import artifactMigration from "@opencode/core/database/migration/20261125001949_artifact"
-import artifactProviderMigration from "@opencode/core/database/migration/20261125002931_artifact-provider"
-import { Global } from "@opencode/util/global"
+import legacyCredentialsMigration from "@openrho/core/database/migration/20260805200742_import_legacy_credentials"
+import worktreeMigration from "@openrho/core/database/migration/20260812213948_worktree"
+import previousV2Migration from "@openrho/core/database/migration/20260804233008_loose_psylocke"
+import workspaceMigration from "@openrho/core/database/migration/20260808023530_workspace_domain"
+import executionClaimsMigration from "@openrho/core/database/migration/20260811161259_execution_claim_attempts"
+import sessionInboxMigration from "@openrho/core/database/migration/20260812181746_session_inbox"
+import sessionViewedStateMigration from "@openrho/core/database/migration/20260819222447_session_viewed_state"
+import azureCliCredentialMigration from "@openrho/core/database/migration/20261007190000_azure_cli_external_credential"
+import dropSessionPendingMigration from "@openrho/core/database/migration/20261025154125_drop_session_pending"
+import scheduleMigration from "@openrho/core/database/migration/20261026223005_schedule"
+import scheduleChecksMigration from "@openrho/core/database/migration/20261029165540_schedule_checks"
+import automationMigration from "@openrho/core/database/migration/20261116043204_automation"
+import automationEventPosition from "@openrho/core/database/migration/20261116181958_automation_event_position"
+import automationActiveIndex from "@openrho/core/database/migration/20261116213417_automation_active_index"
+import firstWordsMigration from "@openrho/core/database/migration/20261225024900_first_words_as_name"
+import artifactMigration from "@openrho/core/database/migration/20261125001949_artifact"
+import artifactProviderMigration from "@openrho/core/database/migration/20261125002931_artifact-provider"
+import { Global } from "@openrho/util/global"
 
 const run = <A, E>(
   effect: Effect.Effect<A, E, SqlClient.SqlClient | Global.Service>,
@@ -878,6 +879,59 @@ describe("DatabaseMigration", () => {
         yield* db.run(sql`UPDATE __drizzle_migrations SET name = 'ignored'`)
         yield* DatabaseMigration.applyOnly(db, [])
         expect(yield* db.all(sql`SELECT id FROM migration ORDER BY id`)).toEqual([{ id: "existing" }, { id: "legacy" }])
+      }),
+    )
+  })
+
+  test("a chat that never got a name goes by the person's first words, and keeps its place in the list", async () => {
+    await run(
+      Effect.gen(function* () {
+        const db = yield* makeDb
+        yield* db.run(
+          sql`CREATE TABLE session_v2 (id text PRIMARY KEY, parent_id text, title text, time_updated integer NOT NULL)`,
+        )
+        yield* db.run(
+          sql`CREATE TABLE session_message (id text PRIMARY KEY, session_id text NOT NULL, type text NOT NULL, seq integer NOT NULL, data text NOT NULL)`,
+        )
+        const chat = (id: string, title: string | null, words: ReadonlyArray<string>, parent: string | null = null) =>
+          Effect.gen(function* () {
+            yield* db.run(sql`INSERT INTO session_v2 VALUES (${id}, ${parent}, ${title}, 7)`)
+            for (const [seq, data] of words.entries())
+              yield* db.run(sql`INSERT INTO session_message VALUES (${id + seq}, ${id}, 'user', ${seq}, ${data})`)
+          })
+        const said = (text: string) => JSON.stringify({ text })
+        yield* chat("a", null, [said("Plan my   garden"), said("And the balcony")])
+        yield* chat("b", "My own name", [said("Something else")])
+        yield* chat("c", null, [said("Please write a very long letter to the people who live next door to us")])
+        yield* chat("d", null, [])
+        yield* chat("e", null, ["not json"])
+        yield* chat("f", null, [said("A helper's job")], "a")
+        yield* chat("g", null, [said("   ")])
+        // The list calls these nameless too: an empty name, and the time stamp of an older version.
+        yield* chat("h", "", [said("Water the plants")])
+        yield* chat("i", "New session - 2020-01-01T00:00:00.000Z", [said("Sell my bike")])
+        yield* chat("j", "New session - my own words", [said("Something else")])
+        yield* chat("k", null, [said("Hi there!"), said("Sort the invoices by month")])
+        yield* chat("l", null, [said("Hello")])
+        yield* chat("m", null, [JSON.stringify({ text: { a: 1 } })])
+
+        yield* DatabaseMigration.applyOnly(db, [firstWordsMigration])
+
+        expect(yield* db.all(sql`SELECT id, title, time_updated FROM session_v2 ORDER BY id`)).toEqual([
+          { id: "a", title: "Plan my garden", time_updated: 7 },
+          { id: "b", title: "My own name", time_updated: 7 },
+          { id: "c", title: "Please write a very long letter to the people…", time_updated: 7 },
+          { id: "d", title: null, time_updated: 7 },
+          { id: "e", title: null, time_updated: 7 },
+          { id: "f", title: null, time_updated: 7 },
+          { id: "g", title: null, time_updated: 7 },
+          { id: "h", title: "Water the plants", time_updated: 7 },
+          { id: "i", title: "Sell my bike", time_updated: 7 },
+          { id: "j", title: "New session - my own words", time_updated: 7 },
+          { id: "k", title: "Sort the invoices by month", time_updated: 7 },
+          { id: "l", title: "Hello", time_updated: 7 },
+          { id: "m", title: null, time_updated: 7 },
+        ])
       }),
     )
   })

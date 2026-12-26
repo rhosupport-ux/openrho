@@ -8,7 +8,7 @@ import { pluginsLoaded } from "./fixture/routes"
 
 it.live("integration policy filters /connect and blocks denied integrations and providers", () =>
   Effect.gen(function* () {
-    const tmp = yield* tmpdirScoped("opencode-integration-policy-")
+    const tmp = yield* tmpdirScoped("openrho-integration-policy-")
     const context = yield* Layer.build(
       createRoutes({
         password: "secret",
@@ -22,7 +22,7 @@ it.live("integration policy filters /connect and blocks denied integrations and 
             providers: {
               custom: {
                 name: "Configured Custom Provider",
-                package: "@opencode/ai/providers/openai-compatible",
+                package: "@openrho/ai/providers/openai-compatible",
                 settings: { apiKey: "secret" },
                 models: { chat: {} },
               },
@@ -43,7 +43,7 @@ it.live("integration policy filters /connect and blocks denied integrations and 
       .pipe(HttpEffect.toWebHandlerWith(context))
     const request = (method: "GET" | "POST", route: string, body?: unknown) =>
       Effect.promise(async (signal) => {
-        const url = new URL(route, "http://opencode.local")
+        const url = new URL(route, "http://openrho.local")
         url.searchParams.set("location[directory]", tmp.path)
         const response = await handler(
           new Request(url, {

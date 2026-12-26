@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use base64::Engine;
 use bytes::Bytes;
-use opencode_api_types::de::well_formed;
+use openrho_api_types::de::well_formed;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -245,14 +245,14 @@ pub struct Call {
     pub declared_statuses: &'static [u16],
 }
 
-pub use opencode_api_types::call::Body;
+pub use openrho_api_types::call::Body;
 
-/// The call a generated builder describes ([`opencode_api_types::client`]), to send with this client: an input that did
+/// The call a generated builder describes ([`openrho_api_types::client`]), to send with this client: an input that did
 /// not serialize is the error.
-impl<T> TryFrom<opencode_api_types::call::Call<T>> for Call {
+impl<T> TryFrom<openrho_api_types::call::Call<T>> for Call {
     type Error = Error;
 
-    fn try_from(call: opencode_api_types::call::Call<T>) -> Result<Self, Error> {
+    fn try_from(call: openrho_api_types::call::Call<T>) -> Result<Self, Error> {
         if let Some(error) = call.error {
             return Err(Error::Transport(error));
         }
@@ -314,10 +314,10 @@ impl Call {
 
 /// A path parameter: `String(value)` encoded like `encodeURIComponent`.
 pub fn path_param<T: Serialize + ?Sized>(value: &T) -> Result<String, Error> {
-    opencode_api_types::call::path_param(value).map_err(Error::Transport)
+    openrho_api_types::call::path_param(value).map_err(Error::Transport)
 }
 
-pub use opencode_api_types::call::path_wildcard;
+pub use openrho_api_types::call::path_wildcard;
 
 fn set_header(headers: &mut Vec<(String, String)>, name: String, value: String) {
     let name = name.to_ascii_lowercase();

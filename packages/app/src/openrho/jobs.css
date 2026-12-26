@@ -1,0 +1,47 @@
+.openrho-running-count {
+  flex: none;
+  white-space: nowrap;
+}
+
+.or-job-dot {
+  width: var(--rb-space-2);
+  height: var(--rb-space-2);
+  flex: none;
+  border-radius: var(--rb-radius-pill);
+  background: var(--rb-work);
+}
+
+.or-job-dot[data-status="error"] {
+  background: var(--rb-red);
+}
+
+.or-job-dot:not([data-status="running"]) {
+  background: var(--rb-muted);
+}
+
+.or-job-command {
+  display: block;
+  margin-top: var(--rb-space-1);
+  overflow: hidden;
+  color: var(--rb-muted);
+  font-family: var(--font-family-mono);
+  font-size: 13px;
+  font-weight: 440;
+  letter-spacing: -0.04px;
+  line-height: var(--line-height-compact);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.or-job-output {
+  max-height: 60vh;
+  overflow: auto;
+  font-family: var(--font-family-mono);
+  user-select: text;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .or-job-dot {
+    transition: none;
+  }
+}

@@ -1,8 +1,8 @@
 export * as FileWrite from "./file-write.js"
 
-import { makeLocationNode } from "@opencode/util/effect/app-node"
-import type { FileDiff } from "@opencode/schema/file-diff"
-import { Bom } from "@opencode/util/bom"
+import { makeLocationNode } from "@openrho/util/effect/app-node"
+import type { FileDiff } from "@openrho/schema/file-diff"
+import { Bom } from "@openrho/util/bom"
 import { Context, Effect, Layer } from "effect"
 import { Environment } from "./environment/index.js"
 import { FileAccess } from "./file-access.js"
@@ -20,6 +20,8 @@ export interface WriteInput {
 export interface Written extends FileMutation.TextWriteResult {
   /** The file text after a formatter ran on it. */
   readonly formatted?: string
+  /** What changed in a file that was there before. */
+  readonly diff?: FileDiff.Info
 }
 
 export interface Interface {
@@ -49,7 +51,7 @@ export interface Interface {
   >
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/FileWrite") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/FileWrite") {}
 
 const layer = Layer.effect(
   Service,
@@ -95,9 +97,19 @@ const layer = Layer.effect(
         yield* authorize(
           resolved,
           context,
-          fileDiff(resolved.resource, current?.text ?? "", Bom.split(input.content).text, current ? "modified" : "added"),
+          fileDiff(
+            resolved.resource,
+            current?.text ?? "",
+            Bom.split(input.content).text,
+            current ? "modified" : "added",
+          ),
         )
-        return yield* commit(resolved, input.content)
+        const written: Written = yield* commit(resolved, input.content)
+        if (current === undefined) return written
+        const now = written.formatted ?? Bom.split(input.content).text
+        return now === current.text
+          ? written
+          : { ...written, diff: fileDiff(resolved.resource, current.text, now, "modified") }
       }).pipe(fileMutation.withLock([resolved]))
     })
 

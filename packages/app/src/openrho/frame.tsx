@@ -1,25 +1,34 @@
+import { GuardSign } from "./guard/sign"
 import { createContext, Show, useContext, type Accessor } from "solid-js"
 import type { InboxEntry, SessionInbox } from "@/shell/titlebar/inbox-model"
-import { useCommand } from "@/shell/commands/command"
 import { useLanguage } from "@/runtime/i18n/language"
 import { ServerConnection, serverName } from "@/runtime/server/registry"
 import { sessionTitle } from "@/session/title"
+import { startedInProgram } from "./started-in"
+import { StartedInMark } from "./started-in-mark"
 import { taskDescription, timelineChildTitle } from "@/session/timeline/controller-projection"
-import { inboxState, STATE_KEY, thisComputer } from "./model"
+import { useAboutChat } from "./about-chat"
+import { sideOf } from "./chat-side-model"
+import { PlaceHead } from "./place-head"
+import { OpenRhoChatMore } from "./chat-menu"
+import { rentedName } from "./keep-running/names"
+import { chatColor } from "./chat-row"
+import { thisComputer } from "./model"
+import { useOptionalJobSource } from "@/jobs/source"
 
 /** What the frame reads of the session inbox. */
-export type OpenRhoInbox = Pick<SessionInbox, "entries" | "selected" | "open" | "loading">
+export type OpenRhoInbox = Pick<
+  SessionInbox,
+  "entries" | "selected" | "open" | "loading" | "answered" | "rename" | "archive" | "unarchive" | "remove"
+>
 
-/** Whether the window shows OpenRho's frame (its own sidebar and chat strip) in place of OpenCode's headers. */
+/** Whether the window shows OpenRho's frame (its own sidebar and chat strip) in place of upstream's headers. */
 export const OpenRhoFrame = createContext<Accessor<boolean>>(() => false)
 
 export const useOpenRhoFrame = () => useContext(OpenRhoFrame)
 
-/** The composer's empty text under OpenRho's frame; the composer also mounts where the app's language is not. */
-export const OpenRhoPlaceholder = createContext<Accessor<string | undefined>>(() => undefined)
-
 /**
- * Where the chat's own tools mount on the chat top bar: the session screen renders OpenCode's session header slot (the
+ * Where the chat's own tools mount on the chat top bar: the session screen renders OpenRho's session header slot (the
  * context usage and Session details) there, since the frame hides that header.
  */
 export const OpenRhoChatTools = createContext<Accessor<HTMLElement | undefined>>(() => undefined)
@@ -31,12 +40,12 @@ export function useMachineName() {
   return (conn: ServerConnection.Any) => {
     if (thisComputer(conn, ServerConnection.http(conn)?.url)) return language.t("openrho.machine.this")
 
-    return serverName(conn)
+    return rentedName(ServerConnection.key(conn), serverName(conn), language.t("openrho.keep.rented"))
   }
 }
 
 /**
- * The chat's title, who runs it on which machine, its state, and the account (builds-2 top strip). The inbox lists root
+ * The chat's title, who runs it on which machine, and what else can be done with it. The inbox lists root
  * chats, so a subagent's chat shows under its parent's entry but keeps its own title once its session has loaded.
  */
 export function OpenRhoChatTop(props: {
@@ -44,18 +53,23 @@ export function OpenRhoChatTop(props: {
   macInset: boolean
   sessionID?: string
   tools?: (element: HTMLElement) => void
+  openRunning?: () => void
 }) {
   const language = useLanguage()
-  const command = useCommand()
-  const machine = useMachineName()
+  const about = useAboutChat()
+  const jobs = useOptionalJobSource()
   const current = () => props.inbox.entries().find((entry: InboxEntry) => props.inbox.selected(entry))
+
+  const running = () => {
+    const entry = current()
+
+    return entry && jobs ? jobs.countFor(entry.server, entry.session.id) : 0
+  }
 
   return (
     <header data-component="openrho-chat-top" class="rb-chat-status" data-tauri-drag-region>
       <Show when={current()}>
         {(entry) => {
-          const state = () => inboxState(entry().status)
-
           const viewed = () => {
             const id = props.sessionID
 
@@ -68,7 +82,7 @@ export function OpenRhoChatTop(props: {
             <>
               <Show when={viewed()}>
                 {(session) => {
-                  // A subagent's chat is named by the task that started it, as OpenCode's header names it.
+                  // A subagent's chat is named by the task that started it, as OpenRho's header names it.
                   const title = () => {
                     const parentID = session().parentID
 
@@ -87,43 +101,63 @@ export function OpenRhoChatTop(props: {
                     })
                   }
 
-                  return <h1 class="openrho-chat-title">{title() || language.t("openrho.untitled")}</h1>
+                  return (
+                    <h1
+                      class="openrho-chat-title"
+                      data-deep={chatColor(entry().session.id).deep ? "" : undefined}
+                      style={{ "--chat-hue": chatColor(entry().session.id).hue }}
+                    >
+                      {title() || language.t("openrho.untitled")}
+                    </h1>
+                  )
                 }}
               </Show>
-              <small class="rb-muted">
-                {language.t("openrho.agentOn", {
-                  agent: language.t("openrho.agent.rho"),
-                  machine: machine(entry().conn),
-                })}
-              </small>
-              <span class="rb-chat-state" data-state={state()}>
-                {language.t(STATE_KEY[state()])}
-              </span>
+              <Show when={startedInProgram(viewed()?.metadata)}>
+                {(program) => (
+                  <small class="openrho-started-in">
+                    <StartedInMark program={program()} />
+                    {language.t("openrho.chat.startedIn", { name: program().name })}
+                  </small>
+                )}
+              </Show>
+              {/* A Chat chat keeps no folder. */}
+              <Show when={sideOf(viewed()?.agent ?? entry().session.agent) !== "chat" && viewed()}>
+                {(session) => <PlaceHead entry={entry()} session={session()} />}
+              </Show>
+              <small class="rb-muted">{about(entry(), viewed(), false, false)}</small>
             </>
           )
         }}
       </Show>
       <span class="rb-grow" />
       <div ref={props.tools} data-slot="openrho-chat-tools" class="openrho-chat-tools" />
-      <button
-        type="button"
-        class="rb-acct openrho-acct"
-        aria-label={language.t("openrho.account")}
-        onClick={() => command.trigger("settings.open")}
-      >
-        <svg
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.8"
-          stroke-linecap="round"
-        >
-          <circle cx="12" cy="8.5" r="3.5" />
-          <path d="M5 19.5c1.4-3.2 4-4.8 7-4.8s5.6 1.6 7 4.8" />
-        </svg>
-      </button>
+      <Show when={running()}>
+        {(count) => (
+          <button
+            type="button"
+            class="rb-btn rb-small openrho-running-count"
+            onClick={() => {
+              const entry = current()
+
+              if (!entry) return
+              jobs?.showSession(entry.server, entry.session.id)
+              props.openRunning?.()
+            }}
+          >
+            {language.plural("openrho.jobs.runningCount", count(), { count: count() })}
+          </button>
+        )}
+      </Show>
+      <Show when={current()?.ctx.sdk} keyed>
+        {(sdk) => (
+          <GuardSign
+            sdk={sdk}
+            sessionID={props.sessionID ?? current()?.session.id}
+            directory={current()?.session.location.directory}
+          />
+        )}
+      </Show>
+      <Show when={current()}>{(entry) => <OpenRhoChatMore inbox={props.inbox} entry={entry()} open />}</Show>
     </header>
   )
 }

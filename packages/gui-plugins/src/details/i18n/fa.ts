@@ -54,9 +54,6 @@ export default {
   "mcp.error.status": "اتصال ناموفق بود",
   "mcp.error.actionLabel": "جزئیات ⁨{{name}}⁩",
   "mcp.signIn.open": "ورود به ⁨{{name}}⁩",
-  "mcp.signIn.description":
-    "مرورگر شما باز می‌شود تا وارد ⁨{{name}}⁩ شوید. اگر به دستگاهی که OpenRho روی آن اجرا می‌شود دسترسی ندارد، نشانی‌ای را که به آن هدایت شد در زیر بچسبانید.",
-  "mcp.signIn.waiting": "در انتظار مجوز…",
   "mcp.signIn.failed": "مجوز ناموفق بود: ⁨{{error}}⁩",
   "mcp.signIn.expired": "مجوز منقضی شد",
   "mcp.signIn.openBrowser": "باز کردن مرورگر",

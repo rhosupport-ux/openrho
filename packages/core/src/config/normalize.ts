@@ -1,24 +1,24 @@
 export * as ConfigNormalize from "./normalize.js"
 
 import { isDeepStrictEqual } from "node:util"
-import { isRecord } from "@opencode/util/record"
+import { isRecord } from "@openrho/util/record"
 import { Option, Schema } from "effect"
-import { Info } from "@opencode/schema/config"
-import { ConfigAgent } from "@opencode/schema/config/agent"
-import { ConfigCommand } from "@opencode/schema/config/command"
-import { ConfigCompaction } from "@opencode/schema/config/compaction"
-import { ConfigFormatter } from "@opencode/schema/config/formatter"
-import { ConfigLSP } from "@opencode/schema/config/lsp"
-import { ConfigMedia } from "@opencode/schema/config/media"
-import { ConfigModel } from "@opencode/schema/config/model"
-import { ConfigIdentity } from "@opencode/schema/config/identity"
-import { ConfigMCP } from "@opencode/schema/config/mcp"
-import { ConfigPlugin } from "@opencode/schema/config/plugin"
-import { ConfigPolicy } from "@opencode/schema/config/policy"
-import { ConfigProvider } from "@opencode/schema/config/provider"
-import { ConfigReference } from "@opencode/schema/config/reference"
-import { ConfigExperimental } from "@opencode/schema/config/experimental"
-import { Permission } from "@opencode/schema/permission"
+import { Info } from "@openrho/schema/config"
+import { ConfigAgent } from "@openrho/schema/config/agent"
+import { ConfigCommand } from "@openrho/schema/config/command"
+import { ConfigCompaction } from "@openrho/schema/config/compaction"
+import { ConfigFormatter } from "@openrho/schema/config/formatter"
+import { ConfigLSP } from "@openrho/schema/config/lsp"
+import { ConfigMedia } from "@openrho/schema/config/media"
+import { ConfigModel } from "@openrho/schema/config/model"
+import { ConfigIdentity } from "@openrho/schema/config/identity"
+import { ConfigMCP } from "@openrho/schema/config/mcp"
+import { ConfigPlugin } from "@openrho/schema/config/plugin"
+import { ConfigPolicy } from "@openrho/schema/config/policy"
+import { ConfigProvider } from "@openrho/schema/config/provider"
+import { ConfigReference } from "@openrho/schema/config/reference"
+import { ConfigExperimental } from "@openrho/schema/config/experimental"
+import { Permission } from "@openrho/schema/permission"
 import { ConfigAgentV1 } from "../v1/config/agent.js"
 import { ConfigCommandV1 } from "../v1/config/command.js"
 import { ConfigMCPV1 } from "../v1/config/mcp.js"
@@ -240,6 +240,9 @@ export function normalize(input: unknown): Result {
     websearch: Info.fields.websearch,
     worktree: Info.fields.worktree,
     warming: Info.fields.warming,
+    model_list_updates: Info.fields.model_list_updates,
+    pick_skills: Info.fields.pick_skills,
+    next_asks: Info.fields.next_asks,
   }
   Object.entries(nativeAtomic).forEach(([key, schema]) => {
     if (!own(input, key)) return
@@ -443,6 +446,10 @@ function normalizeCompaction(
     : undefined
   const buffer = prefer(legacyBuffer, nativeBuffer, ["compaction", "buffer"], diagnostics)
   if (buffer !== undefined) result.buffer = buffer
+  const at = own(input.compaction, "at")
+    ? decodeEncoded(ConfigCompaction.Info.fields.at, input.compaction.at, ["compaction", "at"], diagnostics)
+    : undefined
+  if (at !== undefined) result.at = at
   if (Object.keys(result).length || !Object.keys(input.compaction).length) encoded.compaction = result
 }
 

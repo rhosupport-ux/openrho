@@ -1,30 +1,30 @@
 import { describe, expect, test } from "bun:test"
-import { Agent } from "@opencode/core/agent"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { FileMutation } from "@opencode/core/file-mutation"
-import { FileWrite } from "@opencode/core/file-write"
-import { Flag } from "@opencode/core/flag"
-import { Formatter } from "@opencode/core/formatter"
-import { InstructionBuiltIns } from "@opencode/core/instructions/builtins"
-import { InstructionDiscovery } from "@opencode/core/instruction-discovery"
-import { Instructions } from "@opencode/core/instructions/index"
-import { Location } from "@opencode/core/location"
-import { Mcp } from "@opencode/core/mcp/index"
-import { Model } from "@opencode/core/model"
-import { Provider } from "@opencode/core/provider"
-import { ReferenceInstructions } from "@opencode/core/reference/instructions"
-import { AbsolutePath } from "@opencode/core/schema"
-import { Session } from "@opencode/core/session"
-import { SessionContext } from "@opencode/core/session/context"
-import { SessionRunnerModel } from "@opencode/core/session/runner/model"
-import { SkillInstructions } from "@opencode/core/skill/instructions"
-import { Tool } from "@opencode/core/tool"
-import { modelTools } from "@opencode/core/tool/model-policy"
-import { EditTool } from "@opencode/core/tool/plugin/edit"
-import { PatchTool } from "@opencode/core/tool/plugin/patch"
-import { WriteTool } from "@opencode/core/tool/plugin/write"
-import { WebSearch } from "@opencode/core/websearch"
-import { LayerNode } from "@opencode/util/effect/layer-node"
+import { Agent } from "@openrho/core/agent"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { FileMutation } from "@openrho/core/file-mutation"
+import { FileWrite } from "@openrho/core/file-write"
+import { Flag } from "@openrho/core/flag"
+import { Formatter } from "@openrho/core/formatter"
+import { InstructionBuiltIns } from "@openrho/core/instructions/builtins"
+import { InstructionDiscovery } from "@openrho/core/instruction-discovery"
+import { Instructions } from "@openrho/core/instructions/index"
+import { Location } from "@openrho/core/location"
+import { Mcp } from "@openrho/core/mcp/index"
+import { Model } from "@openrho/core/model"
+import { Provider } from "@openrho/core/provider"
+import { ReferenceInstructions } from "@openrho/core/reference/instructions"
+import { AbsolutePath } from "@openrho/core/schema"
+import { Session } from "@openrho/core/session"
+import { SessionContext } from "@openrho/core/session/context"
+import { SessionRunnerModel } from "@openrho/core/session/runner/model"
+import { SkillInstructions } from "@openrho/core/skill/instructions"
+import { Tool } from "@openrho/core/tool"
+import { modelTools } from "@openrho/core/tool/model-policy"
+import { EditTool } from "@openrho/core/tool/plugin/edit"
+import { PatchTool } from "@openrho/core/tool/plugin/patch"
+import { WriteTool } from "@openrho/core/tool/plugin/write"
+import { WebSearch } from "@openrho/core/websearch"
+import { LayerNode } from "@openrho/util/effect/layer-node"
 import { Effect, Layer, Schema } from "effect"
 import { testEffect } from "./lib/effect"
 import { readInitial } from "./lib/instructions"
@@ -192,7 +192,7 @@ const setupContext = Effect.gen(function* () {
       description: "Move session",
       input: Schema.Struct({}),
       output: Schema.String,
-      options: { namespace: "opencode", codemode: { pinned: true } },
+      options: { namespace: "openrho", codemode: { pinned: true } },
       execute: () => Effect.succeed({ output: "moved" }),
     })
   })
@@ -245,7 +245,7 @@ describe("SessionContext.select model tool policy", () => {
         const gptListings = codeModeListings(gpt.tools.codeModeCatalog!)
         expect(gptListings.map((entry) => entry.path)).toEqual([
           "alpha.search",
-          "opencode.session_move",
+          "openrho.session_move",
           "patch",
           "read",
           "shell",
@@ -270,13 +270,13 @@ describe("SessionContext.select model tool policy", () => {
 
         const claude = yield* select("anthropic", "claude-sonnet-4-5")
         expect(names(claude)).toEqual(["execute"])
-        expect(paths(claude).join(",")).toBe("alpha.search,edit,opencode.session_move,read,shell,websearch,write")
+        expect(paths(claude).join(",")).toBe("alpha.search,edit,openrho.session_move,read,shell,websearch,write")
 
         const deepseek = yield* select("deepseek", "deepseek-reasoner")
         expect(names(deepseek)).toEqual(["execute"])
-        expect(paths(deepseek).join(",")).toBe("alpha.search,edit,opencode.session_move,read,shell,websearch,write")
+        expect(paths(deepseek).join(",")).toBe("alpha.search,edit,openrho.session_move,read,shell,websearch,write")
 
-        yield* websearch.select(false)
+        yield* websearch.transform((editor) => editor.default.set(false))
         expect(paths(yield* select("openai", "gpt-5"))).not.toContain("websearch")
 
         const unavailable = yield* select("openai", "gpt-5-missing")

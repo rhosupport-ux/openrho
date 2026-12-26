@@ -10,7 +10,7 @@ const id = "virtual:lab-index"
  */
 export function labIndex(roots: string[]): Plugin {
   return {
-    name: "opencode:lab-index",
+    name: "openrho:lab-index",
     resolveId: (source) => (source === id ? `\0${id}` : undefined),
     hotUpdate({ file }) {
       if (!file.endsWith(".lab.tsx")) return

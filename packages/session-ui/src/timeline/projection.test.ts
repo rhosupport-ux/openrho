@@ -4,7 +4,7 @@ import type {
   SessionMessageAssistant,
   SessionMessageAssistantTool,
   SessionMessageInfo,
-} from "@opencode/client/promise"
+} from "@openrho/client/promise"
 import { Predicate } from "effect"
 import { createStore } from "solid-js/store"
 import { subagentReport } from "../lab/current-session-fixtures"

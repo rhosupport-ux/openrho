@@ -1,4 +1,4 @@
-import { compose } from "@opencode/plugin/gui/host"
+import { compose } from "@openrho/plugin/gui/host"
 import context from "./context"
 import btw from "./btw"
 import debug from "./debug"
@@ -11,7 +11,10 @@ import pairing from "./pairing"
 import updater from "./updater"
 import ssh from "./ssh"
 import wsl from "./wsl"
+import computers from "./computers"
 import microsoftOffice from "./microsoft-office"
+import whiteboard from "./whiteboard"
+import modelEditor from "./shape-it"
 import sources from "./sources"
 import goal from "./goal"
 import mcpApp from "./mcp-app"
@@ -30,7 +33,10 @@ export const builtins = compose({
   updater: { ...updater, mainEntry: () => import("./updater/main") },
   ssh: { ...ssh, mainEntry: () => import("./ssh/main") },
   wsl: { ...wsl, mainEntry: () => import("./wsl/main") },
+  computers,
   "microsoft-office": microsoftOffice,
+  whiteboard,
+  "shape-it": modelEditor,
   sources,
   goal,
   "mcp-app": mcpApp,

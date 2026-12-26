@@ -13,19 +13,20 @@ import {
 import { createStore } from "solid-js/store"
 import { Dynamic } from "solid-js/web"
 import { createResizeObserver } from "@solid-primitives/resize-observer"
-import { PreviewControls } from "@opencode/ui/preview-controls"
-import { useDialog } from "@opencode/ui/context/dialog"
-import { FileIcon } from "@opencode/ui/file-icon"
-import { Icon } from "@opencode/ui/icon"
-import { IconButton } from "@opencode/ui/icon-button"
-import { ImagePreview } from "@opencode/ui/image-preview"
-import { Loader } from "@opencode/ui/loader"
-import { showToast } from "@opencode/ui/toast"
-import { Markdown } from "@opencode/session-ui/markdown"
-import { MarkdownProvider, useMarkdown } from "@opencode/session-ui/context/markdown"
-import { artifactKind } from "@opencode/util/artifact"
-import { getDirectory, getFilename } from "@opencode/util/path"
-import { createKeyed, usePlugin, type FileContent, type MountedSession, type SessionScreen } from "@opencode/plugin/gui"
+import { PreviewControls } from "@openrho/ui/preview-controls"
+import { useDialog } from "@openrho/ui/context/dialog"
+import { FileIcon } from "@openrho/ui/file-icon"
+import { Icon } from "@openrho/ui/icon"
+import { IconButton } from "@openrho/ui/icon-button"
+import { ImagePreview } from "@openrho/ui/image-preview"
+import { Loader } from "@openrho/ui/loader"
+import { showToast } from "@openrho/ui/toast"
+import { Markdown } from "@openrho/session-ui/markdown"
+import TurningModel, { sizeLabel } from "@openrho/session-ui/turning-model"
+import { MarkdownProvider, useMarkdown } from "@openrho/session-ui/context/markdown"
+import { artifactKind } from "@openrho/util/artifact"
+import { getDirectory, getFilename, isMachinePath } from "@openrho/util/path"
+import { createKeyed, usePlugin, type FileContent, type MountedSession, type SessionScreen } from "@openrho/plugin/gui"
 import {
   blobUrlFromContent,
   bytesFromContent,
@@ -35,8 +36,8 @@ import {
   splitFrontmatter,
   type FrontmatterProperty,
 } from "./artifact"
-import { FileViewer } from "@opencode/plugin/gui/file"
-import { uuid } from "@opencode/util/uuid"
+import { FileViewer } from "@openrho/plugin/gui/file"
+import { uuid } from "@openrho/util/uuid"
 import { ArtifactToolbar } from "./artifact-toolbar"
 import { findableHtml } from "./find"
 import {
@@ -141,6 +142,20 @@ export default function ArtifactView(props: {
     return value === "binary" ? undefined : ctx.list(FileViewer).find((item) => item.kinds.includes(value))
   })
 
+  // One viewer belongs to one file. Its save is bound to that file when it mounts, because a viewer may still be
+  // saving after the panel has moved on to another one.
+  const opened = createMemo(
+    () => {
+      const found = viewer()
+
+      return (
+        found && { viewer: found, disk: diskOf(props.session, props.path), path: props.path, session: props.session }
+      )
+    },
+    undefined,
+    { equals: (a, b) => a?.viewer === b?.viewer && a?.path === b?.path && a?.session === b?.session },
+  )
+
   const rendered = () => (
     <Show
       when={kind() === "markdown"}
@@ -204,19 +219,44 @@ export default function ArtifactView(props: {
           <Match when={kind() === "pdf" || kind() === "html"}>
             <ArtifactFrame path={props.path} content={props.content} kind={kind() === "pdf" ? "pdf" : "html"} />
           </Match>
+          <Match when={kind() === "model" && !opened()}>
+            {/* Without a plugin that opens 3D files, an STL still turns. Keyed, so a file read again is drawn again. */}
+            <Show when={props.content} keyed>
+              {(content) => (
+                <TurningModel
+                  hands
+                  class="flex-1"
+                  label={getFilename(props.path)}
+                  // SAFETY: bytesFromContent makes its own array, never over a shared buffer
+                  load={() => Promise.resolve(bytesFromContent(content).buffer as ArrayBuffer)}
+                  onShown={(model) =>
+                    dispatchViewer({ type: "info.reported", content, info: { details: [sizeLabel(model.size)] } })
+                  }
+                  onFail={(why) =>
+                    dispatchViewer({
+                      type: "decode.failed",
+                      content,
+                      reason: why === "no-drawing" ? ctx.t("view.noDrawing") : undefined,
+                    })
+                  }
+                />
+              )}
+            </Show>
+          </Match>
           <Match when={kind() === "font"}>
             <ArtifactFont path={props.path} content={props.content} />
           </Match>
           <Match when={table()}>{(parsed) => <ArtifactTable parsed={parsed()} />}</Match>
           <Match when={kind() === "markdown" || kind() === "mermaid"}>{rendered()}</Match>
           {/* Keyed, so another viewer for the file mounts with bytes of its own. */}
-          <Match when={viewer()} keyed>
-            {(viewer) => (
+          <Match when={opened()} keyed>
+            {(opened) => (
               <ArtifactViewer
-                viewer={viewer}
+                viewer={opened.viewer}
                 path={props.path}
                 size={size()}
                 content={props.content}
+                disk={opened.disk}
                 onDetails={(content, details) => dispatchViewer({ type: "info.reported", content, info: { details } })}
                 onError={(content, reason) => dispatchViewer({ type: "decode.failed", content, reason })}
               />
@@ -226,6 +266,34 @@ export default function ArtifactView(props: {
       </Show>
     </div>
   )
+}
+
+/** Reads and writes the path that is open, never one the file names. It rejects when it cannot, so the viewer says so. */
+function diskOf(session: MountedSession, path: string) {
+  const place = () => {
+    // The server would take a paired machine's path for a folder of this computer, and the work would be lost there.
+    if (isMachinePath(path)) throw new Error("A file on another computer cannot be saved from here")
+
+    if (!session.location) throw new Error("The file cannot be saved until the session has a folder")
+
+    return session.location
+  }
+
+  return {
+    save: async (bytes: Uint8Array) => {
+      await session.server.client.experimental.file.write({ location: place(), path, payload: bytes })
+    },
+    read: async () => {
+      const location = place()
+
+      // Reads stay inside their folder, so a file outside the project is read from its own.
+      return session.server.client.file.read(
+        /^(?:[/\\]|[A-Za-z]:[/\\])/.test(path)
+          ? { path: getFilename(path), location: { directory: getDirectory(path) } }
+          : { path, location },
+      )
+    },
+  }
 }
 
 function formatBytes(locale: string, bytes: number) {
@@ -973,6 +1041,7 @@ function ArtifactViewer(props: {
   path: string
   size: string
   content: FileContent
+  disk: ReturnType<typeof diskOf>
   onDetails: (content: FileContent, details: readonly string[]) => void
   onError: (content: FileContent, reason?: string) => void
 }) {
@@ -1006,7 +1075,10 @@ function ArtifactViewer(props: {
       >
         <Dynamic
           component={props.viewer.View}
+          path={props.path}
           bytes={decoded().bytes}
+          save={props.disk.save}
+          read={props.disk.read}
           onDetails={decoded().onDetails}
           onError={decoded().onError}
         />
@@ -1023,8 +1095,8 @@ function ArtifactBinary(props: { path: string; size: string; reason?: string }) 
       <div class="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
         <FileIcon node={{ path: props.path, type: "file" }} class="size-8 text-text-weak" />
         <div class="text-14-medium text-text-strong">{getFilename(props.path)}</div>
-        <div class="text-13-regular text-text-weak">{ctx.t("view.binary", { size: props.size })}</div>
-        <Show when={props.reason}>{(reason) => <div class="text-13-regular text-text-weak">{reason()}</div>}</Show>
+        {/* A reason says what the file is; "binary file" is for one nobody can say more about. */}
+        <div class="text-13-regular text-text-weak">{props.reason ?? ctx.t("view.binary", { size: props.size })}</div>
       </div>
     </div>
   )

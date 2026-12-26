@@ -214,6 +214,7 @@ export const dict = {
   "ui.tool.shell.timeout": "የትዕዛዙ ጊዜ አልፏል",
   "ui.tool.shell.cancelled": "ትዕዛዙ ተሰርዟል",
   "ui.message.thought": "ሐሳብ",
+  "ui.message.thoughtFor": "ሐሳብ · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "ወደ {{model}} ተቀይሯል",
   "ui.sessionTurn.retry.attemptLabel": "ሙከራ {{attempt}}",
   "ui.sessionTurn.retry.attemptRetrying": "ሙከራ {{attempt}} - {{line}}",

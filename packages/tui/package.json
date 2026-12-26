@@ -1,6 +1,6 @@
 {
   "$schema": "https://json.schemastore.org/package.json",
-  "name": "@opencode/tui",
+  "name": "@openrho/tui",
   "version": "2.5.1",
   "private": true,
   "type": "module",
@@ -27,6 +27,11 @@
     "./component/spinner-renderable": "./src/component/spinner-renderable.ts"
   },
   "imports": {
+    "#grammars": {
+      "bun": "./src/grammars.bun.ts",
+      "node": "./src/grammars.node.ts",
+      "default": "./src/grammars.bun.ts"
+    },
     "#attention-sounds": {
       "bun": "./src/attention-sounds.bun.ts",
       "node": "./src/attention-sounds.node.ts",
@@ -49,16 +54,17 @@
     }
   },
   "dependencies": {
-    "@opencode/client": "workspace:*",
-    "@opencode/core": "workspace:*",
-    "@opencode/latex": "workspace:*",
-    "@opencode/merman": "workspace:*",
-    "@opencode/plugin": "workspace:*",
-    "@opencode/schema": "workspace:*",
-    "@opencode/simulation": "workspace:*",
-    "@opencode/theme": "workspace:*",
-    "@opencode/ui": "workspace:*",
-    "@opencode/util": "workspace:*",
+    "@openrho/app": "workspace:*",
+    "@openrho/client": "workspace:*",
+    "@openrho/core": "workspace:*",
+    "@openrho/latex": "workspace:*",
+    "@openrho/merman": "workspace:*",
+    "@openrho/plugin": "workspace:*",
+    "@openrho/schema": "workspace:*",
+    "@openrho/simulation": "workspace:*",
+    "@openrho/theme": "workspace:*",
+    "@openrho/ui": "workspace:*",
+    "@openrho/util": "workspace:*",
     "@opentui/core": "catalog:",
     "@opentui/keymap": "catalog:",
     "@opentui/solid": "catalog:",

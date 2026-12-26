@@ -35,6 +35,7 @@ export const dict = {
   "ui.tool.shell.timeout": "Komennon aikakatkaisu",
   "ui.tool.shell.cancelled": "Komento peruutettu",
   "ui.message.thought": "Ajatus",
+  "ui.message.thoughtFor": "Ajatus · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "Vaihdettiin malliin {{model}}",
   "ui.sessionReview.title": "Istunnon muutokset",
   "ui.sessionReview.title.git": "Git-muutokset",

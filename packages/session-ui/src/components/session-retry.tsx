@@ -1,13 +1,34 @@
-import { createEffect, createMemo, createSignal, on, onCleanup, Show } from "solid-js"
-import type { SessionStatus } from "@opencode/client/promise"
-import { useI18n } from "@opencode/ui/context/i18n"
-import { Card } from "@opencode/ui/card"
-import { Icon } from "@opencode/ui/icon"
-import { TextShimmer } from "@opencode/ui/text-shimmer"
-import { Tooltip } from "@opencode/ui/tooltip"
+import type { SessionStructuredError } from "@openrho/client/promise"
+import { createEffect, createMemo, createSignal, on, onCleanup, Show, type Component } from "solid-js"
+import { Dynamic } from "solid-js/web"
+import type { SessionStatus } from "@openrho/client/promise"
+import { useI18n } from "@openrho/ui/context/i18n"
+import { Card } from "@openrho/ui/card"
+import { Icon } from "@openrho/ui/icon"
+import { TextShimmer } from "@openrho/ui/text-shimmer"
+import { Tooltip } from "@openrho/ui/tooltip"
 import { SessionErrorMessage } from "./session-error"
 
-export function SessionRetry(props: { status: SessionStatus; show?: boolean }) {
+export type SessionRetryProps = {
+  status: SessionStatus
+  show?: boolean
+  cause?: SessionStructuredError
+  provider?: string
+  at?: number
+  onStop?: () => Promise<void> | void
+}
+
+const [card, setCard] = createSignal<Component<SessionRetryProps>>()
+
+export function setSessionRetryCard(render: Component<SessionRetryProps> | undefined) {
+  setCard(() => render)
+}
+
+export function SessionRetry(props: SessionRetryProps) {
+  return <Dynamic component={card() ?? SessionRetryCard} {...props} />
+}
+
+export function SessionRetryCard(props: SessionRetryProps) {
   const i18n = useI18n()
 
   const retry = createMemo(() => {

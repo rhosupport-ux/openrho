@@ -1,9 +1,9 @@
 import { app } from "electron"
 import { randomBytes } from "node:crypto"
-import type { Endpoint } from "@opencode/client/service"
+import type { Endpoint } from "@openrho/client/service"
 import { Context, Effect, FileSystem, Layer, Option, Path, Schema } from "effect"
 import { SidecarChanged } from "../../shared/ipc-rpc/events"
-import { CHANNEL } from "../constants"
+import { APP_ID, CHANNEL } from "../constants"
 import { emitIpcEvent } from "../ipc-events"
 import { ApplicationLifecycle } from "../lifecycle"
 import { endsApp } from "../lifecycle/machine"
@@ -12,8 +12,9 @@ import { getRendererWindows } from "../windows"
 import { BackgroundServiceMachine } from "./background-service-machine"
 import { cleanStages } from "./cli-stages"
 import { keptStages, serviceVersion, shouldRetryEnsure } from "./cli-version"
-import { DesktopCli } from "./desktop-cli"
+import { DesktopCli, ownCopies, sharedEngines } from "./desktop-cli"
 import { getKeepServiceRunning } from "./keep-running"
+import { phoneAccess } from "./phone"
 import { releaseOnQuit, serviceFile, serviceStart } from "./service-launch"
 import { SidecarCredentials } from "./sidecar-credentials"
 import { takeSidecarProbe } from "./sidecar-probe"
@@ -35,7 +36,7 @@ export interface Interface {
   readonly reconnect: Effect.Effect<SidecarCredentials.Data>
 }
 
-export class Service extends Context.Service<Service, Interface>()("opencode/desktop/BackgroundService") {}
+export class Service extends Context.Service<Service, Interface>()("openrho/desktop/BackgroundService") {}
 
 export const layer = Layer.effect(
   Service,
@@ -61,11 +62,18 @@ export const layer = Layer.effect(
     // it is older.
     const remove = yield* shutdown.add({
       stop: Effect.suspend(() => {
-        if (!endsApp(lifecycle.state()) || getKeepServiceRunning()) return Effect.void
+        if (!endsApp(lifecycle.state()) || lifecycle.computerEnding()) return Effect.void
         // The service this app is connected to, read before the machine lets it go.
         const connected = SidecarCredentials.get()
+        const release = machine.dispose.pipe(Effect.andThen(stop(connected)), Effect.provide(context))
 
-        return machine.dispose.pipe(Effect.andThen(stop(connected)), Effect.provide(context))
+        if (!getKeepServiceRunning()) return release
+
+        // A phone that reaches this computer keeps the service up, so closing the app has to let it go: it then tells
+        // the phone that OpenRho was closed (core/rho/relay.ts), once nothing runs any more.
+        return Effect.promise(() => phoneAccess().catch(() => false)).pipe(
+          Effect.flatMap((on) => (on ? release : Effect.void)),
+        )
       }),
       resume: Effect.void,
     })
@@ -104,11 +112,15 @@ const ensure = Effect.fn("BackgroundService.ensure")(function* (mode: Background
       }),
     )
 
+  // One more try before the person sees anything: a first start can lose to a virus scanner or a busy computer.
   const service = yield* Effect.tryPromise(() =>
     run().catch((error) => {
-      if (!shouldRetryEnsure(setup.version, error instanceof Error ? error.message : String(error))) throw error
+      const message = error instanceof Error ? error.message : String(error)
+      runFork(Effect.logWarning("v2 CLI background service did not start", { message }))
 
-      return run(setup.cli.version)
+      if (!shouldRetryEnsure(message)) throw error
+
+      return run(setup.version ?? setup.cli.version)
     }),
   )
 
@@ -119,21 +131,24 @@ const ensure = Effect.fn("BackgroundService.ensure")(function* (mode: Background
   // once `Service.ensure` settled which server runs, never for a probed one it may still replace.
   if (mode === "initial" && (app.isPackaged || setup.isolated) && setup.cli.binary && ready.runningVersion)
     runFork(
-      cleanStages(setup.cli.binary, { keep: keptStages(setup.cli.version, ready.runningVersion) }).pipe(
-        Effect.catch((error) => Effect.logError("failed to clean staged v2 CLIs", { error })),
-      ),
+      cleanStages(setup.cli.binary, {
+        keep: keptStages(setup.cli.version, ready.runningVersion),
+        roots: [ownCopies()],
+        shared: sharedEngines()?.root,
+        app: APP_ID,
+      }).pipe(Effect.catch((error) => Effect.logError("failed to clean staged v2 CLIs", { error }))),
     )
 
   return ready.credentials
 })
 
 const stop = Effect.fn("BackgroundService.stop")(function* (connected: SidecarCredentials.Data | undefined) {
-  const reuse = !app.isPackaged && process.env.OPENCODE_DESKTOP_REUSE_SERVER === "1"
+  const reuse = !app.isPackaged && process.env.OPENRHO_DESKTOP_REUSE_SERVER === "1"
 
   // A reused development server belongs to whoever started it.
   if (reuse || connected === undefined) return
 
-  const client = yield* Effect.promise(() => import("@opencode/client/service"))
+  const client = yield* Effect.promise(() => import("@openrho/client/service"))
 
   const auth =
     connected.password === null
@@ -169,13 +184,13 @@ const registration = Effect.fn("BackgroundService.registration")(function* (file
 const prepare = Effect.fn("BackgroundService.prepare")(function* (mode: BackgroundServiceMachine.ConnectMode) {
   yield* Effect.logInfo("starting v2 background service")
   const desktopCli = yield* DesktopCli.Service
-  const reuse = !app.isPackaged && process.env.OPENCODE_DESKTOP_REUSE_SERVER === "1"
-  const isolated = !app.isPackaged && !reuse && process.env.OPENCODE_DESKTOP_ISOLATED_SERVER === "1"
+  const reuse = !app.isPackaged && process.env.OPENRHO_DESKTOP_REUSE_SERVER === "1"
+  const isolated = !app.isPackaged && !reuse && process.env.OPENRHO_DESKTOP_ISOLATED_SERVER === "1"
   const cli = yield* desktopCli.resolve
   const version = reuse ? undefined : serviceVersion({ channel: CHANNEL, isolated, mode, version: cli.version })
 
   if (isolated) process.env.XDG_STATE_HOME = app.getPath("userData")
-  const client = yield* Effect.promise(() => import("@opencode/client/service"))
+  const client = yield* Effect.promise(() => import("@openrho/client/service"))
 
   const file = serviceFile(process.env, app.getPath("home"), reuse)
 

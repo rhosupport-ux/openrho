@@ -1,8 +1,8 @@
 export * as OptimizePlugin from "./optimize.js"
 
-import { define, type Context } from "@opencode/plugin/effect/plugin"
-import type { SessionHooks } from "@opencode/plugin/effect/session"
-import { Model } from "@opencode/schema/model"
+import { define, type Context } from "@openrho/plugin/effect/plugin"
+import type { SessionHooks } from "@openrho/plugin/effect/session"
+import { Model } from "@openrho/schema/model"
 import { Effect } from "effect"
 import { SessionSystemPrompt } from "../session/system-prompt.js"
 
@@ -19,7 +19,7 @@ const rules: Array<{
   readonly optimize: (model: { readonly id: string }) => string | undefined
   readonly mode: "override" | "append"
 }> = []
-export const OpenAIPlugin = make("opencode.prompt.openai", (model) => {
+export const OpenAIPlugin = make("openrho.prompt.openai", (model) => {
   const id = model.id.toLowerCase()
   // Derived from Codex's prompts, where GPT-6.2 Sol and Astra share the same core instructions.
   if (GPT_6_2.some((prefix) => id.includes(prefix))) return PROMPT_GPT_6_2
@@ -28,7 +28,7 @@ export const OpenAIPlugin = make("opencode.prompt.openai", (model) => {
 })
 
 export const AnthropicPlugin = make(
-  "opencode.prompt.anthropic",
+  "openrho.prompt.anthropic",
   (model) => {
     const id = model.id.toLowerCase()
     if (!id.includes("claude")) return undefined
@@ -37,11 +37,11 @@ export const AnthropicPlugin = make(
   "append",
 )
 
-export const ArceePlugin = make("opencode.prompt.arcee", (model) =>
+export const ArceePlugin = make("openrho.prompt.arcee", (model) =>
   model.id.toLowerCase().includes("trinity") ? PROMPT_TRINITY : undefined,
 )
 export const MetaPlugin = make(
-  "opencode.prompt.meta",
+  "openrho.prompt.meta",
   (model) => (model.id.toLowerCase().includes("muse") ? PROMPT_META : undefined),
   "append",
 )
@@ -54,8 +54,10 @@ export function apply(base: string, modelID: string, toolNames: readonly string[
   for (const rule of rules) {
     const template = rule.optimize({ id: modelID })
     if (!template) continue
-    const rendered = SessionSystemPrompt.render(template, [...toolNames])
-    text = rule.mode === "append" ? `${text}\n\n${rendered}` : rendered
+    text =
+      rule.mode === "append"
+        ? `${text}\n\n${SessionSystemPrompt.render(template, [...toolNames])}`
+        : SessionSystemPrompt.replace(template, [...toolNames])
   }
   return text
 }
@@ -91,8 +93,11 @@ function make(
           if ((yield* ctx.agent.get({ agentID: event.agent })).data.system) return
           const system = event.system[0]
           if (!system) return
-          const rendered = SessionSystemPrompt.render(template, Object.keys(event.tools))
-          const text = mode === "append" ? `${system.text}\n\n${rendered}` : rendered
+          const tools = Object.keys(event.tools)
+          const text =
+            mode === "append"
+              ? `${system.text}\n\n${SessionSystemPrompt.render(template, tools)}`
+              : SessionSystemPrompt.replace(template, tools)
           event.system[0] = { ...system, text }
         }).pipe(Effect.catch(() => Effect.void))
       yield* ctx.session.hook("context", hook)

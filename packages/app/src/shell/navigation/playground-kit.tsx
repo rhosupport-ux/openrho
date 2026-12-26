@@ -1,4 +1,4 @@
-import type { SessionInfo } from "@opencode/client/promise"
+import type { SessionInfo } from "@openrho/client/promise"
 import { createMemoryHistory, MemoryRouter, Route } from "@solidjs/router"
 import { createSignal, Show, type JSX } from "solid-js"
 import {
@@ -10,7 +10,7 @@ import {
   LAB_SERVER,
 } from "@/lab/dialog-runtime"
 import type { LabArgs } from "@/lab/catalog"
-import type { ProjectAvatarVariant } from "@opencode/ui/project-avatar"
+import type { ProjectAvatarVariant } from "@openrho/ui/project-avatar"
 import type { Platform } from "@/runtime/platform/platform"
 import { ServerConnection } from "@/runtime/server/registry"
 import { SettingsSurfaceProvider } from "@/settings/surface"
@@ -82,9 +82,9 @@ export const WORKTREE_KEYS: Worktrees[] = ["none", "one", "two", "some", "all"]
 
 export const WORKTREE_LABELS = { none: "None", one: "One", two: "Two", some: "Some", all: "All sessions" }
 
-/** A session's worktree folder: the opencode sandbox the Lab's projects list, else one beside the project. */
+/** A session's worktree folder: the openrho sandbox the Lab's projects list, else one beside the project. */
 function worktreeOf(fixture: Fixture) {
-  if (fixture.project === "prj_opencode" && fixture.id === "sync") return WORKTREE
+  if (fixture.project === "prj_openrho" && fixture.id === "sync") return WORKTREE
 
   const project = LAB_PROJECTS.find((item) => item.id === fixture.project)?.worktree ?? "/Users/alex/work/scratch"
 
@@ -123,15 +123,15 @@ export type Fixture = {
 }
 
 export const FIXTURES: Fixture[] = [
-  { id: "restore", title: "Restore workspace tabs", project: "prj_opencode", status: "idle", ago: 5 },
-  { id: "approval", title: "Fix the flaky sidebar e2e test", project: "prj_opencode", status: "approval", ago: 2 },
+  { id: "restore", title: "Restore workspace tabs", project: "prj_openrho", status: "idle", ago: 5 },
+  { id: "approval", title: "Fix the flaky sidebar e2e test", project: "prj_openrho", status: "approval", ago: 2 },
   { id: "landing", title: "Landing page spacing", project: "prj_website", status: "working", ago: 1 },
   { id: "explore", title: "Explore sidebar CSS", project: "prj_website", status: "working", ago: 1, parent: "landing" },
   { id: "tests", title: "Run the unit tests", project: "prj_website", status: "approval", ago: 3, parent: "landing" },
   {
     id: "sync",
     title: "Investigate synchronization across distributed sessions and remote worktrees",
-    project: "prj_opencode",
+    project: "prj_openrho",
     status: "question",
     ago: 8,
     build: true,
@@ -140,16 +140,16 @@ export const FIXTURES: Fixture[] = [
   { id: "redirects", title: "Audit redirects", project: "prj_website", status: "failed", ago: 180 },
   { id: "release", title: "Draft the 1.4 release notes", project: "prj_docs", status: "idle", ago: 240, build: true },
   { id: "search", title: "Search index refresh", project: "prj_docs", status: "unread", ago: 1500, muted: true },
-  { id: "icons", title: "Project icons", project: "prj_opencode", status: "idle", ago: 2900 },
+  { id: "icons", title: "Project icons", project: "prj_openrho", status: "idle", ago: 2900 },
   { id: "examples", title: "Update examples", project: "prj_docs", status: "idle", ago: 4400, build: true },
   { id: "footer", title: "Footer links", project: "prj_website", status: "idle", ago: 6000 },
   { id: "theme", title: "Dark theme contrast", project: "prj_website", status: "idle", ago: 8000 },
-  { id: "perf", title: "Profile startup", project: "prj_opencode", status: "idle", ago: 9000, build: true },
+  { id: "perf", title: "Profile startup", project: "prj_openrho", status: "idle", ago: 9000, build: true },
   { id: "readme", title: "Tidy the README", project: "prj_docs", status: "idle", ago: 12_000 },
   {
     id: "migrate",
     title: "Migrate the settings store",
-    project: "prj_opencode",
+    project: "prj_openrho",
     status: "idle",
     ago: 20_000,
     archived: true,
@@ -194,10 +194,10 @@ function sessionInfo(fixture: Fixture): SessionInfo {
 /** The colour a project's owner can pick in its settings (`icon.color`), per fixture project. Without one, it is gray. */
 const PROJECT_COLORS = {
   none: {},
-  distinct: { prj_opencode: "blue", prj_docs: "green", prj_website: "orange" },
-  warm: { prj_opencode: "orange", prj_docs: "red", prj_website: "yellow" },
-  cool: { prj_opencode: "cyan", prj_docs: "purple", prj_website: "blue" },
-  same: { prj_opencode: "purple", prj_docs: "purple", prj_website: "purple" },
+  distinct: { prj_openrho: "blue", prj_docs: "green", prj_website: "orange" },
+  warm: { prj_openrho: "orange", prj_docs: "red", prj_website: "yellow" },
+  cool: { prj_openrho: "cyan", prj_docs: "purple", prj_website: "blue" },
+  same: { prj_openrho: "purple", prj_docs: "purple", prj_website: "purple" },
 } satisfies Record<string, Partial<Record<(typeof LAB_PROJECTS)[number]["id"], ProjectAvatarVariant>>>
 
 export type ProjectColors = keyof typeof PROJECT_COLORS
@@ -761,7 +761,7 @@ export function PlaygroundWindow(props: {
 
   const key = (id: string) => navigationKey(local, `ses_${id}`)
 
-  const windowStorage = storage(`opencode.window.${props.seed.windowID}.dat`)
+  const windowStorage = storage(`openrho.window.${props.seed.windowID}.dat`)
 
   storage().setItem(
     "settings.v3",
@@ -769,18 +769,18 @@ export function PlaygroundWindow(props: {
   )
   windowStorage.setItem("tabs", JSON.stringify(props.seed.tabs))
   windowStorage.setItem("navigation.tabs", JSON.stringify({ collapsed: props.seed.collapsed ?? {} }))
-  storage("opencode.global.dat").setItem(
+  storage("openrho.global.dat").setItem(
     "navigation.pins",
     JSON.stringify({
       items: props.seed.pins ? [{ type: "session", server: local, sessionId: "ses_restore" }] : [],
       collapsed: {},
     }),
   )
-  storage("opencode.global.dat").setItem(
+  storage("openrho.global.dat").setItem(
     "navigation.groups",
     JSON.stringify(props.seed.groups ? GROUPS : { groups: [], membership: {}, order: [] }),
   )
-  storage("opencode.global.dat").setItem(
+  storage("openrho.global.dat").setItem(
     "session.preferences",
     JSON.stringify({
       hidden: [],

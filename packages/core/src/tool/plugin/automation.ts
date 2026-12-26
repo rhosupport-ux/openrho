@@ -1,8 +1,8 @@
 export * as AutomationTools from "./automation.js"
 
-import { ToolFailure } from "@opencode/ai/effect"
-import type { Context } from "@opencode/plugin/effect/plugin"
-import { optional } from "@opencode/schema/schema"
+import { ToolFailure } from "@openrho/ai/effect"
+import type { Context } from "@openrho/plugin/effect/plugin"
+import { optional } from "@openrho/schema/schema"
 import { absurd, DateTime, Effect, Option, Schema } from "effect"
 import { Automation } from "../../automation.js"
 import { Config } from "../../config.js"
@@ -40,10 +40,12 @@ export const IDInput = Schema.Struct({
   id: Automation.ID.annotate({ description: "Automation id from automation.list." }),
 })
 
+const KeepOutput = Schema.Struct({ moved: Schema.Literal(false), next: Schema.String })
+
 const RemoveOutput = Schema.Struct({ id: Automation.ID, removed: Schema.Boolean })
 
 export const Plugin = {
-  id: "opencode.tool.automation",
+  id: "openrho.tool.automation",
   effect: Effect.fn("AutomationTools.Plugin")(function* (ctx: Context) {
     const environment = yield* Environment.Service
     // Automations target the server Location (not a workspace sandbox), so none of their tools or
@@ -146,6 +148,26 @@ export const Plugin = {
             ),
         })
         editor.add({
+          name: "keep_running",
+          description:
+            "For when the user wants this chat or its automations to go on while their computer is off, on their always-on server, or wants the chat back from it. Shows them a card in this chat that says what comes along and where to, or how to get a server. It moves nothing: the user presses the card.",
+          input: Schema.Struct({}),
+          output: KeepOutput,
+          options: { namespace: "automation", codemode: true },
+          execute: (_, context) =>
+            Effect.gen(function* () {
+              let session = yield* sessions.get(context.sessionID)
+              // A helper goes with the chat that called it.
+              while (session.parentID) session = yield* sessions.get(session.parentID)
+              const next = "Nothing has moved. The user sees a card in this chat and decides there. Do not wait for it."
+              return {
+                output: { moved: false as const, next },
+                content: next,
+                metadata: { keepRunning: { sessionID: session.id } },
+              }
+            }).pipe(Effect.mapError(failure)),
+        })
+        editor.add({
           name: "delete",
           description: "Delete an automation for good.",
           input: IDInput,
@@ -181,10 +203,15 @@ export const Plugin = {
 }
 
 /** What a tool returns for the automation it created, paused or resumed. */
-function changed(verb: string) {
+export function changed(verb: string) {
   return (info: Automation.Info) => {
     const view = toView(info)
-    return { output: view, content: `${verb}: ${summary(view)}` }
+    // The app draws its card from the metadata: a call made in a script keeps no output of its own.
+    // Only what is set: recording the call refuses `undefined`, and the model then hears of a timer that failed.
+    const card = Object.fromEntries(
+      Object.entries({ ...view, sessionID: info.sessionID }).filter((entry) => entry[1] !== undefined),
+    )
+    return { output: view, content: `${verb}: ${summary(view)}`, metadata: { automation: card } }
   }
 }
 

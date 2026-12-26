@@ -1,7 +1,7 @@
 /** The review pane's selectors. Diff lines live in the diff viewer's shadow root, which `>>>` crosses. */
 export const review = {
   /** Opens or closes the side panel, which shows its tab launcher until a tab is open. */
-  toggle: 'button[aria-label="Toggle review"]',
+  toggle: 'button[aria-label="Toggle side panel"]',
   /** The review tab's shortcut (`review.open`), which opens the panel on the review. */
   shortcut: process.platform === "darwin" ? "Control+Meta+r" : "Control+Alt+r",
   file: '#review-panel [data-slot="session-review-v2-file-header"]',

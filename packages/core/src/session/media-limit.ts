@@ -1,6 +1,6 @@
 export * as MediaLimit from "./media-limit.js"
 
-import { makeGlobalNode } from "@opencode/util/effect/app-node"
+import { makeGlobalNode } from "@openrho/util/effect/app-node"
 import { Context, Layer } from "effect"
 import type { SessionRunnerModel } from "./runner/model.js"
 import type { SessionSchema } from "./schema.js"
@@ -39,7 +39,7 @@ export interface Interface {
   readonly clearSession: (sessionID: SessionSchema.ID) => void
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/MediaLimit") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/MediaLimit") {}
 
 const KIND_PATTERNS: ReadonlyArray<readonly [MediaKind, RegExp]> = [
   ["pdf", /\bpdfs?\b|\bdocuments?\b|\btoo_many_pdfs\b/i],
@@ -53,6 +53,8 @@ const MAX_COUNT_PATTERNS: ReadonlyArray<RegExp> = [
   /\bat most (\d+) (?:new )?(?:image|pdf|document|video|audio)(?:s|\(s\))?\b/i,
   /\b(?:\d+|images?|pdfs?|documents?|pages?|videos?|audios?)\s*>\s*(\d+)\b/i,
   /\blimit\s*(?:of\s+|\(\s*)(\d+)\b/i,
+  // DeepInfra: "Image count 24 exceeds limit 16 per request"
+  /\bcount \d+ exceeds limit (\d+)\b/i,
   /\bmay include (one|\d+) (?:images?|pdfs?|documents?|videos?|audios?)\b/i,
 ]
 

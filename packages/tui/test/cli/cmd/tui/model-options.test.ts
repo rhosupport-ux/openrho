@@ -70,7 +70,7 @@ describe("sortModelOptions", () => {
     expect(sorted.map((model) => model.title)).toEqual(["Claude Sonnet 4", "Claude Opus 4"])
   })
 
-  test("preserves the server's order for free OpenCode models", () => {
+  test("preserves the server's order for free OpenRho models", () => {
     // `Model.available()` puts the preferred free models first, then the rest newest-first.
     const serverOrder = [
       "Big Pickle",
@@ -82,7 +82,7 @@ describe("sortModelOptions", () => {
     const options = serverOrder.map((title, index) => ({
       value: { providerID: "opencode", modelID: title.toLowerCase().replaceAll(" ", "-") },
       providerID: "opencode",
-      providerName: "OpenCode Zen",
+      providerName: "Upstream Zen",
       releaseDate: index === 0 ? 1000 : 5000 - index,
       title,
       free: true,

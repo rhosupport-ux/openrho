@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { compareWorking, workingSince } from "./inbox-working"
+import { compareWorking, mayWait, workingSince } from "./inbox-working"
 
 test("uses the current run's start", () => {
   expect(workingSince({ time: { busy: 20 } })).toBe(20)
@@ -23,4 +23,15 @@ test("orders by run start, then puts runs with no known start last", () => {
   ].toSorted(compareWorking)
 
   expect(sorted.map((item) => item.key)).toEqual(["a", "b", "c", "d"])
+})
+
+// The engine lists a chat as "works" while its command goes on in the background, and leaves an open question out of
+// that list, so the app must go and read what such a chat waits for.
+test("a chat whose command or helper goes on in the background may wait for a person", () => {
+  const time = { busy: 10, idle: 20 }
+  expect(mayWait({ time })).toBe(false)
+  expect(mayWait({ time, state: { name: "works" } })).toBe(true)
+  expect(mayWait({ time, state: { name: "sleeps", reason: "agent" } })).toBe(true)
+  expect(mayWait({ time, state: { name: "sleeps", reason: "timer" } })).toBe(false)
+  expect(mayWait({ time: { busy: 30, idle: 20 } })).toBe(true)
 })

@@ -178,3 +178,31 @@ test("the gate sees the raw path, before dot segments are tidied, and a refusal 
   expect(cloud.frames.find((f) => f.type === "response" && f.id === "r2")).toMatchObject({ status: 200 })
   expect(seen).toEqual(["gate GET /api/session/../info", "gate GET /api/info", "/api/info"])
 })
+
+test("closing on purpose says why, as the last thing it says; an ordinary stop says nothing", async () => {
+  const cloud = fakeCloud(); clouds.push(cloud)
+  const relay = begin(cloud, async () => new Response("unused"), { hello: () => ({ type: "machine", goodbye: true }) })
+  await cloud.until(() => cloud.frames.length === 1)
+  await relay.stop("closed")
+  expect(cloud.frames).toEqual([{ type: "machine", goodbye: true }, { type: "goodbye", reason: "closed" }])
+
+  const quiet = begin(cloud, async () => new Response("unused"), { hello: () => ({ type: "machine", goodbye: true }) })
+  await cloud.until(() => cloud.frames.length === 3)
+  await quiet.stop()
+  await new Promise((r) => setTimeout(r, 50))
+  expect(cloud.frames.length).toBe(3)
+})
+
+test("a goodbye nobody answers holds the end up for half a second at most", async () => {
+  const sent: string[] = []
+  const listeners = new Map<string, () => void>()
+  const relay = startRelay({
+    url: "https://cloud.example.test", token: "synthetic", handle: async () => new Response("unused"),
+    connect: () => ({ readyState: 1, bufferedAmount: 0, send: (data: string) => void sent.push(data), close: () => {}, addEventListener: (name: string, run: () => void) => void listeners.set(name, run) }) as never,
+  })
+  listeners.get("open")!()
+  const from = Date.now()
+  await relay.stop("switched_off")
+  expect(Date.now() - from).toBeLessThan(900)
+  expect(sent.map((data) => JSON.parse(data))).toEqual([{ type: "goodbye", reason: "switched_off" }])
+})

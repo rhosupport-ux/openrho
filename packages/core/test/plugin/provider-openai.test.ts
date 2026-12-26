@@ -1,27 +1,27 @@
-import { Money } from "@opencode/schema/money"
-import { Agent } from "@opencode/schema/agent"
-import { Session } from "@opencode/core/session"
-import { LanguageModel } from "@opencode/ai/effect"
-import { openai } from "@opencode/ai/providers/openai"
+import { Money } from "@openrho/schema/money"
+import { Agent } from "@openrho/schema/agent"
+import { Session } from "@openrho/core/session"
+import { LanguageModel } from "@openrho/ai/effect"
+import { openai } from "@openrho/ai/providers/openai"
 import { describe, expect } from "bun:test"
 import { DateTime, Effect } from "effect"
-import { Credential } from "@opencode/core/credential"
-import { Integration } from "@opencode/core/integration"
-import { Location } from "@opencode/core/location"
-import { Model } from "@opencode/core/model"
-import { ModelsDev } from "@opencode/core/models-dev"
-import { Bus } from "@opencode/core/bus"
-import { Plugin } from "@opencode/core/plugin"
-import { PluginHost } from "@opencode/core/plugin/host"
-import { PluginHooks } from "@opencode/core/plugin/hooks"
-import { GithubCopilotPlugin } from "@opencode/core/plugin/provider/github-copilot"
-import { OpenAIPlugin } from "@opencode/core/plugin/provider/openai"
-import { Project } from "@opencode/core/project"
-import { Provider } from "@opencode/core/provider"
-import { AbsolutePath } from "@opencode/core/schema"
-import { SessionModelRequest } from "@opencode/core/session/model-request"
-import { SessionModelTransport } from "@opencode/core/session/model-transport"
-import { SessionRunnerModel } from "@opencode/core/session/runner/model"
+import { Credential } from "@openrho/core/credential"
+import { Integration } from "@openrho/core/integration"
+import { Location } from "@openrho/core/location"
+import { Model } from "@openrho/core/model"
+import { ModelsDev } from "@openrho/core/models-dev"
+import { Bus } from "@openrho/core/bus"
+import { Plugin } from "@openrho/core/plugin"
+import { PluginHost } from "@openrho/core/plugin/host"
+import { PluginHooks } from "@openrho/core/plugin/hooks"
+import { GithubCopilotPlugin } from "@openrho/core/plugin/provider/github-copilot"
+import { OpenAIPlugin } from "@openrho/core/plugin/provider/openai"
+import { Project } from "@openrho/core/project"
+import { Provider } from "@openrho/core/provider"
+import { AbsolutePath } from "@openrho/core/schema"
+import { SessionModelRequest } from "@openrho/core/session/model-request"
+import { SessionModelTransport } from "@openrho/core/session/model-transport"
+import { SessionRunnerModel } from "@openrho/core/session/runner/model"
 import { drain } from "../lib/clock"
 import { testEffect } from "../lib/effect"
 import { PluginTestLayer } from "./fixture"
@@ -44,7 +44,7 @@ const subscriptionCatalog = (lists: { current: Record<string, readonly string[]>
             id: Provider.ID.openai,
             name: "OpenAI",
             activation: "auto",
-            package: "@opencode/ai/providers/openai",
+            package: "@openrho/ai/providers/openai",
           },
           models: [],
           environment: [],
@@ -89,22 +89,33 @@ const request = Effect.fn(function* (
 })
 
 describe("OpenAIPlugin", () => {
-  it.effect("registers browser and headless ChatGPT OAuth methods", () =>
+  it.effect("offers no Codex sign-in, refuses a new one, and marks a saved one as the old way", () =>
     Effect.gen(function* () {
+      const credentials = yield* Credential.Service
+      yield* credentials.create({
+        integrationID: Integration.ID.make("openai"),
+        value: Credential.OAuth.make({
+          type: "oauth",
+          methodID: Integration.MethodID.make("chatgpt-headless"),
+          access: "chatgpt-token",
+          refresh: "refresh",
+          expires: Date.now() + 60 * 60_000,
+        }),
+      })
       yield* addPlugin()
       const integrations = yield* Integration.Service
-      expect((yield* integrations.get(Integration.ID.make("openai")))?.methods).toEqual([
-        {
-          id: Integration.MethodID.make("chatgpt-browser"),
-          type: "oauth",
-          label: "Codex in the browser (the old way)",
-        },
-        {
-          id: Integration.MethodID.make("chatgpt-headless"),
-          type: "oauth",
-          label: "Codex device code (the old way)",
-        },
-      ])
+      const openai = required(yield* integrations.get(Integration.ID.make("openai")))
+
+      expect(openai.methods).toEqual([])
+      expect(openai.connections).toMatchObject([{ type: "credential", experimental: { retired: true } }])
+
+      for (const methodID of ["chatgpt-browser", "chatgpt-headless"]) {
+        const refused = yield* integrations.oauth
+          .connect({ integrationID: openai.id, methodID: Integration.MethodID.make(methodID) })
+          .pipe(Effect.flip)
+
+        expect(refused._tag).toBe("Integration.Authorization")
+      }
     }),
   )
 
@@ -117,7 +128,7 @@ describe("OpenAIPlugin", () => {
         const credentials = yield* Credential.Service
         yield* catalog.transform((catalog) => {
           catalog.update(Provider.ID.openai, (draft) => {
-            draft.package = "@opencode/ai/providers/openai"
+            draft.package = "@openrho/ai/providers/openai"
           })
           catalog.models.update(Provider.ID.openai, Model.ID.make("gpt-5.5"), () => {})
           catalog.models.update(Provider.ID.openai, Model.ID.make("gpt-5.3-codex-spark"), () => {})
@@ -187,7 +198,7 @@ describe("OpenAIPlugin", () => {
         const proxy = yield* request(Provider.ID.openai, "https://proxy.example/v1?region=us")
 
         const provider = required(yield* catalog.get(Provider.ID.openai))
-        expect(provider.package).toBe("@opencode/ai/providers/openai")
+        expect(provider.package).toBe("@openrho/ai/providers/openai")
         expect(provider.settings).toMatchObject({ baseURL: "https://chatgpt.com/backend-api/codex" })
         expect(provider.settings?.encoding).toBe("zstd")
         expect(provider.headers).toMatchObject({
@@ -208,7 +219,7 @@ describe("OpenAIPlugin", () => {
         const childRequest = yield* request(Provider.ID.openai, "https://api.openai.com/v1", child.id)
         expect(childRequest.headers).toMatchObject({ "session-id": parent.id })
         const eligible = required(yield* models.get(Provider.ID.openai, Model.ID.make("gpt-5.6-sol")))
-        expect(eligible.package).toBe("@opencode/ai/providers/openai")
+        expect(eligible.package).toBe("@openrho/ai/providers/openai")
         expect(eligible.headers).toMatchObject({ originator: "openrho", "chatgpt-account-id": "acct_123" })
         expect(eligible.cost).toEqual([])
         expect(eligible.limit).toEqual({ context: 1_050_000, input: 922_000, output: 128_000 })
@@ -242,7 +253,7 @@ describe("OpenAIPlugin", () => {
       const bus = yield* Bus.Service
       yield* catalog.transform((catalog) => {
         catalog.update(Provider.ID.openai, (draft) => {
-          draft.package = "@opencode/ai/providers/openai"
+          draft.package = "@openrho/ai/providers/openai"
         })
         for (const id of ["gpt-5.5", "gpt-6-sol", "gpt-6-sol-fast", "gpt-6-sol-pro", "gpt-7"])
           catalog.models.update(Provider.ID.openai, Model.ID.make(id), () => {})
@@ -292,7 +303,7 @@ describe("OpenAIPlugin", () => {
       const credentials = yield* Credential.Service
       yield* catalog.transform((catalog) => {
         catalog.update(Provider.ID.openai, (draft) => {
-          draft.package = "@opencode/ai/providers/openai"
+          draft.package = "@openrho/ai/providers/openai"
         })
         catalog.models.update(Provider.ID.openai, Model.ID.make("gpt-5.5"), (model) => {
           model.limit = { context: 1_050_000, input: 922_000, output: 128_000 }
@@ -309,7 +320,7 @@ describe("OpenAIPlugin", () => {
 
       const provider = required(yield* catalog.get(Provider.ID.openai))
       const model = required(yield* models.get(Provider.ID.openai, Model.ID.make("gpt-5.5")))
-      expect(model.package).toBe("@opencode/ai/providers/openai")
+      expect(model.package).toBe("@openrho/ai/providers/openai")
       expect(model.enabled).toBe(true)
       expect(model.limit).toEqual({ context: 1_050_000, input: 922_000, output: 128_000 })
       expect(provider.settings?.transport).toBe("websocket")

@@ -1,12 +1,12 @@
 import { createEffect, createMemo, createSignal, Match, on, onCleanup, Show, Switch, untrack } from "solid-js"
 import { Portal } from "solid-js/web"
 import { useLocation } from "@solidjs/router"
-import { uuid } from "@opencode/util/uuid"
-import { useDialog } from "@opencode/ui/context/dialog"
-import { IconButton } from "@opencode/ui/icon-button"
-import { Icon } from "@opencode/ui/icon"
-import { Keybind } from "@opencode/ui/keybind"
-import { Tooltip } from "@opencode/ui/tooltip"
+import { uuid } from "@openrho/util/uuid"
+import { useDialog } from "@openrho/ui/context/dialog"
+import { IconButton } from "@openrho/ui/icon-button"
+import { Icon } from "@openrho/ui/icon"
+import { Keybind } from "@openrho/ui/keybind"
+import { Tooltip } from "@openrho/ui/tooltip"
 
 import { useLayout } from "@/shell/state/layout"
 import { usePlatform } from "@/runtime/platform/platform"
@@ -45,7 +45,7 @@ import { MobileDrawer, MobileDrawerContent, MobileDrawerLabel, MobileDrawerTrigg
 import { sessionTabTitle } from "./tab-title"
 import { SessionTabAvatarView } from "@/shell/layout/session-tab-avatar"
 import { useSessionTabAvatarState } from "@/shell/layout/project-avatar-state"
-import { ActivityRing } from "@opencode/ui/activity-ring"
+import { ActivityRing } from "@openrho/ui/activity-ring"
 import { RecentlyClosedTabsMenu } from "./recently-closed-tabs-menu"
 import { SidebarAction, useSidebarHomeLabel } from "./sidebar-action"
 import { useSettingsCommand, useSettingsDialog } from "@/settings/command"
@@ -66,6 +66,9 @@ import {
   VerticalTabGroupsControls,
 } from "./tab-groups-ui"
 import { SUPPORT_URL } from "../../openrho/model"
+import { newChatDraft, useChatSide } from "../../openrho/chat-side"
+import { watchNewChat } from "../../openrho/new-chat-watch"
+import { OpenRhoUpdatePill, type OpenRhoUpdate } from "../../openrho/update"
 
 export const newTabCommand = { id: "tab.new", keybind: "mod+t,mod+n" }
 
@@ -86,11 +89,17 @@ const windowsControlsBaseWidth = 138 // 3 native Windows caption buttons at 46px
 
 const macTrafficLightsBaseWidth = 74
 
+// The middle of OpenRho's mark (`.openrho-side-top`) from the top of the window; its browser test measures it.
+const openRhoMarkCentre = 32
+
+// The middle of the page's header (`--rb-head-h`).
+const openRhoHeaderCentre = 26
+
 // iOS blurs page content just below the status bar in Home Screen web apps, so with a top safe area the phone
 // titlebar row stays 16px clear of it, as ChatGPT's phone header does. Without one, 8px matches the content gap below.
 const mobileTopClearance = "max(8px, min(16px, env(safe-area-inset-top, 0px) * 1000))"
 
-export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
+export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement }; update?: OpenRhoUpdate }) {
   const platform = usePlatform()
   const command = useCommand()
   const language = useLanguage()
@@ -104,8 +113,11 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
   const mobileTop = createMemo(() => platform.platform === "web" && mobile() && !bottom())
 
   const mac = createMemo(() => platform.platform === "desktop" && platform.os === "macos")
-  const windows = createMemo(() => platform.platform === "desktop" && platform.os === "windows")
-  const linux = createMemo(() => platform.platform === "desktop" && platform.os === "linux")
+  // Linux draws its window controls as Windows does.
+  const windows = createMemo(
+    () => platform.platform === "desktop" && (platform.os === "windows" || platform.os === "linux"),
+  )
+
   const macTrafficLights = createMemo(() => mac() && !platform.windowFullscreen?.())
   const macVerticalTabs = createMemo(() => mac() && !!props.verticalTabs)
   const zoom = () => platform.webviewZoom?.() ?? 1
@@ -121,13 +133,14 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
 
   const windowsControlsWidth = () => `${windowsControlsBaseWidth / Math.max(titlebarZoom(), 1)}px`
 
-  let titlebarRow!: HTMLDivElement
-
   // Native buttons stay 14pt tall while the renderer scales. The tabs center in the row's padded content box.
   createEffect(() => {
     if (!mac()) return
 
     const scale = zoom()
+    // They end 74 points from the left whatever the zoom. OpenRho's mark beside them, in the side bar and on the opening
+    // slides, starts after that.
+    document.documentElement.style.setProperty("--openrho-mac-controls", `${82 / scale}px`)
 
     if (macVerticalTabs()) {
       void platform.setTrafficLightsPosition?.(macVerticalTrafficLights(scale))
@@ -135,27 +148,12 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
       return
     }
 
-    // The native buttons stay at the window's top edge when a narrow window moves the titlebar row to the bottom.
-    if (bottom()) {
-      void platform.setTrafficLightsPosition?.({ x: 14, y: 14 })
-
-      return
-    }
-
-    const frame = requestAnimationFrame(() => {
-      const bounds = titlebarRow.getBoundingClientRect()
-
-      const style = getComputedStyle(titlebarRow)
-
-      void platform.setTrafficLightsPosition?.({
-        x: 14,
-        y:
-          (bounds.top + (bounds.height + parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)) / 2) * scale -
-          7,
-      })
+    // OpenRho's frame hides this titlebar, so the frame's own top line takes the buttons: the mark's in the side bar, or
+    // the page's header in a narrow window, where the side bar is put away.
+    void platform.setTrafficLightsPosition?.({
+      x: 14,
+      y: (mobile() ? openRhoHeaderCentre : openRhoMarkCentre) * scale - 7,
     })
-
-    onCleanup(() => cancelAnimationFrame(frame))
   })
 
   const history = createTitlebarHistory()
@@ -163,7 +161,7 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
 
   const titlebarItems = useTitlebarItems()
   const hideVerticalTitlebar = createMemo(() => !!props.verticalTabs && !windows())
-  const actionInSidebarHeader = () => !windows() && !macTrafficLights() && !linux()
+  const actionInSidebarHeader = () => !windows() && !macTrafficLights()
 
   command.register(() => [
     {
@@ -243,6 +241,7 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
 
             const tabs = useTabs()
             const tabsStore = tabs.store
+            const side = useChatSide()
 
             createEffect(() => {
               if (
@@ -269,11 +268,20 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
               tabsStoreActions.removeSessions(detail)
             })
 
+            /** A new chat of the side the window is on. Chat stands in the server's own folder, whatever chat is open. */
+            const place = (server: ServerConnection.Key, directory: string) => {
+              const chosen = side.side()
+              const home = chosen === "chat" ? global.serverCtx(server)?.data.location.info()?.directory : undefined
+
+              return newChatDraft(chosen, server, home ?? directory)
+            }
+
             /** Opens draft `draftID` for the current context. Returns false when there is nothing to open it in. */
             const openDraft = (draftID: string) => {
               const route = layout.route()
 
-              if (projectNavigation() && (route.type === "home" || route.type === "settings"))
+              // Chat has no project to pick, so its New chat goes straight to a chat draft.
+              if (side.side() === "code" && projectNavigation() && (route.type === "home" || route.type === "settings"))
                 return projectStart.start(draftID)
 
               switch (route.type) {
@@ -282,7 +290,7 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
 
                   if (pending) {
                     const model = tabs.stateValue<ComposerState>(pending.draft, "prompt")?.model.current()
-                    void tabs.newDraft({ server: route.server, directory: pending.draft.directory, draftID }, "", model)
+                    void tabs.newDraft({ ...place(route.server, pending.draft.directory), draftID }, "", model)
 
                     return true
                   }
@@ -299,7 +307,7 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
 
                   const model = tabs.stateValue<ComposerState>(sessionTab, "prompt")?.model.current()
                   void tabs.newDraft(
-                    { server: sessionTab.server, directory: activeSession.location.directory, draftID },
+                    { ...place(sessionTab.server, activeSession.location.directory), draftID },
                     "",
                     model,
                   )
@@ -313,12 +321,13 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                   if (activeTab?.type !== "draft") return false
 
                   const model = tabs.stateValue<ComposerState>(activeTab, "prompt")?.model.current()
-                  void tabs.newDraft({ server: activeTab.server, directory: activeTab.directory, draftID }, "", model)
+                  void tabs.newDraft({ ...place(activeTab.server, activeTab.directory), draftID }, "", model)
 
                   return true
                 }
 
                 case "automations":
+                case "terminals":
                 case "settings":
                 case "connect":
                 case "components":
@@ -338,7 +347,7 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                     projects?.list()[0]
 
                   if (conn && project) {
-                    void tabs.newDraft({ server: ServerConnection.key(conn), directory: project.worktree, draftID }, "")
+                    void tabs.newDraft({ ...place(ServerConnection.key(conn), project.worktree), draftID }, "")
 
                     return true
                   }
@@ -348,7 +357,65 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
               }
             }
 
-            const openNewTab = () => openDraft(uuid())
+            // A chat still being read has no folder to go on with: the new one then opens in the folder used last.
+            const lastPlace = () => {
+              const route = layout.route()
+
+              const conn =
+                ("server" in route && servers.visible.find((item) => ServerConnection.key(item) === route.server)) ||
+                servers.visible[0]
+
+              const projects = conn ? global.serverCtx(ServerConnection.key(conn))?.projects : undefined
+              const project = projects?.last() ?? projects?.used()[0]
+
+              return conn && project && { server: ServerConnection.key(conn), directory: project.worktree }
+            }
+
+            const openInLast = (draftID: string) => {
+              const at = lastPlace()
+
+              if (at) void tabs.newDraft({ ...place(at.server, at.directory), draftID }, "")
+
+              return !!at
+            }
+
+            // Right after the start the engine has not named its folders yet. A press on New chat waits for them, unless
+            // the person goes somewhere else meanwhile.
+            const [asked, setAsked] = createSignal<{ draftID: string; at: string }>()
+            const whereNow = () => JSON.stringify(layout.route())
+
+            createEffect(() => {
+              const ask = asked()
+
+              if (!ask) return
+
+              if (whereNow() !== ask.at) return setAsked(undefined)
+
+              if (!lastPlace()) return
+              setAsked(undefined)
+              untrack(() => openInLast(ask.draftID))
+            })
+
+            // The new chats that stood on the screen, also one the person left again at once.
+            const shown = new Set<string>()
+
+            createEffect(() => {
+              const route = layout.route()
+
+              if (route.type === "draft") shown.add(route.draftID)
+            })
+
+            const openNewTab = () => {
+              const draftID = uuid()
+              const from = layout.route().type
+              const opened = openDraft(draftID) || openInLast(draftID)
+
+              if (!opened) setAsked({ draftID, at: whereNow() })
+
+              watchNewChat({ from, opened, there: () => shown.has(draftID) })
+
+              return opened
+            }
 
             const toggleHome = () => tabs.toggleHome({ home: layout.route().type === "home", current: currentTab() })
 
@@ -523,7 +590,7 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                 id: "home.toggle",
                 title: language.t(projectNavigation() ? "project.browse.title" : "home.title"),
                 category: language.t("command.category.view"),
-                keybind: windows() ? "alt+home" : "mod+b",
+                keybind: platform.platform === "desktop" && platform.os === "windows" ? "alt+home" : "mod+b",
                 hidden: true,
                 onSelect: () => {
                   if (projectNavigation()) return browseProjects()
@@ -787,7 +854,6 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
 
                     return (
                       <div
-                        ref={titlebarRow}
                         class="h-full flex-1 overflow-hidden flex flex-row items-center gap-1.5 px-2 md:pe-3"
                         classList={{
                           "pt-[max(0px,calc(8px-env(safe-area-inset-top,0px)))]":
@@ -803,7 +869,7 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                         <Show when={navigationWindow()}>
                           {(navigation) => <NavigationAnnouncer navigation={navigation()} />}
                         </Show>
-                        <Show when={(windows() || linux()) && !hideVerticalTitlebar()}>
+                        <Show when={windows() && !hideVerticalTitlebar()}>
                           <WindowsAppMenu command={command} platform={platform} />
                         </Show>
                         <Show when={windows() && props.verticalTabs}>
@@ -1011,7 +1077,7 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                                     <Show when={!windows()}>
                                       <div
                                         data-slot="sidebar-header"
-                                        data-has-action={actionInSidebarHeader() || linux() ? "" : undefined}
+                                        data-has-action={actionInSidebarHeader() ? "" : undefined}
                                         class="flex w-full shrink-0 gap-2"
                                         classList={{
                                           "items-start pt-2.5 pb-[3px]": actionInSidebarHeader(),
@@ -1033,12 +1099,6 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                                             }}
                                             aria-hidden="true"
                                           />
-                                        </Show>
-                                        <Show when={linux()}>
-                                          {/* The menu glyph sits 2px further into its slot than the sidebar icons sit into their rows. */}
-                                          <div class="-ms-0.5 shrink-0">
-                                            <WindowsAppMenu command={command} platform={platform} />
-                                          </div>
                                         </Show>
                                         <Show
                                           when={actionInSidebarHeader() && !navigationSessions()}
@@ -1141,6 +1201,7 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                         </Show>
                         <Show when={!props.verticalTabs}>
                           <div class="relative z-20 flex shrink-0 items-center justify-end gap-0 overflow-visible">
+                            <Show when={props.update}>{(update) => <OpenRhoUpdatePill update={update()} />}</Show>
                             <TitlebarItems items={titlebarItems} />
                           </div>
                         </Show>

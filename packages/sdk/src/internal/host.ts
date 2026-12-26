@@ -1,16 +1,16 @@
 export * as EmbeddedHost from "./host"
 
-import { Automation } from "@opencode/core/automation"
-import { Instance } from "@opencode/core/instance/service"
-import { SdkPlugins } from "@opencode/core/plugin/sdk"
-import type { Plugin } from "@opencode/plugin/effect/plugin"
-import { Session } from "@opencode/core/session"
-import { Workspace } from "@opencode/core/workspace"
-import { WorkspaceDriver } from "@opencode/core/workspace/driver"
-import { ServerFetch } from "@opencode/server/fetch"
-import { createEmbeddedRoutes } from "@opencode/server/routes"
-import type { AppOptions, ServerOptions } from "@opencode/server/options"
-import type { LayerNode } from "@opencode/util/effect/layer-node"
+import { Automation } from "@openrho/core/automation"
+import { Instance } from "@openrho/core/instance/service"
+import { SdkPlugins } from "@openrho/core/plugin/sdk"
+import type { Plugin } from "@openrho/plugin/effect/plugin"
+import { Session } from "@openrho/core/session"
+import { Workspace } from "@openrho/core/workspace"
+import { WorkspaceDriver } from "@openrho/core/workspace/driver"
+import { ServerFetch } from "@openrho/server/fetch"
+import { createEmbeddedRoutes } from "@openrho/server/routes"
+import type { AppOptions, ServerOptions } from "@openrho/server/options"
+import type { LayerNode } from "@openrho/util/effect/layer-node"
 import { Context, Effect, Layer, ManagedRuntime, Scope } from "effect"
 import { Base64 } from "effect/encoding"
 import { layer, type LogOptions } from "../logging"
@@ -22,7 +22,7 @@ export interface CreateOptions<R = never> extends AppOptions {
   readonly plugins?: ReadonlyArray<Plugin>
   /**
    * Drivers for remote workspaces, by the provider name `workspace.create` and `workspace.attach` take. Build each with
-   * `WorkspaceDriver.make` from `@opencode/sdk/effect`.
+   * `WorkspaceDriver.make` from `@openrho/sdk/effect`.
    */
   readonly workspaceProviders?: Readonly<Record<string, WorkspaceDriver.Interface>>
   readonly instances?: SdkInstances.Options<R>
@@ -31,13 +31,13 @@ export interface CreateOptions<R = never> extends AppOptions {
    * WebSocket origin checks. Removed in the next minor.
    */
   readonly cors?: ServerOptions["cors"]
-  /** @deprecated The server's `OPENCODE_SIMULATE` switch, not an SDK option. Removed in the next minor. */
+  /** @deprecated The server's `OPENRHO_SIMULATE` switch, not an SDK option. Removed in the next minor. */
   readonly simulation?: ServerOptions["simulation"]
 }
 
 export type RequestHandler = (request: Request) => Promise<Response>
 
-/** Host hooks for embedding opencode on a non-default runtime profile. */
+/** Host hooks for embedding openrho on a non-default runtime profile. */
 export interface EmbedOptions<H extends RequestHandler = RequestHandler> {
   readonly overrides?: LayerNode.Replacements
   /** Builds and serves a runtime profile's routes in place of the embedded routes and the host's application options. */

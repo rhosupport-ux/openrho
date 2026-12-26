@@ -54,9 +54,6 @@ export default {
   "mcp.error.status": "Sambandið miseydnaðist",
   "mcp.error.actionLabel": "Smálutir fyri {{name}}",
   "mcp.signIn.open": "Rita inn á {{name}}",
-  "mcp.signIn.description":
-    "Kagin verður latin upp, so tú kanst rita inn á {{name}}. Um hann ikki røkkur telduna, sum koyrir OpenRho, so set URL-in, sum hann varð víðarisendur til, inn niðanfyri.",
-  "mcp.signIn.waiting": "Bíðar eftir heimild…",
   "mcp.signIn.failed": "Heimild miseydnaðist: {{error}}",
   "mcp.signIn.expired": "Heimildin er útgingin",
   "mcp.signIn.openBrowser": "Lat kagan upp",

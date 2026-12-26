@@ -1,16 +1,16 @@
-import { Button } from "@opencode/ui/button"
-import { TextInput } from "@opencode/ui/text-input"
-import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
-import { Loader } from "@opencode/ui/loader"
-import { createMemo, createSignal, Match, onCleanup, Show, Switch, untrack, type Accessor } from "solid-js"
-import { renderSVG } from "@opencode/util/qr"
-import { createKeyed, usePlugin, type DialogHandle, type Live, type IpcClient } from "@opencode/plugin/gui"
+import { Loader } from "@openrho/ui/loader"
+import { createMemo, createSignal, onCleanup, Show, untrack, type Accessor } from "solid-js"
+import { renderSVG } from "@openrho/util/qr"
+import { createKeyed, usePlugin, type Live, type IpcClient } from "@openrho/plugin/gui"
 import type { Pairing } from "./contract"
+import type { DevicesClient } from "./devices"
+import { PairedDevicesSection } from "./devices-section"
 import { copyEffectFailed, createCopyState, transitionCopy, viewCopy, type CopyEffect } from "./copy-machine"
 import { createDispatch } from "./dispatch"
 import type definition from "./index"
 import {
   createPairingState,
+  TAILSCALE_DOWNLOAD_URL,
   dialogUrl,
   pairingEffectFailed,
   remainingSeconds,
@@ -23,12 +23,9 @@ import {
   type PairingEvent,
   type TailscaleStep,
 } from "./machine"
-import { localPort, parseAddress, remoteAddress } from "./remote"
+import { localPort, parseAddress } from "./remote"
 
 type Client = IpcClient<typeof Pairing.spec>
-
-/** The open "Pair a device" dialog, closed with the page. */
-type OpenedDialog = { dialog?: DialogHandle }
 
 /** The pending clipboard timeout, or the return from "Copied" to the copy label. */
 type CopyTimer = { id?: ReturnType<typeof setTimeout> }
@@ -42,7 +39,7 @@ export type PairingServer = {
     readonly server: {
       info(options: { signal: AbortSignal }): Promise<{ readonly urls: readonly string[] }>
       pair(options: { signal: AbortSignal }): Promise<{ readonly code: string; readonly expires_in: number }>
-    }
+    } & DevicesClient
   }
 }
 
@@ -56,13 +53,13 @@ export default function PairingPage(props: {
   server: Accessor<PairingServer | undefined>
   pairing: Accessor<Live<Client>>
   address: PairingAddressStore
+  /** Only the code, for the app's Pair a Phone place, in place of the settings: through which of the person's own ways. */
+  pair?: "tailscale" | "address"
 }) {
   const ctx = usePlugin<typeof definition>()
   const ui = ctx.ui
-  // The plugin's dialogs close with it, so disabling pairing also stops the dialog's code polling.
-  const dialogs = ctx.dialogs
 
-  // Remote access and the display setting need pairing's main side; codes come from the server, so they never wait.
+  // Tailscale and the display setting need pairing's main side; codes come from the server, so they never wait.
   const main = () => {
     const live = props.pairing()
 
@@ -73,7 +70,6 @@ export default function PairingPage(props: {
   const pageView = createMemo(() => viewPairingPage(pairingState()))
   // Each attempt's request and its timeout or retry delay.
   const requests = new Map<number, { controller: AbortController; timer: ReturnType<typeof setTimeout> }>()
-  const opened: OpenedDialog = {}
 
   const dispatch = createDispatch({
     read: () => untrack(pairingState),
@@ -128,41 +124,12 @@ export default function PairingPage(props: {
       return
     }
 
-    if (effect.type === "open-dialog") {
-      opened.dialog = dialogs.open(() => (
-        <DialogPairing dialog={() => pairingState().dialog} address={() => pairingState().address} onEvent={dispatch} />
-      ))
-
-      return
-    }
+    // The code stands in the app's Pair a Phone place, which mounts and unmounts this page itself.
+    if (effect.type === "open-dialog" || effect.type === "close-dialog") return
 
     if (effect.type === "store-address") return props.address.set(effect.address)
 
-    if (effect.type === "close-dialog") return opened.dialog?.close()
-
     if (effect.type === "read-screen" || effect.type === "set-screen") return runScreen(effect)
-
-    if (effect.type === "read-remote" || effect.type === "set-remote") {
-      const attempt = effect.attempt
-      const fail = () => dispatch({ type: effect.type === "read-remote" ? "read.failed" : "change.failed", attempt })
-      const live = main()
-
-      if (live?.generation !== effect.generation) return fail()
-
-      const signal = start(attempt, effect.timeoutMs, fail)
-
-      if (effect.type === "read-remote")
-        return void live.value
-          .remote({ signal })
-          .then((enabled) => dispatch({ type: "read.succeeded", attempt, enabled }), fail)
-
-      // Main restarts the background service on every change, so a setting that already matches is left alone unless
-      // `restart` asks for it, as a tunnel that never connected needs.
-      return void (async () => {
-        if (effect.restart || (await live.value.remote({ signal })) !== effect.enabled)
-          await live.value.setRemote(effect.enabled, { signal })
-      })().then(() => dispatch({ type: "change.succeeded", attempt }), fail)
-    }
 
     if (effect.type === "wait") {
       const attempt = effect.attempt
@@ -195,27 +162,13 @@ export default function PairingPage(props: {
 
       // Serve proxies the local server's own port, which the server advertises among its addresses. Both calls
       // share the one `start` above: a second timer would expire while Serve is still running.
-      return void server.client.server
-        .info({ signal })
-        .then((info) => {
-          const port = localPort(info.urls)
+      return void server.client.server.info({ signal }).then((info) => {
+        const port = localPort(info.urls)
 
-          if (port === undefined) return fail()
+        if (port === undefined) return fail()
 
-          return Promise.try(() => live.value.tailscaleServe(port, { signal })).then(answer, fail)
-        }, fail)
-    }
-
-    if (effect.type === "poll-tunnel") {
-      const missing = () => dispatch({ type: "tunnel.missing", attempt })
-
-      if (!server) return missing()
-
-      return void server.client.server.info({ signal: start(attempt, effect.timeoutMs, missing) }).then((info) => {
-        const tunnel = remoteAddress(info.urls)
-
-        dispatch(tunnel ? { type: "tunnel.found", attempt, tunnel } : { type: "tunnel.missing", attempt })
-      }, missing)
+        return Promise.try(() => live.value.tailscaleServe(port, { signal })).then(answer, fail)
+      }, fail)
     }
 
     const failed = () => dispatch({ type: "code.failed", attempt })
@@ -257,16 +210,24 @@ export default function PairingPage(props: {
   )
   onCleanup(() => dispatch({ type: "disposed" }))
 
+  // The machine opens a dialog only once pairing can start; its page is open for nothing else.
+  createKeyed(
+    () => props.pair !== undefined && !pageView().pairDisabled && pairingState().dialog.status === "closed",
+    (start) => {
+      if (!start) return
+      dispatch({ type: "dialog.opened" })
+      if (props.pair === "tailscale") dispatch({ type: "tailscale.requested" })
+    },
+  )
+
+  if (props.pair)
+    return <PairPanel dialog={() => pairingState().dialog} address={() => pairingState().address} onEvent={dispatch} />
+
   return (
     <ui.SettingsLayout title={ctx.t("title")} description={ctx.t("description")}>
       <ui.SettingsSection
         footer={
           <>
-            <Show when={pageView().remoteError}>
-              <p class="text-text-danger-base" role="alert">
-                {ctx.t("remote.error")}
-              </p>
-            </Show>
             <Show when={pageView().screenError}>
               <div class="flex flex-wrap items-center gap-2">
                 <p class="text-text-danger-base" role="alert">
@@ -286,24 +247,11 @@ export default function PairingPage(props: {
         }
       >
         <ui.SettingsRow title={ctx.t("pair.title")} description={ctx.t("pair.description")}>
-          <ui.Button disabled={pageView().pairDisabled} onClick={() => dispatch({ type: "dialog.opened" })}>
+          <ui.Button disabled={pageView().pairDisabled} onClick={() => ctx.layout.settings("pair")}>
             {ctx.t("pair.open")}
           </ui.Button>
         </ui.SettingsRow>
         <Show when={pageView().mainActive}>
-          <ui.SettingsRow
-            id="settings-remote-access"
-            title={ctx.t("remote.title")}
-            description={ctx.t("remote.description")}
-          >
-            <ui.Switch
-              label={ctx.t("remote.title")}
-              hideLabel
-              checked={pageView().remoteChecked}
-              disabled={pageView().remoteDisabled}
-              onChange={(enabled) => dispatch({ type: "toggled", enabled })}
-            />
-          </ui.SettingsRow>
           <ui.SettingsRow
             id="settings-keep-screen-active"
             title={ctx.t("screenActive.title")}
@@ -319,13 +267,25 @@ export default function PairingPage(props: {
           </ui.SettingsRow>
         </Show>
       </ui.SettingsSection>
+      <PairedDevicesSection
+        client={() => props.server()?.client.server}
+        resetPassword={() => {
+          const live = main()
+
+          return live && (() => live.value.resetPassword())
+        }}
+      />
     </ui.SettingsLayout>
   )
 }
 
-function DialogPairing(props: {
+/**
+ * The code a phone scans, in the app's Pair a Phone place: `or-pair-code` is the card beside the pool, and
+ * `or-pair-acts` stands under the place's own words.
+ */
+function PairPanel(props: {
   dialog: Accessor<DialogState>
-  /** The address the user chose, which the editor starts from; undefined while pairing goes through remote access. */
+  /** The address the user chose, which the editor starts from. */
   address: Accessor<string | undefined>
   onEvent: (
     event: Extract<
@@ -336,7 +296,7 @@ function DialogPairing(props: {
     >,
   ) => void
 }) {
-  const ctx = usePlugin()
+  const ctx = usePlugin<typeof definition>()
   const system = ctx.system
   const view = createMemo(() => viewDialog(props.dialog()))
   const url = createMemo(() => dialogUrl(props.dialog()))
@@ -392,29 +352,16 @@ function DialogPairing(props: {
 
   onCleanup(() => dispatchCopy({ type: "disposed" }))
 
-  const refresh = (disabled: () => boolean) => (
-    <Button
-      variant="ghost"
-      disabled={disabled()}
-      onClick={() => {
-        dispatchCopy({ type: "reset" })
-        props.onEvent({ type: "code.refresh" })
-      }}
-    >
-      {ctx.t("refresh")}
-    </Button>
-  )
-
   // The address editor: its text, and whether the last save was refused. It only reads and hands over an address;
   // the page's machine owns what pairs through it.
   const [editing, setEditing] = createSignal(false)
   const [draft, setDraft] = createSignal("")
   const [invalid, setInvalid] = createSignal(false)
 
-  // Another phase of the dialog, such as Try again setting up remote access, leaves the editor.
+  // Another phase, such as Tailscale, leaves the editor. Without an address there is nothing but the editor.
   createKeyed(
     () => view().kind,
-    () => setEditing(false),
+    (kind) => setEditing(kind === "choose"),
   )
 
   const edit = () => {
@@ -426,58 +373,20 @@ function DialogPairing(props: {
   const save = () => {
     const parsed = parseAddress(draft())
 
-    if (!parsed) return setInvalid(true)
+    // An empty one takes the address away; where there is none yet, it would only close the editor.
+    if (!parsed || (view().kind === "choose" && !parsed.address)) return setInvalid(true)
 
     setEditing(false)
     dispatchCopy({ type: "reset" })
     props.onEvent({ type: "address.saved", address: parsed.address })
   }
 
-  const editor = () => (
-    <div class="flex flex-col gap-2">
-      <TextInput
-        type="url"
-        appearance="large"
-        class="!w-full self-stretch"
-        dir="ltr"
-        spellcheck={false}
-        autocapitalize="off"
-        autocomplete="off"
-        autofocus
-        aria-label={ctx.t("address.label")}
-        aria-describedby={invalid() ? "pairing-address-error" : undefined}
-        placeholder={ctx.t("address.placeholder")}
-        value={draft()}
-        invalid={invalid()}
-        onInput={(event) => {
-          setDraft(event.currentTarget.value)
-          setInvalid(false)
-        }}
-        onKeyDown={(event) => {
-          if (event.key !== "Enter" || event.isComposing) return
-          event.preventDefault()
-          save()
-        }}
-      />
-      <Show when={invalid()}>
-        <p
-          id="pairing-address-error"
-          class="text-12-regular leading-[var(--line-height-compact)] text-text-danger-base"
-          role="alert"
-        >
-          {ctx.t("address.invalid")}
-        </p>
-      </Show>
-      <div class="ms-auto flex items-center gap-2">
-        <Button variant="ghost" onClick={() => setEditing(false)}>
-          {ctx.t("common.cancel")}
-        </Button>
-        <Button variant="neutral" onClick={save}>
-          {ctx.t("address.save")}
-        </Button>
-      </div>
-    </div>
-  )
+  const refresh = () => {
+    dispatchCopy({ type: "reset" })
+    props.onEvent({ type: "code.refresh" })
+  }
+
+  const tailscale = () => props.onEvent({ type: "tailscale.requested" })
 
   const ready = createMemo(() => {
     const current = view()
@@ -485,238 +394,205 @@ function DialogPairing(props: {
     return current.kind === "ready" ? current : undefined
   })
 
-  // The Tailscale views that carry their own link or state.
-  const tailscaleLogin = createMemo(() => {
-    const current = view()
-
-    return current.kind === "tailscale-login" ? current : undefined
-  })
-
-  const tailscaleHttps = createMemo(() => {
-    const current = view()
-
-    return current.kind === "tailscale-https" ? current : undefined
-  })
-
-  const loading = createMemo(() => {
-    const current = view()
-
-    return current.kind === "loading" ? current : undefined
-  })
-
-  // The QR code carries the remote address as `opencode pair --remote` prints it, {"code","urls"} JSON, which the
+  // The QR code carries the address as `rho pair` prints it, {"code","urls"} JSON, which the
   // app's scanner reads. Keyed by its content, so the countdown and a refresh in flight never draw it again.
   const payload = createMemo(() => ready()?.qr)
 
   const qr = createMemo(() => {
     const value = payload()
 
-    if (!value) return
-
-    // Scanners expect dark modules on a light quiet zone, so the code keeps black on white in every theme. Following
-    // the theme drew light modules on a dark background, which the Android app's scanner can't read.
-    return renderSVG(value, { border: 4 })
+    // Scanners expect dark modules on a light quiet zone, so the code keeps black on white in every theme.
+    return value ? renderSVG(value, { border: 0 }) : undefined
   })
 
-  // The QR code's frame, which also holds the setup progress and its failure, so the dialog keeps its size.
-  // It spans the dialog's content width, inset as the header is, and shrinks only to fit a short window.
-  const frame = "mx-auto aspect-square w-full max-w-[calc(100dvh-360px)] shrink-0 rounded-[6px]"
+  /** What stands in the code's place while there is none: a wait, a step for the person, or a failure. */
+  const instead = createMemo(
+    (): {
+      title: string
+      text?: string
+      waits?: boolean
+      bad?: boolean
+      open?: { url: string; label: string }
+      again?: () => void
+    } => {
+      const current = view()
+
+      switch (current.kind) {
+        case "choose":
+          return { title: ctx.t("choose.title"), text: ctx.t("choose.text") }
+        case "loading":
+          return { title: ctx.t("code.loading"), waits: true }
+        case "tailscale-checking":
+          return { title: ctx.t("tailscale.checking"), waits: true }
+        case "tailscale-serving":
+          return { title: ctx.t("tailscale.serving"), waits: true }
+        case "tailscale-login":
+          return {
+            title: ctx.t(current.url ? "tailscale.login.title" : "tailscale.login.opening"),
+            text: ctx.t("tailscale.login.description"),
+            waits: true,
+          }
+        case "tailscale-install":
+          return {
+            title: ctx.t("tailscale.install.title"),
+            text: ctx.t("tailscale.install.description"),
+            open: { url: TAILSCALE_DOWNLOAD_URL, label: ctx.t("tailscale.install.get") },
+            again: tailscale,
+          }
+        case "tailscale-https":
+          return {
+            title: ctx.t("tailscale.https.title"),
+            text: ctx.t("tailscale.https.description"),
+            open: { url: current.url, label: ctx.t("tailscale.https.open") },
+            again: tailscale,
+          }
+        case "failed":
+          return {
+            title: ctx.t("tailscale.error"),
+            text: ctx.t("tailscale.other"),
+            bad: true,
+            again: () => props.onEvent({ type: "retry" }),
+          }
+        case "code-error":
+          return { title: ctx.t("error"), bad: true, again: refresh }
+        default:
+          return { title: ctx.t("pair.unavailable"), bad: true }
+      }
+    },
+  )
 
   return (
-    <Dialog fit>
-      <DialogHeader>
-        <DialogTitleGroup title={ctx.t("pair.title")} description={ctx.t("dialog.description")} />
-      </DialogHeader>
-      <DialogBody class="flex flex-col gap-4 px-4 pb-4">
-        <Switch>
-          <Match when={ready()}>
-            {(current) => (
-              <>
-                <div
-                  class={`${frame} bg-v2-background-bg-base p-6 [&>svg]:size-full`}
-                  role="img"
-                  aria-label={ctx.t("qr")}
-                  innerHTML={qr()}
-                />
-                <Show when={!editing()} fallback={editor()}>
-                  <div class="flex flex-wrap items-center gap-2">
-                    <span
-                      class="me-auto text-12-regular leading-[var(--line-height-compact)] tabular-nums text-v2-text-text-muted"
-                      role="timer"
-                      aria-live="off"
-                    >
-                      {ctx.t("expires", { time: countdown(remainingSeconds(props.dialog(), now())) })}
-                    </span>
-                    {/* The actions wrap together, so a narrow dialog keeps them in one row, right-aligned under the countdown. */}
-                    <div class="ms-auto flex items-center gap-2">
-                      {/* Pairing through Tailscale Serve instead of the tunnel: one click signs up, signs in and fills the address. */}
-                      <Button variant="ghost" onClick={() => props.onEvent({ type: "tailscale.requested" })}>
-                        {ctx.t("tailscale.use")}
-                      </Button>
-                      <Button variant="ghost" onClick={edit}>
-                        {ctx.t("edit")}
-                      </Button>
-                      {refresh(() => current().refreshing)}
-                      <Button
-                        variant="neutral"
-                        icon={copyView().icon}
-                        disabled={copyView().disabled}
-                        onClick={() => dispatchCopy({ type: "copy.requested", url: current().url })}
-                      >
-                        {ctx.t(copyView().label)}
-                      </Button>
-                    </div>
-                  </div>
-                </Show>
-              </>
-            )}
-          </Match>
-          <Match when={loading()}>
-            {(current) => (
-              <div
-                class={`${frame} flex flex-col items-center justify-center gap-2 bg-v2-background-bg-layer-01 p-6 text-center`}
-                role="status"
-              >
-                <Loader class="size-5 text-v2-icon-icon-muted" />
-                <Show when={current().setup}>
-                  <span class="text-[13px] font-[530] leading-[var(--line-height-compact)] text-v2-text-text-base">
-                    {ctx.t("setup.title")}
-                  </span>
-                  <span class="text-12-regular leading-[var(--line-height-compact)] text-v2-text-text-muted">
-                    {ctx.t("setup.description")}
-                  </span>
-                </Show>
-              </div>
-            )}
-          </Match>
-          <Match when={view().kind === "tailscale-checking" || view().kind === "tailscale-serving"}>
-            <div
-              class={`${frame} flex flex-col items-center justify-center gap-2 bg-v2-background-bg-layer-01 p-6 text-center`}
-              role="status"
-            >
-              <Loader class="size-5 text-v2-icon-icon-muted" />
-              <span class="text-[13px] font-[530] leading-[var(--line-height-compact)] text-v2-text-text-base">
-                {view().kind === "tailscale-checking" ? ctx.t("tailscale.checking") : ctx.t("tailscale.serving")}
-              </span>
+    <>
+      {/* White at night too, for the camera: so day's inks are what is written on it. */}
+      <div class="or-pair-code" data-theme="light">
+        <Show
+          when={ready()}
+          fallback={
+            <div class="or-pair-instead" role={instead().bad ? "alert" : "status"}>
+              <Show when={instead().waits}>
+                <Loader class="size-5" />
+              </Show>
+              <b>{instead().title}</b>
+              <Show when={instead().text}>
+                <p>{instead().text}</p>
+              </Show>
+              <Show when={instead().open}>
+                {(open) => (
+                  <button type="button" class="rb-btn rb-small" onClick={() => system.openExternal(open().url)}>
+                    {open().label}
+                  </button>
+                )}
+              </Show>
+              <Show when={instead().again}>
+                {(again) => (
+                  <button type="button" class="rb-btn rb-primary rb-small" onClick={() => again()()}>
+                    {ctx.t("retry")}
+                  </button>
+                )}
+              </Show>
             </div>
-          </Match>
-          <Match when={tailscaleLogin()} keyed>
-            {(current) => (
-              <div
-                class={`${frame} flex flex-col items-center justify-center gap-2 bg-v2-background-bg-layer-01 p-6 text-center`}
-                role="status"
-              >
-                <Loader class="size-5 text-v2-icon-icon-muted" />
-                <span class="text-[13px] font-[530] leading-[var(--line-height-compact)] text-v2-text-text-base">
-                  {current.url ? ctx.t("tailscale.login.title") : ctx.t("tailscale.login.opening")}
-                </span>
-                <span class="text-12-regular leading-[var(--line-height-compact)] text-v2-text-text-muted">
-                  {ctx.t("tailscale.login.description")}
-                </span>
-              </div>
-            )}
-          </Match>
-          <Match when={view().kind === "tailscale-install"}>
-            <div
-              class={`${frame} flex flex-col items-center justify-center gap-3 bg-v2-background-bg-layer-01 p-6 text-center`}
-            >
-              <p class="text-[13px] font-[530] leading-[var(--line-height-compact)] text-v2-text-text-base">
-                {ctx.t("tailscale.install.title")}
-              </p>
-              <p class="text-12-regular leading-[var(--line-height-compact)] text-v2-text-text-muted">
-                {ctx.t("tailscale.install.description")}
-              </p>
-              <div class="flex flex-wrap items-center justify-center gap-2">
-                <Button
-                  variant="ghost"
-                  onClick={() => system.openExternal("https://tailscale.com/download")}
+          }
+        >
+          {(current) => (
+            <>
+              <div class="or-pair-qr" role="img" aria-label={ctx.t("qr")} innerHTML={qr()} />
+              <p class="or-num" role="timer" aria-live="off">
+                {ctx.t("expires", { time: countdown(remainingSeconds(props.dialog(), now())) })}
+                <button
+                  type="button"
+                  class="rb-btn rb-plain rb-small rb-link"
+                  disabled={current().refreshing}
+                  onClick={refresh}
                 >
-                  {ctx.t("tailscale.install.get")}
-                </Button>
-                <Button variant="neutral" onClick={() => props.onEvent({ type: "tailscale.requested" })}>
-                  {ctx.t("retry")}
-                </Button>
-              </div>
-            </div>
-          </Match>
-          <Match when={view().kind === "tailscale-https"}>
-            <div
-              class={`${frame} flex flex-col items-center justify-center gap-3 bg-v2-background-bg-layer-01 p-6 text-center`}
-            >
-              <p class="text-[13px] font-[530] leading-[var(--line-height-compact)] text-v2-text-text-base">
-                {ctx.t("tailscale.https.title")}
+                  {ctx.t("refresh")}
+                </button>
               </p>
-              <p class="text-12-regular leading-[var(--line-height-compact)] text-v2-text-text-muted">
-                {ctx.t("tailscale.https.description")}
-              </p>
-              <div class="flex flex-wrap items-center justify-center gap-2">
-                <Show when={tailscaleHttps()} keyed>
-                  {(current) => (
-                    <Button variant="ghost" onClick={() => system.openExternal(current.url)}>
-                      {ctx.t("tailscale.https.open")}
-                    </Button>
-                  )}
-                </Show>
-                <Button variant="neutral" onClick={() => props.onEvent({ type: "tailscale.requested" })}>
-                  {ctx.t("retry")}
-                </Button>
-              </div>
-            </div>
-          </Match>
-          <Match when={view().kind === "failed"}>
-            <div
-              class={`${frame} flex flex-col items-center justify-center gap-3 bg-v2-background-bg-layer-01 p-6 text-center`}
-            >
-              <p class="text-text-danger-base" role="alert">
-                {(() => {
-                  const current = view()
-
-                  return current.kind === "failed" && current.reason === "tailscale"
-                    ? ctx.t("tailscale.error")
-                    : ctx.t("setup.error")
-                })()}
-              </p>
-              {/* Remote access failed, so an address that already reaches this computer is the other way to pair. */}
-              <div class="flex flex-wrap items-center justify-center gap-2">
-                <Button variant="ghost" onClick={() => props.onEvent({ type: "tailscale.requested" })}>
-                  {ctx.t("tailscale.use")}
-                </Button>
-                <Button variant="ghost" disabled={editing()} onClick={edit}>
-                  {ctx.t("address.use")}
-                </Button>
-                <Button variant="neutral" onClick={() => props.onEvent({ type: "retry" })}>
-                  {ctx.t("retry")}
-                </Button>
-              </div>
-            </div>
-            <Show when={editing()}>{editor()}</Show>
-          </Match>
-          {/* A failed code fetch hides the link, so the way to try again stays next to the error. */}
-          <Match when={view().kind === "code-error"}>
-            <div class="flex flex-col items-center gap-1">
-              <p class="text-text-danger-base" role="alert">
-                {ctx.t("error")}
-              </p>
-              {refresh(() => false)}
-            </div>
-          </Match>
-          <Match when={view().kind === "unavailable"}>
-            <div
-              class={`${frame} flex flex-col items-center justify-center gap-3 bg-v2-background-bg-layer-01 p-6 text-center`}
-            >
-              <p class="text-text-danger-base" role="alert">
-                {ctx.t("pair.unavailable")}
-              </p>
-            </div>
-          </Match>
-        </Switch>
-        <Show when={copyView().error}>
-          <p class="text-text-danger-base" role="alert">
-            {ctx.t("copy.error")}
-          </p>
+            </>
+          )}
         </Show>
-      </DialogBody>
-    </Dialog>
+      </div>
+      <div class="or-pair-acts">
+        <Show
+          when={editing()}
+          fallback={
+            <>
+              <Show when={ready()}>
+                {(current) => (
+                  <button
+                    type="button"
+                    class="rb-btn"
+                    disabled={copyView().disabled}
+                    onClick={() => dispatchCopy({ type: "copy.requested", url: current().url })}
+                  >
+                    {ctx.t(copyView().label)}
+                  </button>
+                )}
+              </Show>
+              <Show when={copyView().error}>
+                <p class="or-bad" role="alert">
+                  {ctx.t("copy.error")}
+                </p>
+              </Show>
+              <div class="or-pair-other">
+                <button type="button" class="rb-btn rb-plain rb-small rb-link" onClick={tailscale}>
+                  {ctx.t("tailscale.use")}
+                </button>
+                <button type="button" class="rb-btn rb-plain rb-small rb-link" onClick={edit}>
+                  {ctx.t("address.use")}
+                </button>
+              </div>
+            </>
+          }
+        >
+          <form
+            class="or-pair-form"
+            onSubmit={(event) => {
+              event.preventDefault()
+              save()
+            }}
+          >
+            <input
+              class="rb-input"
+              type="url"
+              dir="ltr"
+              spellcheck={false}
+              autocapitalize="off"
+              autocomplete="off"
+              ref={(element) => queueMicrotask(() => element.focus())}
+              aria-label={ctx.t("address.label")}
+              placeholder={ctx.t("address.placeholder")}
+              value={draft()}
+              onInput={(event) => {
+                setDraft(event.currentTarget.value)
+                setInvalid(false)
+              }}
+            />
+            <Show when={invalid()}>
+              <p class="or-bad" role="alert">
+                {ctx.t("address.invalid")}
+              </p>
+            </Show>
+            <div class="or-pair-other">
+              <Show
+                when={view().kind !== "choose"}
+                fallback={
+                  <button type="button" class="rb-btn rb-small" onClick={tailscale}>
+                    {ctx.t("tailscale.use")}
+                  </button>
+                }
+              >
+                <button type="button" class="rb-btn rb-small" onClick={() => setEditing(false)}>
+                  {ctx.t("common.cancel")}
+                </button>
+              </Show>
+              <button type="submit" class="rb-btn rb-primary rb-small">
+                {ctx.t("address.save")}
+              </button>
+            </div>
+          </form>
+        </Show>
+      </div>
+    </>
   )
 }
 

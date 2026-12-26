@@ -3,6 +3,7 @@ import { expect, test } from "bun:test"
 import { BoxRenderable, RGBA, ScrollBoxRenderable, TextRenderable, type Renderable } from "@opentui/core"
 import { createTestRenderer } from "@opentui/core/testing"
 import { testRender } from "@opentui/solid"
+import { createSignal } from "solid-js"
 import { Keymap } from "../../src/context/keymap"
 import { RunFooter } from "../../src/mini/footer"
 import { RunFormBody } from "../../src/mini/footer.form"
@@ -11,6 +12,7 @@ import { RunFooterSubagentBody } from "../../src/mini/footer.subagent"
 import { createFormBodyState } from "../../src/mini/form.shared"
 import { RUN_THEME_FALLBACK, RUN_THEME_MONO } from "../../src/mini/theme"
 import type { FormReply, MiniFormRequest, MiniPermissionRequest, PermissionReply } from "../../src/mini/types"
+import { cardQuiet, pressTimes } from "../fixture/fixture"
 import { createTuiResolvedConfig } from "../fixture/tui-runtime"
 
 const permission: MiniPermissionRequest = {
@@ -52,21 +54,50 @@ async function settle(app: Pick<Awaited<ReturnType<typeof testRender>>, "renderO
 
 async function renderForm(request: MiniFormRequest, width = 80, height = 20) {
   const replies: FormReply[] = []
+  const typed: string[] = []
   const app = await testRender(
     () => (
-      <RunFormBody
-        request={request}
-        theme={RUN_THEME_FALLBACK.footer}
-        onReply={(reply) => {
-          replies.push(reply)
-        }}
-        onCancel={() => {}}
-      />
+      <Keymap.Provider config={createTuiResolvedConfig()}>
+        <RunFormBody
+          request={request}
+          theme={RUN_THEME_FALLBACK.footer}
+          onReply={(reply) => {
+            replies.push(reply)
+          }}
+          onCancel={() => {}}
+          onType={(text) => {
+            typed.push(text)
+          }}
+        />
+      </Keymap.Provider>
     ),
     { width, height, kittyKeyboard: true },
   )
-  return { ...app, replies }
+  await cardQuiet()
+  return { ...app, replies, typed }
 }
+
+test("mini: a digit takes the place of a preset number, and words at a question that takes none are kept", async () => {
+  const count = await renderForm({ ...form, fields: [{ key: "count", type: "integer", title: "Count", default: 7 }] })
+  try {
+    await count.mockInput.typeText("25")
+    await cardQuiet()
+    count.mockInput.pressEnter()
+    await settle(count)
+    expect(count.replies).toMatchObject([{ answer: { count: 25 } }])
+  } finally {
+    count.renderer.destroy()
+  }
+  const wipe = await renderForm({ ...form, fields: [{ key: "wipe", type: "boolean", title: "Wipe" }] })
+  try {
+    await wipe.mockInput.typeText("blue")
+    await settle(wipe)
+    expect(wipe.typed.join("")).toBe("blue")
+    expect(wipe.replies).toEqual([])
+  } finally {
+    wipe.renderer.destroy()
+  }
+})
 
 test("roomy question forms retain the established spacing and inline descriptions", async () => {
   const app = await renderForm({
@@ -92,15 +123,15 @@ test("roomy question forms retain the established spacing and inline description
       ["Questions", 4, 1],
       ["1/2", 14, 1],
       ["Which footer view?", 2, 3],
-      ["Form", 5, 5],
-      ["Inspect canonical form", 10, 5],
+      ["Form", 4, 5],
+      ["Inspect canonical form", 9, 5],
     ] as const) {
       const node = descendants(app.renderer.root).find(
         (node) => node instanceof TextRenderable && node.plainText === text,
       )!
       expect({ text, x: node.x, y: node.y }).toEqual({ text, x, y })
     }
-    expect(app.captureCharFrame().split("\n")[18]).toContain("↑↓ select   enter choose   tab next   esc dismiss")
+    expect(app.captureCharFrame().split("\n")[18]).toContain("Tab to choose, Enter to answer   esc dismiss")
   } finally {
     app.renderer.destroy()
   }
@@ -149,7 +180,7 @@ test.each([16, 24, 40])(
       await settle(options)
       expect(content(options)).toContain("Deploy api service to staging")
       expect(content(options)).toContain("STAGING database")
-      options.mockInput.pressArrow("down")
+      await pressTimes(() => options.mockInput.pressTab(), 2)
       await settle(options)
       expect(content(options)).toContain("Deploy api service to production")
       expect(content(options)).toContain("PRODUCTION database")
@@ -185,10 +216,14 @@ test("advancing fields reveals the new choice without a second Enter", async () 
   )
   try {
     await settle(app)
+    await pressTimes(() => app.mockInput.pressTab(), 1)
     app.mockInput.pressEnter()
+    await settle(app)
+    await pressTimes(() => app.mockInput.pressTab(), 1)
     await settle(app)
     expect(app.captureCharFrame()).toContain("B0")
     expect(app.replies).toEqual([])
+    await cardQuiet()
     app.mockInput.pressEnter()
     await settle(app)
     expect(app.captureCharFrame()).toContain("Review")
@@ -215,12 +250,14 @@ test("roomy permission prompts retain their header and padded action bar", async
       (node): node is TextRenderable => node instanceof TextRenderable,
     )
     const title = nodes.find((node) => node.plainText.includes("Permission required"))!
-    const action = nodes.find((node) => node.plainText === "Allow")!
+    const action = nodes.find((node) => node.plainText === "Deny")!
     expect({ x: title.x, y: title.y }).toEqual({ x: 2, y: 1 })
     expect({ x: action.x, y: action.y }).toEqual({ x: 3, y: 18 })
-    expect(app.captureCharFrame().split("\n")[18]).toContain("⇆ select  enter confirm  esc reject")
+    expect(app.captureCharFrame().split("\n")[18]).toContain("tab next answer  enter confirm  esc reject")
     const scroll = descendants(app.renderer.root).find((node) => node instanceof ScrollBoxRenderable)!
     expect(scroll.x + scroll.width).toBe(109)
+    await cardQuiet()
+    await pressTimes(() => app.mockInput.pressTab(), 2)
     app.mockInput.pressEnter()
     await settle(app)
     expect(app.captureCharFrame()).toContain("Waiting for permission event…")
@@ -245,8 +282,7 @@ test("roomy rejection keeps the editor and confirmation hints inline", async () 
   )
   try {
     await settle(app)
-    app.mockInput.pressArrow("right")
-    app.mockInput.pressArrow("right")
+    await cardQuiet()
     app.mockInput.pressEnter()
     await settle(app)
     const editor = app.renderer.currentFocusedEditor!
@@ -296,7 +332,7 @@ test.each([false, true])("picked options budget their full ordinal and selection
     try {
       await settle(app)
       const label = descendants(app.renderer.root).find(
-        (node) => node instanceof TextRenderable && node.plainText === "Deploy *",
+        (node) => node instanceof TextRenderable && node.plainText === "Deploy (suggested)",
       )!
       const detail = label
         .parent!.getChildren()
@@ -401,7 +437,12 @@ test.each(["once", "always", "reject"] as const)(
       footer.event({ type: "stream.view", view: { type: "permission", request: permission } })
       await settle(app)
       for (const label of ["Allow", "Always allow", "Deny"]) expect(app.captureCharFrame()).toContain(label)
-      for (let index = 0; index < ["once", "always", "reject"].indexOf(choice); index++) app.mockInput.pressTab()
+      await cardQuiet()
+      // It starts on No.
+      for (let index = 0; index < ["reject", "", "once", "always"].indexOf(choice); index++) {
+        app.mockInput.pressTab()
+        await Bun.sleep(170)
+      }
       await settle(app)
       const label = choice === "once" ? "Allow" : choice === "always" ? "Always allow" : "Deny"
       const node = descendants(app.renderer.root).find(
@@ -416,6 +457,10 @@ test.each(["once", "always", "reject"] as const)(
       if (choice !== "once") {
         expect(replies).toEqual([])
         expect(app.captureCharFrame()).toContain(choice === "always" ? "Confirm" : "enter reject")
+        if (choice === "always") {
+          await cardQuiet()
+          await pressTimes(() => app.mockInput.pressTab(), 2)
+        }
         app.mockInput.pressEnter()
         await settle(app)
       }
@@ -439,7 +484,7 @@ test.each([
   try {
     await settle(app)
     for (let index = 0; index < 12; index++) {
-      if (index > 0) app.mockInput.pressKey("ARROW_DOWN")
+      await pressTimes(() => app.mockInput.pressTab(), 1)
       await settle(app)
       expect(app.captureCharFrame()).toContain(`Target ${index + 1}`)
       const selected = descendants(app.renderer.root).find(
@@ -477,7 +522,11 @@ test("form review scrolls from the first answer to the last", async () => {
       <RunFormBody
         request={request}
         theme={RUN_THEME_FALLBACK.footer}
-        state={{ ...createFormBodyState(request), field: 12 }}
+        state={{
+          ...createFormBodyState(request),
+          field: 12,
+          answers: Object.fromEntries(request.fields.map((field, index) => [field.key, index % 2 === 0])),
+        }}
         onReply={() => {}}
         onCancel={() => {}}
       />
@@ -490,8 +539,10 @@ test("form review scrolls from the first answer to the last", async () => {
     expect(app.captureCharFrame()).not.toContain("Field 12: No")
     app.mockInput.pressKey("\x1b[6~")
     await settle(app)
+    app.mockInput.pressKey("\x1b[6~")
+    await settle(app)
     expect(app.captureCharFrame()).toContain("Field 12: No")
-    expect(app.captureCharFrame()).toContain("enter submit")
+    expect(app.captureCharFrame()).toContain("Tab, then Enter")
   } finally {
     app.renderer.destroy()
   }
@@ -531,7 +582,8 @@ test("long permission paths, diffs and persistent scopes remain keyboard accessi
     )!
     const top = scroll.scrollTop
     expect(top).toBeGreaterThan(0)
-    app.mockInput.pressKey("ARROW_RIGHT")
+    await cardQuiet()
+    await pressTimes(() => app.mockInput.pressTab(), 3)
     await settle(app)
     expect(scroll.scrollTop).toBe(top)
     app.mockInput.pressEnter()
@@ -560,12 +612,15 @@ test("scrolling a choice offscreen reveals it before submission and survives res
     await settle(app)
     app.mockInput.pressKey("\x1b[6~")
     await settle(app)
-    expect(app.captureCharFrame()).not.toMatch(/^1\. Target 1(?: |$)/m)
+    expect(app.captureCharFrame()).not.toMatch(/^. Target 1(?: |$)/m)
+    await pressTimes(() => app.mockInput.pressTab(), 1)
+    app.mockInput.pressKey("\x1b[6~")
+    await settle(app)
     app.mockInput.pressEnter()
     await settle(app)
     expect(app.replies).toEqual([])
-    expect(app.captureCharFrame()).toMatch(/^1\. Target 1(?: |$)/m)
-    for (let index = 0; index < 11; index++) app.mockInput.pressKey("ARROW_DOWN")
+    expect(app.captureCharFrame()).toMatch(/^› Target 1(?: |$)/m)
+    await pressTimes(() => app.mockInput.pressTab(), 11)
     await settle(app)
     for (const size of [
       { width: 80, height: 20 },
@@ -630,7 +685,8 @@ test.each([16, 24, 80])("text form keeps its editor, error and controls at %s x 
 
 test("external form exposes its complete URL and state-specific actions", async () => {
   const opened: string[] = []
-  const url = "https://identity.example.test/oauth/authorize?client_id=opencode&redirect_uri=URL_SENTINEL"
+  const replies: FormReply[] = []
+  const url = "https://identity.example.test/oauth/authorize?client_id=openrho&redirect_uri=URL_SENTINEL"
   const app = await testRender(
     () => (
       <RunFormBody
@@ -639,7 +695,9 @@ test("external form exposes its complete URL and state-specific actions", async 
         openExternal={async (value) => {
           opened.push(value)
         }}
-        onReply={() => {}}
+        onReply={(reply) => {
+          replies.push(reply)
+        }}
         onCancel={() => {}}
       />
     ),
@@ -647,15 +705,33 @@ test("external form exposes its complete URL and state-specific actions", async 
   )
   try {
     await settle(app)
-    expect(app.captureCharFrame()).toContain("enter open URL")
-    expect(app.captureCharFrame()).not.toContain("choose")
+    expect(app.captureCharFrame()).toContain("Tab, then Enter")
     for (let index = 0; index < 10; index++) app.mockInput.pressKey("\x1b[6~")
     await settle(app)
     expect(app.captureCharFrame()).toContain("URL_SENTINEL")
+    await cardQuiet()
+    await app.mockInput.typeText("blue")
+    await cardQuiet()
+    app.mockInput.pressEnter()
+    await settle(app)
+    expect(opened).toEqual([])
+    await pressTimes(() => app.mockInput.pressTab(), 1)
+    await settle(app)
+    expect(app.captureCharFrame()).toContain("› Open the link")
     app.mockInput.pressEnter()
     await settle(app)
     expect(opened).toEqual([url])
-    expect(app.captureCharFrame()).toContain("enter acknowledge")
+    // To say it is finished is a step of its own.
+    await cardQuiet()
+    app.mockInput.pressEnter()
+    await settle(app)
+    expect(replies).toEqual([])
+    await pressTimes(() => app.mockInput.pressTab(), 1)
+    await settle(app)
+    expect(app.captureCharFrame()).toContain("› I finished")
+    app.mockInput.pressEnter()
+    await settle(app)
+    expect(replies).toMatchObject([{ answer: { auth: true } }])
   } finally {
     app.renderer.destroy()
   }
@@ -730,3 +806,257 @@ test.each([
     app.renderer.destroy()
   }
 })
+
+async function renderPermission(request: MiniPermissionRequest) {
+  const replies: PermissionReply[] = []
+  const typed: string[] = []
+  const [current, setCurrent] = createSignal(request)
+  const app = await testRender(
+    () => (
+      <RunPermissionBody
+        request={current()}
+        theme={RUN_THEME_FALLBACK.footer}
+        block={RUN_THEME_FALLBACK.block}
+        onReply={(reply) => {
+          replies.push(reply)
+        }}
+        onType={(text) => {
+          typed.push(text)
+        }}
+      />
+    ),
+    { width: 100, height: 20, kittyKeyboard: true },
+  )
+  await settle(app)
+  return { app, replies, typed, setCurrent }
+}
+
+test.each(["ask me", "try sth", "yes please", "hello all"])('mini: typing "%s" answers nothing and is kept', async (text) => {
+  const { app, replies, typed } = await renderPermission(permission)
+  try {
+    await cardQuiet()
+    // Typing on also lets go of a yes that was chosen before.
+    await pressTimes(() => app.mockInput.pressTab(), 2)
+    await app.mockInput.typeText(text)
+    app.mockInput.pressEnter()
+    await settle(app)
+    expect(replies).toEqual([])
+    expect(typed.join("")).toBe(text)
+    expect(app.captureCharFrame()).toContain("Permission required")
+    await app.mockInput.pasteBracketedText("yes\ny\n")
+    await settle(app)
+    expect(replies).toEqual([])
+    expect(typed.join("")).toBe(`${text}yes\ny\n`)
+    await cardQuiet()
+    app.mockInput.pressEnter()
+    await settle(app)
+    expect(replies).toEqual([])
+    expect(app.captureCharFrame()).toContain("Reject permission")
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
+test("mini: keys in the first half second and held keys answer nothing, and No is first on every question", async () => {
+  const { app, replies, setCurrent } = await renderPermission(permission)
+  try {
+    app.mockInput.pressArrow("right")
+    for (let press = 0; press < 25; press++) {
+      app.mockInput.pressEnter()
+      await Bun.sleep(30)
+    }
+    expect(replies).toEqual([])
+    expect(app.captureCharFrame()).toContain("Permission required")
+
+    await cardQuiet()
+    await pressTimes(() => app.mockInput.pressTab(), 2)
+    app.mockInput.pressEnter()
+    await settle(app)
+    expect(replies).toMatchObject([{ requestID: permission.id, decision: "once" }])
+
+    setCurrent({ ...permission, id: "per_second" })
+    await settle(app)
+    app.mockInput.pressEnter()
+    await settle(app)
+    expect(app.captureCharFrame()).toContain("Permission required")
+    await cardQuiet()
+    app.mockInput.pressEnter()
+    await settle(app)
+    expect(app.captureCharFrame()).toContain("Reject permission")
+    expect(replies).toHaveLength(1)
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
+test("mini: two Enters never give a lasting yes", async () => {
+  const { app, replies } = await renderPermission(permission)
+  try {
+    await cardQuiet()
+    await pressTimes(() => app.mockInput.pressTab(), 3)
+    app.mockInput.pressEnter()
+    await settle(app)
+    expect(app.captureCharFrame()).toContain("Always allow")
+    await cardQuiet()
+    app.mockInput.pressEnter()
+    await settle(app)
+    expect(replies).toEqual([])
+    expect(app.captureCharFrame()).toContain("Permission required")
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
+const wipe = "Delete the old photos?"
+const choices = [
+  { value: "yes", label: "Yes, delete them" },
+  { value: "no", label: "No, keep them" },
+]
+const questions: { name: string; fields: MiniFormRequest["fields"] }[] = [
+  { name: "yes or no", fields: [{ key: "go", type: "boolean", title: wipe }] },
+  { name: "a preset yes", fields: [{ key: "go", type: "boolean", title: wipe, default: true }] },
+  { name: "choices", fields: [{ key: "go", type: "string", title: wipe, options: choices }] },
+  { name: "a preset choice", fields: [{ key: "go", type: "string", title: wipe, options: choices, default: "yes" }] },
+  { name: "preset ticks", fields: [{ key: "go", type: "multiselect", title: wipe, options: choices, default: ["yes"] }] },
+  {
+    name: "two fields, the first a preset yes",
+    fields: [
+      { key: "go", type: "boolean", title: wipe, default: true },
+      { key: "sure", type: "boolean", title: "Sure?" },
+    ],
+  },
+]
+test.each(questions)("mini: $name: nothing is chosen until Tab, whatever else is pressed before Enter", async ({ fields }) => {
+  const app = await renderForm({ ...form, fields })
+  const enter = async () => {
+    await cardQuiet()
+    app.mockInput.pressEnter()
+    await settle(app)
+    expect(app.replies).toEqual([])
+    expect(app.captureCharFrame()).toContain("Choose with Tab first")
+  }
+  try {
+    await settle(app)
+    await enter()
+    for (const text of ["1", "2", " ", "just 1 hour"]) {
+      await app.mockInput.typeText(text)
+      for (let press = 0; press < 5; press++) {
+        app.mockInput.pressEnter()
+        await Bun.sleep(30)
+      }
+      await enter()
+    }
+    for (const direction of ["up", "down", "left", "right"] as const) {
+      await pressTimes(() => app.mockInput.pressArrow(direction), 3)
+      await enter()
+    }
+    // Tab held down lets go, as a letter does.
+    for (const repeat of [33, 90, 110]) {
+      app.mockInput.pressTab()
+      await Bun.sleep(400)
+      for (let press = 0; press < 8; press++) {
+        app.mockInput.pressTab()
+        await Bun.sleep(repeat)
+      }
+      await enter()
+    }
+    await pressTimes(() => app.mockInput.pressTab(), 1)
+    await app.mockInput.typeText("wait")
+    await enter()
+    await pressTimes(() => app.mockInput.pressTab(), 1)
+    await app.mockInput.pasteBracketedText("yes\n")
+    app.mockInput.pressEnter()
+    await enter()
+    if (fields.length > 1 || fields[0]?.type === "multiselect") return
+    await pressTimes(() => app.mockInput.pressTab(), 1)
+    app.mockInput.pressEnter()
+    await settle(app)
+    expect(app.replies).toMatchObject([{ answer: { go: fields[0]?.type === "boolean" ? false : "yes" } }])
+  } finally {
+    app.renderer.destroy()
+  }
+}, 30_000)
+
+test("mini: ticks that whoever asks had made are shown as suggested and not sent; the person's own are", async () => {
+  for (const own of [false, true]) {
+    const app = await renderForm({
+      ...form,
+      fields: questions.find((question) => question.name === "preset ticks")!.fields,
+    })
+    try {
+      await settle(app)
+      expect(app.captureCharFrame()).toContain("[ ] Yes, delete them (suggested)")
+      expect(app.captureCharFrame()).not.toContain("No, keep them (suggested)")
+      await pressTimes(() => app.mockInput.pressTab(), 2)
+      if (own) app.mockInput.pressEnter()
+      await pressTimes(() => app.mockInput.pressTab(), 2)
+      await settle(app)
+      expect(app.captureCharFrame()).toContain("› Submit")
+      app.mockInput.pressEnter()
+      await settle(app)
+      expect(app.replies.map((reply) => reply.answer)).toEqual([own ? { go: ["no"] } : {}])
+    } finally {
+      app.renderer.destroy()
+    }
+  }
+})
+
+test("mini: words typed at a question with an own answer go into it, and only Enter there sends them", async () => {
+  const replies: FormReply[] = []
+  const app = await testRender(
+    () => (
+      <Keymap.Provider config={createTuiResolvedConfig()}>
+        <RunFormBody
+          request={{ ...form, fields: [{ key: "go", type: "string", title: wipe, options: choices, custom: true }] }}
+          theme={RUN_THEME_FALLBACK.footer}
+          onReply={(reply) => {
+            replies.push(reply)
+          }}
+          onCancel={() => {}}
+        />
+      </Keymap.Provider>
+    ),
+    { width: 80, height: 20, kittyKeyboard: true },
+  )
+  try {
+    await cardQuiet()
+    await app.mockInput.typeText("make the header blue")
+    await settle(app)
+    expect(app.renderer.currentFocusedEditor?.plainText).toBe("make the header blue")
+    await app.mockInput.pasteBracketedText(" and green")
+    await settle(app)
+    expect(replies).toEqual([])
+    app.mockInput.pressEnter()
+    await settle(app)
+    expect(replies).toMatchObject([{ answer: { go: "make the header blue and green" } }])
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
+test.each(["up", "down", "left", "right"] as const)("mini: one to six times %s and Enter is never a yes", async (direction) => {
+  const { app, replies, setCurrent } = await renderPermission(permission)
+  const question = await renderForm({ ...form, fields: [{ key: "sure", type: "boolean", title: "Delete it?" }] })
+  try {
+    for (let times = 1; times <= 6; times++) {
+      setCurrent({ ...permission, id: `per_${times}` })
+      await settle(app)
+      await cardQuiet()
+      for (let press = 0; press < times; press++) {
+        app.mockInput.pressArrow(direction)
+        await Bun.sleep(170)
+      }
+      app.mockInput.pressEnter()
+      await settle(app)
+      expect(app.captureCharFrame()).toContain("Reject permission")
+      expect(replies).toEqual([])
+    }
+    await pressTimes(() => question.mockInput.pressArrow(direction), 3)
+    question.mockInput.pressEnter()
+    await settle(question)
+    expect(question.replies.some((reply) => reply.answer.sure === true)).toBe(false)
+  } finally {
+    app.renderer.destroy()
+    question.renderer.destroy()
+  }
+}, 20_000)

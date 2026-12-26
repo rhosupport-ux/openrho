@@ -1,13 +1,13 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, jest, test } from "bun:test"
 import type { ServerConnection } from "@/runtime/server/registry"
-import { checkServerHealth } from "./health"
+import { checkServerHealth, shareServerHealth } from "./health"
 
 const server: ServerConnection.HttpBase = {
   url: "http://localhost:4096",
 }
 
 const info = (version = "1.2.3") =>
-  Response.json({ version, pid: 1, urls: [server.url], paths: { tmp: "/tmp/opencode" } })
+  Response.json({ version, pid: 1, urls: [server.url], paths: { tmp: "/tmp/openrho" } })
 
 // SAFETY: `checkServerHealth` only calls `fetch(input, init)`, which these fakes implement; none reads `preconnect`.
 const fakeFetch = (handler: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>) =>
@@ -165,5 +165,49 @@ describe("checkServerHealth", () => {
 
     expect(count).toBe(3)
     expect(result).toEqual({ type: "unreachable" })
+  })
+})
+
+// A computer behind the account's door is asked through the cloud, so each probe of it is a request there.
+describe("shareServerHealth", () => {
+  async function probes(url: string, minutes: number, hidden = false) {
+    jest.useFakeTimers()
+    let asked = 0
+
+    const check = shareServerHealth(
+      fakeFetch(async () => {
+        asked++
+
+        return info()
+      }),
+    )
+
+    await check({ url })
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden })
+
+    // The app's health poll ticks every ten seconds.
+    for (let tick = 0; tick < minutes * 6; tick++) {
+      jest.advanceTimersByTime(10_000)
+      await check({ url })
+    }
+
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => false })
+    jest.useRealTimers()
+
+    return asked - 1
+  }
+
+  const far = "http://127.0.0.1:4096/api/experimental/rhobear/computers/a/c"
+
+  test("asks a computer behind the account's door once in five minutes while it is well", async () => {
+    expect(await probes(far, 10)).toBeLessThanOrEqual(2)
+  })
+
+  test("does not ask it at all while the window is hidden", async () => {
+    expect(await probes(far, 60, true)).toBe(0)
+  })
+
+  test("still asks this computer's own engine at every poll", async () => {
+    expect(await probes(server.url, 10)).toBe(60)
   })
 })

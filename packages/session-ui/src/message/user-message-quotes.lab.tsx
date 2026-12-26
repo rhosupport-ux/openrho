@@ -1,5 +1,5 @@
 import { For, Show, type JSX } from "solid-js"
-import type { PromptAttachment, SessionMessageUser } from "@opencode/client/promise"
+import type { PromptAttachment, SessionMessageUser } from "@openrho/client/promise"
 import type { SessionUserActions, SessionUserComment } from "../actions"
 import { CurrentUserMessageDisplay } from "./message-content"
 import { CurrentSessionProviders } from "../lab/current-session-lab"
@@ -162,7 +162,7 @@ const cases = {
     description: "A URL or hash with no spaces must wrap instead of widening the bubble.",
     comments: [
       quote(
-        "https://github.com/anomalyco/opencode/actions/runs/19283746501/job/55128374650#step:7:1342-the-flaky-upload-test",
+        "https://github.com/rhobear75/rho/actions/runs/19283746501/job/55128374650#step:7:1342-the-flaky-upload-test",
         "is this the same failure as yesterday?",
       ),
     ],
@@ -172,7 +172,7 @@ const cases = {
     description: "A quote from outside the timeline names where it came from.",
     comments: [
       quote(
-        "error: Cannot find module '@opencode/ui/tooltip' imported from packages/session-ui/src/message/comment-card.tsx",
+        "error: Cannot find module '@openrho/ui/tooltip' imported from packages/session-ui/src/message/comment-card.tsx",
         "why does this only fail in the lab build?",
         terminal,
       ),
@@ -467,7 +467,7 @@ const rtlCases = {
     description: "Terminal output stays left-to-right inside a right-to-left bubble.",
     comments: [
       quote(
-        "error: Cannot find module '@opencode/ui/tooltip' imported from packages/session-ui/src/message/comment-card.tsx",
+        "error: Cannot find module '@openrho/ui/tooltip' imported from packages/session-ui/src/message/comment-card.tsx",
         "למה זה נכשל רק בבנייה של הסטוריז?",
         terminal,
       ),

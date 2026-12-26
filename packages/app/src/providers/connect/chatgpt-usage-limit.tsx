@@ -1,11 +1,14 @@
-import { Button } from "@opencode/ui/button"
-import { useDialog } from "@opencode/ui/context/dialog"
-import { Dialog, DialogTitle } from "@opencode/ui/dialog"
-import { ProviderIcon } from "@opencode/ui/provider-icon"
-import { writeClipboard } from "@opencode/session-ui/copy"
+import { Button } from "@openrho/ui/button"
+import { useDialog } from "@openrho/ui/context/dialog"
+import { Dialog, DialogTitle } from "@openrho/ui/dialog"
+import { ProviderIcon } from "@openrho/ui/provider-icon"
+import { writeClipboard } from "@openrho/session-ui/copy"
 import { Show, createSignal } from "solid-js"
+import { goesTo } from "@/openrho/goes-to"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
+
+const CHATGPT_USAGE = "https://chatgpt.com/settings/usage"
 
 export function DialogChatGPTUsageLimit(props: { workspace?: boolean }) {
   const dialog = useDialog()
@@ -51,15 +54,13 @@ export function DialogChatGPTUsageLimit(props: { workspace?: boolean }) {
               return
             }
 
-            platform.openExternal("https://chatgpt.com/settings/usage")
+            platform.openExternal(CHATGPT_USAGE)
             dialog.close()
           }}
         >
-          {language.t(
-            props.workspace
-              ? "provider.connect.chatgptUsageLimit.copyRequest"
-              : "provider.connect.chatgptUsageLimit.manage",
-          )}
+          {props.workspace
+            ? language.t("provider.connect.chatgptUsageLimit.copyRequest")
+            : goesTo(language.t("provider.connect.chatgptUsageLimit.manage"), CHATGPT_USAGE)}
         </Button>
         <Show when={copied() === true}>
           <p role="status" class="mt-3 text-[13px] leading-5 text-v2-text-text-muted">

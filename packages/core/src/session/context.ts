@@ -4,7 +4,7 @@ import { Model } from "../model.js"
 import { Permission } from "../permission.js"
 import { Context, Effect, Layer } from "effect"
 import { Agent } from "../agent.js"
-import type { SessionRequestKind } from "@opencode/plugin/effect/session"
+import type { SessionRequestKind } from "@openrho/plugin/effect/session"
 import { CodeModeAgents } from "../codemode/agents.js"
 import { CodeModeApi } from "../codemode/api.js"
 import { CodeModeInstructions } from "../codemode/instructions.js"
@@ -16,7 +16,7 @@ import { FileAccess } from "../file-access.js"
 import { FileMutation } from "../file-mutation.js"
 import { FileWrite } from "../file-write.js"
 import { Flag } from "../flag.js"
-import { makeLocationNode } from "@opencode/util/effect/app-node"
+import { makeLocationNode } from "@openrho/util/effect/app-node"
 import { InstructionDiscovery } from "../instruction-discovery.js"
 import { Instructions } from "../instructions/index.js"
 import { AgentInstructions } from "../instructions/agent.js"
@@ -31,8 +31,15 @@ import { ReferenceInstructions } from "../reference/instructions.js"
 import { SkillInstructions } from "../skill/instructions.js"
 import { Tool } from "../tool.js"
 import { modelTools } from "../tool/model-policy.js"
+import { effectiveName } from "../tool/runtime.js"
+import { Config } from "../config.js"
+import { Mcp } from "../mcp/index.js"
+import { RhoChat } from "../rho/chat.js"
+import { ChatConnectors } from "../rho/chat-connectors.js"
 import { SessionMemory } from "../rho/memory.js"
+import { Skill } from "../skill.js"
 import { WebSearch } from "../websearch.js"
+import { SessionCanDo } from "./can-do.js"
 import { SessionCwd } from "./cwd.js"
 import { SessionCwdInstructions } from "./cwd-instructions.js"
 import { AgentNotFoundError } from "./error.js"
@@ -90,7 +97,7 @@ export interface Interface {
 }
 
 /** Location-scoped model-context loader for durable Session Steps. */
-export class Service extends Context.Service<Service, Interface>()("@opencode/SessionContext") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/SessionContext") {}
 
 const layer = Layer.effect(
   Service,
@@ -117,6 +124,10 @@ const layer = Layer.effect(
     const store = yield* SessionStore.Service
     const registry = yield* Tool.Service
     const memory = yield* SessionMemory.Service
+    const config = yield* Config.Service
+    const mcp = yield* Mcp.Service
+    const chatConnectors = yield* ChatConnectors.Service
+    const skills = yield* Skill.Service
     const services = yield* CodeModeTool.services
     const api = yield* CodeModeApi.Service
     const agentRunner = yield* CodeModeAgents.Service
@@ -172,18 +183,27 @@ const layer = Layer.effect(
         return yield* Effect.interrupt
 
       yield* mcpTools.flush
-      const agent = yield* agents.select(session.agent)
+      const picked = yield* agents.select(session.agent)
+      const own = picked.id === RhoChat.agentID ? RhoChat.talksTo(session.metadata) : undefined
+      // An agent that is gone leaves the chat to Rho.
+      const person = own && (yield* agents.get(own))
+      const agent = person && picked.info ? { ...picked, info: RhoChat.asOwn(picked.info, person) } : picked
       if (!agent.info) return yield* new AgentNotFoundError({ sessionID: session.id, agent: session.agent ?? agent.id })
       // Session permissions narrow discovery the same way they narrow the tool snapshot.
-      const policy = Permission.Policy.fromRules(agent.info.permissions, session.permissions ?? [])
-      const [selected, hasWebSearch, fullCodeMode, replFlag, opencodeApi, agentsFlag, agentsImplementation] =
+      const chat = agent.id === RhoChat.agentID
+      const policy = Permission.Policy.fromRules(
+        agent.info.permissions,
+        session.permissions ?? [],
+        chat ? RhoChat.rules : [],
+      )
+      const [selected, hasWebSearch, fullCodeMode, replFlag, openrhoApi, agentsFlag, agentsImplementation] =
         yield* Effect.all(
           [
             models.select(session, model.available).pipe(Effect.orElseSucceed(() => undefined)),
             websearch.available(),
             flags.enabled("full_codemode"),
             flags.enabled("codemode_repl"),
-            flags.enabled("opencode_api"),
+            flags.enabled("openrho_api"),
             flags.enabled("codemode_agents"),
             agentRunner.current,
           ],
@@ -204,22 +224,120 @@ const layer = Layer.effect(
       const memoryOn =
         environment.id === Environment.localID && location.workspaceID === undefined && (yield* memory.enabled)
       if (!memoryOn) for (const name of SessionMemory.toolNames) toolPolicy.hidden.add(name)
+      const brought = chat ? yield* mcp.tools() : []
+      const connected = new Set(brought.map((tool) => McpTool.name(tool.server, tool.name)))
+      const on = chat ? yield* chatConnectors.on(sessionID) : new Set<string>()
+      if (!chat) toolPolicy.hidden.add(RhoChat.TURN_ON)
+      if (chat) {
+        // A connector is off in a chat until the person turns it on there.
+        for (const tool of brought)
+          if (!on.has(tool.server)) toolPolicy.hidden.add(McpTool.name(tool.server, tool.name))
+        if (brought.every((tool) => on.has(tool.server))) toolPolicy.hidden.add(RhoChat.TURN_ON)
+        for (const tool of ["write", "edit", "webfetch"]) toolPolicy.hidden.delete(tool)
+        for (const tool of yield* registry.list()) {
+          const name = effectiveName(tool)
+          if (!connected.has(name) && RhoChat.hides(name)) toolPolicy.hidden.add(name)
+        }
+      }
       const tools = yield* registry.snapshot(policy, {
         mode,
         services,
-        // `opencode://` reaches this server's own API, which a confined workspace environment must not.
+        // `openrho://` reaches this server's own API, which a confined workspace environment must not.
         api: Context.make(
           CodeModeApi.Service,
-          environment.id === Environment.localID ? (opencodeApi ? api : CodeModeApi.disabled) : CodeModeApi.unavailable,
+          environment.id === Environment.localID ? (openrhoApi ? api : CodeModeApi.disabled) : CodeModeApi.unavailable,
         ).pipe(Context.add(Location.Service, location)),
         agents: agentRunner,
         // An agent that can't run `execute` (such as explore) keeps every tool direct, so give it the flag-off policy.
         tools: toolPolicy,
       })
+      if (chat) {
+        const documents = yield* config.entries()
+        const rules = documents.flatMap((entry) => (entry.type === "document" ? (entry.info.permissions ?? []) : []))
+        const servers = yield* mcp.servers()
+        // What the connectors bring, as this chat's own tools: named while they fit in a step, found when they do not.
+        const theirs = tools.definitions.filter((tool) => connected.has(tool.name))
+        const hidden = RhoChat.tooMany(theirs)
+        const here = RhoChat.connectors({ servers, rules })
+          .filter((item) => item.state === "connected" && on.has(item.server))
+          .map((item) => item.name)
+        // Nothing of the coding side: no project instructions, no environment, no crew files.
+        const [guidance, entered, have] = yield* Effect.all(
+          [
+            mcpInstructions.load(tools),
+            entries.load(sessionID),
+            RhoChat.instructions({
+              model: selected?.info,
+              timezone: Config.latest(documents, "timezone"),
+              folder: location.directory,
+              tools: tools.definitions.map((tool) => tool.name),
+              servers,
+              on,
+              rules,
+              skills: Skill.available(yield* skills.list(), policy).filter(
+                (skill) =>
+                  skill.autoinvoke !== false && skill.signals === undefined && !skill.id.startsWith("openrho"),
+              ),
+              hidden,
+            }),
+          ],
+          { concurrency: "unbounded" },
+        )
+        // find_tool and use_tool are this request's own: they read and run the connectors' tools it may reach.
+        const execute: Tool.Snapshot["execute"] = (input) => {
+          if (input.call.name === RhoChat.FIND)
+            return RhoChat.find({
+              tools: theirs,
+              connectors: here,
+              lookingFor: RhoChat.asked(input.call.input),
+            }).pipe(Effect.map((text) => ({ output: text, content: [{ type: "text" as const, text }] })))
+          // Small models often call the tool they just found by its own name: the same thing, asked the short way.
+          const direct = theirs.some((tool) => tool.name === input.call.name)
+          if (input.call.name !== RhoChat.USE && !direct) return tools.execute(input)
+          const used = direct ? { name: input.call.name, input: input.call.input } : RhoChat.using(input.call.input)
+          const refusal = RhoChat.refuses(used.name, theirs)
+          if (refusal) return Effect.fail(new Tool.Error({ message: refusal }))
+          // The connector's own tool, run as a direct call of it: its question, its rules and its result on this call.
+          return tools.execute({
+            ...input,
+            call: { type: "tool-call", id: input.call.id, name: used.name, input: used.input },
+            definitions: undefined,
+          })
+        }
+        return {
+          session,
+          agent: { ...agent, info: agent.info },
+          instructions: Instructions.combine([guidance, entered, have]),
+          tools: {
+            ...tools,
+            definitions: hidden
+              ? [
+                  ...tools.definitions.filter((tool) => !connected.has(tool.name)).map((tool) => RhoChat.brief(tool)),
+                  RhoChat.findTool,
+                  RhoChat.useTool,
+                ]
+              : tools.definitions.map((tool) => (connected.has(tool.name) ? tool : RhoChat.brief(tool))),
+            ...(hidden && { execute }),
+          },
+        }
+      }
       const cwd = yield* sessionCwd.current(session.id)
+      const described = cwd && SessionCwd.describe(cwd, environment.id)
+      // Only what is really here: a paired machine's or a confined workspace's programs are not ours to name.
+      const canDo =
+        selected?.info.capabilities.tools === false
+          ? undefined
+          : SessionCanDo.render({
+              tools: tools.definitions.map((tool) => tool.name),
+              scripted: SessionCanDo.paths(tools.codeModeCatalog),
+              programs: environment.id === Environment.localID && !described?.machine ? SessionCanDo.programs() : [],
+              timezone:
+                Config.latest(yield* config.entries(), "timezone") ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+              platform: process.platform,
+            })
       const loaded = yield* Effect.all(
         {
-          builtins: builtins.load({ cwd: cwd && SessionCwd.describe(cwd, environment.id) }),
+          builtins: builtins.load({ cwd: described }),
           cwd: cwdInstructions.load(cwd, session.id),
           secrets: envSecretInstructions.load(),
           discovery: discovery.load(),
@@ -246,6 +364,7 @@ const layer = Layer.effect(
           loaded.mcp,
           loaded.references,
           loaded.skills,
+          SessionCanDo.make(canDo),
           loaded.machines,
           loaded.discovery,
           loaded.builtins,
@@ -269,7 +388,7 @@ const layer = Layer.effect(
         model.ref,
       )
       const recalled = selection.tools.definitions.some((tool) => tool.name === "vault_search")
-        ? yield* memory.context(selection.session)
+        ? yield* memory.context({ ...selection.session, agent: selection.agent.id })
         : undefined
       return {
         session: selection.session,
@@ -309,6 +428,7 @@ export const node = makeLocationNode({
     Agent.node,
     CodeModeAgents.node,
     CodeModeApi.node,
+    Config.node,
     Model.node,
     Database.node,
     Environment.node,
@@ -324,6 +444,7 @@ export const node = makeLocationNode({
     Environments.node,
     McpInstructions.node,
     McpTool.node,
+    Mcp.node,
     EnvSecretInstructions.node,
     ReferenceInstructions.node,
     SessionCwdInstructions.node,
@@ -331,7 +452,9 @@ export const node = makeLocationNode({
     SessionModelRequest.node,
     SessionStore.node,
     SessionMemory.node,
+    ChatConnectors.node,
     SkillInstructions.node,
+    Skill.node,
     ThinkingSignature.node,
     Tool.node,
     WebSearch.node,

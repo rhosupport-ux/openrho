@@ -10,7 +10,7 @@ const appNames: Record<Channel, string> = {
 }
 
 // The same IDs the installers register (electron-builder.config.ts APP_IDS), so the Windows shortcut's AppUserModelID
-// matches the running app and OpenRho never shares a profile folder with an installed OpenCode desktop.
+// matches the running app and OpenRho never shares a profile folder with an installed upstream desktop.
 const appIDs: Record<Channel, string> = {
   local: "ai.rhobear.openrho.dev",
   dev: "ai.rhobear.openrho.dev",

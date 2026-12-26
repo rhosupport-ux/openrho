@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
-import type { PermissionRequest, SessionInfo, SessionMessageInfo } from "@opencode/client"
+import type { PermissionRequest, SessionInfo, SessionMessageInfo } from "@openrho/client"
 import { createAppFixture } from "./fixture/app"
+import { cardQuiet as quiet, pressTimes } from "./fixture/fixture"
 import { directory, json } from "./fixture/tui-client"
 
 // A tool's permission shows in that tool's card only when the card can answer it; otherwise the full prompt shows.
@@ -41,7 +42,7 @@ const running = (sessionID: string, part: { id: string; name: string; input: Rec
 async function open(input: {
   sessions: SessionInfo[]
   messages: Record<string, SessionMessageInfo[]>
-  request: PermissionRequest
+  request?: PermissionRequest
   height?: number
   failReplies?: number
 }) {
@@ -49,6 +50,7 @@ async function open(input: {
   let failuresLeft = input.failReplies ?? 0
   const replies: { id: string; decision: string; message?: string }[] = []
   const prompts: unknown[] = []
+  const pending = input.request ? [input.request] : []
   const setup = await createAppFixture({
     width: 100,
     height: input.height ?? 40,
@@ -65,7 +67,7 @@ async function open(input: {
         if (url.pathname === `/api/session/${item.id}/message`)
           return json({ data: (input.messages[item.id] ?? []).toReversed(), cursor: {} })
         if (url.pathname === `/api/session/${item.id}/permission`)
-          return json({ data: item.id === input.request.sessionID ? [input.request] : [] })
+          return json({ data: pending.filter((request) => request.sessionID === item.id) })
       }
       if (url.pathname.endsWith("/inbox")) return json({ data: [] })
       if (url.pathname === `/api/session/${root.id}/prompt`) prompts.push(await request.json())
@@ -76,12 +78,26 @@ async function open(input: {
           return json({ error: { message: "connection reset" } }, { status: 500 })
         }
         replies.push({ id: reply[1]!, ...await request.json() })
+        const answered = pending.find((item) => item.id === reply[1])
+        if (answered) {
+          pending.splice(pending.indexOf(answered), 1)
+          setup.events.emit({
+            id: `evt_replied_${answered.id}`,
+            created: 2,
+            type: "permission.replied",
+            data: { sessionID: answered.sessionID, requestID: answered.id, reply: replies.at(-1)!.decision as "once" },
+          })
+        }
         return new Response(null, { status: 204 })
       }
     },
   })
   await setup.ready
-  return { setup, replies, prompts }
+  const ask = (request: PermissionRequest) => {
+    pending.push(request)
+    setup.events.emit({ id: `evt_${request.id}`, created: 1, type: "permission.asked", data: request })
+  }
+  return { setup, replies, prompts, ask }
 }
 
 test("an edit's permission shows the full prompt, since its diff card cannot answer it", async () => {
@@ -101,7 +117,9 @@ test("an edit's permission shows the full prompt, since its diff card cannot ans
   })
   await using _ = setup
   await setup.waitForFrame((frame) => frame.includes("△"))
-  setup.mockInput.pressKey("y")
+  await quiet()
+  await pressTimes(() => setup.mockInput.pressTab(), 2)
+  setup.mockInput.pressEnter()
   await setup.waitFor(() => replies.length === 1)
   expect(replies).toEqual([{ id: request.id, decision: "once" }])
 }, 20_000)
@@ -153,12 +171,13 @@ test("a command's permission shows in its card with the scope Always allow would
   await setup.waitForFrame((frame) => frame.includes("Push the changes to GitHub?") && frame.includes("git push *"))
   expect(setup.captureCharFrame()).not.toContain("△")
   expect(setup.captureCharFrame()).toContain("git status --short")
-  // There is no hidden selection to submit while only the card is visible.
-  setup.mockInput.pressKey("right")
+  await quiet()
+  // Enter alone answers nothing: the message box has the keyboard until an arrow goes to the answers.
   setup.mockInput.pressEnter()
   await setup.waitForVisualIdle({ quietFrames: 3 })
   expect(replies).toEqual([])
-  setup.mockInput.pressKey("y")
+  await pressTimes(() => setup.mockInput.pressTab(), 3)
+  setup.mockInput.pressEnter()
   await setup.waitFor(() => replies.length === 1)
   expect(replies).toEqual([{ id: request.id, decision: "once" }])
 }, 20_000)
@@ -217,7 +236,9 @@ test("scrolled away from a command's card, its permission shows the full prompt 
   const row = lines.findIndex((line) => line.includes("Jump to latest"))
   await setup.mockMouse.click(lines[row]!.indexOf("Jump to latest") + 1, row)
   await setup.waitForFrame((frame) => frame.includes("Push?") && frame.includes("git push *") && !frame.includes("△"))
-  setup.mockInput.pressKey("a")
+  await quiet()
+  await pressTimes(() => setup.mockInput.pressTab(), 4)
+  setup.mockInput.pressEnter()
   await setup.waitFor(() => replies.length === 1)
   expect(replies).toEqual([{ id: request.id, decision: "always" }])
 }, 20_000)
@@ -240,10 +261,8 @@ test("typing in the inline permission composer denies with the instruction and s
   })
   await using _ = setup
   const frame = await setup.waitForFrame((value) => value.includes("Check git status?") && !value.includes("△"))
-  const lines = frame.split("\n")
-  const row = lines.findIndex((line) => line.includes("Answer above"))
-  expect(row).toBeGreaterThanOrEqual(0)
-  await setup.mockMouse.click(lines[row]!.indexOf("Answer above") + 1, row)
+  expect(frame).toContain("Answer above")
+  await quiet()
   await setup.mockInput.typeText("Wait for my next instruction.")
   setup.mockInput.pressEnter()
   await setup.waitFor(() => replies.length === 1)
@@ -271,10 +290,8 @@ test("a typed denial survives a failed reply, so the retry sends the same words"
   })
   await using _ = setup
   const frame = await setup.waitForFrame((value) => value.includes("Check git status?") && !value.includes("△"))
-  const lines = frame.split("\n")
-  const row = lines.findIndex((line) => line.includes("Answer above"))
-  expect(row).toBeGreaterThanOrEqual(0)
-  await setup.mockMouse.click(lines[row]!.indexOf("Answer above") + 1, row)
+  expect(frame).toContain("Answer above")
+  await quiet()
   await setup.mockInput.typeText("Wait for my next instruction.")
   setup.mockInput.pressEnter()
   // The reply fails: the draft must stay as typed, with the failure said out loud, not clear and forget.
@@ -288,7 +305,7 @@ test("a typed denial survives a failed reply, so the retry sends the same words"
   expect(prompts).toEqual([])
 }, 20_000)
 
-test("in the full prompt the always key selects the scope first and Enter confirms it", async () => {
+test("in the full prompt Always allow shows its scope before Enter confirms it", async () => {
   const root = session("ses_inline_always_confirm")
   const request = {
     id: "per_always_confirm",
@@ -305,8 +322,9 @@ test("in the full prompt the always key selects the scope first and Enter confir
   })
   await using _ = setup
   await setup.waitForFrame((frame) => frame.includes("△"))
-  // The scope "Always allow" saves only shows once it is the selected option, so `a` must not answer blind.
-  setup.mockInput.pressKey("a")
+  await quiet()
+  // The scope "Always allow" saves shows once it is the selected option, so it is never answered blind.
+  await pressTimes(() => setup.mockInput.pressTab(), 3)
   const scope = await setup.waitForFrame((frame) => frame.includes("This will always allow the following patterns"))
   expect(scope).toContain("- src/retry.ts")
   await setup.waitForVisualIdle({ quietFrames: 3 })
@@ -341,7 +359,349 @@ test("a card too tall for the viewport keeps the full prompt, since its answers 
   await using _ = setup
   // The card is taller than the viewport: clipped answers must not respond, so the full prompt takes over.
   await setup.waitForFrame((frame) => frame.includes("△"))
-  setup.mockInput.pressKey("y")
+  await quiet()
+  await pressTimes(() => setup.mockInput.pressTab(), 2)
+  setup.mockInput.pressEnter()
   await setup.waitFor(() => replies.length === 1)
   expect(replies).toEqual([{ id: request.id, decision: "once" }])
+}, 20_000)
+
+// Typed words, pastes and held keys are never an answer. Each of these once deleted a folder.
+const wipe = (sessionID: string, id = "per_wipe", call = "call-wipe") =>
+  ({
+    id,
+    sessionID,
+    action: "shell",
+    resources: ["rm -rf ../old-photos"],
+    metadata: { guard: { findings: [{ kind: "wipe", title: "delete old-photos", allows: "deleting old-photos" }] } },
+    source: { type: "tool", messageID: `${sessionID}-assistant`, id: call },
+  }) satisfies PermissionRequest
+const wiping = (sessionID: string) =>
+  running(sessionID, {
+    id: "call-wipe",
+    name: "shell",
+    input: { command: "rm -rf ../old-photos", description: "Delete the old photos" },
+  })
+// An edit's card cannot answer, so its question takes the place of the message box.
+const editing = (sessionID: string, id = "per_edit_full") =>
+  ({
+    id,
+    sessionID,
+    action: "edit",
+    resources: ["src/retry.ts"],
+    save: ["src/retry.ts"],
+    source: { type: "tool", messageID: `${sessionID}-assistant`, id: "call-edit" },
+  }) satisfies PermissionRequest
+const cards = [
+  { card: "the action card", request: wipe, shown: "Delete the old photos?" },
+  { card: "the full prompt", request: editing, shown: "△" },
+]
+
+for (const { card, request, shown } of cards) {
+  test.each(["ask me", "try sth", "yes please", "hello all"])(`${card}: typing "%s" answers nothing and stays`, async (text) => {
+    const root = session("ses_typed")
+    const { setup, replies, prompts } = await open({
+      sessions: [root],
+      messages: { [root.id]: wiping(root.id) },
+      request: request(root.id),
+    })
+    await using _ = setup
+    await setup.waitForFrame((frame) => frame.includes(shown))
+    await quiet()
+    await setup.mockInput.typeText(text)
+    await setup.waitForVisualIdle({ quietFrames: 3 })
+    expect(replies).toEqual([])
+    // The Enter at the end of a typed sentence is no answer to the card either.
+    if (card === "the full prompt") {
+      setup.mockInput.pressEnter()
+      await setup.waitForVisualIdle({ quietFrames: 3 })
+      expect(replies).toEqual([])
+      await quiet()
+      setup.mockInput.pressEnter()
+      await setup.waitFor(() => replies.length === 1)
+      expect(replies[0]).toEqual({ id: "per_edit_full", decision: "reject" })
+    }
+    await setup.waitForFrame((frame) => frame.includes(text))
+    expect(prompts).toEqual([])
+  }, 20_000)
+
+  test(`${card}: a sentence under way when it opens loses no letter and its Enter answers nothing`, async () => {
+    const root = session("ses_midway")
+    const { setup, replies, prompts, ask } = await open({
+      sessions: [root],
+      messages: { [root.id]: wiping(root.id) },
+    })
+    await using _ = setup
+    await setup.waitForFrame((frame) => frame.includes("Running command"))
+    await setup.mockInput.typeText("please use the ")
+    ask(request(root.id))
+    await setup.waitForFrame((frame) => frame.includes(shown))
+    await setup.mockInput.typeText("big blue header")
+    setup.mockInput.pressEnter()
+    await setup.waitForVisualIdle({ quietFrames: 3 })
+    expect(replies).toEqual([])
+    expect(prompts).toEqual([])
+    await quiet()
+    if (card === "the action card") setup.mockInput.pressArrow("up")
+    setup.mockInput.pressEnter()
+    await setup.waitFor(() => replies.length === 1)
+    expect(replies[0]?.decision).toBe("reject")
+    expect(replies[0]?.message).toBeUndefined()
+    await setup.waitForFrame((frame) => frame.includes("please use the big blue header") && !frame.includes(shown === "△" ? "△" : "to answer"))
+    await setup.mockInput.typeText(" now")
+    await setup.waitForFrame((frame) => frame.includes("please use the big blue header now"))
+  }, 20_000)
+
+  test(`${card}: a paste holding line ends answers nothing`, async () => {
+    const root = session("ses_paste")
+    const { setup, replies, prompts } = await open({
+      sessions: [root],
+      messages: { [root.id]: wiping(root.id) },
+      request: request(root.id),
+    })
+    await using _ = setup
+    await setup.waitForFrame((frame) => frame.includes(shown))
+    await quiet()
+    await setup.mockInput.pasteBracketedText("yes\ny\nalways\n")
+    await setup.waitForVisualIdle({ quietFrames: 3 })
+    expect(replies).toEqual([])
+    // A terminal without paste marks sends the same as single keys.
+    await setup.mockInput.typeText("yes")
+    setup.mockInput.pressEnter()
+    await setup.mockInput.typeText("a")
+    setup.mockInput.pressEnter()
+    await setup.waitForVisualIdle({ quietFrames: 3 })
+    expect(replies.filter((reply) => reply.decision !== "reject")).toEqual([])
+    expect(prompts).toEqual([])
+  }, 20_000)
+
+  test(`${card}: keys held down while it opens answer nothing, nor do arrows and Enter in its first half second`, async () => {
+    const root = session("ses_held")
+    const { setup, replies, ask } = await open({
+      sessions: [root],
+      messages: { [root.id]: wiping(root.id) },
+    })
+    await using _ = setup
+    await setup.waitForFrame((frame) => frame.includes("Running command"))
+    ask(request(root.id))
+    await setup.waitForFrame((frame) => frame.includes(shown))
+    setup.mockInput.pressArrow("up")
+    setup.mockInput.pressArrow("right")
+    setup.mockInput.pressEnter()
+    for (let press = 0; press < 30; press++) {
+      setup.mockInput.pressEnter()
+      await Bun.sleep(30)
+    }
+    expect(replies).toEqual([])
+  }, 20_000)
+
+  test(`${card}: Tab goes to the answers, and typing on lets go of a chosen yes`, async () => {
+    const root = session("ses_let_go")
+    const { setup, replies } = await open({
+      sessions: [root],
+      messages: { [root.id]: wiping(root.id) },
+      request: request(root.id),
+    })
+    await using _ = setup
+    await setup.waitForFrame((frame) => frame.includes(shown))
+    await quiet()
+    await pressTimes(() => setup.mockInput.pressTab(), card === "the action card" ? 3 : 2)
+    await setup.mockInput.typeText("wait")
+    await quiet()
+    if (card === "the action card") setup.mockInput.pressArrow("up")
+    setup.mockInput.pressEnter()
+    await setup.waitFor(() => replies.length === 1)
+    expect(replies).toEqual([{ id: request(root.id).id, decision: "reject" }])
+    await setup.waitForFrame((frame) => frame.includes("wait"))
+  }, 20_000)
+
+  test.each(["up", "down", "left", "right", "tab"] as const)(`${card}: one to six times %s and Enter`, async (key) => {
+    const root = session("ses_arrows")
+    const { setup, replies, ask } = await open({
+      sessions: [root],
+      messages: { [root.id]: wiping(root.id) },
+    })
+    await using _ = setup
+    await setup.waitForFrame((frame) => frame.includes("Running command"))
+    for (let times = 1; times <= 6; times++) {
+      ask(request(root.id, `per_${times}`))
+      await setup.waitForFrame((frame) => frame.includes(shown))
+      await quiet()
+      await pressTimes(() => (key === "tab" ? setup.mockInput.pressTab() : setup.mockInput.pressArrow(key)), times)
+      setup.mockInput.pressEnter()
+      await setup.waitForVisualIdle({ quietFrames: 3 })
+      // The action card is not entered by Down, which is for the text; the full prompt starts on No.
+      const stops = ["reject", "", "once", "always"]
+      const steps = card === "the action card" ? times - 1 : times
+      const expected =
+        key === "tab" ? stops[Math.min(steps, 3)] : card === "the action card" && key === "down" ? "" : "reject"
+      expect(replies.filter((reply) => reply.id === `per_${times}`).map((reply) => reply.decision)).toEqual(
+        expected ? [expected] : [],
+      )
+      if (!expected) {
+        await quiet()
+        setup.mockInput.pressArrow("up")
+        await Bun.sleep(170)
+        setup.mockInput.pressEnter()
+        await setup.waitFor(() => replies.at(-1)?.id === `per_${times}`)
+        expect(replies.at(-1)?.decision).toBe("reject")
+      }
+      await setup.waitForFrame((frame) => !frame.includes(shown))
+    }
+  }, 30_000)
+
+  test(`${card}: No is chosen first, and again on the next question`, async () => {
+    const root = session("ses_next")
+    const { setup, replies, ask } = await open({
+      sessions: [root],
+      messages: { [root.id]: wiping(root.id) },
+      request: request(root.id, "per_first"),
+    })
+    await using _ = setup
+    await setup.waitForFrame((frame) => frame.includes(shown))
+    await quiet()
+    await pressTimes(() => setup.mockInput.pressTab(), card === "the action card" ? 3 : 2)
+    setup.mockInput.pressEnter()
+    await setup.waitFor(() => replies.length === 1)
+    expect(replies[0]).toEqual({ id: "per_first", decision: "once" })
+    ask(request(root.id, "per_second"))
+    await setup.waitForFrame((frame) => frame.includes(shown))
+    setup.mockInput.pressEnter()
+    await setup.waitForVisualIdle({ quietFrames: 3 })
+    expect(replies).toHaveLength(1)
+    await quiet()
+    if (card === "the action card") setup.mockInput.pressArrow("up")
+    setup.mockInput.pressEnter()
+    await setup.waitFor(() => replies.length === 2)
+    expect(replies[1]).toEqual({ id: "per_second", decision: "reject" })
+  }, 20_000)
+}
+
+test("a letter typed on the answers leaves them and goes on in the message where the caret was", async () => {
+  const root = session("ses_leave")
+  const { setup, replies } = await open({
+    sessions: [root],
+    messages: { [root.id]: wiping(root.id) },
+    request: wipe(root.id),
+  })
+  await using _ = setup
+  await setup.waitForFrame((frame) => frame.includes("Delete the old photos?"))
+  await setup.mockInput.typeText("keep them")
+  for (let step = 0; step < 4; step++) setup.mockInput.pressArrow("left")
+  await quiet()
+  await pressTimes(() => setup.mockInput.pressTab(), 3)
+  await setup.waitForFrame((frame) => frame.includes("enter answers"))
+  await setup.mockInput.typeText("all")
+  await setup.waitForFrame((frame) => frame.includes("keep allthem") && frame.includes("to answer"))
+  setup.mockInput.pressEnter()
+  await setup.waitFor(() => replies.length === 1)
+  expect(replies).toEqual([{ id: "per_wipe", decision: "reject", message: "keep allthem" }])
+}, 20_000)
+
+test("a permission that waits stands before a question, which comes after it", async () => {
+  const root = session("ses_both")
+  const { setup, replies } = await open({
+    sessions: [root],
+    messages: { [root.id]: wiping(root.id) },
+    request: editing(root.id),
+  })
+  await using _ = setup
+  await setup.waitForFrame((frame) => frame.includes("△"))
+  setup.events.emit({
+    id: "evt_question",
+    created: 2,
+    type: "form.created",
+    location: { directory },
+    data: {
+      form: {
+        id: "frm_question",
+        sessionID: root.id,
+        title: "Questions",
+        fields: [{ key: "photos", type: "boolean", title: "Keep the photos?" }],
+      },
+    },
+  })
+  await quiet()
+  expect(setup.captureCharFrame()).toContain("△")
+  expect(setup.captureCharFrame()).not.toContain("Keep the photos?")
+  setup.mockInput.pressEnter()
+  await setup.waitFor(() => replies.length === 1)
+  expect(replies[0]?.decision).toBe("reject")
+  await setup.waitForFrame((frame) => frame.includes("Keep the photos?"))
+}, 20_000)
+
+test("Tab held down does not run through the answers", async () => {
+  const root = session("ses_held_arrow")
+  const { setup, replies } = await open({
+    sessions: [root],
+    messages: { [root.id]: wiping(root.id) },
+    request: editing(root.id),
+  })
+  await using _ = setup
+  await setup.waitForFrame((frame) => frame.includes("△"))
+  for (const repeat of [33, 90, 110]) {
+    await quiet()
+    setup.mockInput.pressTab()
+    await Bun.sleep(400)
+    for (let press = 0; press < 10; press++) {
+      setup.mockInput.pressTab()
+      await Bun.sleep(repeat)
+    }
+  }
+  setup.mockInput.pressEnter()
+  await setup.waitFor(() => replies.length === 1)
+  expect(replies[0]?.decision).toBe("reject")
+}, 20_000)
+
+test("the answer drawn as chosen in the action card is the one Enter gives", async () => {
+  const root = session("ses_drawn")
+  const { setup, replies } = await open({
+    sessions: [root],
+    messages: { [root.id]: wiping(root.id) },
+    request: wipe(root.id),
+  })
+  await using _ = setup
+  await setup.waitForFrame((frame) => frame.includes("Delete the old photos?"))
+  const chosen = () => {
+    const spans = setup.captureSpans().lines.flatMap((line) => line.spans)
+    const labels = ["Yes, once", "Yes, in this chat", "No"]
+    const fills = labels.map((label) => String(spans.find((span) => span.text.trim() === label)?.bg.toInts()))
+    return labels.find((_, index) => fills.filter((fill) => fill === fills[index]).length === 1)
+  }
+  await quiet()
+  expect(chosen()).toBeUndefined()
+  setup.mockInput.pressArrow("up")
+  await setup.waitFor(() => chosen() === "No")
+  await Bun.sleep(170)
+  setup.mockInput.pressTab()
+  await setup.waitFor(() => chosen() === undefined)
+  await Bun.sleep(170)
+  await pressTimes(() => setup.mockInput.pressTab(), 2)
+  await setup.waitFor(() => chosen() === "Yes, in this chat")
+  // An arrow goes back to No.
+  setup.mockInput.pressArrow("right")
+  await setup.waitFor(() => chosen() === "No")
+  await setup.mockInput.typeText("no")
+  await setup.waitFor(() => chosen() === undefined)
+  await quiet()
+  setup.mockInput.pressTab()
+  await setup.waitFor(() => chosen() === "No")
+  setup.mockInput.pressEnter()
+  await setup.waitFor(() => replies.length === 1)
+  expect(replies).toEqual([{ id: "per_wipe", decision: "reject" }])
+}, 20_000)
+
+test("the action card of a dangerous step names every answer it takes, and none by a letter", async () => {
+  const root = session("ses_named")
+  const { setup } = await open({
+    sessions: [root],
+    messages: { [root.id]: wiping(root.id) },
+    request: wipe(root.id),
+  })
+  await using _ = setup
+  const frame = await setup.waitForFrame((value) => value.includes("Delete the old photos?"))
+  expect(frame).toContain("Yes, once")
+  expect(frame).toContain("Yes, in this chat covers deleting old-photos.")
+  expect(frame).not.toContain("Always")
+  expect(frame).not.toMatch(/Yes, once y|No n/)
 }, 20_000)

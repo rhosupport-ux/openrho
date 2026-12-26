@@ -1,5 +1,5 @@
-import type { OpenCodeEvent, SessionMessageInfo } from "@opencode/client/promise"
-import { timelinePresets } from "@opencode/session-ui/timeline/detail"
+import type { OpenRhoEvent, SessionMessageInfo } from "@openrho/client/promise"
+import { timelinePresets } from "@openrho/session-ui/timeline/detail"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { expectPath, SERVER, sessionHref } from "../utils/app"
 import { currentSession } from "../utils/mock-server"
@@ -8,11 +8,11 @@ import { storedStrips } from "../utils/side-panel"
 import { expectSessionTitle } from "../utils/waits"
 import { mockWorkspace, type WorkspaceInput } from "../utils/workspace"
 import { openChatAt, skipWhatTheFrameReplaces } from "../utils/openrho-frame"
-import { base64Encode } from "@opencode/util/encode"
+import { base64Encode } from "@openrho/util/encode"
 
 skipWhatTheFrameReplaces()
 
-const directory = "C:/OpenCode/SubagentNavigation"
+const directory = "C:/OpenRho/SubagentNavigation"
 
 const projectID = "proj_subagentnavigation"
 
@@ -47,7 +47,7 @@ test("navigates to a subagent child session missing from the session list", asyn
   await expectSessionTitle(page, taskDescription)
   await expect(page.getByRole("heading", { name: parentTitle })).toHaveCount(0)
 
-  await expect(page.getByRole("button", { name: "Toggle review", exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Toggle side panel", exact: true })).toBeVisible()
 
   // Escape returns to the parent session.
   await page.keyboard.press("Escape")
@@ -66,7 +66,9 @@ test("keeps the parent title anchored when opening a subagent", async ({ page })
     // Measuring before then can read the detached heading, whose empty bounds put the start at 0.
     const card = page.locator(`a[href="${sessionHref(childID)}"]`)
     await expect(card).toBeVisible()
-    const start = await titleInlineStart(page.locator("[data-session-title]").getByRole("heading", { name: parentTitle }))
+    const start = await titleInlineStart(
+      page.locator("[data-session-title]").getByRole("heading", { name: parentTitle }),
+    )
 
     await card.click()
     await expectSessionTitle(page, taskDescription)
@@ -93,7 +95,7 @@ test("shows the parent session's side panel tabs in a subagent", async ({ page }
       tabs: [parentID],
       panes: { [parentID]: { review: true } },
       storage: {
-        "opencode.global.dat:layout": {
+        "openrho.global.dat:layout": {
           sessionTabs: {
             [parentStrip]: { all: ["file://README.md", "file://notes.md"], active: "file://notes.md" },
           },
@@ -242,7 +244,7 @@ test("restores the project name after closing review in a nested session", async
   const header = page.locator("[data-session-title]")
   const row = header.locator(".session-header-layout")
   const project = header.locator('[data-slot="session-location-project"]')
-  const review = page.getByRole("button", { name: "Toggle review", exact: true })
+  const review = page.getByRole("button", { name: "Toggle side panel", exact: true })
   await expect(project).toBeVisible()
   const width = await row.evaluate((element) => element.getBoundingClientRect().width)
   await header.screenshot({ path: test.info().outputPath("nested-header-before-review.png") })
@@ -344,7 +346,7 @@ test("keeps the parent tab selected while a loaded child session resolves", asyn
 })
 
 test("shows the not found fallback when the viewed session is deleted", async ({ page }) => {
-  const events: OpenCodeEvent[] = []
+  const events: OpenRhoEvent[] = []
   await setup(page, () => events.splice(0, 1))
   await openChildFromParent(page)
   await expectSessionTitle(page, taskDescription)
@@ -358,7 +360,7 @@ test("shows the not found fallback when the viewed session is deleted", async ({
     data: { sessionID: childID },
   })
 
-  await expect(page.getByText("This session cannot be found")).toBeVisible()
+  await expect(page.getByText("This chat cannot be found")).toBeVisible()
   await expect(page.getByRole("button", { name: "Close Tab", exact: true })).toBeVisible()
   await expect(page.getByRole("heading", { name: taskDescription })).toHaveCount(0)
 })
@@ -406,9 +408,9 @@ test.describe("session ID links", () => {
     const markdown = page.locator('[data-component="markdown"]').filter({ hasText: "Visit" })
     await expect(markdown).toHaveAttribute("data-markdown-ready", "")
     await markdown.getByRole("button", { name: "@Linked session", exact: true }).click({ button: "right" })
-    await expect(page.getByRole("menuitem", { name: "Open Session", exact: true })).toBeVisible()
-    await expect(page.getByRole("menuitem", { name: "Copy Session Title", exact: true })).toBeVisible()
-    await page.getByRole("menuitem", { name: "Copy Session ID", exact: true }).click()
+    await expect(page.getByRole("menuitem", { name: "Open Chat", exact: true })).toBeVisible()
+    await expect(page.getByRole("menuitem", { name: "Copy Chat Title", exact: true })).toBeVisible()
+    await page.getByRole("menuitem", { name: "Copy Chat ID", exact: true }).click()
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(target)
     await expect(page.getByRole("menu")).toHaveCount(0)
     await expectPath(page, sessionHref(sessionID))
@@ -428,7 +430,7 @@ test.describe("session ID links", () => {
 
 async function setup(
   page: Page,
-  events?: () => OpenCodeEvent[],
+  events?: () => OpenRhoEvent[],
   nestedDepth: 0 | 1 | 2 = 0,
   input: Partial<WorkspaceInput> = {},
 ) {

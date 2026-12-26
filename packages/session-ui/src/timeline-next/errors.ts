@@ -1,4 +1,4 @@
-import type { SessionMessageAssistant } from "@opencode/client/promise"
+import type { SessionMessageAssistant } from "@openrho/client/promise"
 import { Effect, Option, Schema } from "effect"
 import type { TurnErrorInfo } from "../timeline/turn-phase-machine"
 
@@ -20,9 +20,12 @@ const decodeErrorDetails = Schema.decodeUnknownOption(
 )
 
 /** What a failed step or turn shows: its message, and when a usage limit or budget comes back. */
-export function errorInfo(message: Parameters<typeof usageLimit>[0]): TurnErrorInfo {
+export function errorInfo(message: Parameters<typeof usageLimit>[0], provider?: string): TurnErrorInfo {
   return {
     text: unwrapErrorMessage(message.error?.message ?? ""),
+    cause: message.error,
+    provider,
+    at: message.time.completed ?? message.time.created,
     ...usageLimit(message),
     ...budgetLimit(message),
   }
@@ -54,7 +57,7 @@ function usageLimit(
   return { kind, resetAt: base + delay }
 }
 
-// OpenCode Console says when the budget resets in its refusal's metadata, which every protocol's envelope names `resetsAt`.
+// Upstream Console says when the budget resets in its refusal's metadata, which every protocol's envelope names `resetsAt`.
 function budgetLimit(message: Pick<SessionMessageAssistant, "error">) {
   const type = message.error?.type
 

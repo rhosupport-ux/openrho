@@ -3,9 +3,11 @@ export * as Automation from "./automation.js"
 import { Duration, Option, Schema } from "effect"
 import { Agent } from "./agent.js"
 import { ascending } from "./identifier.js"
+import { Money } from "./money.js"
 import { ProjectID } from "./project-id.js"
-import { DateTimeUtcFromMillis, NonNegativeInt, optional, statics } from "./schema.js"
+import { DateTimeUtcFromMillis, NonNegativeInt, PositiveInt, optional, statics } from "./schema.js"
 import { SessionID } from "./session-id.js"
+import { TokenUsage } from "./token-usage.js"
 
 export const ID = Schema.String.check(Schema.isStartingWith("aut_")).pipe(
   Schema.brand("Automation.ID"),
@@ -130,10 +132,53 @@ export type Action = typeof Action.Type
 export const Status = Schema.Literals(["active", "paused", "done"]).annotate({ identifier: "Automation.Status" })
 export type Status = typeof Status.Type
 
-export const Outcome = Schema.Literals(["fired", "late", "skipped", "disabled", "failed", "expired"]).annotate({
+export const Outcome = Schema.Literals([
+  "fired",
+  "late",
+  "skipped",
+  "disabled",
+  "failed",
+  "expired",
+  "stopped",
+]).annotate({
   identifier: "Automation.Outcome",
 })
 export type Outcome = typeof Outcome.Type
+
+/** What one run spent: the tokens its answer used and what they cost. */
+export const Usage = Schema.Struct({
+  tokens: TokenUsage.Info,
+  cost: Money.USD,
+}).annotate({ identifier: "Automation.Usage" })
+export interface Usage extends Schema.Schema.Type<typeof Usage> {}
+
+/**
+ * One run of an automation. A run whose answer is still in progress, or whose Session was deleted before it was read,
+ * has no usage: what it spent is not known, and is never shown as nothing.
+ */
+export const Run = Schema.Struct({
+  /** Counts from one, the same number its prompt's message id ends with. */
+  run: PositiveInt,
+  at: DateTimeUtcFromMillis,
+  outcome: Outcome,
+  /** The Session it prompted, when it prompted one. */
+  sessionID: SessionID.pipe(optional),
+  usage: Usage.pipe(optional),
+}).annotate({ identifier: "Automation.Run" })
+export interface Run extends Schema.Schema.Type<typeof Run> {}
+
+/** The newest runs of one automation, and what all of them spent together. */
+export const Runs = Schema.Struct({
+  /** Newest first. */
+  runs: Schema.Array(Run),
+  /** Every run's usage added up; absent while one run's usage is not known. */
+  total: Usage.pipe(optional),
+  /** How many runs have no known usage, so the total above is short or absent. */
+  unknown: NonNegativeInt,
+  /** Runs from before their cost was kept: counted by the automation, in neither the list nor the total. */
+  earlier: NonNegativeInt,
+}).annotate({ identifier: "Automation.Runs" })
+export interface Runs extends Schema.Schema.Type<typeof Runs> {}
 
 export const Info = Schema.Struct({
   id: ID,
@@ -150,6 +195,8 @@ export const Info = Schema.Struct({
   nextDueAt: DateTimeUtcFromMillis.pipe(optional),
   runCount: NonNegativeInt,
   lastRunAt: DateTimeUtcFromMillis.pipe(optional),
+  /** When the last run was due, kept so a late run can say which time it missed. */
+  lastDueAt: DateTimeUtcFromMillis.pipe(optional),
   lastOutcome: Outcome.pipe(optional),
   lastOutput: Schema.String.pipe(optional),
   /** True while a shell command or code run is in progress on the server that answered. Prompt runs only enqueue. */

@@ -1,9 +1,9 @@
 import { onCleanup, Show } from "solid-js"
-import { Icon } from "@opencode/ui/icon"
-import type { Plugin, PanelTab } from "@opencode/plugin/gui"
-import { BuiltinPanel } from "@opencode/plugin/gui/builtin"
-import { McpAppPanel } from "@opencode/session-ui/tools/mcp-app-panel"
-import { McpAppPanelContent } from "@opencode/session-ui/tools/mcp-app-view"
+import { Icon } from "@openrho/ui/icon"
+import type { Plugin, PanelTab } from "@openrho/plugin/gui"
+import { BuiltinPanel } from "@openrho/plugin/gui/builtin"
+import { McpAppPanel } from "@openrho/session-ui/tools/mcp-app-panel"
+import { McpAppPanelContent } from "@openrho/session-ui/tools/mcp-app-view"
 import type definition from "./index"
 
 // The side panel's tabs for MCP App views the timeline put there, one per view, so a view stays put while the timeline

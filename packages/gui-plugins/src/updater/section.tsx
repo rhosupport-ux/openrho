@@ -1,6 +1,6 @@
-import { showToast } from "@opencode/ui/toast"
+import { showToast } from "@openrho/ui/toast"
 import { Show } from "solid-js"
-import { usePlugin } from "@opencode/plugin/gui"
+import { usePlugin } from "@openrho/plugin/gui"
 import { UpdaterPreferences } from "./contract"
 import type definition from "./index"
 import type en from "./i18n/en"

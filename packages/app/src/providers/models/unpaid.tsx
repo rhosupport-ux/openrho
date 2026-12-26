@@ -1,17 +1,19 @@
-import { DialogBody, DialogHeader, DialogTitle, Dialog } from "@opencode/ui/dialog"
-import { Badge } from "@opencode/ui/badge"
-import { Icon } from "@opencode/ui/icon"
-import { MenuScroll } from "@opencode/ui/menu-scroll"
+import { DialogBody, DialogHeader, DialogTitle, Dialog } from "@openrho/ui/dialog"
+import { Badge } from "@openrho/ui/badge"
+import { Icon } from "@openrho/ui/icon"
+import { MenuScroll } from "@openrho/ui/menu-scroll"
 import { ProviderModelIcon } from "@/providers/models/provider-group"
-import { Tooltip } from "@opencode/ui/tooltip"
-import { useDialog } from "@opencode/ui/context/dialog"
-import { useTheme } from "@opencode/ui/theme"
+import { Tooltip } from "@openrho/ui/tooltip"
+import { useDialog } from "@openrho/ui/context/dialog"
+import { useTheme } from "@openrho/ui/theme"
 import { createMemo, onCleanup, onMount, type Component, For, Show } from "solid-js"
 import { useLocal, type ModelSelection } from "@/providers/models/selection"
 import { isFreeModel } from "@/providers/models/models"
 import { useIntegrations } from "@/providers/catalog/integrations"
 import { decode64 } from "@/runtime/persistence/base64"
 import { useLanguage } from "@/runtime/i18n/language"
+import { useArrivingModels } from "@/openrho/arriving-models"
+import { NoModelNotice } from "@/openrho/no-model-notice"
 import { ModelTooltip } from "./tooltip"
 
 type ModelState = ModelSelection
@@ -37,6 +39,8 @@ export const DialogSelectModelUnpaid: Component<{ model?: ModelState }> = (props
   })
 
   const freeModels = createMemo(() => model.list().filter(isFreeModel))
+
+  const models = useArrivingModels(directory)
 
   const openProviders = (provider?: string) => {
     void import("@/providers/connect/dialog").then((x) => {
@@ -89,47 +93,54 @@ export const DialogSelectModelUnpaid: Component<{ model?: ModelState }> = (props
       <DialogBody class="min-h-0 gap-0">
         <MenuScroll viewportClass="px-2 pb-2">
           <div ref={listEl} class="flex min-h-0 flex-col">
-            <div data-section="free-models" class="flex w-full flex-col items-start pb-3">
-              <div class="flex h-8 w-full flex-none select-none flex-row items-center px-3 pb-2">
-                <div class="flex h-5 items-center text-[13px] font-[440] leading-5 tracking-[-0.04px] text-v2-text-text-muted [font-family:var(--v2-font-family-sans)] [font-variant-numeric:tabular-nums] [font-variation-settings:'slnt'_0]">
-                  {language.t("model.tag.free")}
-                </div>
+            <Show when={models.arriving()}>
+              <div class="px-1 pb-3">
+                <NoModelNotice directory={directory()} selection={model} />
               </div>
-              <For each={freeModels()}>
-                {(item) => (
-                  <Tooltip
-                    class="w-full"
-                    placement="right-start"
-                    gutter={6}
-                    openDelay={0}
-                    contentStyle={{ "font-family": "var(--v2-font-family-sans)" }}
-                    value={
-                      <ModelTooltip
-                        model={{ ...item, name: displayModelName(item.name) }}
-                        latest={item.latest}
-                        free={isFreeModel(item)}
-                        v2
-                      />
-                    }
-                  >
-                    <button
-                      type="button"
-                      class="flex w-full scroll-my-3.5 flex-row items-center gap-1.5 rounded-md px-3 py-2 text-left text-[13px] font-[530] leading-5 tracking-[-0.04px] text-v2-text-text-base [font-family:var(--v2-font-family-sans)] [font-variation-settings:'slnt'_0] hover:bg-v2-overlay-simple-overlay-hover focus-visible:-outline-offset-2"
-                      onClick={() => selectModel(item)}
+            </Show>
+            <Show when={freeModels().length > 0}>
+              <div data-section="free-models" class="flex w-full flex-col items-start pb-3">
+                <div class="flex h-8 w-full flex-none select-none flex-row items-center px-3 pb-2">
+                  <div class="flex h-5 items-center text-[13px] font-[440] leading-5 tracking-[-0.04px] text-v2-text-text-muted [font-family:var(--v2-font-family-sans)] [font-variant-numeric:tabular-nums] [font-variation-settings:'slnt'_0]">
+                    {language.t("model.tag.free")}
+                  </div>
+                </div>
+                <For each={freeModels()}>
+                  {(item) => (
+                    <Tooltip
+                      class="w-full"
+                      placement="right-start"
+                      gutter={6}
+                      openDelay={0}
+                      contentStyle={{ "font-family": "var(--v2-font-family-sans)" }}
+                      value={
+                        <ModelTooltip
+                          model={{ ...item, name: displayModelName(item.name) }}
+                          latest={item.latest}
+                          free={isFreeModel(item)}
+                          v2
+                        />
+                      }
                     >
-                      <span class="min-w-0 truncate">{displayModelName(item.name)}</span>
-                      <Badge class="shrink-0">{language.t("model.tag.free")}</Badge>
-                      <Show when={item.latest}>
-                        <Badge class="shrink-0">{language.t("model.tag.latest")}</Badge>
-                      </Show>
-                      <Show when={currentKey() === modelKey(item)}>
-                        <Icon name="check" class="ml-auto size-4 shrink-0 text-v2-icon-icon-base" />
-                      </Show>
-                    </button>
-                  </Tooltip>
-                )}
-              </For>
-            </div>
+                      <button
+                        type="button"
+                        class="flex w-full scroll-my-3.5 flex-row items-center gap-1.5 rounded-md px-3 py-2 text-left text-[13px] font-[530] leading-5 tracking-[-0.04px] text-v2-text-text-base [font-family:var(--v2-font-family-sans)] [font-variation-settings:'slnt'_0] hover:bg-v2-overlay-simple-overlay-hover focus-visible:-outline-offset-2"
+                        onClick={() => selectModel(item)}
+                      >
+                        <span class="min-w-0 truncate">{displayModelName(item.name)}</span>
+                        <Badge class="shrink-0">{language.t("model.tag.free")}</Badge>
+                        <Show when={item.latest}>
+                          <Badge class="shrink-0">{language.t("model.tag.latest")}</Badge>
+                        </Show>
+                        <Show when={currentKey() === modelKey(item)}>
+                          <Icon name="check" class="ml-auto size-4 shrink-0 text-v2-icon-icon-base" />
+                        </Show>
+                      </button>
+                    </Tooltip>
+                  )}
+                </For>
+              </div>
+            </Show>
 
             <div class="flex w-full flex-col">
               <div
@@ -148,7 +159,9 @@ export const DialogSelectModelUnpaid: Component<{ model?: ModelState }> = (props
                   <For
                     each={integrations
                       .list()
-                      .filter((provider) => featuredProviders.includes(provider.id))
+                      .filter(
+                        (provider) => featuredProviders.includes(provider.id) && provider.connections.length === 0,
+                      )
                       .sort((a, b) => featuredProviders.indexOf(a.id) - featuredProviders.indexOf(b.id))}
                   >
                     {(provider) => (
@@ -171,7 +184,7 @@ export const DialogSelectModelUnpaid: Component<{ model?: ModelState }> = (props
                           <span class="truncate">{provider.name}</span>
                           <Show when={provider.id === "opencode"}>
                             <span class="truncate font-[440] text-v2-text-text-muted">
-                              {language.t("dialog.provider.opencode.note")}
+                              {language.t("dialog.provider.openrho.note")}
                             </span>
                           </Show>
                         </span>

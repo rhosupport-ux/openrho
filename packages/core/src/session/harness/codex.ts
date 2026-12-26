@@ -248,6 +248,19 @@ function conversationalUserText(text: string): string {
   return request === -1 ? text : trimmed.slice(request + requestHeading.length).trim()
 }
 
+/** The title-sized words the person typed on this line, without what Codex itself puts there. */
+export function typedText(line: Record<string, unknown>) {
+  const payload = record(line.payload) ?? line
+  const value =
+    payload.type === "user_message"
+      ? payload.message
+      : payload.type === "message" && payload.role === "user"
+        ? textOf(payload, "input_text")
+        : undefined
+  if (typeof value !== "string" || injectedContext(value)) return
+  return Harness.titleFrom(conversationalUserText(value))
+}
+
 /** Message text: a plain `text` field, or readable parts of content/reasoning summary arrays. */
 function textOf(payload: Record<string, unknown>, partType: string): string | undefined {
   if (typeof payload.text === "string" && payload.text.trim()) return payload.text

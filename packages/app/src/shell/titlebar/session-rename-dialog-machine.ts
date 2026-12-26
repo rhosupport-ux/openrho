@@ -13,6 +13,8 @@ export type SessionRenameDialogState =
       readonly draft: string
       /** True once the first focus selected the title, so a later focus keeps the user's caret. */
       readonly selected: boolean
+      /** A name that may be given back by saving it empty, as a job's or a terminal's name may. */
+      readonly clearable?: true
     }
   | {
       readonly status: "saving"
@@ -20,6 +22,7 @@ export type SessionRenameDialogState =
       readonly attempt: number
       readonly initial: string
       readonly draft: string
+      readonly clearable?: true
     }
   | { readonly status: "closed"; readonly issued: number }
   | { readonly status: "disposed"; readonly issued: number }
@@ -47,8 +50,15 @@ export type SessionRenameDialogTransition = {
   readonly effects: readonly SessionRenameDialogEffect[]
 }
 
-export function createSessionRenameDialogState(initial: string): SessionRenameDialogState {
-  return { status: "editing", issued: 0, initial, draft: initial, selected: false }
+export function createSessionRenameDialogState(
+  initial: string,
+  clearable = false,
+  /** What the box starts with where that is not the name it has now: saving it as it stands then saves. */
+  draft = initial,
+): SessionRenameDialogState {
+  if (!clearable) return { status: "editing", issued: 0, initial, draft, selected: false }
+
+  return { status: "editing", issued: 0, initial, draft, selected: false, clearable: true }
 }
 
 const NONE: readonly SessionRenameDialogEffect[] = []
@@ -77,8 +87,16 @@ export function transitionSessionRenameDialog(
   if (event.type === "save.failed" || event.type === "save.timed-out") {
     if (state.status !== "saving" || state.attempt !== event.attempt) return unchanged(state)
 
+    const editing: Extract<SessionRenameDialogState, { status: "editing" }> = {
+      status: "editing",
+      issued: state.issued,
+      initial: state.initial,
+      draft: state.draft,
+      selected: true,
+    }
+
     return {
-      state: { status: "editing", issued: state.issued, initial: state.initial, draft: state.draft, selected: true },
+      state: state.clearable ? { ...editing, clearable: true } : editing,
       effects: [
         { type: "timer.clear", attempt: event.attempt },
         { type: "toast.failed", error: event.type === "save.failed" ? event.error : undefined },
@@ -103,14 +121,23 @@ export function transitionSessionRenameDialog(
 
   const title = state.draft.trim()
 
-  if (!title) return unchanged(state)
+  // An empty name is a save only where the caller gives a name back with it.
+  if (!title && !state.clearable) return unchanged(state)
 
   if (title === state.initial)
     return { state: { status: "closed", issued: state.issued }, effects: [{ type: "dialog.close" }] }
   const attempt = state.issued + 1
 
+  const saving: Extract<SessionRenameDialogState, { status: "saving" }> = {
+    status: "saving",
+    issued: attempt,
+    attempt,
+    initial: state.initial,
+    draft: state.draft,
+  }
+
   return {
-    state: { status: "saving", issued: attempt, attempt, initial: state.initial, draft: state.draft },
+    state: state.clearable ? { ...saving, clearable: true } : saving,
     effects: [{ type: "save.start", attempt, title, timeoutMs: SESSION_RENAME_SAVE_TIMEOUT_MS }],
   }
 }
@@ -124,7 +151,7 @@ export function selectSessionRenameDialogView(state: SessionRenameDialogState) {
     inputDisabled: state.status !== "editing",
     // Cancel stays usable while a save is slow.
     cancelDisabled: state.status !== "editing" && state.status !== "saving",
-    canSubmit: state.status === "editing" && draft.trim().length > 0,
+    canSubmit: state.status === "editing" && (state.clearable === true || draft.trim().length > 0),
   }
 }
 

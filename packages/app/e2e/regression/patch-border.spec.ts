@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test"
 import { createTwoFilesPatch } from "diff"
 import { assistantMessage, setupTimeline, toolPart, userMessage } from "../utils/timeline"
+import { openStep } from "../utils/openrho-frame"
 
 test.use({
   deviceScaleFactor: 2,
@@ -38,7 +39,7 @@ test("patch file borders retain a full CSS pixel at 390px on high-density displa
     reducedMotion: true,
     viewport: { width: 390, height: 900 },
   })
-  await page.getByRole("button", { name: "Used 1 Patch", exact: true }).click()
+  await openStep(page, "prt_border_patch")
   const patch = page.locator('[data-component="apply-patch-tool"]')
   const trigger = patch.getByRole("button", { name: /patch-border.ts/ })
   await expect(trigger).toHaveAttribute("aria-expanded", "false")

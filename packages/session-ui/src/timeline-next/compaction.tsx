@@ -1,6 +1,6 @@
-import type { SessionMessageCompaction } from "@opencode/client/promise"
-import { Card } from "@opencode/ui/card"
-import { useI18n } from "@opencode/ui/context/i18n"
+import type { SessionMessageCompaction } from "@openrho/client/promise"
+import { Card } from "@openrho/ui/card"
+import { useI18n } from "@openrho/ui/context/i18n"
 import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from "solid-js"
 import { BasicTool } from "../components/basic-tool"
 import { LinkedText } from "../components/linked-text"
@@ -32,7 +32,12 @@ export function CompactionQueued() {
  * around them. An automatic one is one quiet divider instead. A failed one has no summary to open, so it draws only the
  * divider saying how it ended.
  */
-export function CompactionMessage(props: { message: SessionMessageCompaction; error: string }) {
+export function CompactionMessage(props: {
+  message: SessionMessageCompaction
+  error: string
+  /** A line of the app's own for a compaction it named, such as a picture clean-up. */
+  label?: string
+}) {
   const i18n = useI18n()
   const summary = () => (props.message.status === "failed" ? "" : props.message.summary)
 
@@ -40,6 +45,9 @@ export function CompactionMessage(props: { message: SessionMessageCompaction; er
     if (props.message.status !== "failed") return ""
 
     if (props.message.error.type === "aborted" || props.message.error.type === "compaction.interrupted") return ""
+
+    // The app named it: its line says all there is to say.
+    if (props.label) return ""
 
     return props.error
   }
@@ -76,7 +84,7 @@ export function CompactionMessage(props: { message: SessionMessageCompaction; er
     return "ui.messagePart.compaction.failed"
   }
 
-  const label = createMemo(() => [i18n.t(outcome()), usage()].filter(Boolean).join(" · "))
+  const label = createMemo(() => props.label ?? [i18n.t(outcome()), usage()].filter(Boolean).join(" · "))
 
   return (
     <Show
@@ -88,6 +96,7 @@ export function CompactionMessage(props: { message: SessionMessageCompaction; er
           running={props.message.status === "running"}
           summary={summary()}
           usage={usage()}
+          label={props.label}
         />
       }
     >
@@ -134,7 +143,14 @@ export function CompactionMessage(props: { message: SessionMessageCompaction; er
  * An automatic compaction, drawn as one divider that reads Compacting, then Compacted. Its height never changes, and
  * clicking it opens the summary.
  */
-function QuietCompaction(props: { id: string; created: number; running: boolean; summary: string; usage: string }) {
+function QuietCompaction(props: {
+  id: string
+  created: number
+  running: boolean
+  summary: string
+  usage: string
+  label?: string
+}) {
   const i18n = useI18n()
   const [open, setOpen] = createSignal(false)
   // A new one waits out the grace before showing Compacting; one that ends inside it, as a precomputed summary does,
@@ -165,7 +181,7 @@ function QuietCompaction(props: { id: string; created: number; running: boolean;
   const expandable = () => !props.running && !!props.summary.trim()
 
   const label = createMemo(() =>
-    splitEnding(i18n.t("ui.messagePart.compaction.running"), i18n.t("ui.messagePart.compaction.done")),
+    splitEnding(i18n.t("ui.messagePart.compaction.running"), props.label ?? i18n.t("ui.messagePart.compaction.done")),
   )
 
   return (

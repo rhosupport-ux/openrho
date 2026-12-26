@@ -1,0 +1,19 @@
+{
+  "$schema": "https://models.rhobear.ai/schemas/openrho/config.json",
+  "provider": {},
+  "permission": {},
+  "references": {
+    "effect": {
+      "repository": "github.com/Effect-TS/effect-smol",
+      "description": "Use for Effect v4 and effect-smol implementation details",
+    },
+    "openrho-local": {
+      "path": "~/.local/share/openrho",
+      "description": "Contains openrho logs and data",
+    },
+  },
+  "mcp": {},
+  "tools": {
+    "github-pr-search": false,
+  },
+}

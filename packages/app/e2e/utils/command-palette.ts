@@ -1,12 +1,13 @@
+import { ALL_CHATS } from "../../src/openrho/home-start"
 import { expect, type Page } from "@playwright/test"
 import { NO_PROVIDER, project, sessionHref } from "./app"
-import { mockOpenCodeServer } from "./mock-server"
+import { mockOpenRhoServer } from "./mock-server"
 import { APP_READY_TIMEOUT } from "./waits"
 
 export const paletteSession = {
   id: "ses_command_palette",
   projectID: "proj_command_palette",
-  directory: "C:/OpenCode/CommandPalette",
+  directory: "C:/OpenRho/CommandPalette",
   title: "Palette fixture session",
   time: { created: 1700000000000, updated: 1700000000000 },
 }
@@ -47,7 +48,7 @@ export async function openCommandPalette(page: Page, home = false) {
 }
 
 export async function openPaletteWorkspace(page: Page, home = false, sessions = [paletteSession]) {
-  const mock = await mockOpenCodeServer(page, {
+  const mock = await mockOpenRhoServer(page, {
     directory: paletteSession.directory,
     project: project({ id: paletteSession.projectID, directory: paletteSession.directory, name: "command-palette" }),
     provider: NO_PROVIDER,
@@ -56,11 +57,11 @@ export async function openPaletteWorkspace(page: Page, home = false, sessions = 
     findFiles: () => [],
   })
 
-  await page.goto(home ? "/" : sessionHref(paletteSession.id))
+  await page.goto(home ? ALL_CHATS : sessionHref(paletteSession.id))
 
   if (home) {
     await expect(
-      page.getByRole("region", { name: "Recent sessions" }).getByRole("button", { name: /Palette fixture session/ }),
+      page.getByRole("region", { name: "Recent chats" }).getByRole("button", { name: /Palette fixture session/ }),
     ).toBeEnabled({ timeout: APP_READY_TIMEOUT })
   }
 

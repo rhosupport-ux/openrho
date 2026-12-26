@@ -1,5 +1,5 @@
 import { type Accessor, createMemo } from "solid-js"
-import { createSimpleContext } from "@opencode/ui/context"
+import { createSimpleContext } from "@openrho/ui/context"
 import { useProviders } from "@/providers/catalog/providers"
 import { useGlobal } from "@/runtime/server/runtime"
 import type { Speed } from "./presets"
@@ -85,7 +85,7 @@ const createModelsController = (directory: Accessor<string | undefined>) => {
 
   const latestSet = createMemo(() => new Set(latest().map((x) => modelKey(x))))
 
-  // OpenCode's free models (Big Pickle) stay on offer long after release, so they are listed regardless of age or a
+  // OpenRho's free models (Big Pickle) stay on offer long after release, so they are listed regardless of age or a
   // newer free model in the same family.
   const freeSet = createMemo(
     () =>
@@ -288,6 +288,8 @@ const createModelsController = (directory: Accessor<string | undefined>) => {
 
   return {
     ready: models.ready,
+    /** Whether the server's models are here; before that an empty list says nothing yet. */
+    loaded: providers.ready,
     list,
     /** The models offered as entries: every model but the ones that are another model's speed. */
     listed,

@@ -1,4 +1,4 @@
-// opencode:plugin: host-marked plugin API module so errors locate at the plugin's call frame and opencode:host stays
+// openrho:plugin: host-marked plugin API module so errors locate at the plugin's call frame and openrho:host stays
 // unreachable from plugin code.
 import {
   done,
@@ -29,7 +29,7 @@ import {
   setupId,
   setupOptions,
   taskEnded,
-} from "opencode:host"
+} from "openrho:host"
 
 export const contract = "2.0"
 export const IMAGE_BOUNDS = "image-bounds"

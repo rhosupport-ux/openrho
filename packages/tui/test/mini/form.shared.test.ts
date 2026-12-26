@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import type { FormField, FormInfo } from "@opencode/client/promise"
+import type { FormField, FormInfo } from "@openrho/client/promise"
 import {
   createFormBodyState,
   formAcknowledge,
@@ -28,9 +28,12 @@ describe("Mini form state", () => {
       { key: "tags", type: "multiselect", options: [], custom: true },
       { key: "external", type: "external", url: "https://example.com/action" },
     ])
-    let state = formSetField(createFormBodyState(form), form, 1)
+    const start = createFormBodyState(form)
+    // What the one who asks filled in for a choice or a yes or no question is not the person's answer.
+    expect(start.answers).toEqual({ whole: 2 })
+    let state = formPick(formSetSelected(start, 0), form)
     state = formCommitInput(state, form, "1.5")
-    state = formSetField(state, form, 4)
+    state = formPick(formSetSelected(formSetField(state, form, 3), 0), form)
     state = formSetSelected(state, 0)
     state = formPick(state, form)
     state = formCommitInput(state, form, "custom")

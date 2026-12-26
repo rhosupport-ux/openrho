@@ -242,6 +242,7 @@ export const dict = {
   "ui.tool.shell.timeout": "Vypršal časový limit príkazu",
   "ui.tool.shell.cancelled": "Príkaz bol zrušený",
   "ui.message.thought": "Myšlienka",
+  "ui.message.thoughtFor": "Myšlienka · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "Prepnuté na {{model}}",
   "ui.sessionTurn.retry.attemptLabel": "Pokus {{attempt}}",
   "ui.sessionTurn.retry.attemptRetrying": "Pokus {{attempt}} - {{line}}",

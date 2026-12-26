@@ -1,28 +1,28 @@
 import { expect } from "bun:test"
-import { ai, LanguageModel, StreamEvent } from "@opencode/ai/effect"
-import { ChatCompletions } from "@opencode/ai/apis"
-import { TestLLM } from "@opencode/ai/testing"
-import { Agent } from "@opencode/core/agent"
-import { Bus } from "@opencode/core/bus"
-import { Database } from "@opencode/core/database/database"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { EventTable } from "@opencode/core/event/sql"
-import { Project } from "@opencode/core/project"
-import { ProjectTable } from "@opencode/core/project/sql"
-import { AbsolutePath, RelativePath } from "@opencode/core/schema"
-import { Session } from "@opencode/core/session"
-import { SessionMessage } from "@opencode/core/session/message"
-import { SessionProjector } from "@opencode/core/session/projector"
-import { SessionRunnerModel } from "@opencode/core/session/runner/model"
-import { SessionStep } from "@opencode/core/session/runner/step"
-import { SessionMessageTable, SessionTable } from "@opencode/core/session/sql"
-import { SessionHistory } from "@opencode/core/session/history"
-import { Snapshot } from "@opencode/core/snapshot"
-import { Tool } from "@opencode/core/tool"
-import { Permission } from "@opencode/core/permission"
-import { ToolOutput } from "@opencode/core/tool-output"
-import { Money } from "@opencode/schema/money"
-import { LayerNode } from "@opencode/util/effect/layer-node"
+import { ai, LanguageModel, Message, StreamEvent, ToolCallPart } from "@openrho/ai/effect"
+import { ChatCompletions } from "@openrho/ai/apis"
+import { TestLLM } from "@openrho/ai/testing"
+import { Agent } from "@openrho/core/agent"
+import { Bus } from "@openrho/core/bus"
+import { Database } from "@openrho/core/database/database"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { EventTable } from "@openrho/core/event/sql"
+import { Project } from "@openrho/core/project"
+import { ProjectTable } from "@openrho/core/project/sql"
+import { AbsolutePath, RelativePath } from "@openrho/core/schema"
+import { Session } from "@openrho/core/session"
+import { SessionMessage } from "@openrho/core/session/message"
+import { SessionProjector } from "@openrho/core/session/projector"
+import { SessionRunnerModel } from "@openrho/core/session/runner/model"
+import { SessionStep } from "@openrho/core/session/runner/step"
+import { SessionMessageTable, SessionTable } from "@openrho/core/session/sql"
+import { SessionHistory } from "@openrho/core/session/history"
+import { Snapshot } from "@openrho/core/snapshot"
+import { Tool } from "@openrho/core/tool"
+import { Permission } from "@openrho/core/permission"
+import { ToolOutput } from "@openrho/core/tool-output"
+import { Money } from "@openrho/schema/money"
+import { LayerNode } from "@openrho/util/effect/layer-node"
 import { asc, eq } from "drizzle-orm"
 import { Cause, Deferred, Duration, Effect, Exit, Fiber, Layer, Option } from "effect"
 import { testEffect } from "./lib/effect"
@@ -166,6 +166,159 @@ for (const fixture of [
   )
 }
 
+it.effect("fails a finished provider stream that has no words or tool call", () =>
+  Effect.gen(function* () {
+    const db = (yield* Database.Service).db
+    const llm = yield* TestLLM.Test
+    const sessionID = Session.ID.create()
+    const assistantMessageID = SessionMessage.ID.create()
+    const steps = yield* SessionStep.make.pipe(
+      Effect.provide(
+        Layer.mock(Snapshot.Service)({
+          capture: () => Effect.succeed(undefined),
+          files: () => Effect.succeed([]),
+        }),
+      ),
+    )
+    yield* db
+      .insert(ProjectTable)
+      .values({ id: Project.ID.global, worktree: AbsolutePath.make("/project"), sandboxes: [] })
+      .run()
+    yield* db
+      .insert(SessionTable)
+      .values({ id: sessionID, project_id: Project.ID.global, slug: "step", directory: "/project", version: "test" })
+      .run()
+    const model = SessionRunnerModel.resolved(
+      LanguageModel.make({
+        id: "test-model",
+        provider: "test",
+        api: ChatCompletions.with({ baseURL: "https://api.openai.com/v1", metadataKey: "openai" }),
+      }),
+      {
+        capabilities: { tools: true, input: ["text"], output: ["text"] },
+        limit: { context: 100_000, output: 1_000 },
+        cost: [],
+      },
+    )
+    yield* llm.push(
+      TestLLM.complete({
+        reason: "stop",
+        usage: { inputTokens: 10, outputTokens: 0 },
+      }),
+    )
+
+    const result = yield* steps
+      .attempt({
+        isLocationClosed: () => false,
+        sessionID,
+        assistantMessageID,
+        agent: Agent.defaultID,
+        model,
+        prepared: {
+          retry: () => Effect.void,
+          request: ai.request({ model: model.model, prompt: "Hello" }),
+          options: {},
+          executeTool: () => Effect.die("no tools"),
+        },
+        retry: () => Effect.succeed({ retry: false }),
+        recoverContinuation: true,
+        recoverOverflow: Effect.succeed(false),
+        recoverSignature: Effect.succeed(false),
+      })
+      .pipe(Effect.exit)
+
+    expect(Exit.isFailure(result)).toBe(true)
+    const [message] = yield* SessionHistory.withParts(
+      db,
+      yield* db.select().from(SessionMessageTable).where(eq(SessionMessageTable.id, assistantMessageID)).all(),
+    )
+    expect(message?.data).toMatchObject({
+      error: {
+        type: "provider.empty",
+        message: "Provider returned an empty answer with no text, reasoning, or tool call.",
+      },
+      content: [],
+    })
+  }),
+)
+
+it.effect("lets a model end without a word after its tool ran", () =>
+  Effect.gen(function* () {
+    const db = (yield* Database.Service).db
+    const llm = yield* TestLLM.Test
+    const sessionID = Session.ID.create()
+    const assistantMessageID = SessionMessage.ID.create()
+    const steps = yield* SessionStep.make.pipe(
+      Effect.provide(
+        Layer.mock(Snapshot.Service)({
+          capture: () => Effect.succeed(undefined),
+          files: () => Effect.succeed([]),
+        }),
+      ),
+    )
+    yield* db
+      .insert(ProjectTable)
+      .values({ id: Project.ID.global, worktree: AbsolutePath.make("/project"), sandboxes: [] })
+      .run()
+    yield* db
+      .insert(SessionTable)
+      .values({ id: sessionID, project_id: Project.ID.global, slug: "step", directory: "/project", version: "test" })
+      .run()
+    const model = SessionRunnerModel.resolved(
+      LanguageModel.make({
+        id: "test-model",
+        provider: "test",
+        api: ChatCompletions.with({ baseURL: "https://api.openai.com/v1", metadataKey: "openai" }),
+      }),
+      {
+        capabilities: { tools: true, input: ["text"], output: ["text"] },
+        limit: { context: 100_000, output: 1_000 },
+        cost: [],
+      },
+    )
+    yield* llm.push(
+      TestLLM.complete({
+        reason: "stop",
+        usage: { inputTokens: 10, outputTokens: 0 },
+      }),
+    )
+
+    const result = yield* steps
+      .attempt({
+        isLocationClosed: () => false,
+        sessionID,
+        assistantMessageID,
+        agent: Agent.defaultID,
+        model,
+        prepared: {
+          retry: () => Effect.void,
+          request: ai.request({
+            model: model.model,
+            messages: [
+              Message.user("Tidy up"),
+              Message.assistant([ToolCallPart.make({ id: "call_1", name: "shell", input: {} })]),
+              Message.tool({ id: "call_1", name: "shell", result: { type: "text", value: "done" } }),
+            ],
+          }),
+          options: {},
+          executeTool: () => Effect.die("no tools"),
+        },
+        retry: () => Effect.succeed({ retry: false }),
+        recoverContinuation: true,
+        recoverOverflow: Effect.succeed(false),
+        recoverSignature: Effect.succeed(false),
+      })
+      .pipe(Effect.exit)
+
+    expect(Exit.isSuccess(result)).toBe(true)
+    const [message] = yield* SessionHistory.withParts(
+      db,
+      yield* db.select().from(SessionMessageTable).where(eq(SessionMessageTable.id, assistantMessageID)).all(),
+    )
+    expect(message?.data).not.toHaveProperty("error")
+  }),
+)
+
 it.effect("records the cost the endpoint reports instead of the catalog price", () =>
   Effect.gen(function* () {
     const db = (yield* Database.Service).db
@@ -207,10 +360,15 @@ it.effect("records the cost the endpoint reports instead of the catalog price", 
       },
     )
     yield* llm.push(
-      TestLLM.complete({
-        reason: "stop",
-        usage: { inputTokens: 10, outputTokens: 4, nonCachedInputTokens: 10, cost: { usd: 0, source: "provider" } },
-      }),
+      TestLLM.complete(
+        {
+          reason: "stop",
+          usage: { inputTokens: 10, outputTokens: 4, nonCachedInputTokens: 10, cost: { usd: 0, source: "provider" } },
+        },
+        StreamEvent.textStart({ id: "answer" }),
+        StreamEvent.textDelta({ id: "answer", text: "Done" }),
+        StreamEvent.textEnd({ id: "answer" }),
+      ),
     )
     yield* steps.attempt({
       isLocationClosed: () => false,
@@ -791,17 +949,22 @@ for (const finish of ["stop", "content-filter"] as const) {
           },
         )
         yield* llm.push(
-          TestLLM.complete({
-            reason: finish,
-            usage: {
-              inputTokens: 180_650,
-              nonCachedInputTokens: 150,
-              cacheReadInputTokens: 180_000,
-              cacheWriteInputTokens: 500,
-              outputTokens: 220,
-              contextTokens: 90_050,
+          TestLLM.complete(
+            {
+              reason: finish,
+              usage: {
+                inputTokens: 180_650,
+                nonCachedInputTokens: 150,
+                cacheReadInputTokens: 180_000,
+                cacheWriteInputTokens: 500,
+                outputTokens: 220,
+                contextTokens: 90_050,
+              },
             },
-          }),
+            StreamEvent.textStart({ id: "answer" }),
+            StreamEvent.textDelta({ id: "answer", text: "Done" }),
+            StreamEvent.textEnd({ id: "answer" }),
+          ),
         )
         const result = yield* steps
           .attempt({

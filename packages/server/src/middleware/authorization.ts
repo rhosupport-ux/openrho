@@ -1,18 +1,18 @@
 import { ServerAuth } from "../auth"
-import { UnauthorizedError } from "@opencode/protocol/errors"
-import { Authorization } from "@opencode/protocol/middleware/authorization"
-export { Authorization } from "@opencode/protocol/middleware/authorization"
-import { PTY_CONNECT_PATH, PTY_CONNECT_TICKET_QUERY } from "@opencode/protocol/groups/pty"
-import { PERSISTENT_PTY_CONNECT_PATH } from "@opencode/protocol/groups/persistent-pty"
-import { MCP_CLIENT_PATH } from "@opencode/protocol/groups/mcp"
-import { BROWSER_TUNNEL_PATH, hasBrowserTunnelUpgrade } from "@opencode/protocol/groups/experimental/browser-tunnel"
+import { UnauthorizedError } from "@openrho/protocol/errors"
+import { Authorization } from "@openrho/protocol/middleware/authorization"
+export { Authorization } from "@openrho/protocol/middleware/authorization"
+import { PTY_CONNECT_PATH, PTY_CONNECT_TICKET_QUERY } from "@openrho/protocol/groups/pty"
+import { PERSISTENT_PTY_CONNECT_PATH } from "@openrho/protocol/groups/persistent-pty"
+import { MCP_CLIENT_PATH } from "@openrho/protocol/groups/mcp"
+import { BROWSER_TUNNEL_PATH, hasBrowserTunnelUpgrade } from "@openrho/protocol/groups/experimental/browser-tunnel"
 import {
   isWebSocketUpgrade,
   MACHINE_FILE_READ_PATH,
   MACHINE_FILE_TICKET_QUERY,
   MACHINE_LINK_PATH,
-} from "@opencode/protocol/groups/machine"
-import { PAIRING_CONNECT_PATH } from "@opencode/protocol/groups/server"
+} from "@openrho/protocol/groups/machine"
+import { PAIRING_CONNECT_PATH } from "@openrho/protocol/groups/server"
 import { Effect, Layer, Redacted } from "effect"
 import { Base64 } from "effect/encoding"
 import { HttpEffect, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
@@ -37,7 +37,7 @@ function decodeCredential(input: string) {
   )
 }
 
-function queryParam(url: string, name: string) {
+export function queryParam(url: string, name: string) {
   const start = url.indexOf("?")
   if (start === -1) return undefined
   const end = url.indexOf("#", start + 1)
@@ -80,28 +80,30 @@ export function unauthorizedResponse(request: HttpServerRequest.HttpServerReques
 
 export function authorizedRequest(request: HttpServerRequest.HttpServerRequest, config: ServerAuth.Info) {
   return credentialFromRequest(request).pipe(
-    Effect.map((credential) => ServerAuth.authorized(credential, config) || authorizedSessionCookie(request, config)),
+    Effect.map(
+      (credential) => ServerAuth.authorized(credential, config) || sessionCookieDevice(request, config) !== undefined,
+    ),
   )
 }
 
-/** Whether the request signs in with a session a pairing link issued rather than the server password, which wins. */
+/** The phone or browser whose pairing session signs this request in; none when it is the server password, which wins. */
 export function pairedRequest(request: HttpServerRequest.HttpServerRequest, config: ServerAuth.Info) {
   return credentialFromRequest(request).pipe(
     Effect.map((credential) => {
-      const session = ServerAuth.verifySession(Redacted.value(credential.password), config)
-      if (!session && ServerAuth.authorized(credential, config)) return false
-      return session || authorizedSessionCookie(request, config)
+      const device = ServerAuth.sessionDevice(Redacted.value(credential.password), config)
+      if (!device && ServerAuth.authorized(credential, config)) return undefined
+      return device ?? sessionCookieDevice(request, config)
     }),
   )
 }
 
-function authorizedSessionCookie(request: HttpServerRequest.HttpServerRequest, config: ServerAuth.Info) {
+function sessionCookieDevice(request: HttpServerRequest.HttpServerRequest, config: ServerAuth.Info) {
   const token = request.cookies[ServerAuth.sessionCookieName(request.headers.host)]
-  if (!token) return false
+  if (!token) return undefined
   // Same-site pages on other ports still send this cookie, so only same-origin requests may use it.
   const origin = request.headers.origin
-  if (origin !== undefined && URL.parse(origin)?.host !== request.headers.host) return false
-  return ServerAuth.verifySession(token, config)
+  if (origin !== undefined && URL.parse(origin)?.host !== request.headers.host) return undefined
+  return ServerAuth.sessionDevice(token, config)
 }
 
 export const authorizationLayer = Layer.effect(
@@ -134,10 +136,7 @@ export const authorizationLayer = Layer.effect(
         if (route.route.path === MACHINE_LINK_PATH && isWebSocketUpgrade(request)) return yield* effect
         // Media elements cannot send credentials, so a machine file read may carry a signed ticket instead. Verify the
         // ticket against the router's parsed path here so authorization and handler see the exact same parameters.
-        if (
-          route.route.path === MACHINE_FILE_READ_PATH &&
-          (request.method === "GET" || request.method === "HEAD")
-        ) {
+        if (route.route.path === MACHINE_FILE_READ_PATH && (request.method === "GET" || request.method === "HEAD")) {
           const ticket = singleSearchParam(params, MACHINE_FILE_TICKET_QUERY)
           const path = singleSearchParam(params, "path")
           if (ticket !== undefined && path !== undefined && ServerAuth.verifyFileTicket(ticket, path, config))

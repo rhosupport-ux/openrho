@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import type { SessionInfo, SessionListInput } from "@opencode/client/promise"
+import type { SessionInfo, SessionListInput } from "@openrho/client/promise"
 import { HOME_SESSION_SEARCH_LIMIT, searchHomeSessions } from "./queries"
 
 const session = (id: string, directory = "/repo") =>

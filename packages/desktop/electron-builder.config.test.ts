@@ -7,7 +7,7 @@ import path from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import type { Configuration } from "electron-builder"
 import { getConfig } from "./electron-builder.config"
-import { CLI_BINARIES, nodePtyPackage } from "./script/utils"
+import { CLI_BINARIES, nodePtyPackage, voiceEnginePackage } from "./script/utils"
 import { verifyPreviewBinding } from "./script/preview-binding"
 import { resolveIdentity } from "./src/main/identity"
 
@@ -21,22 +21,22 @@ const channels = [
 ] as const
 
 function load(channel: string, target?: string): Configuration {
-  const previous = process.env.OPENCODE_CHANNEL
-  const previousTarget = process.env.OPENCODE_TARGET
-  process.env.OPENCODE_CHANNEL = channel
+  const previous = process.env.OPENRHO_CHANNEL
+  const previousTarget = process.env.OPENRHO_TARGET
+  process.env.OPENRHO_CHANNEL = channel
 
-  if (target !== undefined) process.env.OPENCODE_TARGET = target
-  else delete process.env.OPENCODE_TARGET
+  if (target !== undefined) process.env.OPENRHO_TARGET = target
+  else delete process.env.OPENRHO_TARGET
 
   try {
     return getConfig()
   } finally {
-    delete process.env.OPENCODE_CHANNEL
-    delete process.env.OPENCODE_TARGET
+    delete process.env.OPENRHO_CHANNEL
+    delete process.env.OPENRHO_TARGET
 
-    if (previous !== undefined) process.env.OPENCODE_CHANNEL = previous
+    if (previous !== undefined) process.env.OPENRHO_CHANNEL = previous
 
-    if (previousTarget !== undefined) process.env.OPENCODE_TARGET = previousTarget
+    if (previousTarget !== undefined) process.env.OPENRHO_TARGET = previousTarget
   }
 }
 
@@ -58,12 +58,13 @@ test.each(channels)("channel identity for $channel", ({ channel, appId, productN
   expect(resolveIdentity(channel, true).appUserModelID).toBe(appId)
   // Installers, launchers, packages and the OS's "open with" prompt say OpenRho, never OpenCode.
   expect(config.productName).toBe(productName)
-  expect(config.protocols).toEqual({ name: productName, schemes: ["opencode"] })
+  expect(config.protocols).toEqual({ name: productName, schemes: ["openrho"] })
   expect(config.artifactName).toBe("openrho-desktop-${os}-${arch}.${ext}")
   expect(config.deb?.packageName).toBe(executable)
   expect(config.rpm?.packageName).toBe(executable)
+
   // Only prod follows OpenRho's own feed on models.rhobear.ai; dev and beta have none, so no packaged OpenRho can
-  // offer OpenCode's updates from opencode.ai. macOS stays off until the app is Developer ID signed.
+  // offer OpenCode's updates from opencode.ai. The signed Mac app follows the same feed as Windows and Linux.
   if (channel === "prod") {
     expect(config.publish).toEqual({
       provider: "generic",
@@ -71,16 +72,17 @@ test.each(channels)("channel identity for $channel", ({ channel, appId, productN
       // electron-updater would otherwise batch up to 1000 Range headers, which models.rhobear.ai answers 400.
       useMultipleRangeRequest: false,
     })
-    expect(config.mac?.publish).toBeNull()
+    expect(config.mac?.publish).toBeUndefined()
   } else {
     expect(config.publish).toBeNull()
   }
+
   expect(config.extraMetadata?.desktopName).toBe(`${appId}.desktop`)
   // Windows' CompanyName, the deb Maintainer and Homepage, and the copyright come from these, not OpenCode's package.json.
   expect(config.copyright).toBe("© Sun Sponge, LLC. RHOBEAR is a brand of Sun Sponge, LLC.")
   expect(config.extraMetadata?.author).toEqual({ name: "RHOBEAR", email: "support@rhobear.ai" })
   expect(config.extraMetadata?.homepage).toBe("https://rhobear.ai")
-  expect(config.extraMetadata?.description).toBe("RHOBEAR's AI coding agent")
+  expect(config.extraMetadata?.description).toBe("OpenRho works with you on your computer")
   // The executable must never end in `.desktop`: libappimage resolves the
   // AppImage's desktop entry by globbing `*.desktop`, and an ELF matching
   // that glob breaks integration (anomalyco/opencode#51867).
@@ -101,6 +103,14 @@ test.each(channels)("channel identity for $channel", ({ channel, appId, productN
   // fpm rejects flags after the first src=dest mapping, so the flag must come first.
   expect(config.rpm?.fpm?.[0]).toBe("--rpm-rpmbuild-define=_build_id_links none")
   expect(config.deb?.fpm).not.toContain("--rpm-rpmbuild-define=_build_id_links none")
+  expect(config.deb?.fpm?.[0]).toBe("--depends=libasound2t64 | libasound2")
+  expect(config.rpm?.fpm?.[1]).toBe("--depends=libasound.so.2()(64bit)")
+  // The sign-in and saved keys live in the computer's password store, reached with `secret-tool`. A fresh Ubuntu
+  // desktop has none, and the app then cannot sign anybody in.
+  expect(config.deb?.fpm).toContain("--depends=libsecret-tools")
+  expect(config.rpm?.fpm).toContain("--depends=/usr/bin/secret-tool")
+  // The AppImage cannot ask for it, so the Linux packages carry it.
+  expect(config.linux?.extraResources).toEqual([{ from: "resources/linux-secret", to: "linux-secret" }])
 })
 
 test.each([
@@ -144,15 +154,25 @@ test.each(channels)("macOS bundle for $channel", ({ channel }) => {
     "NSRemovableVolumesUsageDescription",
   ])
     expect(config.mac?.extendInfo?.[key], key).toMatch(/\S/)
+
+  // macOS shows this when OpenRho first listens: it has to say what the person just did.
+  expect(config.mac?.extendInfo?.NSMicrophoneUsageDescription).toMatch(/press the microphone or the Rho orb/)
 })
 
-test.each(channels)("$channel app icons are OpenRho's mark", async ({ channel }) => {
-  // RHOBEAR's frosted claw (rhobear-design marks/), the mark OpenRho's screens already show (app/src/openrho/mark.ts).
-  const mark = await Bun.file(
-    path.join(import.meta.dirname, "../app/vendor/rhobear-design/marks/rhobear-claw-key.png"),
-  ).bytes()
+// One mark: the try-out builds wear the same picture as the released app.
+test("the released app's picture is the one mark's tile", async () => {
+  const tile = await Bun.file(path.join(import.meta.dirname, "../app/vendor/openrho-marks/app-icon-512.png")).bytes()
+  expect(await Bun.file(path.join(import.meta.dirname, "icons/prod/icon.png")).bytes()).toEqual(tile)
+})
 
-  expect(await Bun.file(path.join(import.meta.dirname, "icons", channel, "icon.png")).bytes()).toEqual(mark)
+test.each(["dev", "beta"])("the %s build wears the same claw as the released app", async (channel) => {
+  const icons = path.join(import.meta.dirname, "icons")
+
+  for (const name of ["icon.png", "icon.ico", "icon.icns", "32x32.png", "128x128@2x.png"]) {
+    const bytes = await Bun.file(path.join(icons, "prod", name)).bytes()
+    expect(bytes.length, name).toBeGreaterThan(0)
+    expect(await Bun.file(path.join(icons, channel, name)).bytes(), name).toEqual(bytes)
+  }
 })
 
 test("the production Icon Composer package references its bundled artwork", async () => {
@@ -176,7 +196,13 @@ test("shared packaging defaults", async () => {
   expect(config.files).toContain("!resources/openrho-cli*")
   expect(config.extraResources).toEqual([
     { from: "resources/", to: "", filter: ["openrho-cli", "openrho-cli.exe", "openrho-cli.version"] },
+    { from: "resources/icons", to: "icons", filter: ["icon.ico", "icon.png", "32x32.png"] },
+    { from: "resources/voice", to: "voice" },
+    { from: "resources/dictionaries", to: "dictionaries" },
   ])
+  // Beside the app, not a second time inside its archive.
+  expect(config.files).toContain("!resources/voice{,/**/*}")
+  expect(config.files).toContain("!resources/dictionaries{,/**/*}")
 })
 
 test("trims external dependencies without excluding runtime files", () => {
@@ -243,44 +269,67 @@ test("trims external dependencies without excluding runtime files", () => {
       const included = targetFilter(path.join(import.meta.dirname, "node_modules", pkg, "lib/index.js"), fileStats)
       expect(included).toBe(pkg === active)
     }
+
+    // The voice engine carries a 20-43 MB library per system; an installer needs only its own.
+    const engine = voiceEnginePackage(item.target)
+
+    for (const candidate of [...CLI_BINARIES.map((other) => voiceEnginePackage(other.target)), "sherpa-onnx-win-ia32"])
+      for (const prefix of ["node_modules", "node_modules/sherpa-onnx-node/node_modules"])
+        expect(
+          targetFilter(path.join(import.meta.dirname, prefix, candidate, "sherpa-onnx.node"), fileStats),
+          `${candidate} in the ${item.target} package`,
+        ).toBe(candidate === engine)
+
+    expect(
+      targetFilter(path.join(import.meta.dirname, "node_modules/sherpa-onnx-node/sherpa-onnx.js"), fileStats),
+    ).toBe(true)
   }
 })
 
 // The loader finds its binding beside it or, as an isolated install may lay it out, nested under it.
 test.each([
-  ["darwin", "arm64", "darwin-arm64", "beside"], ["darwin", "x64", "darwin-x64", "beside"],
-  ["win32", "arm64", "win32-arm64-msvc", "beside"], ["win32", "x64", "win32-x64-msvc", "beside"],
-  ["win32", "x64", "win32-x64-msvc", "nested"], ["darwin", "arm64", "darwin-arm64", "nested"],
-] as const)("packaging %s/%s requires its unpacked preview addon, %s the loader", async (platform, arch, binding, layout) => {
-  const resources = await realpath(await mkdtemp(path.join(os.tmpdir(), "preview-pack-")))
-  const modules = path.join(resources, "app.asar.unpacked/node_modules")
-  const name = `@yuuang/ffi-rs-${binding}`
-  const pkg = path.join(layout === "nested" ? path.join(modules, "ffi-rs/node_modules") : modules, name)
-  const addon = `ffi-rs.${binding}.node`
+  ["darwin", "arm64", "darwin-arm64", "beside"],
+  ["darwin", "x64", "darwin-x64", "beside"],
+  ["win32", "arm64", "win32-arm64-msvc", "beside"],
+  ["win32", "x64", "win32-x64-msvc", "beside"],
+  ["win32", "x64", "win32-x64-msvc", "nested"],
+  ["darwin", "arm64", "darwin-arm64", "nested"],
+] as const)(
+  "packaging %s/%s requires its unpacked preview addon, %s the loader",
+  async (platform, arch, binding, layout) => {
+    const resources = await realpath(await mkdtemp(path.join(os.tmpdir(), "preview-pack-")))
+    const modules = path.join(resources, "app.asar.unpacked/node_modules")
+    const name = `@yuuang/ffi-rs-${binding}`
+    const pkg = path.join(layout === "nested" ? path.join(modules, "ffi-rs/node_modules") : modules, name)
+    const addon = `ffi-rs.${binding}.node`
 
-  try {
-    await Bun.write(path.join(modules, "ffi-rs/package.json"), JSON.stringify({ main: "index.js", optionalDependencies: { [name]: "1.3.7" } }))
-    await Bun.write(path.join(modules, "ffi-rs/index.js"), "module.exports = {}")
-    await Bun.write(path.join(pkg, "package.json"), JSON.stringify({ main: addon, version: "1.3.7" }))
-
-    if (platform === process.platform && arch === process.arch) {
-      const source = createRequire(import.meta.resolve("ffi-rs")).resolve(name)
-      await cp(source, path.join(pkg, addon))
-      await verifyPreviewBinding(resources, platform, arch)
-      // A binding of another version than the loader declares is not the one it was built against.
-      await Bun.write(path.join(pkg, "package.json"), JSON.stringify({ main: addon, version: "1.3.2" }))
-      await expect(verifyPreviewBinding(resources, platform, arch)).rejects.toThrow(addon)
+    try {
+      await Bun.write(
+        path.join(modules, "ffi-rs/package.json"),
+        JSON.stringify({ main: "index.js", optionalDependencies: { [name]: "1.3.7" } }),
+      )
+      await Bun.write(path.join(modules, "ffi-rs/index.js"), "module.exports = {}")
       await Bun.write(path.join(pkg, "package.json"), JSON.stringify({ main: addon, version: "1.3.7" }))
-      await rm(path.join(pkg, addon))
-    }
 
-    await expect(verifyPreviewBinding(resources, platform, arch)).rejects.toThrow(addon)
-    await Bun.write(path.join(pkg, addon), "not a native library")
-    await expect(verifyPreviewBinding(resources, platform, arch)).rejects.toThrow(addon)
-  } finally {
-    await rm(resources, { recursive: true, force: true })
-  }
-})
+      if (platform === process.platform && arch === process.arch) {
+        const source = createRequire(import.meta.resolve("ffi-rs")).resolve(name)
+        await cp(source, path.join(pkg, addon))
+        await verifyPreviewBinding(resources, platform, arch)
+        // A binding of another version than the loader declares is not the one it was built against.
+        await Bun.write(path.join(pkg, "package.json"), JSON.stringify({ main: addon, version: "1.3.2" }))
+        await expect(verifyPreviewBinding(resources, platform, arch)).rejects.toThrow(addon)
+        await Bun.write(path.join(pkg, "package.json"), JSON.stringify({ main: addon, version: "1.3.7" }))
+        await rm(path.join(pkg, addon))
+      }
+
+      await expect(verifyPreviewBinding(resources, platform, arch)).rejects.toThrow(addon)
+      await Bun.write(path.join(pkg, addon), "not a native library")
+      await expect(verifyPreviewBinding(resources, platform, arch)).rejects.toThrow(addon)
+    } finally {
+      await rm(resources, { recursive: true, force: true })
+    }
+  },
+)
 
 // Linux names an open file through /proc, so a Linux package loads no binding and needs none.
 test.each(["arm64", "x64"] as const)("packaging linux/%s needs no preview addon", async (arch) => {
@@ -318,4 +367,19 @@ test("the trimmed Zip.js package can still export compressed logs", async () => 
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+test("the Windows installer gives the orb its own door and takes it away again", async () => {
+  const script = await Bun.file(path.join(import.meta.dirname, "resources/windows/installer.nsh")).text()
+  const part = (name: string) => script.slice(script.indexOf(`!macro ${name}`)).split("!macroend")[0]
+
+  expect(part("customInstall")).toContain(
+    'CreateShortCut "$SMPROGRAMS\\${ORB_SHORTCUT}.lnk" "$INSTDIR\\${APP_EXECUTABLE_FILENAME}" "--orb"',
+  )
+  for (const gone of [
+    'Delete "$SMPROGRAMS\\${ORB_SHORTCUT}.lnk"',
+    'DeleteRegValue HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Run" "${APP_ID}.orb"',
+    'DeleteRegValue HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run" "${APP_ID}.orb"',
+  ])
+    expect(part("customUnInstall")).toContain(gone)
 })

@@ -1,0 +1,886 @@
+{
+  "from": "2026-11-24",
+  "to": "2026-12-23",
+  "usedAsOf": "2026-12-24",
+  "paidAsOf": "2026-12-23",
+  "models": {
+    "glm-5.3-flash": {
+      "rank": 3,
+      "share": 4.3,
+      "spend": [
+        {
+          "app": "Claude Code",
+          "turns": "1-turn",
+          "usd": 0.00123
+        },
+        {
+          "app": "Claude Code",
+          "turns": "2-9-turns",
+          "usd": 0.00474
+        },
+        {
+          "app": "Claude Code",
+          "turns": "10-49-turns",
+          "usd": 0.0279
+        },
+        {
+          "app": "Claude Code",
+          "turns": "50-plus-turns",
+          "usd": 0.221
+        },
+        {
+          "app": "Codex",
+          "turns": "1-turn",
+          "usd": 0.000579
+        },
+        {
+          "app": "Codex",
+          "turns": "2-9-turns",
+          "usd": 0.00247
+        },
+        {
+          "app": "Codex",
+          "turns": "10-49-turns",
+          "usd": 0.0165
+        },
+        {
+          "app": "Codex",
+          "turns": "50-plus-turns",
+          "usd": 0.125
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "1-turn",
+          "usd": 0.00125
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "2-9-turns",
+          "usd": 0.00465
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "10-49-turns",
+          "usd": 0.0321
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "50-plus-turns",
+          "usd": 0.23
+        },
+        {
+          "app": "Kilo Code",
+          "turns": "1-turn",
+          "usd": 0.000147
+        },
+        {
+          "app": "Kilo Code",
+          "turns": "2-9-turns",
+          "usd": 0.00858
+        },
+        {
+          "app": "Kilo Code",
+          "turns": "10-49-turns",
+          "usd": 0.0455
+        },
+        {
+          "app": "Kilo Code",
+          "turns": "50-plus-turns",
+          "usd": 0.363
+        }
+      ]
+    },
+    "mistralai/Mistral-Small-3.2-24B-Instruct-2506": {
+      "spend": [
+        {
+          "app": "Hermes Agent",
+          "turns": "2-9-turns",
+          "usd": 0.00215
+        }
+      ]
+    },
+    "deepseek-ai/DeepSeek-V4-Flash-0731": {
+      "rank": 9,
+      "share": 1.5,
+      "spend": [
+        {
+          "app": "Claude Code",
+          "turns": "1-turn",
+          "usd": 0.00138
+        },
+        {
+          "app": "Claude Code",
+          "turns": "2-9-turns",
+          "usd": 0.00514
+        },
+        {
+          "app": "Claude Code",
+          "turns": "10-49-turns",
+          "usd": 0.0271
+        },
+        {
+          "app": "Claude Code",
+          "turns": "50-plus-turns",
+          "usd": 0.2
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "1-turn",
+          "usd": 0.00114
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "2-9-turns",
+          "usd": 0.0045
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "10-49-turns",
+          "usd": 0.0331
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "50-plus-turns",
+          "usd": 0.259
+        },
+        {
+          "app": "Kilo Code",
+          "turns": "1-turn",
+          "usd": 0.000133
+        },
+        {
+          "app": "Kilo Code",
+          "turns": "2-9-turns",
+          "usd": 0.00868
+        },
+        {
+          "app": "Kilo Code",
+          "turns": "10-49-turns",
+          "usd": 0.0437
+        },
+        {
+          "app": "Kilo Code",
+          "turns": "50-plus-turns",
+          "usd": 0.339
+        }
+      ]
+    },
+    "deepseek-ai/DeepSeek-V4.1-Flash": {
+      "rank": 1,
+      "share": 47,
+      "spend": [
+        {
+          "app": "Claude Code",
+          "turns": "1-turn",
+          "usd": 0.00106
+        },
+        {
+          "app": "Claude Code",
+          "turns": "2-9-turns",
+          "usd": 0.00301
+        },
+        {
+          "app": "Claude Code",
+          "turns": "10-49-turns",
+          "usd": 0.0193
+        },
+        {
+          "app": "Claude Code",
+          "turns": "50-plus-turns",
+          "usd": 0.174
+        },
+        {
+          "app": "Codex",
+          "turns": "1-turn",
+          "usd": 0.000434
+        },
+        {
+          "app": "Codex",
+          "turns": "2-9-turns",
+          "usd": 0.00131
+        },
+        {
+          "app": "Codex",
+          "turns": "10-49-turns",
+          "usd": 0.0142
+        },
+        {
+          "app": "Codex",
+          "turns": "50-plus-turns",
+          "usd": 0.155
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "1-turn",
+          "usd": 0.000996
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "2-9-turns",
+          "usd": 0.00285
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "10-49-turns",
+          "usd": 0.0185
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "50-plus-turns",
+          "usd": 0.118
+        },
+        {
+          "app": "Kilo Code",
+          "turns": "1-turn",
+          "usd": 0.000154
+        },
+        {
+          "app": "Kilo Code",
+          "turns": "2-9-turns",
+          "usd": 0.00576
+        },
+        {
+          "app": "Kilo Code",
+          "turns": "10-49-turns",
+          "usd": 0.031
+        },
+        {
+          "app": "Kilo Code",
+          "turns": "50-plus-turns",
+          "usd": 0.201
+        }
+      ]
+    },
+    "nvidia/NVIDIA-Nemotron-3.5-Lightning": {
+      "spend": [
+        {
+          "app": "Hermes Agent",
+          "turns": "1-turn",
+          "usd": 0.000349
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "2-9-turns",
+          "usd": 0.00155
+        }
+      ]
+    },
+    "deepseek-ai/DeepSeek-V4-Pro": {
+      "spend": [
+        {
+          "app": "Claude Code",
+          "turns": "1-turn",
+          "usd": 0.01
+        },
+        {
+          "app": "Claude Code",
+          "turns": "2-9-turns",
+          "usd": 0.0337
+        },
+        {
+          "app": "Claude Code",
+          "turns": "10-49-turns",
+          "usd": 0.252
+        },
+        {
+          "app": "Claude Code",
+          "turns": "50-plus-turns",
+          "usd": 1.36
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "1-turn",
+          "usd": 0.00859
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "2-9-turns",
+          "usd": 0.0347
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "10-49-turns",
+          "usd": 0.24
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "50-plus-turns",
+          "usd": 1.5
+        },
+        {
+          "app": "Kilo Code",
+          "turns": "2-9-turns",
+          "usd": 0.0674
+        },
+        {
+          "app": "Kilo Code",
+          "turns": "10-49-turns",
+          "usd": 0.311
+        }
+      ]
+    },
+    "zai-org/GLM-5.3": {
+      "rank": 14,
+      "share": 1.2,
+      "spend": [
+        {
+          "app": "Claude Code",
+          "turns": "1-turn",
+          "usd": 0.00588
+        },
+        {
+          "app": "Claude Code",
+          "turns": "2-9-turns",
+          "usd": 0.0227
+        },
+        {
+          "app": "Claude Code",
+          "turns": "10-49-turns",
+          "usd": 0.148
+        },
+        {
+          "app": "Claude Code",
+          "turns": "50-plus-turns",
+          "usd": 1.11
+        },
+        {
+          "app": "Codex",
+          "turns": "1-turn",
+          "usd": 0.00232
+        },
+        {
+          "app": "Codex",
+          "turns": "2-9-turns",
+          "usd": 0.0116
+        },
+        {
+          "app": "Codex",
+          "turns": "10-49-turns",
+          "usd": 0.0858
+        },
+        {
+          "app": "Codex",
+          "turns": "50-plus-turns",
+          "usd": 0.537
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "1-turn",
+          "usd": 0.00358
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "2-9-turns",
+          "usd": 0.0142
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "10-49-turns",
+          "usd": 0.131
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "50-plus-turns",
+          "usd": 0.998
+        },
+        {
+          "app": "Kilo Code",
+          "turns": "1-turn",
+          "usd": 0.0133
+        },
+        {
+          "app": "Kilo Code",
+          "turns": "2-9-turns",
+          "usd": 0.0606
+        },
+        {
+          "app": "Kilo Code",
+          "turns": "10-49-turns",
+          "usd": 0.265
+        },
+        {
+          "app": "Kilo Code",
+          "turns": "50-plus-turns",
+          "usd": 1.37
+        }
+      ]
+    },
+    "moonshotai/Kimi-K3.1-Pro": {
+      "rank": 7,
+      "share": 2.1,
+      "spend": [
+        {
+          "app": "Claude Code",
+          "turns": "1-turn",
+          "usd": 0.0212
+        },
+        {
+          "app": "Claude Code",
+          "turns": "2-9-turns",
+          "usd": 0.0657
+        },
+        {
+          "app": "Claude Code",
+          "turns": "10-49-turns",
+          "usd": 0.464
+        },
+        {
+          "app": "Claude Code",
+          "turns": "50-plus-turns",
+          "usd": 3.86
+        },
+        {
+          "app": "Codex",
+          "turns": "1-turn",
+          "usd": 0.0132
+        },
+        {
+          "app": "Codex",
+          "turns": "2-9-turns",
+          "usd": 0.0458
+        },
+        {
+          "app": "Codex",
+          "turns": "10-49-turns",
+          "usd": 0.361
+        },
+        {
+          "app": "Codex",
+          "turns": "50-plus-turns",
+          "usd": 1.95
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "1-turn",
+          "usd": 0.0184
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "2-9-turns",
+          "usd": 0.066
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "10-49-turns",
+          "usd": 0.549
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "50-plus-turns",
+          "usd": 3.69
+        },
+        {
+          "app": "Kilo Code",
+          "turns": "2-9-turns",
+          "usd": 0.196
+        },
+        {
+          "app": "Kilo Code",
+          "turns": "10-49-turns",
+          "usd": 0.847
+        },
+        {
+          "app": "Kilo Code",
+          "turns": "50-plus-turns",
+          "usd": 4.1
+        }
+      ]
+    },
+    "deepseek-ai/DeepSeek-V3.2": {
+      "spend": [
+        {
+          "app": "Hermes Agent",
+          "turns": "1-turn",
+          "usd": 0.00286
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "2-9-turns",
+          "usd": 0.0105
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "10-49-turns",
+          "usd": 0.104
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "50-plus-turns",
+          "usd": 0.609
+        }
+      ]
+    },
+    "deepseek-ai/DeepSeek-V4-Pro-0813": {
+      "spend": [
+        {
+          "app": "Claude Code",
+          "turns": "1-turn",
+          "usd": 0.0124
+        },
+        {
+          "app": "Claude Code",
+          "turns": "2-9-turns",
+          "usd": 0.0359
+        },
+        {
+          "app": "Claude Code",
+          "turns": "10-49-turns",
+          "usd": 0.272
+        },
+        {
+          "app": "Claude Code",
+          "turns": "50-plus-turns",
+          "usd": 1.44
+        },
+        {
+          "app": "Codex",
+          "turns": "50-plus-turns",
+          "usd": 0.778
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "1-turn",
+          "usd": 0.00769
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "2-9-turns",
+          "usd": 0.0328
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "10-49-turns",
+          "usd": 0.263
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "50-plus-turns",
+          "usd": 1.56
+        },
+        {
+          "app": "Kilo Code",
+          "turns": "10-49-turns",
+          "usd": 0.299
+        }
+      ]
+    },
+    "google/gemma-4-26B-A4B-it": {
+      "spend": [
+        {
+          "app": "Hermes Agent",
+          "turns": "1-turn",
+          "usd": 0.00064
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "2-9-turns",
+          "usd": 0.00221
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "10-49-turns",
+          "usd": 0.0176
+        }
+      ]
+    },
+    "google/gemma-4-31B-it": {
+      "spend": [
+        {
+          "app": "Hermes Agent",
+          "turns": "1-turn",
+          "usd": 0.00144
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "2-9-turns",
+          "usd": 0.00416
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "10-49-turns",
+          "usd": 0.0407
+        }
+      ]
+    },
+    "mistralai/Mistral-Nemo-Instruct-2407": {
+      "spend": [
+        {
+          "app": "Hermes Agent",
+          "turns": "1-turn",
+          "usd": 0.000114
+        }
+      ]
+    },
+    "moonshotai/Kimi-K2.6": {
+      "spend": [
+        {
+          "app": "Hermes Agent",
+          "turns": "1-turn",
+          "usd": 0.00959
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "2-9-turns",
+          "usd": 0.0329
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "10-49-turns",
+          "usd": 0.222
+        }
+      ]
+    },
+    "openai/gpt-oss-20b": {
+      "spend": [
+        {
+          "app": "Hermes Agent",
+          "turns": "1-turn",
+          "usd": 0.000139
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "2-9-turns",
+          "usd": 0.00122
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "10-49-turns",
+          "usd": 0.00822
+        }
+      ]
+    },
+    "Qwen/Qwen3.6-35B-A3B": {
+      "spend": [
+        {
+          "app": "Hermes Agent",
+          "turns": "2-9-turns",
+          "usd": 0.00438
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "10-49-turns",
+          "usd": 0.052
+        }
+      ]
+    },
+    "Qwen/Qwen3.8-27B": {
+      "spend": [
+        {
+          "app": "Claude Code",
+          "turns": "2-9-turns",
+          "usd": 0.0148
+        },
+        {
+          "app": "Claude Code",
+          "turns": "10-49-turns",
+          "usd": 0.0807
+        },
+        {
+          "app": "Claude Code",
+          "turns": "50-plus-turns",
+          "usd": 0.534
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "1-turn",
+          "usd": 0.00143
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "2-9-turns",
+          "usd": 0.0101
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "10-49-turns",
+          "usd": 0.0839
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "50-plus-turns",
+          "usd": 0.703
+        }
+      ]
+    },
+    "Qwen/Qwen4-35B-A3B": {
+      "spend": [
+        {
+          "app": "Claude Code",
+          "turns": "1-turn",
+          "usd": 0.000817
+        },
+        {
+          "app": "Claude Code",
+          "turns": "2-9-turns",
+          "usd": 0.00304
+        },
+        {
+          "app": "Claude Code",
+          "turns": "10-49-turns",
+          "usd": 0.0201
+        },
+        {
+          "app": "Claude Code",
+          "turns": "50-plus-turns",
+          "usd": 0.113
+        },
+        {
+          "app": "Codex",
+          "turns": "1-turn",
+          "usd": 0.000439
+        },
+        {
+          "app": "Codex",
+          "turns": "2-9-turns",
+          "usd": 0.00157
+        },
+        {
+          "app": "Codex",
+          "turns": "10-49-turns",
+          "usd": 0.00881
+        },
+        {
+          "app": "Codex",
+          "turns": "50-plus-turns",
+          "usd": 0.0478
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "1-turn",
+          "usd": 0.000751
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "2-9-turns",
+          "usd": 0.00212
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "10-49-turns",
+          "usd": 0.0205
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "50-plus-turns",
+          "usd": 0.129
+        }
+      ]
+    },
+    "thinkingmachines/Inkling-2-Mini": {
+      "spend": [
+        {
+          "app": "Claude Code",
+          "turns": "2-9-turns",
+          "usd": 0.00389
+        },
+        {
+          "app": "Claude Code",
+          "turns": "10-49-turns",
+          "usd": 0.0314
+        },
+        {
+          "app": "Claude Code",
+          "turns": "50-plus-turns",
+          "usd": 0.218
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "1-turn",
+          "usd": 0.000924
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "2-9-turns",
+          "usd": 0.00262
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "10-49-turns",
+          "usd": 0.0212
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "50-plus-turns",
+          "usd": 0.187
+        }
+      ]
+    },
+    "thinkingmachines/Inkling-2-Small": {
+      "rank": 32,
+      "share": 0.38,
+      "spend": [
+        {
+          "app": "Claude Code",
+          "turns": "2-9-turns",
+          "usd": 0.0126
+        },
+        {
+          "app": "Claude Code",
+          "turns": "10-49-turns",
+          "usd": 0.0503
+        },
+        {
+          "app": "Claude Code",
+          "turns": "50-plus-turns",
+          "usd": 0.384
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "1-turn",
+          "usd": 0.00333
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "2-9-turns",
+          "usd": 0.0099
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "10-49-turns",
+          "usd": 0.0459
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "50-plus-turns",
+          "usd": 0.37
+        }
+      ]
+    },
+    "zai-org/GLM-5.2": {
+      "rank": 38,
+      "share": 0.28,
+      "spend": [
+        {
+          "app": "Claude Code",
+          "turns": "2-9-turns",
+          "usd": 0.0264
+        },
+        {
+          "app": "Claude Code",
+          "turns": "10-49-turns",
+          "usd": 0.142
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "1-turn",
+          "usd": 0.0036
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "2-9-turns",
+          "usd": 0.0195
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "10-49-turns",
+          "usd": 0.154
+        },
+        {
+          "app": "Hermes Agent",
+          "turns": "50-plus-turns",
+          "usd": 0.949
+        }
+      ]
+    }
+  }
+}

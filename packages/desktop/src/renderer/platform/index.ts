@@ -1,4 +1,4 @@
-import type { Platform } from "@opencode/app/desktop"
+import type { Platform } from "@openrho/app/desktop"
 import type { ElectronAPI } from "../api-types"
 import { setPinchZoomEnabled, setZoomLevel, webviewZoom, zoomLevel } from "../window/zoom"
 import { windowFullscreen } from "../window/fullscreen"
@@ -35,6 +35,10 @@ export function createDesktopPlatform(api: ElectronAPI, windowState: DesktopWind
     ...createDesktopNotify(api, os),
     onSystemResume: (callback) => api.onSystemResumed(callback),
     requestAttention: () => api.requestAttention(),
+    comeForward: async () => {
+      await api.showWindow()
+      await api.setWindowFocus()
+    },
     fetch: (input, init) => {
       if (input instanceof Request) return fetch(input)
 
@@ -45,16 +49,37 @@ export function createDesktopPlatform(api: ElectronAPI, windowState: DesktopWind
     setZoomLevel,
     windowFullscreen,
     requestMicrophone: () => api.requestMicrophone(),
+    captureWindow: api.captureWindow,
+    sharedWindows: {
+      list: api.shareableWindows,
+      capture: api.captureSharedWindow,
+      settings: api.openScreenSettings,
+    },
     setVoiceCallActive: (active) => api.setVoiceCallActive(active),
+    voice: api.voice,
+    dictation: api.dictation,
+    ear: api.ear,
     setTrafficLightsPosition: (position) => api.setTrafficLightsPosition(position),
     getPinchZoomEnabled: () => api.getPinchZoomEnabled(),
     setPinchZoomEnabled,
+    shareCommand: () => api.shareCommand(),
+    commandLinkStatus: () => api.commandLinkStatus(),
+    addCommandLink: () => api.addCommandLink(),
+    removeCommandLink: () => api.removeCommandLink(),
+    modelFeedback: (feedback) => api.modelFeedback(feedback),
     getSpellcheckEnabled: () => api.getSpellcheckEnabled(),
     setSpellcheckEnabled: (enabled) => api.setSpellcheckEnabled(enabled),
     getSmoothScrollingEnabled: () => api.getSmoothScrollingEnabled(),
     setSmoothScrollingEnabled: (enabled) => api.setSmoothScrollingEnabled(enabled),
     getKeepServiceRunning: () => api.getKeepServiceRunning(),
     setKeepServiceRunning: (enabled) => api.setKeepServiceRunning(enabled),
+    getKeepComputerAwake: () => api.getKeepComputerAwake(),
+    setKeepComputerAwake: (enabled) => api.setKeepComputerAwake(enabled),
+    setWorking: (working) => {
+      void api.setWorking(working).catch(() => undefined)
+    },
+    getPhoneReady: () => api.getPhoneReady(),
+    setPhoneReady: (value) => api.setPhoneReady(value),
     onDeepLinks: createDeepLinks(api),
     onDragCancel: (callback) => {
       window.addEventListener(DragCancelEvent, callback)
@@ -65,6 +90,8 @@ export function createDesktopPlatform(api: ElectronAPI, windowState: DesktopWind
     checkAppExists: async (appName) => {
       return api.checkAppExists(appName)
     },
+    slicers: api.slicers,
+    slice: api.slice,
     plugins: createPluginBridge(),
   }
 }

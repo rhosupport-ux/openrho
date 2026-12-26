@@ -9,8 +9,8 @@ import { Command } from "./command.js"
 import { CodeModeSnapshotSweep } from "./codemode/snapshot-sweep.js"
 import { Config } from "./config.js"
 import { Flag } from "./flag.js"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { Node } from "@opencode/util/effect/app-node"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { Node } from "@openrho/util/effect/app-node"
 import { FileMutation } from "./file-mutation.js"
 import { FileWrite } from "./file-write.js"
 import { Environments } from "./environments.js"
@@ -20,6 +20,7 @@ import { FileSystem } from "./filesystem.js"
 import { FileSystemSearch } from "./filesystem/search.js"
 import { Generate } from "./generate.js"
 import { Voice } from "./voice.js"
+import { VoiceMakers } from "./voice-makers.js"
 import { UsageLimits } from "./usage-limits.js"
 import { Form } from "./form.js"
 import { Image } from "./image.js"
@@ -58,6 +59,7 @@ import { InstructionDiscovery } from "./instruction-discovery.js"
 import { InstructionBuiltIns } from "./instructions/builtins.js"
 import { SessionInstructions } from "./session/instructions.js"
 import { McpTool } from "./tool/mcp.js"
+import { ProviderBalance } from "./provider-balance.js"
 import { Tool } from "./tool.js"
 import { ToolOutput } from "./tool-output.js"
 import { Vcs } from "./vcs.js"
@@ -113,7 +115,9 @@ const nodes = [
   Form.node,
   Generate.node,
   Voice.node,
+  VoiceMakers.node,
   UsageLimits.node,
+  ProviderBalance.node,
   McpTool.node,
   SessionInstructions.node,
   SessionRunnerModel.node,

@@ -217,6 +217,7 @@ export const dict = {
   "ui.tool.shell.timeout": "مهلت فرمان تمام شد",
   "ui.tool.shell.cancelled": "فرمان لغو شد",
   "ui.message.thought": "فکر",
+  "ui.message.thoughtFor": "فکر · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "مدل به \u2068{{model}}\u2069 تغییر کرد",
   "ui.sessionTurn.retry.attemptLabel": "تلاش {{attempt}}",
   "ui.sessionTurn.retry.attemptRetrying": "تلاش {{attempt}} - \u2068{{line}}\u2069",

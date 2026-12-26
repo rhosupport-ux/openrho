@@ -1,7 +1,7 @@
 export * as AISDK from "./aisdk.js"
 
-import { makeLocationNode } from "@opencode/util/effect/app-node"
-import { httpFetch } from "@opencode/util/effect/app-node-platform"
+import { makeLocationNode } from "@openrho/util/effect/app-node"
+import { httpFetch } from "@openrho/util/effect/app-node-platform"
 import { APICallError } from "@ai-sdk/provider"
 import { ClientTls } from "#client-tls"
 import type {
@@ -32,9 +32,9 @@ import {
   type ToolDefinition,
   type ToolMessage,
   type UsageInput,
-} from "@opencode/ai/effect"
-import { Api, ProviderShared, RequestExecutor } from "@opencode/ai/internal"
-import { isRecord } from "@opencode/util/record"
+} from "@openrho/ai/effect"
+import { Api, ProviderShared, RequestExecutor } from "@openrho/ai/internal"
+import { isRecord } from "@openrho/util/record"
 import { Cause, Context, Effect, Layer, Option, Schema, Scope, Stream, Struct } from "effect"
 import { makeParser } from "effect/encoding/Sse"
 import { FetchHttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
@@ -128,7 +128,7 @@ function wrapSSE(res: Response, ms: number, ctl: AbortController) {
  * wherever it sends its key (a header, a query parameter); the transport removes it there and sends the identity's
  * bearer token from the model's headers.
  */
-export const IDENTITY_KEY = "opencode-identity-bearer"
+export const IDENTITY_KEY = "openrho-identity-bearer"
 
 // Removes the placeholder key from the request and sends the identity's `Authorization` header instead.
 function identityBearer(input: Parameters<typeof fetch>[0], init: RequestInit, authorization: string | undefined) {
@@ -284,7 +284,7 @@ export interface Interface {
   readonly model: (model: RuntimeInfo) => Effect.Effect<LanguageModel, InitError>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/AISDK") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/AISDK") {}
 
 export const locationLayer = Layer.effect(
   Service,

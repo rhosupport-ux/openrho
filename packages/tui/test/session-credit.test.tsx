@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from "bun:test"
-import type { SessionInfo, SessionMessageInfo } from "@opencode/client"
-import * as Open from "@opencode/util/open"
+import type { SessionInfo, SessionMessageInfo } from "@openrho/client"
+import * as Open from "@openrho/util/open"
 import { model as fixtureModel } from "./fixture/local"
 import { createAppFixture } from "./fixture/app"
 import { directory, json } from "./fixture/tui-client"

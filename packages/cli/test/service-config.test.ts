@@ -1,20 +1,21 @@
 import { NodeServices } from "@effect/platform-node"
-import { Global } from "@opencode/util/global"
+import { Global } from "@openrho/util/global"
 import { expect, test } from "bun:test"
 import { Effect, FileSystem } from "effect"
 import fs from "node:fs/promises"
 import path from "node:path"
 import { ServiceConfig } from "../src/services/service-config"
-import { OPENCODE_VERSION } from "../src/version"
+import { OPENRHO_VERSION } from "../src/version"
+import { digits, makeDoor, newKeys } from "../../core/src/rho/key-door"
 import { it } from "../../core/test/lib/effect"
 import { isolatedEnv } from "./fixture/environment"
 import { tmpdir } from "./fixture/tmpdir"
-import { cliName } from "@opencode/util/brand"
+import { cliName } from "@openrho/util/brand"
 
 it.live("missing service.json returns an empty config and initializes cleanly on first write", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
-    const root = yield* fs.makeTempDirectoryScoped({ prefix: "opencode-service-config-missing-" })
+    const root = yield* fs.makeTempDirectoryScoped({ prefix: "openrho-service-config-missing-" })
     const config = path.join(root, "config")
     const state = path.join(root, "state")
 
@@ -30,7 +31,7 @@ it.live("missing service.json returns an empty config and initializes cleanly on
 it.live("corrupt or unreadable service.json fails cleanly and is never overwritten", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
-    const root = yield* fs.makeTempDirectoryScoped({ prefix: "opencode-service-config-corrupt-" })
+    const root = yield* fs.makeTempDirectoryScoped({ prefix: "openrho-service-config-corrupt-" })
     const config = path.join(root, "config")
     const state = path.join(root, "state")
     const file = path.join(config, ServiceConfig.filename())
@@ -113,12 +114,12 @@ test("CLI refuses to overwrite an invalid service.json on serve --service while 
   using server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
-    fetch: () => Response.json({ version: OPENCODE_VERSION, pid: 2_147_483_647, urls: [] }),
+    fetch: () => Response.json({ version: OPENRHO_VERSION, pid: 2_147_483_647, urls: [] }),
   })
   const url = server.url.origin
   await fs.writeFile(
     registration,
-    JSON.stringify({ id: "running", version: OPENCODE_VERSION, url, pid: 2_147_483_647 }),
+    JSON.stringify({ id: "running", version: OPENRHO_VERSION, url, pid: 2_147_483_647 }),
   )
 
   expect(await cli("service", "status")).toEqual({ stdout: url, stderr: "", exitCode: 0 })
@@ -130,9 +131,28 @@ test("CLI refuses to overwrite an invalid service.json on serve --service while 
 // Only the program that started the service can release it, with the key it handed the service. The service takes
 // the key out of its environment, so no session's shell or tool, which inherit that environment, ever sees it.
 test("the release key is taken out of the environment, once; an empty one is no key", () => {
-  const env: Record<string, string | undefined> = { OPENCODE_SERVICE_RELEASE_KEY: "starter-key", PATH: "/bin" }
+  const env: Record<string, string | undefined> = { OPENRHO_SERVICE_RELEASE_KEY: "starter-key", PATH: "/bin" }
   expect(ServiceConfig.takeReleaseKey(env)).toBe("starter-key")
   expect(env).toEqual({ PATH: "/bin" })
   expect(ServiceConfig.takeReleaseKey(env)).toBeUndefined()
-  expect(ServiceConfig.takeReleaseKey({ OPENCODE_SERVICE_RELEASE_KEY: "" })).toBeUndefined()
+  expect(ServiceConfig.takeReleaseKey({ OPENRHO_SERVICE_RELEASE_KEY: "" })).toBeUndefined()
 })
+
+test("a new password puts out the phones let in under the old one", async () => {
+  await using root = await tmpdir()
+  const door = makeDoor({ home: path.join(root.path, "data", cliName) })
+  const phone = { phoneKey: newKeys().publicKey, phoneNonce: Buffer.alloc(32, 7).toString("base64url"), name: "iPhone" }
+  for (const args of [["set", "password", "synthetic-new-password"], ["unset", "password"]]) {
+    await door.open()
+    const reveal = await door.offer(phone)
+    await door.type(digits({ ...reveal!, ...phone }))
+    expect(door.phones()).toHaveLength(1)
+    const child = Bun.spawn([process.execPath, path.join(import.meta.dir, "../src/index.ts"), "service", ...args], {
+      env: isolatedEnv(root.path),
+      stdout: "pipe",
+      stderr: "pipe",
+    })
+    expect(await child.exited).toBe(0)
+    expect(door.phones()).toEqual([])
+  }
+}, 60_000)

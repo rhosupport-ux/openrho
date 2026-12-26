@@ -1,7 +1,7 @@
-import type { UiI18n } from "@opencode/ui/context/i18n"
-import { getFilename } from "@opencode/util/path"
+import type { UiI18n } from "@openrho/ui/context/i18n"
+import { getFilename } from "@openrho/util/path"
 import { factsOf, summarize, withoutFallbacks, type FactMode, type FactPart } from "../../timeline/facts"
-import { CODEMODE_LLM_TOOL, CODEMODE_SEARCH_TOOL, splitToolNamespace } from "../codemode"
+import { CODEMODE_LLM_TOOL, CODEMODE_SEARCH_TOOL, splitToolNamespace } from "../../timeline/codemode"
 import { launchKeys, verbKeys, workKey } from "../events"
 import type { ActivityGroupPart } from "./context-group"
 

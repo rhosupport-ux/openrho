@@ -1,14 +1,14 @@
-import { Service, type Endpoint } from "@opencode/client/effect/service"
-import { OpenCode, type SessionMessageAssistantTool } from "@opencode/client/promise"
-import { FSUtil } from "@opencode/util/fs-util"
-import { noTimeoutFetch } from "@opencode/util/no-timeout-fetch"
+import { Service, type Endpoint } from "@openrho/client/effect/service"
+import { OpenRho, type SessionMessageAssistantTool } from "@openrho/client/promise"
+import { FSUtil } from "@openrho/util/fs-util"
+import { noTimeoutFetch } from "@openrho/util/no-timeout-fetch"
 import { constants } from "node:fs"
 import { open } from "node:fs/promises"
 import path from "node:path"
 import { readStdin, readStdinIfReady } from "../util/io"
 import { ServerConnection } from "../services/server-connection"
 import { createWorktreeLocation, parseSessionTargetModel, resolveSessionTarget } from "../session-target"
-import { toolInlineInfo } from "@opencode/tui/mini/tool"
+import { toolInlineInfo } from "@openrho/tui/mini/tool"
 import { runNonInteractivePrompt } from "./noninteractive"
 import { UI } from "./ui"
 import { Env } from "../env"
@@ -78,7 +78,7 @@ async function run(input: RunCommandInput, signal: AbortSignal) {
 }
 
 async function execute(input: RunCommandInput, prepared: Prepared, endpoint: Endpoint, signal: AbortSignal) {
-  const client = OpenCode.make({
+  const client = OpenRho.make({
     baseUrl: endpoint.url,
     headers: Service.headers(endpoint),
     // Bun's default five-minute deadline terminates the event stream used by long-running sessions.
@@ -126,6 +126,23 @@ async function execute(input: RunCommandInput, prepared: Prepared, endpoint: End
   if (title !== undefined || archived) {
     await client.session.update({ sessionID: target.session.id, title, archived })
   }
+
+  // Nobody is there to answer. Whoever starts a run with --auto has said yes for this chat, also to the big things; an
+  // agent that types it is asked about first.
+  if (input.auto)
+    await client.guard.chooseChat({ sessionID: target.session.id, choice: { mode: "go" } }).catch((error) => {
+      UI.println(UI.Style.TEXT_WARNING_BOLD + "!", UI.Style.TEXT_NORMAL + `--auto: ${errorMessage(error)}`)
+    })
+
+  // What a folder's own settings would start waits for a person, and nobody is asked here.
+  const folders = await client.guard.folders().catch(() => [])
+  const waits = folders.find((item) => item.folder === target.location.directory && item.state === "waits")
+  if (waits && input.format !== "json")
+    UI.println(
+      UI.Style.TEXT_WARNING_BOLD + "!",
+      UI.Style.TEXT_NORMAL +
+        `This folder's own settings want to start ${waits.items.map((item) => item.name).join(", ")}. They did not: open rho here to say yes.`,
+    )
 
   await runNonInteractivePrompt({
     client,

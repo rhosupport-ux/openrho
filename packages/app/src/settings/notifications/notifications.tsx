@@ -1,7 +1,8 @@
-import { Component } from "solid-js"
-import { Select } from "@opencode/ui/select"
-import { Switch } from "@opencode/ui/switch"
+import { Component, Show } from "solid-js"
+import { Select } from "@openrho/ui/select"
+import { Switch } from "@openrho/ui/switch"
 import { useLanguage } from "@/runtime/i18n/language"
+import { usePlatform } from "@/runtime/platform/platform"
 import { useSettings } from "@/settings/model"
 import { SettingsList } from "@/settings/list"
 import { SettingsRow } from "@/settings/row"
@@ -10,6 +11,9 @@ import {
   soundOptions,
   type SoundSettingsController,
 } from "@/settings/general/controllers"
+import type { NoticeKind } from "@/shell/notifications/words"
+import { Reach } from "./reach"
+import { RhoOnDesktop } from "./rho-on-desktop"
 import "@/settings/settings.css"
 
 const soundSettings = {
@@ -33,10 +37,20 @@ const soundSettings = {
     title: "settings.general.sounds.errors.title",
     description: "settings.general.sounds.errors.description",
   },
+  merged: {
+    action: "settings-sounds-merged",
+    title: "settings.general.sounds.merged.title",
+    description: "settings.general.sounds.merged.description",
+  },
+  stuck: {
+    action: "settings-sounds-stuck",
+    title: "settings.general.sounds.stuck.title",
+    description: "settings.general.sounds.stuck.description",
+  },
 } as const
 
 const SoundSetting: Component<{
-  kind: "agent" | "permissions" | "questions" | "errors"
+  kind: keyof typeof soundSettings
   channel: SoundSettingsController["agent"]
 }> = (props) => {
   const language = useLanguage()
@@ -59,10 +73,39 @@ const SoundSetting: Component<{
   )
 }
 
+const noticeWordOptions = [
+  { id: "words" as const, label: "openrho.notification.say.words" as const },
+  { id: "waits" as const, label: "openrho.notification.say.waits" as const },
+]
+
+const NoticeWordSetting: Component<{ kind: NoticeKind; action: string; enabled: boolean }> = (props) => {
+  const language = useLanguage()
+  const settings = useSettings()
+  const current = () => noticeWordOptions.find((option) => option.id === settings.notifications.say[props.kind]())!
+
+  return (
+    <Select
+      data-action={props.action}
+      aria-label={`${language.t(`settings.general.notifications.${props.kind}.title`)}: ${language.t(current().label)}`}
+      options={noticeWordOptions}
+      current={current()}
+      value={(option) => option.id}
+      label={(option) => language.t(option.label)}
+      onSelect={(option) => {
+        if (option) settings.notifications.setSay(props.kind, option.id)
+      }}
+      disabled={!props.enabled}
+      placement="bottom-end"
+      gutter={6}
+    />
+  )
+}
+
 export const SettingsNotifications: Component = () => {
   const language = useLanguage()
   const settings = useSettings()
   const sounds = createSoundSettingsController()
+  const platform = usePlatform()
 
   return (
     <>
@@ -79,13 +122,21 @@ export const SettingsNotifications: Component = () => {
 
       <div class="settings-tab-body settings-tab-body--sectioned">
         <div class="settings-section">
-          <h3 class="settings-section-title">{language.t("settings.general.section.notifications")}</h3>
+          <div class="flex flex-col gap-1">
+            <h3 class="settings-section-title">{language.t("settings.general.section.notifications")}</h3>
+            <span class="text-11-regular text-v2-text-text-muted">{language.t("openrho.notification.locked")}</span>
+          </div>
           <SettingsList>
             <SettingsRow
               title={language.t("settings.general.notifications.agent.title")}
               description={language.t("settings.general.notifications.agent.description")}
             >
-              <div data-action="settings-notifications-agent">
+              <div data-action="settings-notifications-agent" class="flex items-center gap-2">
+                <NoticeWordSetting
+                  kind="agent"
+                  action="settings-notifications-say-agent"
+                  enabled={settings.notifications.agent()}
+                />
                 <Switch
                   checked={settings.notifications.agent()}
                   onChange={(checked) => settings.notifications.setAgent(checked)}
@@ -97,7 +148,12 @@ export const SettingsNotifications: Component = () => {
               title={language.t("settings.general.notifications.permissions.title")}
               description={language.t("settings.general.notifications.permissions.description")}
             >
-              <div data-action="settings-notifications-permissions">
+              <div data-action="settings-notifications-permissions" class="flex items-center gap-2">
+                <NoticeWordSetting
+                  kind="permissions"
+                  action="settings-notifications-say-permissions"
+                  enabled={settings.notifications.permissions()}
+                />
                 <Switch
                   checked={settings.notifications.permissions()}
                   onChange={(checked) => settings.notifications.setPermissions(checked)}
@@ -109,7 +165,12 @@ export const SettingsNotifications: Component = () => {
               title={language.t("settings.general.notifications.questions.title")}
               description={language.t("settings.general.notifications.questions.description")}
             >
-              <div data-action="settings-notifications-questions">
+              <div data-action="settings-notifications-questions" class="flex items-center gap-2">
+                <NoticeWordSetting
+                  kind="questions"
+                  action="settings-notifications-say-questions"
+                  enabled={settings.notifications.questions()}
+                />
                 <Switch
                   hideLabel
                   checked={settings.notifications.questions()}
@@ -124,7 +185,12 @@ export const SettingsNotifications: Component = () => {
               title={language.t("settings.general.notifications.errors.title")}
               description={language.t("settings.general.notifications.errors.description")}
             >
-              <div data-action="settings-notifications-errors">
+              <div data-action="settings-notifications-errors" class="flex items-center gap-2">
+                <NoticeWordSetting
+                  kind="errors"
+                  action="settings-notifications-say-errors"
+                  enabled={settings.notifications.errors()}
+                />
                 <Switch
                   checked={settings.notifications.errors()}
                   onChange={(checked) => settings.notifications.setErrors(checked)}
@@ -134,6 +200,12 @@ export const SettingsNotifications: Component = () => {
           </SettingsList>
         </div>
 
+        <Reach />
+
+        <Show when={platform.platform === "desktop"}>
+          <RhoOnDesktop />
+        </Show>
+
         <div class="settings-section">
           <h3 class="settings-section-title">{language.t("settings.general.section.sounds")}</h3>
           <SettingsList>
@@ -141,17 +213,8 @@ export const SettingsNotifications: Component = () => {
             <SoundSetting kind="permissions" channel={sounds.permissions} />
             <SoundSetting kind="questions" channel={sounds.questions} />
             <SoundSetting kind="errors" channel={sounds.errors} />
-            <SettingsRow
-              title={language.t("settings.general.sounds.interface.title")}
-              description={language.t("settings.general.sounds.interface.description")}
-            >
-              <div data-action="settings-sounds-interface">
-                <Switch
-                  checked={settings.sounds.interfaceEnabled()}
-                  onChange={(checked) => settings.sounds.setInterfaceEnabled(checked)}
-                />
-              </div>
-            </SettingsRow>
+            <SoundSetting kind="merged" channel={sounds.merged} />
+            <SoundSetting kind="stuck" channel={sounds.stuck} />
           </SettingsList>
         </div>
       </div>

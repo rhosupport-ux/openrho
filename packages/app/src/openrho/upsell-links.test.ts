@@ -36,9 +36,18 @@ describe("upsell links", () => {
 
   test("no locale carries a translated Go subscription offer: they fall back to the English credit copy", () => {
     const dirs = [path.join(import.meta.dir, "../runtime/i18n"), path.join(import.meta.dir, "../../../ui/src/i18n")]
-    const keys = ["session.freeLimit.reset", "session.freeLimit.noReset", "session.freeLimit.subscribe", "dialog.usageExceeded.freeTier.description", "dialog.usageExceeded.freeTier.actionLabel"]
+    const keys = [
+      "session.freeLimit.reset",
+      "session.freeLimit.noReset",
+      "session.freeLimit.subscribe",
+      "dialog.usageExceeded.freeTier.description",
+      "dialog.usageExceeded.freeTier.actionLabel",
+    ]
+
     for (const dir of dirs)
-      for (const name of fs.readdirSync(dir).filter((file) => /^[a-z]{2,3}(-[A-Za-z]+)?\.ts$/.test(file) && file !== "en.ts"))
+      for (const name of fs
+        .readdirSync(dir)
+        .filter((file) => /^[a-z]{2,3}(-[A-Za-z]+)?\.ts$/.test(file) && file !== "en.ts"))
         for (const key of keys) expect(fs.readFileSync(path.join(dir, name), "utf8")).not.toContain(`"${key}"`)
   })
 })

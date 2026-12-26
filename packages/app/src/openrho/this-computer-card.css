@@ -1,0 +1,44 @@
+[data-component="openrho-this-computer"] {
+  align-self: stretch;
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--rb-card-pad);
+  border: 1px solid var(--rb-line);
+  color: var(--rb-ink);
+}
+
+[data-component="openrho-this-computer"] .openrho-computer-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--rb-space-3);
+}
+
+[data-component="openrho-this-computer"] .openrho-computer-glyph {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  fill: none;
+  stroke: var(--rb-muted);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+[data-component="openrho-this-computer"] .openrho-computer-verdict {
+  margin: 0;
+  line-height: var(--rb-leading);
+  text-wrap: balance;
+}
+
+[data-component="openrho-this-computer"] .openrho-computer-way {
+  margin: var(--rb-space-1) 0 0;
+  color: var(--rb-muted);
+  line-height: var(--rb-leading);
+}
+
+[data-component="openrho-this-computer"] .rb-chat-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--rb-space-2);
+  margin-top: var(--rb-space-3);
+}

@@ -7,17 +7,17 @@ import { RemoteCli } from "./remote-cli"
 // complete private discovery contract; no remote Python/Node runtime is needed.
 const registrationScript = `status=$("$cli" service status) || exit 0
 if [ "$status" = stopped ]; then exit 0; fi
-printf 'OPENCODE_SSH_STATUS=%s\\n' "$status"
-for file in "\${XDG_STATE_HOME:-$HOME/.local/state}"/opencode/service*.json; do
+printf 'OPENRHO_SSH_STATUS=%s\\n' "$status"
+for file in "\${XDG_STATE_HOME:-$HOME/.local/state}"/openrho/service*.json; do
   if [ ! -f "$file" ]; then continue; fi
-  printf 'OPENCODE_SSH_REGISTRATION_BEGIN\\n'
+  printf 'OPENRHO_SSH_REGISTRATION_BEGIN\\n'
   cat "$file"
-  printf '\\nOPENCODE_SSH_REGISTRATION_END\\n'
+  printf '\\nOPENRHO_SSH_REGISTRATION_END\\n'
 done
 `
 
 export const discoverScript = `set -eu
-${RemoteCli.discoverScript({ fromPath: true, cache: { directory: ".opencode/desktop-ssh", prefix: "0.0.0-beta-" } })}
+${RemoteCli.discoverScript({ fromPath: true, cache: { directory: ".openrho/desktop-ssh", prefix: "0.0.0-beta-" } })}
 if [ -z "$cli" ]; then exit 0; fi
 ${registrationScript}`
 
@@ -40,13 +40,13 @@ const Registration = Schema.fromJsonString(
 export function parseRegistration(output: string) {
   const status = output
     .split(/\r?\n/)
-    .findLast((line) => line.startsWith("OPENCODE_SSH_STATUS="))
-    ?.slice("OPENCODE_SSH_STATUS=".length)
+    .findLast((line) => line.startsWith("OPENRHO_SSH_STATUS="))
+    ?.slice("OPENRHO_SSH_STATUS=".length)
 
   if (!status) return undefined
 
   for (const match of output.matchAll(
-    /OPENCODE_SSH_REGISTRATION_BEGIN\r?\n([\s\S]*?)\r?\nOPENCODE_SSH_REGISTRATION_END/g,
+    /OPENRHO_SSH_REGISTRATION_BEGIN\r?\n([\s\S]*?)\r?\nOPENRHO_SSH_REGISTRATION_END/g,
   )) {
     const result = Schema.decodeUnknownOption(Registration)(match[1])
 
@@ -57,7 +57,7 @@ export function parseRegistration(output: string) {
 }
 
 export function binaryPath(version: string) {
-  return `$HOME/.opencode/desktop-ssh/${RemoteCli.requireVersion(version)}/opencode`
+  return `$HOME/.openrho/desktop-ssh/${RemoteCli.requireVersion(version)}/openrho`
 }
 
 function connectionAddress(address: string, password: string) {
@@ -103,14 +103,14 @@ export const bootstrap = Effect.fn("Ssh.bootstrap")(function* (input: {
   // A source worktree's version is unpublished: it installs only from a matching, explicitly staged build.
   const version = input.version
 
-  const setup = { version, directory: `.opencode/desktop-ssh/${version}` }
+  const setup = { version, directory: `.openrho/desktop-ssh/${version}` }
 
   if (!staged) {
     const output = yield* run(RemoteCli.probeScript).pipe(Effect.mapError(() => new SshFailure("platform")))
 
     const target = output
       .split(/\r?\n/)
-      .findLast((line) => line.startsWith("OPENCODE_REMOTE_TARGET="))
+      .findLast((line) => line.startsWith("OPENRHO_REMOTE_TARGET="))
       ?.split("=")[1]
 
     const url = yield* Effect.try({ try: () => RemoteCli.archiveUrl(target ?? "", version), catch: SshFailure.from })
@@ -128,12 +128,17 @@ export const bootstrap = Effect.fn("Ssh.bootstrap")(function* (input: {
               ),
             )
           const archive = new Uint8Array(yield* response.arrayBuffer.pipe(Effect.mapError(SshFailure.from)))
+
           // Same rule as the remote download: an archive that does not match its SHA256SUMS line is never installed.
           const sums = yield* http.get(RemoteCli.sumsUrl(version)).pipe(
             Effect.flatMap((response) => response.text),
             Effect.mapError(SshFailure.from),
           )
-          yield* Effect.try({ try: () => RemoteCli.verifyArchive(archive, sums, url.split("/").pop() ?? ""), catch: SshFailure.from })
+
+          yield* Effect.try({
+            try: () => RemoteCli.verifyArchive(archive, sums, url.split("/").pop() ?? ""),
+            catch: SshFailure.from,
+          })
 
           // The upload uses stdin; the script itself must be the remote command.
           return yield* runSsh({

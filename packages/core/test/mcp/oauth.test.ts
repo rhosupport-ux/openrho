@@ -1,18 +1,18 @@
 import { describe, expect, test } from "bun:test"
 import path from "node:path"
 import { OAuthError, UnauthorizedError, type AuthProvider } from "@modelcontextprotocol/client"
-import { ConfigMCP } from "@opencode/schema/config/mcp"
-import { Credential } from "@opencode/core/credential"
-import { Database } from "@opencode/core/database/database"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { Integration } from "@opencode/core/integration"
-import { McpClient } from "@opencode/core/mcp/client"
-import { McpOAuth } from "@opencode/core/mcp/oauth"
-import { McpTarget } from "@opencode/core/mcp/target"
+import { ConfigMCP } from "@openrho/schema/config/mcp"
+import { Credential } from "@openrho/core/credential"
+import { Database } from "@openrho/core/database/database"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { Integration } from "@openrho/core/integration"
+import { McpClient } from "@openrho/core/mcp/client"
+import { McpOAuth } from "@openrho/core/mcp/oauth"
+import { McpTarget } from "@openrho/core/mcp/target"
 import { absurd, Cause, Effect, Exit, Layer, Logger, ManagedRuntime, Result, type Scope } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { TestClock } from "effect/testing"
-import { isRecord } from "@opencode/util/record"
+import { isRecord } from "@openrho/util/record"
 import { hostEnvironmentLayer } from "../fixture/environment"
 import { tmpdir } from "../fixture/tmpdir"
 
@@ -189,6 +189,7 @@ const memoryCredentials = (initial: Credential.Info[] = []) => {
   const rows = new Map(initial.map((row) => [row.id, row]))
   const unused = () => Effect.die("unused credential method")
   return Credential.Service.of({
+    locked: () => Effect.succeed(false),
     refresh: unused,
     all: unused,
     create: unused,
@@ -423,7 +424,7 @@ const signIns: ReadonlyArray<{
     },
     run: (server) =>
       Effect.gen(function* () {
-        // OpenRho is a hard fork: its client ID is the document RHOBEAR hosts, never one on OpenCode's site.
+        // OpenRho is a hard fork: its client ID is the document RHOBEAR hosts, never one on upstream's site.
         expect(McpOAuth.CLIENT_METADATA_URL).toBe("https://models.rhobear.ai/oauth/openrho/client.json")
         const { authorization, sent, redirect } = yield* signIn(server.url)
         expect(sent.searchParams.get("client_id")).toBe(McpOAuth.CLIENT_METADATA_URL)
@@ -435,13 +436,13 @@ const signIns: ReadonlyArray<{
           client_id: McpOAuth.CLIENT_METADATA_URL,
           issuer: server.origin,
         })
-        // A login saved under OpenCode's client document (before the hard fork) signs in again as OpenRho; only refresh
+        // A login saved under upstream's client document (before the hard fork) signs in again as OpenRho; only refresh
         // keeps the old client, since the authorization server issued that token to it.
-        const openCode = { client_id: "https://opencode.ai/oauth/opencode/client.json", issuer: server.origin }
+        const openRho = { client_id: "https://example.com/oauth/openrho/client.json", issuer: server.origin }
         const again = yield* signIn(
           server.url,
           undefined,
-          memoryCredentials([credential({ url: server.url, metadata: { client: openCode } })]),
+          memoryCredentials([credential({ url: server.url, metadata: { client: openRho } })]),
         )
         expect(again.sent.searchParams.get("client_id")).toBe(McpOAuth.CLIENT_METADATA_URL)
         expect(server.state.registrations).toEqual([])
@@ -547,7 +548,7 @@ describe("MCP OAuth sign-in", () => {
 })
 
 // Two instances over one database file, each with its own connection, lock table and file lock client, like two
-// OpenCode processes sharing credentials.
+// OpenRho processes sharing credentials.
 const instance = (file: string) =>
   ManagedRuntime.make(
     AppNodeBuilder.build(Credential.node, [Database.node.replace(Database.configured({ path: file }))]),
@@ -559,7 +560,7 @@ const processes = async (
   input: { expires?: number; metadata?: Record<string, unknown>; config?: ConfigMCP.Remote } = {},
 ) => {
   const tmp = await tmpdir()
-  const file = path.join(tmp.path, "opencode.db")
+  const file = path.join(tmp.path, "openrho.db")
   const first = instance(file)
   const second = instance(file)
   const row = credential({ url, expires: input.expires, metadata: input.metadata })

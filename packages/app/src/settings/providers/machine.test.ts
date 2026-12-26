@@ -2,10 +2,8 @@ import { expect, test } from "bun:test"
 import type { ProviderAccount } from "./accounts"
 import {
   availableProviders,
-  connectedProviders,
   createSettingsProvidersState,
   providerAccountView,
-  providerRow,
   transitionSettingsProviders,
   type SettingsProvidersEffect,
   type SettingsProvidersEvent,
@@ -16,37 +14,23 @@ type Item = { readonly id: string }
 
 const openai = { id: "openai" }
 
-const opencode = { id: "opencode" }
+const openrho = { id: "openrho" }
 
 const consoleGoogle = { id: "console-google" }
-
-const disconnectOpenAI: SettingsProvidersEvent<Item> = {
-  type: "disconnect.requested",
-  providerIDs: ["openai"],
-  integrationID: "openai",
-  providerName: "OpenAI",
-}
-
-const disconnectConsole: SettingsProvidersEvent<Item> = {
-  type: "disconnect.requested",
-  providerIDs: ["opencode", "console-google"],
-  integrationID: "opencode",
-  providerName: "OpenCode",
-}
 
 const work: ProviderAccount = { type: "credential", id: "cred_work", label: "Work", method: "oauth" }
 
 const personal: ProviderAccount = { type: "credential", id: "cred_personal", label: "Personal", method: "oauth" }
 
 // The Console list before a switch, and the transient catalog in which the workspace providers dropped.
-const before = [opencode, consoleGoogle, openai]
+const before = [openrho, consoleGoogle, openai]
 
 const transient = [openai]
 
 const activate = (catalog: readonly Item[], account = personal): SettingsProvidersEvent<Item> => ({
   type: "account.activate.requested",
   integrationID: "opencode",
-  providerName: "OpenCode",
+  providerName: "OpenRho",
   account,
   activeCredentialID: work.id,
   catalog,
@@ -55,7 +39,7 @@ const activate = (catalog: readonly Item[], account = personal): SettingsProvide
 const remove = (catalog: readonly Item[]): SettingsProvidersEvent<Item> => ({
   type: "account.remove.requested",
   integrationID: "opencode",
-  providerName: "OpenCode",
+  providerName: "OpenRho",
   account: work,
   final: false,
   catalog,
@@ -72,97 +56,6 @@ function replay(events: SettingsProvidersEvent<Item>[], state = createSettingsPr
   )
 }
 
-test("a disconnect with no stored credentials returns the provider to the Connected list", () => {
-  const removing = replay([disconnectOpenAI])
-
-  expect(connectedProviders(removing.state, [openai])).toEqual([])
-  expect(removing.effects).toEqual([{ type: "disconnect.run", attempt: 1, integrationID: "openai" }])
-
-  const failed = replay([
-    disconnectOpenAI,
-    { type: "disconnect.failed", attempt: 1, reason: { kind: "no-credentials" } },
-  ])
-
-  expect(providerRow(failed.state, "openai")).toEqual({ status: "connected" })
-  expect(connectedProviders(failed.state, [openai])).toEqual([openai])
-  expect(failed.effects.at(-1)).toEqual({
-    type: "toast.failed",
-    providerName: "OpenAI",
-    reason: { kind: "no-credentials" },
-  })
-})
-
-test("a failed request restores every Console provider with one toast", () => {
-  const error = new Error("offline")
-
-  const result = replay([
-    disconnectConsole,
-    { type: "disconnect.failed", attempt: 1, reason: { kind: "request", error } },
-  ])
-
-  expect(connectedProviders(result.state, [opencode, consoleGoogle])).toEqual([opencode, consoleGoogle])
-  expect(result.effects.filter((effect) => effect.type === "toast.failed")).toEqual([
-    { type: "toast.failed", providerName: "OpenCode", reason: { kind: "request", error } },
-  ])
-})
-
-test("a removed provider stays hidden until the catalog drops it, then shows again when it returns", () => {
-  const removed = replay([disconnectOpenAI, { type: "disconnect.succeeded", attempt: 1 }])
-
-  expect(providerRow(removed.state, "openai").status).toBe("removed")
-  expect(connectedProviders(removed.state, [openai])).toEqual([])
-  expect(removed.effects.at(-1)).toEqual({ type: "toast.disconnected", providerName: "OpenAI" })
-
-  const dropped = transitionSettingsProviders(removed.state, { type: "catalog.synced", providerIDs: [] }).state
-
-  expect(connectedProviders(dropped, [openai])).toEqual([openai])
-})
-
-test("a removal confirmed after the catalog already dropped the provider leaves no hidden row", () => {
-  const result = replay([
-    disconnectOpenAI,
-    { type: "catalog.synced", providerIDs: [] },
-    { type: "disconnect.succeeded", attempt: 1 },
-  ])
-
-  expect(providerRow(result.state, "openai")).toEqual({ status: "connected" })
-  expect(result.effects.at(-1)).toEqual({ type: "toast.disconnected", providerName: "OpenAI" })
-})
-
-test("a result for a disconnect that a reconnect superseded is ignored", () => {
-  const reconnected = replay([disconnectOpenAI, { type: "provider.reconnected", providerID: "openai" }]).state
-
-  expect(transitionSettingsProviders(reconnected, { type: "disconnect.succeeded", attempt: 1 })).toEqual({
-    state: reconnected,
-    effects: [],
-  })
-  expect(
-    transitionSettingsProviders(reconnected, {
-      type: "disconnect.failed",
-      attempt: 1,
-      reason: { kind: "no-credentials" },
-    }),
-  ).toEqual({ state: reconnected, effects: [] })
-})
-
-test("reconnecting the Console clears its providers only", () => {
-  const result = replay([
-    disconnectConsole,
-    { type: "disconnect.succeeded", attempt: 1 },
-    disconnectOpenAI,
-    { type: "provider.reconnected", providerID: "opencode" },
-  ])
-
-  expect(connectedProviders(result.state, [opencode, consoleGoogle, openai])).toEqual([opencode, consoleGoogle])
-  expect(providerRow(result.state, "openai")).toMatchObject({ status: "removing", attempt: 2 })
-})
-
-test("a second disconnect while one is running starts no request", () => {
-  const removing = replay([disconnectOpenAI]).state
-
-  expect(transitionSettingsProviders(removing, disconnectOpenAI)).toEqual({ state: removing, effects: [] })
-})
-
 test("the dialog's late catalog refresh does not unfreeze the list while an account switch runs", () => {
   const switching = replay([
     { type: "dialog.opened", catalog: before },
@@ -178,7 +71,7 @@ test("the dialog's late catalog refresh does not unfreeze the list while an acco
       type: "account.activate.run",
       attempt: 2,
       integrationID: "opencode",
-      providerName: "OpenCode",
+      providerName: "OpenRho",
       account: personal,
     },
   ])
@@ -239,13 +132,13 @@ test("an account action closes a rename and blocks renames and other account act
     expect(transitionSettingsProviders(busy, event)).toEqual({ state: busy, effects: [] })
 
   const done = transitionSettingsProviders(busy, { type: "account.settled", attempt: 1 }).state
-  expect(done).toEqual({ status: "live", rows: {}, nextAttempt: 2, renaming: undefined })
+  expect(done).toEqual({ status: "live", nextAttempt: 2, renaming: undefined })
   expect(transitionSettingsProviders(done, remove(before)).effects).toEqual([
     {
       type: "account.remove.run",
       attempt: 2,
       integrationID: "opencode",
-      providerName: "OpenCode",
+      providerName: "OpenRho",
       account: work,
       final: false,
     },
@@ -256,15 +149,4 @@ test("switching to the account that is already active starts nothing", () => {
   const live = createSettingsProvidersState<Item>()
 
   expect(transitionSettingsProviders(live, activate(before, work))).toEqual({ state: live, effects: [] })
-})
-
-test("a disconnect toast still reports while the list is held", () => {
-  const result = replay([
-    { type: "dialog.opened", catalog: before },
-    disconnectOpenAI,
-    { type: "disconnect.succeeded", attempt: 2 },
-  ])
-
-  expect(result.state.status).toBe("holding")
-  expect(result.effects.at(-1)).toEqual({ type: "toast.disconnected", providerName: "OpenAI" })
 })

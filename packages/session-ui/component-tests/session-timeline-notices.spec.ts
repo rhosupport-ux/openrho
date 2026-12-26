@@ -2,7 +2,7 @@ import { expect, test } from "../../lab/playwright/test"
 
 // Moved from packages/app/e2e/regression/session-timeline-notices.spec.ts
 test("renders the moved location notice as a timeline divider", async ({ mount, page }) => {
-  const directory = `/Users/usrnk1/Developer/opencode/${"nested-directory/".repeat(24)}session`
+  const directory = `/Users/usrnk1/Developer/openrho/${"nested-directory/".repeat(24)}session`
   await page.setViewportSize({ width: 480, height: 720 })
   const timeline = await mount("current-session-timeline-rows--conversation", { args: { scenario: "location" } })
   const notice = timeline.locator('[data-slot="session-timeline-notice"][data-type="location-switched"]')
@@ -27,7 +27,7 @@ test("renders the moved location notice as a timeline divider", async ({ mount, 
   await expect(value).toHaveAttribute("dir", "ltr")
   await expect.poll(() => value.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true)
 
-  const tooltip = page.getByText("Session working directory changed", { exact: true })
+  const tooltip = page.getByText("Chat working directory changed", { exact: true })
   await label.hover()
   await expect(tooltip).toBeVisible()
   await page.mouse.move(0, 0)

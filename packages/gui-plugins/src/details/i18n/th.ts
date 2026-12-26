@@ -54,9 +54,6 @@ export default {
   "mcp.error.status": "การเชื่อมต่อล้มเหลว",
   "mcp.error.actionLabel": "รายละเอียดของ {{name}}",
   "mcp.signIn.open": "ลงชื่อเข้าใช้ {{name}}",
-  "mcp.signIn.description":
-    "เบราว์เซอร์จะเปิดขึ้นเพื่อให้คุณลงชื่อเข้าใช้ {{name}} หากเบราว์เซอร์เข้าถึงเครื่องที่รัน OpenRho ไม่ได้ ให้วาง URL ที่ถูกเปลี่ยนเส้นทางไปไว้ด้านล่าง",
-  "mcp.signIn.waiting": "กำลังรอการอนุญาต…",
   "mcp.signIn.failed": "การอนุญาตล้มเหลว: {{error}}",
   "mcp.signIn.expired": "การอนุญาตหมดอายุแล้ว",
   "mcp.signIn.openBrowser": "เปิดเบราว์เซอร์",

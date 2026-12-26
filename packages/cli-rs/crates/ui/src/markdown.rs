@@ -830,7 +830,7 @@ mod native {
 
 #[cfg(test)]
 mod tests {
-    use opencode_util::rng::SplitMix64;
+    use openrho_util::rng::SplitMix64;
 
     use super::typed_math;
 

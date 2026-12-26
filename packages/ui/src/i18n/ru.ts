@@ -247,6 +247,7 @@ export const dict = {
   "ui.tool.shell.timeout": "Время выполнения команды истекло",
   "ui.tool.shell.cancelled": "Команда отменена",
   "ui.message.thought": "Мысль",
+  "ui.message.thoughtFor": "Мысль · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "Выбрана модель {{model}}",
   "ui.common.file.few": "файла",
   "ui.common.file.many": "файлов",

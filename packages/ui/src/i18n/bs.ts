@@ -245,6 +245,7 @@ export const dict = {
   "ui.tool.shell.timeout": "Isteklo je vrijeme za izvršavanje naredbe",
   "ui.tool.shell.cancelled": "Naredba je otkazana",
   "ui.message.thought": "Misao",
+  "ui.message.thoughtFor": "Misao · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "Prebačeno na {{model}}",
   "ui.common.file.few": "datoteke",
   "ui.common.question.few": "pitanja",

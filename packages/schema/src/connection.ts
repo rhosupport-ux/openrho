@@ -25,6 +25,10 @@ export const CredentialInfo = Schema.Struct({
   status: optional(Status),
   experimental: optional(
     Schema.Struct({
+      retired: optional(Schema.Literal(true)).annotate({
+        description:
+          "Experimental: may change without compatibility guarantees. Signed in by a method no longer offered: it goes on working, and the person is asked to sign in the new way.",
+      }),
       identity: optional(Schema.String).annotate({
         description:
           "Experimental: may change without compatibility guarantees. The identity this sign-in belongs to, shared by every provider and MCP server that uses it, so removing it signs all of them out.",

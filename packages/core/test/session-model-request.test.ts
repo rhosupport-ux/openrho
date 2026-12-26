@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import path from "node:path"
-import { Message, ToolMessage, ToolResultPart, Media, UserMessage, TextPart } from "@opencode/ai/effect"
-import { boundMedia, primaryOutputLimit, unsupportedParts } from "@opencode/core/session/model-request"
+import { Message, ToolMessage, ToolResultPart, Media, UserMessage, TextPart } from "@openrho/ai/effect"
+import { boundMedia, primaryOutputLimit, unsupportedParts } from "@openrho/core/session/model-request"
+import { SessionPictureWords } from "@openrho/core/session/picture-words"
 
 const capabilities = (input: string[]) => ({ tools: true, input, output: ["text"] })
 
@@ -56,6 +57,36 @@ describe("SessionModelRequest.unsupportedParts", () => {
             text: 'ERROR: Cannot read "logo.png" (this model does not support image input). Inform the user.',
           },
         ],
+      },
+    })
+  })
+
+  test("a tool's picture the chat already described says a tool returned it", () => {
+    const known = new Map([[SessionPictureWords.key("aGVsbG8="), "A screenshot of a settings page."]])
+    const messages = unsupportedParts(
+      [
+        Message.tool(
+          ToolResultPart.make({
+            id: "call_1",
+            name: "read",
+            result: {
+              type: "content",
+              value: [{ type: "file", uri: "data:image/png;base64,aGVsbG8=", mime: "image/png", name: "shot.png" }],
+            },
+          }),
+        ),
+      ],
+      capabilities(["text"]),
+      undefined,
+      undefined,
+      known,
+    )
+
+    expect(messages[0]?.content[0]).toMatchObject({
+      type: "tool-result",
+      result: {
+        type: "content",
+        value: [{ type: "text", text: expect.stringContaining('A tool returned a picture ("shot.png").') }],
       },
     })
   })

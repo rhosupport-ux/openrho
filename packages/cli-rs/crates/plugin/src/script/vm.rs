@@ -1,6 +1,6 @@
 //! One confined psychoscript activation on the UI thread, driven as one never-returning run by an inbox pump.
 //!
-//! Linked ES modules (`opencode:entry`, `opencode:plugin`, `opencode:host`, and the plugin's files) compile once
+//! Linked ES modules (`openrho:entry`, `openrho:plugin`, `openrho:host`, and the plugin's files) compile once
 //! into a shared [`Compiled`] program off the UI thread. Each [`Activation`] starts one `'static` run with
 //! `Runtime::offload(false)` so every compute stretch runs directly on the UI thread under `Clock::ThreadCpu`, a
 //! reachable-heap cap, and crossing value bounds.
@@ -47,7 +47,7 @@ pub(crate) fn measuring_idle_heap<R>(start: impl FnOnce() -> R) -> R {
 }
 
 const OUTPUT: usize = 64 << 10;
-// Carrier 1 MiB source cap plus headroom for synthetic `opencode:entry`.
+// Carrier 1 MiB source cap plus headroom for synthetic `openrho:entry`.
 const MAX_SOURCE_BYTES: usize = crate::source::SOURCES as usize + 4096;
 // Slightly above `value::MAX_DEPTH` so the pump's call envelope fits alongside a 128-level value.
 const VALUE_DEPTH: usize = value::MAX_DEPTH + 2;
@@ -56,10 +56,10 @@ pub(super) const VALUE_STRING_BYTES: usize = MEMORY;
 // Slack so `done(token, value)` does not eat into the contract value's parts budget.
 pub(super) const VALUE_NODES_SLACK: usize = 16;
 
-const ENTRY_MODULE: &str = "opencode:entry";
-const HOST_MODULE: &str = "opencode:host";
-const PLUGIN_MODULE: &str = "opencode:plugin";
-const HOST_GLOBAL: &str = "__opencode_host";
+const ENTRY_MODULE: &str = "openrho:entry";
+const HOST_MODULE: &str = "openrho:host";
+const PLUGIN_MODULE: &str = "openrho:plugin";
+const HOST_GLOBAL: &str = "__openrho_host";
 
 fn modules(prelude: &str) -> [(&'static str, Module); 2] {
     [(HOST_MODULE, Module::global(HOST_GLOBAL).internal()), (PLUGIN_MODULE, Module::host_source(prelude))]

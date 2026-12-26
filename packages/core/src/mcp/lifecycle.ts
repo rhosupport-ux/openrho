@@ -15,11 +15,13 @@ export type Starting = {
  * Pure server lifecycle state. Invalid combinations are unrepresentable:
  * - `Disabled` cannot carry retained tools or retry backoff.
  * - `Idle` and `NeedsAuth` cannot carry retry backoff.
+ * - `Asleep` always has the tools it was last seen with: a server that nobody uses does not run, and starts when used.
  * - `Failed` owns its error alongside optional retained tools and retry backoff.
  */
 export type Phase =
   | Starting
   | { readonly _tag: "Idle"; readonly retained?: McpResilience.Retained }
+  | { readonly _tag: "Asleep"; readonly retained: McpResilience.Retained }
   | { readonly _tag: "Disabled" }
   | { readonly _tag: "NeedsAuth"; readonly error: string; readonly retained?: McpResilience.Retained }
   | {
@@ -35,6 +37,7 @@ export type Transition =
   | { readonly _tag: "Retain"; readonly retained?: McpResilience.Retained }
   | { readonly _tag: "Reset"; readonly retained?: McpResilience.Retained }
   | { readonly _tag: "Disabled" }
+  | { readonly _tag: "Sleep"; readonly retained: McpResilience.Retained }
   | { readonly _tag: "NeedsAuth"; readonly error: string; readonly retained?: McpResilience.Retained }
   | {
       readonly _tag: "Failed"
@@ -44,6 +47,7 @@ export type Transition =
     }
 
 export type OfflineStatus =
+  | { readonly status: "connected" }
   | { readonly status: "pending" }
   | { readonly status: "disabled" }
   | { readonly status: "needs_auth"; readonly error: string }
@@ -70,6 +74,8 @@ export const next = (phase: Phase, transition: Transition): Phase => {
           return { ...phase, retained: transition.retained }
         case "Idle":
           return { _tag: "Idle", retained: transition.retained }
+        case "Asleep":
+          return transition.retained ? { ...phase, retained: transition.retained } : { _tag: "Idle" }
         case "Failed":
           return transition.retained ? phase : { ...phase, retained: undefined }
         case "NeedsAuth":
@@ -83,6 +89,8 @@ export const next = (phase: Phase, transition: Transition): Phase => {
       return { _tag: "Idle", retained: transition.retained }
     case "Disabled":
       return { _tag: "Disabled" }
+    case "Sleep":
+      return { _tag: "Asleep", retained: transition.retained }
     case "NeedsAuth":
       return { _tag: "NeedsAuth", error: transition.error, retained: transition.retained }
     case "Failed":
@@ -104,6 +112,7 @@ export const settle = (phase: Phase): void => {
       phase.settled.openUnsafe()
       return
     case "Idle":
+    case "Asleep":
     case "Disabled":
     case "NeedsAuth":
     case "Failed":
@@ -118,6 +127,7 @@ export const starting = (phase: Phase): Starting | undefined => {
     case "Starting":
       return phase
     case "Idle":
+    case "Asleep":
     case "Disabled":
     case "NeedsAuth":
     case "Failed":
@@ -127,12 +137,15 @@ export const starting = (phase: Phase): Starting | undefined => {
   }
 }
 
+export const asleep = (phase: Phase) => (phase._tag === "Asleep" ? phase : undefined)
+
 export const disabled = (phase: Phase): boolean => {
   switch (phase._tag) {
     case "Disabled":
       return true
     case "Starting":
     case "Idle":
+    case "Asleep":
     case "NeedsAuth":
     case "Failed":
       return false
@@ -147,6 +160,7 @@ export const needsAuth = (phase: Phase): boolean => {
       return true
     case "Starting":
     case "Idle":
+    case "Asleep":
     case "Disabled":
     case "Failed":
       return false
@@ -159,6 +173,7 @@ export const retained = (phase: Phase): McpResilience.Retained | undefined => {
   switch (phase._tag) {
     case "Starting":
     case "Idle":
+    case "Asleep":
     case "NeedsAuth":
     case "Failed":
       return phase.retained
@@ -175,6 +190,7 @@ export const retry = (phase: Phase): McpResilience.Retry | undefined => {
     case "Failed":
       return phase.retry
     case "Idle":
+    case "Asleep":
     case "Disabled":
     case "NeedsAuth":
       return undefined
@@ -188,6 +204,9 @@ export const offline = (phase: Phase): OfflineStatus => {
     case "Starting":
     case "Idle":
       return { status: "pending" }
+    // It answers as soon as it is asked.
+    case "Asleep":
+      return { status: "connected" }
     case "Disabled":
       return { status: "disabled" }
     case "NeedsAuth":
@@ -211,6 +230,7 @@ export const unavailable = (server: string, phase: Phase): string => {
       return `MCP server "${server}" is disabled.`
     case "Starting":
     case "Idle":
+    case "Asleep":
       return `MCP server "${server}" is not connected.`
     default:
       return absurd<string>(phase)

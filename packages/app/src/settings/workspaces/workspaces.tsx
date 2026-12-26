@@ -2,16 +2,16 @@ import type { Component, JSX } from "solid-js"
 import { For, Show, createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js"
 import { createResizeObserver } from "@solid-primitives/resize-observer"
 import { Key } from "@solid-primitives/keyed"
-import { isFileNotFoundError, type SessionInfo } from "@opencode/client/promise"
+import { isFileNotFoundError, type SessionInfo } from "@openrho/client/promise"
 import { useQuery, useQueryClient } from "@tanstack/solid-query"
-import { Button } from "@opencode/ui/button"
-import { Dialog, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
-import { Icon } from "@opencode/ui/icon"
-import { IconButton } from "@opencode/ui/icon-button"
-import { Menu } from "@opencode/ui/menu"
-import { Tooltip } from "@opencode/ui/tooltip"
-import { useDialog } from "@opencode/ui/context/dialog"
-import { containsDirectory, getFilename } from "@opencode/util/path"
+import { Button } from "@openrho/ui/button"
+import { Dialog, DialogFooter, DialogHeader, DialogTitleGroup } from "@openrho/ui/dialog"
+import { Icon } from "@openrho/ui/icon"
+import { IconButton } from "@openrho/ui/icon-button"
+import { Menu } from "@openrho/ui/menu"
+import { Tooltip } from "@openrho/ui/tooltip"
+import { useDialog } from "@openrho/ui/context/dialog"
+import { containsDirectory, getFilename } from "@openrho/util/path"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useServer } from "@/runtime/server/current"
 import { showToast } from "@/shell/notifications/toast"
@@ -518,8 +518,8 @@ export const SettingsWorkspaces: Component<{
                   when={!projectQuery.isPending && !projectQuery.isError}
                   fallback={language.t(projectQuery.isPending ? "common.loading" : "common.requestFailed")}
                 >
-                  <span class="settings-workspaces-empty-title">{language.t("settings.workspaces.empty")}</span>
-                  <span>{language.t("settings.workspaces.empty.description")}</span>
+                  <span class="settings-workspaces-empty-title">{language.t("openrho.where.copies.none")}</span>
+                  <span>{language.t("openrho.where.copies.none.text")}</span>
                 </Show>
               </div>
             </div>

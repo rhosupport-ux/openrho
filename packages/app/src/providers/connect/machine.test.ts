@@ -511,3 +511,79 @@ test("Back while the form opens the browser ignores the late result", () => {
     transitionProviderConnect(back.state, { type: "form.browser.opened", attempt: 1, browser: 1, opened: true }).state,
   ).toBe(back.state)
 })
+
+test("a sign-in that starts in the mail or on the phone opens no page: its server's bare address shows a person nothing", () => {
+  const start = (url: string) => {
+    const starting = replay([loaded([key, oauth]), { type: "method.selected", index: 1 }])
+    const effect = starting.effects.find((item) => item.type === "start")
+
+    if (effect?.type !== "start") throw new Error("expected a start effect")
+
+    return replay(
+      [{ type: "oauth.started", attempt: effect.attempt, authorization: { ...authorization("auto"), url } }],
+      starting.state,
+    )
+  }
+
+  const mailed = start("https://api.example.test")
+  expect(mailed.effects.map((effect) => effect.type)).toEqual(["poll"])
+  expect(mailed.state.status).toBe("waiting")
+  expect(start("https://auth.example.test/google?state=1").effects.map((effect) => effect.type)).toEqual([
+    "open.browser",
+    "poll",
+  ])
+})
+
+test("an emailed link names its address while it is sent and while it waits, and can be sent again", () => {
+  const email: ProviderConnectMethod = {
+    id: "email",
+    type: "oauth",
+    label: "Email me a sign-in link",
+    form: [{ type: "string", key: "email", title: "Account email", required: true }],
+  }
+
+  const asked = replay([
+    loaded([email]),
+    { type: "form", event: { type: "text.changed", value: "sam@example.com" } },
+    { type: "form", event: { type: "step.submitted" } },
+  ])
+
+  expect(asked.state.status).toBe("starting")
+  expect(selectProviderConnectView(asked.state).emailed).toBe("sam@example.com")
+
+  const start = asked.effects.find((effect) => effect.type === "start")
+
+  if (start?.type !== "start") throw new Error("expected a start effect")
+
+  const waiting = replay(
+    [{ type: "oauth.started", attempt: start.attempt, authorization: authorization("auto") }],
+    asked.state,
+  )
+
+  expect(selectProviderConnectView(waiting.state).emailed).toBe("sam@example.com")
+
+  // The first attempt is closed, so only the newest link signs in.
+  const again = replay([{ type: "email.resend" }], waiting.state)
+
+  expect(again.state.status).toBe("starting")
+  expect(again.effects).toMatchObject([
+    { type: "poll.stop" },
+    { type: "cancel", target: "oauth", attemptID: "att_1" },
+    { type: "start", answer: { email: "sam@example.com" } },
+  ])
+})
+
+test("a sign-in that emails nothing has nothing to send again", () => {
+  const started = replay([loaded([oauth])])
+  const start = started.effects.find((effect) => effect.type === "start")
+
+  if (start?.type !== "start") throw new Error("expected a start effect")
+
+  const waiting = replay(
+    [{ type: "oauth.started", attempt: start.attempt, authorization: authorization("auto") }],
+    started.state,
+  )
+
+  expect(selectProviderConnectView(waiting.state).emailed).toBeUndefined()
+  expect(replay([{ type: "email.resend" }], waiting.state)).toEqual({ state: waiting.state, effects: [] })
+})

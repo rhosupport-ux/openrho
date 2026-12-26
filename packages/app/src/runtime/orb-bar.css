@@ -1,0 +1,124 @@
+/* The orb's bar: the chat box and its answers in one rounded panel that opens out of the orb at its lower left, and
+   goes back into it. Nothing else of the app is drawn. */
+html[data-orb-bar],
+html[data-orb-bar] body {
+  background: transparent !important;
+}
+
+html[data-orb-bar] #root {
+  box-sizing: border-box;
+  padding: 12px;
+  background: transparent !important;
+}
+
+html[data-orb-bar] #root > div {
+  border-radius: 26px;
+  overflow: hidden;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.22);
+  clip-path: circle(0 at 0 100%);
+  transition: clip-path 180ms ease-in;
+}
+
+html[data-orb-bar][data-orb-open] #root > div {
+  clip-path: circle(150% at 0 100%);
+  transition: clip-path 400ms
+    linear(
+      0,
+      0.0297,
+      0.0946,
+      0.1852,
+      0.2855,
+      0.3866,
+      0.4776,
+      0.5665,
+      0.6456,
+      0.7108,
+      0.7701,
+      0.8198,
+      0.8608,
+      0.8924,
+      0.9195,
+      0.941,
+      0.9568,
+      0.9699,
+      0.9797,
+      0.9867,
+      0.9921,
+      0.996,
+      0.9987,
+      1.0003,
+      1
+    );
+}
+
+html[data-orb-bar][data-orb-grow] #root > div {
+  animation: orb-grow 400ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes orb-grow {
+  from {
+    clip-path: inset(calc(100% - 100px) 0 0 0 round 26px);
+  }
+  to {
+    clip-path: inset(0 0 0 0 round 26px);
+  }
+}
+
+html[data-orb-bar] [data-component="openrho-shell"] header[data-tauri-drag-region],
+html[data-orb-bar] [data-slot="titlebar-v2"],
+html[data-orb-bar] [data-slot="session-mobile-view-navigation"],
+html[data-orb-bar] [data-slot="session-location-bar"] {
+  display: none !important;
+}
+
+/* A new chat centres its box a quarter down the page: in the bar it fills the panel. */
+html[data-orb-bar] div:has(> div > div > [data-slot="new-session-composer"]) {
+  top: 0;
+  bottom: 0;
+  align-items: flex-end;
+  padding: 0 4px 6px;
+}
+
+html[data-orb-bar] div:has(> [data-slot="new-session-composer"]) {
+  margin-top: 0 !important;
+}
+
+html[data-orb-bar] [data-slot="orb-chats"] {
+  display: flex;
+  gap: 6px;
+  padding: 0 4px;
+}
+
+html[data-orb-bar] [data-slot="orb-chats"] button {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: var(--v2-background-bg-layer-01);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+html[data-orb-bar] [data-slot="orb-chats"] button[data-running]::before {
+  content: "● ";
+  color: var(--v2-state-fg-success);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-orb-bar] #root > div {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* The sidebar's button: in the bar the chats are the row under the box, and pages open from the orb's own menu. */
+html[data-orb-bar] .openrho-menu {
+  display: none;
+}
+
+/* Only the dock of an empty chat belongs in the bar: its greeting and examples would show as slivers above it. */
+html[data-orb-bar] :has(> .or-dock) > :not(.or-dock) {
+  display: none;
+}

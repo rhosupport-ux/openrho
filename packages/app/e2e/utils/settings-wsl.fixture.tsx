@@ -2,7 +2,7 @@ import { MemoryRouter, createMemoryHistory } from "@solidjs/router"
 import { createMemo, Show } from "solid-js"
 import { createStore, unwrap } from "solid-js/store"
 import { render } from "solid-js/web"
-import type { Bridge, BridgeMessage } from "@opencode/plugin/gui/host"
+import type { Bridge, BridgeMessage } from "@openrho/plugin/gui/host"
 import type { SshItem, SshState } from "../../../gui-plugins/src/ssh/contract"
 import type { WslServerRuntime, WslServersState } from "../../../gui-plugins/src/wsl/contract"
 import { AppBaseProviders, AppInterface } from "../../src/app"
@@ -13,10 +13,10 @@ import { usePluginServers } from "../../src/runtime/plugin/servers"
 /** The input of a WSL or SSH method this fixture answers. */
 type FixtureInput = { id?: string; name?: string; target?: string; prompt?: string; value?: string }
 
-/** A main-side method: SSH `start` answers with the state revision, the others with nothing. */
-type FixtureMethod = (input: FixtureInput) => number | void
+/** A main-side method: SSH `start` answers with the state revision, pairing with a yes or no, the others with nothing. */
+type FixtureMethod = (input: FixtureInput) => number | boolean | void
 
-// A desktop window. `wsl` is the Ubuntu server's endpoint (default `server`); updating OpenCode restarts it on `restart`
+// A desktop window. `wsl` is the Ubuntu server's endpoint (default `server`); updating OpenRho restarts it on `restart`
 // (default `wsl`). `ssh` adds a saved SSH server `box`, ready on that endpoint with password `ssh-1`; each connect
 // brings up a new remote server with the next password (`ssh-2`, ...). `storage=async` stores in localStorage behind
 // asynchronous reads like the desktop app's; reads of keys matching the pattern `hold` wait for "Load held storage".
@@ -35,6 +35,8 @@ export function mount(input: {
   busy?: string | null
   /** Enables the updater Ipc; check and install reject with this message, which may be empty. */
   updater?: string | null
+  /** Adds pairing's main side, without which the page a phone is paired on says it is unavailable. */
+  pairing?: string | null
 }) {
   const root = document.getElementById("root")
 
@@ -114,7 +116,7 @@ export function mount(input: {
             )[input.mode],
           },
         ],
-        opencodeChecks: {
+        openrhoChecks: {
           ...Object.fromEntries(
             distros.map((name) => [
               name,
@@ -130,7 +132,7 @@ export function mount(input: {
           ),
           Ubuntu: {
             distro: "Ubuntu",
-            resolvedPath: "/usr/bin/opencode",
+            resolvedPath: "/usr/bin/openrho",
             version: "old",
             expectedVersion: "current",
             matchesDesktop: false,
@@ -160,17 +162,17 @@ export function mount(input: {
       }))
 
     const wsl = {
-      // Like main: stops the distro's server, updates OpenCode, then starts the server again on a new endpoint.
-      installOpencode(value) {
+      // Like main: stops the distro's server, updates OpenRho, then starts the server again on a new endpoint.
+      installOpenrho(value) {
         const name = value.name ?? ""
         const id = store.state.servers.find((server) => server.config.distro === name)?.config.id
         setStore("calls", (calls) => [...calls, `update:${value.name}`])
         setRuntime(id, { kind: "stopped" })
         publish("wsl")
         setStore("state", (state) => ({
-          opencodeChecks: {
-            ...state.opencodeChecks,
-            [name]: { ...state.opencodeChecks[name]!, version: "current", matchesDesktop: true },
+          openrhoChecks: {
+            ...state.openrhoChecks,
+            [name]: { ...state.openrhoChecks[name]!, version: "current", matchesDesktop: true },
           },
         }))
         endpoint.url = input.restart ?? endpoint.url
@@ -228,6 +230,7 @@ export function mount(input: {
     const methods = new Map<string, Readonly<Record<string, FixtureMethod>>>([
       ["wsl", wsl],
       ["ssh", ssh],
+      ...(input.pairing ? [["pairing", { screenActive: () => false }] as const] : []),
     ])
 
     const bridge: Bridge = {
@@ -239,7 +242,8 @@ export function mount(input: {
         if (!method) throw new Error("Unexpected fixture action")
         // SAFETY: every WSL and SSH method the fixture answers takes a struct of these optional string fields.
         const result = method(request.input as FixtureInput)
-        publish(request.ipc)
+
+        if (request.ipc !== "pairing") publish(request.ipc)
 
         return result ?? null
       },
@@ -247,6 +251,8 @@ export function mount(input: {
         if (ipc === "updater" && input.updater != null) return { available: true, state: { status: "idle" } }
 
         if (ipc === "wsl" || ipc === "ssh") return { available: true, state: snapshot(ipc) }
+
+        if (ipc === "pairing" && input.pairing) return { available: true, state: {} }
 
         return { available: false }
       },

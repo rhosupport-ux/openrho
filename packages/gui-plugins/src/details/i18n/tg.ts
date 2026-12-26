@@ -54,9 +54,6 @@ export default {
   "mcp.error.status": "Пайвастшавӣ ноком шуд",
   "mcp.error.actionLabel": "Тафсилоти {{name}}",
   "mcp.signIn.open": "Ворид шудан ба {{name}}",
-  "mcp.signIn.description":
-    "Браузери шумо кушода мешавад, то ба {{name}} ворид шавед. Агар он ба мошини иҷрокунандаи OpenRho расида натавонад, URL-еро, ки ба он равона карда шуд, дар поён гузоред.",
-  "mcp.signIn.waiting": "Интизори иҷозат…",
   "mcp.signIn.failed": "Иҷозат дода нашуд: {{error}}",
   "mcp.signIn.expired": "Мӯҳлати иҷозат гузашт",
   "mcp.signIn.openBrowser": "Кушодани браузер",

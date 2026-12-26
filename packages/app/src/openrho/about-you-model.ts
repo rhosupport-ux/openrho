@@ -1,4 +1,4 @@
-import type { Fields, Profile } from "@opencode/schema/rho-profile"
+import type { Fields, Profile } from "@openrho/schema/rho-profile"
 
 export const steps = ["work", "view", "remember"] as const
 
@@ -16,6 +16,13 @@ export function missingSteps(profile: Profile | null) {
 
     return answers?.remember == null
   })
+}
+
+/** Whether there is an answer in it; one that only says "skipped" is nothing to take along to an account. */
+export function answered(profile: Profile) {
+  const answers = profile.answers.openrho
+
+  return !!profile.role || !!profile.view_mode || answers?.work != null || answers?.remember != null
 }
 
 export function transferAnswers(account: Profile | null, device: Profile): Fields {

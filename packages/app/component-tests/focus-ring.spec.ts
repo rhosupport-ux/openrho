@@ -102,7 +102,7 @@ test("keeps queue rings inside controls under the list fade", async ({ mount, pa
 
 test("leaves no ring on the review toggle after a pointer click", async ({ mount, page }) => {
   await mount("app-session-header-actions--review-toggle")
-  const toggle = page.getByRole("button", { name: "Toggle review" })
+  const toggle = page.getByRole("button", { name: "Toggle side panel" })
 
   await toggle.click()
   // A later key press makes Chromium ring whatever still holds focus, so the click must not leave it there.

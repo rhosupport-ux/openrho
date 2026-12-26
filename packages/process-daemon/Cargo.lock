@@ -183,7 +183,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "opencode-pty"
+name = "openrho-pty"
 version = "0.6.0"
 dependencies = [
  "anyhow",

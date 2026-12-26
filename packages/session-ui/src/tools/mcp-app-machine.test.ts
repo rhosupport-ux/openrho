@@ -4,7 +4,6 @@ import { createMcpAppState, transitionMcpApp, viewMcpApp } from "./mcp-app-machi
 
 const document: McpAppDocument = {
   html: "<html></html>",
-  border: true,
   csp: { connectDomains: [], resourceDomains: [], frameDomains: [], baseUriDomains: [] },
 }
 
@@ -13,11 +12,16 @@ describe("MCP App machine", () => {
     const initial = createMcpAppState()
 
     expect(initial.effects).toEqual([{ type: "load", attempt: 1 }])
-    expect(viewMcpApp(initial.state)).toEqual({ loading: true, failure: undefined, document: undefined })
+    expect(viewMcpApp(initial.state)).toEqual({
+      loading: true,
+      failure: undefined,
+      stopped: undefined,
+      document: undefined,
+    })
 
     const ready = transitionMcpApp(initial.state, { type: "loaded", attempt: 1, document })
 
-    expect(viewMcpApp(ready.state)).toEqual({ loading: false, failure: undefined, document })
+    expect(viewMcpApp(ready.state)).toEqual({ loading: false, failure: undefined, stopped: undefined, document })
   })
 
   test("retries a failed load, and a late result of the failed attempt settles nothing", () => {
@@ -42,5 +46,22 @@ describe("MCP App machine", () => {
     const ready = transitionMcpApp(loading, { type: "loaded", attempt: 1, document }).state
 
     expect(transitionMcpApp(ready, { type: "retried" }).state).toBe(ready)
+  })
+
+  test("takes a view that took the keyboard or left its page away, until the person asks for it again", () => {
+    const ready = transitionMcpApp(createMcpAppState().state, { type: "loaded", attempt: 1, document }).state
+    const stopped = transitionMcpApp(ready, { type: "stopped", reason: "keyboard" })
+
+    expect(viewMcpApp(stopped.state)).toEqual({
+      loading: false,
+      failure: undefined,
+      stopped: "keyboard",
+      document: undefined,
+    })
+    expect(stopped.effects).toEqual([])
+    // Only the first reason counts, and nothing brings it back but the person.
+    expect(transitionMcpApp(stopped.state, { type: "stopped", reason: "left" }).state).toBe(stopped.state)
+    expect(transitionMcpApp(stopped.state, { type: "loaded", attempt: 1, document }).state).toBe(stopped.state)
+    expect(transitionMcpApp(stopped.state, { type: "retried" }).effects).toEqual([{ type: "load", attempt: 2 }])
   })
 })

@@ -1,3 +1,4 @@
+import { STEADY_CLOCK } from "../../../steady-clock"
 import type { Session } from "electron"
 
 /** MV2 event pages are lazy frames, not service workers. Chromium exposes their wake to the extension's own
@@ -33,6 +34,7 @@ export async function manifestQuery(session: Session, scope: string, query: "wak
 
   const relay = new WebContentsView({
     webPreferences: {
+      additionalArguments: STEADY_CLOCK(),
       session,
       sandbox: true,
       contextIsolation: true,

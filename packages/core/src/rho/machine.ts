@@ -8,7 +8,7 @@
 import type { Fetch } from "./device"
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { Flock } from "@opencode/util/flock"
+import { Flock } from "@openrho/util/flock"
 import type { CredentialVault } from "./credential-vault"
 import { cloudBase } from "./device"
 

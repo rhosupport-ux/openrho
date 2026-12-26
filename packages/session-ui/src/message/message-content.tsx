@@ -1,4 +1,5 @@
 import {
+  createContext,
   createEffect,
   createMemo,
   createSignal,
@@ -11,13 +12,16 @@ import {
   Show,
   Switch,
   untrack,
+  useContext,
   type ComponentProps,
   type JSX,
 } from "solid-js"
+import { Dynamic } from "solid-js/web"
 import { createMediaQuery } from "@solid-primitives/media"
 import { useData } from "../context"
-import { useDialog } from "@opencode/ui/context/dialog"
-import { useI18n } from "@opencode/ui/context/i18n"
+import type { ReadAloudHost } from "../context/data"
+import { useDialog } from "@openrho/ui/context/dialog"
+import { useI18n } from "@openrho/ui/context/i18n"
 import { Markdown } from "../components/markdown"
 import { VisualAnswer } from "./visual-answer"
 import { linkSegments } from "../components/link-segments"
@@ -33,31 +37,33 @@ import { SourcesChip } from "../sources/sources-chip"
 import { TurnMediaGallery } from "../media/turn-gallery"
 import type { TurnMediaFiles } from "../media/turn-media"
 import type { TurnSources } from "../sources/sources"
-import { ImagePreview } from "@opencode/ui/image-preview"
-import { getFilename } from "@opencode/util/path"
+import { ImagePreview } from "@openrho/ui/image-preview"
+import { getFilename } from "@openrho/util/path"
 import { AttachmentCard } from "./attachment-card"
+import TurningModel, { isModelFile } from "../model/turning-model"
 import { UserMessageQuotes } from "./user-message-quotes"
 import { TimelineSeparator } from "../components/timeline-separator"
-import { Tooltip } from "@opencode/ui/tooltip"
-import { IconButton } from "@opencode/ui/icon-button"
-import { Menu } from "@opencode/ui/menu"
-import { Icon } from "@opencode/ui/icon"
-import { TextReveal } from "@opencode/ui/text-reveal"
-import { TextShimmer } from "@opencode/ui/text-shimmer"
+import { Tooltip } from "@openrho/ui/tooltip"
+import { IconButton } from "@openrho/ui/icon-button"
+import { Menu } from "@openrho/ui/menu"
+import { Icon } from "@openrho/ui/icon"
+import { TextReveal } from "@openrho/ui/text-reveal"
+import { TextShimmer } from "@openrho/ui/text-shimmer"
 import { BasicTool } from "../components/basic-tool"
 import { createDisclosure } from "../components/disclosure"
 import { reasoningHeading } from "../timeline/projection"
-import { Card } from "@opencode/ui/card"
-import { springStyle } from "@opencode/ui/motion/solid"
+import { Card } from "@openrho/ui/card"
+import { springStyle } from "@openrho/ui/motion/solid"
 import { userRunSpring, type UserRun } from "../timeline/user-runs"
 import type {
   PromptAgentAttachment,
   PromptAttachment,
   SessionMessageAssistant,
+  ModelRef,
   SessionMessageAssistantReasoning,
   SessionMessageCompaction,
   SessionMessageUser,
-} from "@opencode/client/promise"
+} from "@openrho/client/promise"
 import type { SessionUserActions, SessionUserAttachmentReference, SessionUserComment } from "../actions"
 import { agentLabel } from "./agent-label"
 import { relativeAge, useNow } from "./relative-time"
@@ -90,6 +96,7 @@ import {
   type PacedTextEvent,
 } from "./paced-text-machine"
 import { createCopyFeedback, writeClipboard } from "../components/copy"
+import { createThoughtTitle, ThoughtFooter } from "./thought"
 import { Option, Schema } from "effect"
 
 const AttachedSecretSchema = Schema.Struct({
@@ -200,6 +207,31 @@ function MessageActionButton(
   )
 }
 
+function ListenBar(props: { mount: NonNullable<ReadAloudHost["bar"]>; id: string; text: string }) {
+  let place!: HTMLSpanElement
+  onMount(() => onCleanup(props.mount(place, props.id, () => props.text)))
+
+  return <span data-slot="text-part-listen" ref={place} />
+}
+
+function ReadAloudButton(props: { host: ReadAloudHost; id: string; text: string }) {
+  const i18n = useI18n()
+  const label = () => i18n.t(props.host.playing(props.id) ? "ui.message.stopReading" : "ui.message.readAloud")
+
+  return (
+    <Tooltip appearance="compact" value={label()} placement="top" gutter={4}>
+      <IconButton
+        icon={<Icon name={props.host.playing(props.id) ? "stop" : "outline-audio"} />}
+        size="small"
+        variant="ghost-muted"
+        onMouseDown={(event: MouseEvent) => event.preventDefault()}
+        onClick={() => props.host.toggle(props.id, props.text)}
+        aria-label={label()}
+      />
+    </Tooltip>
+  )
+}
+
 function UserMessageTransition(props: { active: boolean; children: JSX.Element }) {
   return (
     <span
@@ -277,6 +309,9 @@ export function PacedMarkdown(props: { text: string; cacheKey: string; streaming
   )
 }
 
+/** What the host shows under a person's message. Nothing unless it says so. */
+export const UserMessageNote = createContext<(message: SessionMessageUser) => JSX.Element>(() => undefined)
+
 export function CurrentUserMessageDisplay(props: {
   sessionID: string
   message: SessionMessageUser
@@ -305,6 +340,7 @@ export function CurrentUserMessageDisplay(props: {
   const data = useData()
   const dialog = useDialog()
   const i18n = useI18n()
+  const note = useContext(UserMessageNote)
 
   const fold = createDisclosure({
     open: () => props.expanded,
@@ -323,6 +359,7 @@ export function CurrentUserMessageDisplay(props: {
   const files = createMemo(() => (props.message.files ?? []) as PromptAttachment[])
   const attachments = createMemo(() => deduplicateAttached(files().filter(attached)))
   const references = createMemo(() => props.references ?? [])
+  const markdown = useMarkdown()
   const inlineFiles = createMemo(() => files().filter((file) => !!file.mention))
   const agents = createMemo(() => props.message.agents ?? [])
   const comments = createMemo(() => props.comments ?? [])
@@ -549,9 +586,40 @@ export function CurrentUserMessageDisplay(props: {
         </For>
         <For each={references()}>
           {(file) => (
-            <AttachmentCard title={file.name} hover={file.path}>
-              {typeLabel(file.name, file.mime, i18n.t("ui.common.file"))}
-            </AttachmentCard>
+            <Show
+              when={isModelFile(file.name) && markdown?.readImage}
+              fallback={
+                <AttachmentCard
+                  title={file.name}
+                  hover={file.path}
+                  clickable={!!markdown?.openLocalFile && file.mime !== FOLDER}
+                  onClick={() => file.mime !== FOLDER && markdown?.openLocalFile?.(file.path)}
+                >
+                  {typeLabel(
+                    file.name,
+                    file.mime,
+                    i18n.t(file.mime === FOLDER ? "ui.common.folder" : "ui.common.file"),
+                  )}
+                </AttachmentCard>
+              }
+            >
+              {(read) => (
+                <button
+                  type="button"
+                  data-slot="user-message-model"
+                  class="flex rounded-[6px] bg-v2-background-bg-layer-01"
+                  title={file.path}
+                  aria-label={file.name}
+                  onClick={() => markdown?.openLocalFile?.(file.path)}
+                >
+                  <TurningModel
+                    class="h-[132px] w-[180px]"
+                    label={file.name}
+                    load={(signal) => read()(file.path, signal).then((blob) => blob?.arrayBuffer())}
+                  />
+                </button>
+              )}
+            </Show>
           )}
         </For>
         <Index each={attachments()}>
@@ -692,6 +760,7 @@ export function CurrentUserMessageDisplay(props: {
           </div>
         </div>
       </Show>
+      {note(props.message)}
       {/* Like the TUI, a pending steer of only attachments still offers its actions. */}
       <Show when={bubble() || pending()}>
         <div data-slot="user-message-copy-wrapper">
@@ -720,7 +789,7 @@ export function CurrentUserMessageDisplay(props: {
   )
 }
 
-// The OpenCode iOS app's fold (UserBubbleFold): a message past 12 lines shows its first 8, so a fold always hides at
+// The OpenRho iOS app's fold (UserBubbleFold): a message past 12 lines shows its first 8, so a fold always hides at
 // least 5 lines and a message just past the limit never folds away a line or two.
 const USER_MESSAGE_FOLD = { over: 12, show: 8 }
 
@@ -884,6 +953,8 @@ function CurrentHighlightedText(props: {
   )
 }
 
+const FOLDER = "application/x-directory"
+
 type HighlightSegment = { text: string; type?: "file" | "agent" | "link" }
 
 function copySessionReferences(event: ClipboardEvent & { currentTarget: HTMLDivElement }) {
@@ -934,7 +1005,12 @@ function CompactionDivider(props: { label: string }) {
   )
 }
 
-export function SessionCompactionMessage(props: { message: SessionMessageCompaction; error: string }) {
+export function SessionCompactionMessage(props: {
+  message: SessionMessageCompaction
+  error: string
+  /** A line of the app's own for a compaction it named, such as a picture clean-up. */
+  label?: string
+}) {
   const i18n = useI18n()
   const summary = () => (props.message.status === "failed" ? "" : props.message.summary)
 
@@ -942,6 +1018,9 @@ export function SessionCompactionMessage(props: { message: SessionMessageCompact
     if (props.message.status !== "failed") return ""
 
     if (props.message.error.type === "aborted" || props.message.error.type === "compaction.interrupted") return ""
+
+    // The app named it: its line says all there is to say.
+    if (props.label) return ""
 
     return props.error
   }
@@ -978,7 +1057,7 @@ export function SessionCompactionMessage(props: { message: SessionMessageCompact
     return "ui.messagePart.compaction.failed"
   }
 
-  const label = createMemo(() => [i18n.t(outcome()), usage()].filter(Boolean).join(" · "))
+  const label = createMemo(() => props.label ?? [i18n.t(outcome()), usage()].filter(Boolean).join(" · "))
 
   return (
     <Show
@@ -990,6 +1069,7 @@ export function SessionCompactionMessage(props: { message: SessionMessageCompact
           running={props.message.status === "running"}
           summary={summary()}
           usage={usage()}
+          label={props.label}
         />
       }
     >
@@ -1038,7 +1118,14 @@ export function SessionCompactionMessage(props: { message: SessionMessageCompact
  * An automatic compaction, drawn as one divider that reads Compacting, then Compacted. Its height never changes, and
  * clicking it opens the summary.
  */
-function QuietCompaction(props: { id: string; created: number; running: boolean; summary: string; usage: string }) {
+function QuietCompaction(props: {
+  id: string
+  created: number
+  running: boolean
+  summary: string
+  usage: string
+  label?: string
+}) {
   const i18n = useI18n()
   const [open, setOpen] = createSignal(false)
   // A new one waits out the grace before showing Compacting; one that ends inside it, as a precomputed summary does,
@@ -1069,7 +1156,7 @@ function QuietCompaction(props: { id: string; created: number; running: boolean;
   const expandable = () => !props.running && !!props.summary.trim()
 
   const label = createMemo(() =>
-    splitEnding(i18n.t("ui.messagePart.compaction.running"), i18n.t("ui.messagePart.compaction.done")),
+    splitEnding(i18n.t("ui.messagePart.compaction.running"), props.label ?? i18n.t("ui.messagePart.compaction.done")),
   )
 
   return (
@@ -1275,6 +1362,17 @@ export function AssistantTextContent(props: {
           onClick={() => copy.copy(props.text)}
           aria-label={copy.copied() ? i18n.t("ui.message.copied") : i18n.t("ui.message.copyResponse")}
         />
+        <Show when={data.readAloud}>
+          {(reader) => (
+            <Show
+              when={!reader().playing(props.id) && reader().bar}
+              fallback={<ReadAloudButton host={reader()} id={props.id} text={props.text} />}
+            >
+              {(bar) => <ListenBar mount={bar()} id={props.id} text={props.text} />}
+            </Show>
+          )}
+        </Show>
+        <Dynamic component={data.answerActions} id={props.id} text={props.text} model={props.message.model} />
         <Show when={meta().length > 0}>
           <span data-slot="text-part-meta">
             <MetaItems items={meta()} slot="text-part" />
@@ -1303,30 +1401,15 @@ export function AssistantReasoningContent(props: {
   open?: boolean
   onOpenChange?: (open: boolean) => void
   onContentRendered?: () => void
+  /** Whose thoughts these are, to say when its maker sends only a summary. */
+  model?: ModelRef
 }) {
-  const i18n = useI18n()
   const heading = createMemo(() => (props.streaming ? reasoningHeading(props.content.text) : ""))
 
   const parts = createMemo(() => [{ id: props.id, content: props.content }, ...(props.more ?? [])])
 
-  const duration = createMemo(() => {
-    const times = parts().flatMap((part) => {
-      const time = part.content.time
-
-      return time?.completed === undefined ? [] : [Math.max(0, time.completed - time.created)]
-    })
-
-    if (times.length < parts().length) return undefined
-    const total = Math.round(times.reduce((sum, time) => sum + time, 0) / 1000)
-    const numfmt = new Intl.NumberFormat(i18n.locale())
-
-    if (total < 60) return i18n.t("ui.message.duration.seconds", { count: numfmt.format(total) })
-
-    return i18n.t("ui.message.duration.minutesSeconds", {
-      minutes: numfmt.format(Math.floor(total / 60)),
-      seconds: numfmt.format(total % 60),
-    })
-  })
+  const contents = createMemo(() => parts().map((part) => part.content))
+  const label = createThoughtTitle(contents, () => props.streaming)
 
   return (
     <div
@@ -1346,7 +1429,7 @@ export function AssistantReasoningContent(props: {
         compact
         hasContent
         allowOpenWhilePending
-        hideDetails={parts().every((part) => !part.content.text.trim())}
+        hideDetails={props.streaming && parts().every((part) => !part.content.text.trim())}
         open={props.open}
         defaultOpen={props.defaultOpen}
         onOpenChange={(value) => {
@@ -1357,19 +1440,12 @@ export function AssistantReasoningContent(props: {
           <div data-slot="basic-tool-tool-info-structured">
             <div data-slot="basic-tool-tool-info-main">
               <span data-slot="basic-tool-tool-title">
-                <TextShimmer
-                  text={i18n.t(props.streaming ? "ui.sessionTurn.status.thinking" : "ui.message.thought")}
-                  active={props.streaming}
-                />
+                <TextShimmer text={label.title()} active={props.streaming} />
               </span>
-              <Show
-                when={props.streaming && !open()}
-                fallback={
-                  <Show when={!props.streaming && duration()}>
-                    {(value) => <span data-slot="basic-tool-tool-subtitle">{value()}</span>}
-                  </Show>
-                }
-              >
+              <Show when={label.elapsed()}>
+                {(value) => <span data-slot="basic-tool-tool-subtitle">{value()}</span>}
+              </Show>
+              <Show when={props.streaming && !open()}>
                 <span data-slot="basic-tool-tool-subtitle">
                   <TextReveal text={heading()} />
                 </span>
@@ -1394,6 +1470,7 @@ export function AssistantReasoningContent(props: {
             </Index>
           </div>
         </Show>
+        <ThoughtFooter thoughts={contents()} streaming={props.streaming} model={props.model} />
       </BasicTool>
     </div>
   )

@@ -1,5 +1,5 @@
 import { createMemo } from "solid-js"
-import { openUrl } from "@opencode/util/open"
+import { openUrl } from "@openrho/util/open"
 import { DialogSelect } from "../ui/dialog-select"
 import { useDialog } from "../ui/dialog"
 import { useData } from "../context/data"

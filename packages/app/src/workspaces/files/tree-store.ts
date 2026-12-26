@@ -10,6 +10,7 @@ import {
   isDirectoryLoading,
   selectDirectoryChildren,
   selectDirectoryError,
+  selectShownDirectories,
   selectTreeNode,
   transitionFileTree,
   type FileTreeEffect,
@@ -89,6 +90,10 @@ export function createFileTreeStore(options: TreeStoreOptions) {
     return new Promise<void>((resolve) => waiters.set(dir, [...(waiters.get(dir) ?? []), resolve]))
   }
 
+  /** Lists every open directory again; its rows stay until the new listing is there. */
+  const refreshShown = () =>
+    Promise.all(selectShownDirectories(unwrap(tree.current)).map((dir) => listDir(dir, { force: true }))).then(() => {})
+
   // `list: false` marks a directory expanded without fetching its children, for
   // trees whose nodes are synthesized from a filter; listing directories that
   // only exist on a diff's base branch fails and surfaces error toasts.
@@ -130,6 +135,7 @@ export function createFileTreeStore(options: TreeStoreOptions) {
 
   return {
     listDir,
+    refreshShown,
     expandDir,
     collapseDir,
     dirState,

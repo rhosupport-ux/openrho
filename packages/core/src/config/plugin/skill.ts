@@ -1,12 +1,12 @@
 export * as ConfigSkillPlugin from "./skill.js"
 
-import { define } from "@opencode/plugin/effect/plugin"
-import type { Entry } from "@opencode/schema/config"
-import { FSUtil } from "@opencode/util/fs-util"
-import { Global } from "@opencode/util/global"
+import { define } from "@openrho/plugin/effect/plugin"
+import type { Entry } from "@openrho/schema/config"
+import { FSUtil } from "@openrho/util/fs-util"
+import { Global } from "@openrho/util/global"
 import path from "path"
 import { isDeepStrictEqual } from "node:util"
-import { Effect, FiberMap, PubSub, Semaphore, Stream } from "effect"
+import { Clock, Duration, Effect, FiberMap, Option, PubSub, Semaphore, Stream } from "effect"
 import { Config } from "../../config.js"
 import { Watcher } from "../../filesystem/watcher.js"
 import { Location } from "../../location.js"
@@ -18,25 +18,48 @@ import { SkillScan } from "./skill-scan.js"
 
 type Source = Skill.DirectorySource | Skill.UrlSource
 
+/** A burst of changes ends after this much quiet, and is loaded anyway once it has gone on for `BURST_LIMIT`. */
+const QUIET = Duration.seconds(1)
+const BURST_LIMIT = Duration.seconds(10)
+
 /**
- * Watches skill sources and coalesces bursts of file events into one serialized rescan.
+ * Watches skill sources and gathers bursts of file changes into one serialized rescan.
  * The skill plugin and the `.claude`/`.agents` compatibility plugin each own one pipeline.
+ *
+ * A watch lives on through rescans. Starting it again for every changed file kept both this service and the window
+ * busy for as long as a sync rewrote someone's skills.
  */
 const sourceWatches = Effect.fnUntraced(function* () {
   const watcher = yield* Watcher.Service
+  const fs = yield* FSUtil.Service
   const watches = yield* FiberMap.make<string>()
   const changes = yield* PubSub.sliding<string>(1)
   const lock = Semaphore.makeUnsafe(1)
+  const wanted = new Set<string>()
   const key = (type: "file" | "directory", target: string) => `${type}:${path.resolve(target)}`
+  // Which folder on the disk each watch started on. A folder that was replaced takes its watch with it.
+  const folders = new Map<string, string>()
+
+  const folder = (target: string, type: "file" | "directory") =>
+    fs.stat(type === "directory" ? target : path.dirname(target)).pipe(
+      Effect.map((info) => `${Option.getOrUndefined(info.ino)}:${Option.getOrUndefined(info.birthtime)?.getTime()}`),
+      Effect.orElseSucceed(() => ""),
+    )
 
   const watch = Effect.fn("ConfigSkillPlugin.watch")(function* (target: string, type: "file" | "directory") {
     const resolved = path.resolve(target)
+    const id = key(type, resolved)
+    const now = yield* folder(resolved, type)
+    wanted.add(id)
+    if (folders.get(id) !== now) yield* FiberMap.remove(watches, id)
+    if (yield* FiberMap.has(watches, id)) return
+    folders.set(id, now)
     const updates = yield* watcher.subscribe(
       type === "directory" ? { path: resolved, type, ignore: SkillScan.ignore } : { path: resolved, type },
     )
     yield* FiberMap.run(
       watches,
-      key(type, resolved),
+      id,
       updates.pipe(Stream.runForEach((update) => PubSub.publish(changes, update.path).pipe(Effect.asVoid))),
       { onlyIfMissing: true, startImmediately: true },
     )
@@ -46,30 +69,46 @@ const sourceWatches = Effect.fnUntraced(function* () {
     watch,
     /** Drops a watch for a target that disappeared, so its re-creation is watched again. */
     forget: (type: "file" | "directory", target: string) => FiberMap.remove(watches, key(type, target)),
-    clear: FiberMap.clear(watches),
+    /** Runs one rescan, then drops the watches it did not ask for again. */
+    renew: <A, E, R>(rescan: Effect.Effect<A, E, R>) =>
+      Effect.sync(() => wanted.clear()).pipe(
+        Effect.andThen(rescan),
+        Effect.tap(() =>
+          Effect.forEach(
+            [...folders.keys()].filter((id) => !wanted.has(id)),
+            (id) => Effect.sync(() => folders.delete(id)).pipe(Effect.andThen(FiberMap.remove(watches, id))),
+            { discard: true },
+          ),
+        ),
+      ),
     /** Feeds one change into the rescan pipeline. */
     publish: (file: string) => PubSub.publish(changes, file).pipe(Effect.asVoid),
     /** Serializes rescans so two config updates cannot interleave their watch sets. */
     serialized: <A, E, R>(effect: Effect.Effect<A, E, R>) => lock.withPermit(effect),
     /**
-     * Runs `rescan` once per burst. Subscribing before debouncing keeps updates that arrive
-     * while the debounce starts its pull.
+     * Runs `rescan` once per burst. A change that arrives during a rescan waits in the subscription, so it starts the
+     * next burst.
      */
     rescan: <R>(rescan: (file: string) => Effect.Effect<void, never, R>) =>
       PubSub.subscribe(changes).pipe(
         Effect.flatMap((updates) =>
-          Stream.fromSubscription(updates).pipe(
-            Stream.debounce("100 millis"),
-            Stream.runForEach(rescan),
-            Effect.forkScoped({ startImmediately: true }),
-          ),
+          Effect.gen(function* () {
+            let file = yield* PubSub.take(updates)
+            const started = yield* Clock.currentTimeMillis
+            while ((yield* Clock.currentTimeMillis) - started < Duration.toMillis(BURST_LIMIT)) {
+              const next = yield* PubSub.take(updates).pipe(Effect.timeoutOption(QUIET))
+              if (Option.isNone(next)) break
+              file = next.value
+            }
+            yield* rescan(file)
+          }).pipe(Effect.forever, Effect.forkScoped({ startImmediately: true })),
         ),
       ),
   }
 })
 
 export const Plugin = define({
-  id: "opencode.config.skill",
+  id: "openrho.config.skill",
   effect: Effect.fn(function* (ctx) {
     const config = yield* Config.Service
     const discovery = yield* SkillDiscovery.Service
@@ -193,14 +232,20 @@ export const Plugin = define({
           if (loaded.complete && isDeepStrictEqual(loaded.sources, next)) return false
           loaded.sources = next
         }
-        yield* sources.clear
         loaded.complete = true
         const skills = new Map<Skill.ID, Skill.Info>()
         const current = loaded.sources
-        for (const source of current) {
-          for (const skill of yield* load(source)) skills.set(skill.id, skill)
-        }
-        loaded.skills = Array.from(skills.values())
+        yield* sources.renew(
+          Effect.gen(function* () {
+            for (const source of current) {
+              for (const skill of yield* load(source)) skills.set(skill.id, skill)
+            }
+          }),
+        )
+        const next = Array.from(skills.values())
+        // Files written again with what they held already change nothing for anybody.
+        if (file && isDeepStrictEqual(loaded.skills, next)) return false
+        loaded.skills = next
         if (file) {
           yield* Effect.logInfo("skills rescanned", {
             file,
@@ -214,7 +259,9 @@ export const Plugin = define({
     )
 
     // Editor saves arrive as bursts of watcher events; settle before rescanning once.
-    yield* sources.rescan((file) => refresh(file).pipe(Effect.andThen(ctx.skill.reload())))
+    yield* sources.rescan((file) =>
+      refresh(file).pipe(Effect.flatMap((changed) => (changed ? ctx.skill.reload() : Effect.void))),
+    )
     // Subscribe before the first config read so an update in between still triggers a rescan.
     yield* ctx.event.subscribe({ types: ["config.updated"] }).pipe(
       Stream.runForEach(() =>
@@ -231,7 +278,7 @@ export const Plugin = define({
 
 /** Loads `.claude` and `.agents` skills through the same pipeline, filtered to the compatibility roots. */
 export const CompatibilityPlugin = define({
-  id: "opencode.config.compatibility",
+  id: "openrho.config.compatibility",
   effect: Effect.fn(function* (ctx) {
     const config = yield* Config.Service
     const fs = yield* FSUtil.Service
@@ -242,27 +289,35 @@ export const CompatibilityPlugin = define({
 
     const refresh = Effect.fn("ConfigCompatibilityPlugin.refresh")(
       function* () {
-        yield* sources.clear
         const roots = yield* compatibility()
         const directories = [...roots.claude, ...roots.agents].map((root) => path.join(root, "skills"))
         const loaded = new Map<Skill.ID, Skill.Info>()
-        for (const directory of directories) {
-          const resolved = yield* fs.realPath(directory).pipe(Effect.orElseSucceed(() => undefined))
-          if (!resolved) continue
-          yield* sources.watch(resolved, "directory")
-          for (const filepath of yield* SkillScan.scan(resolved)) {
-            const content = yield* fs.readFileStringSafe(filepath).pipe(Effect.orElseSucceed(() => undefined))
-            if (!content) continue
-            const parsed = SkillFile.parse(resolved, filepath, content)
-            if (parsed._tag === "Parsed") loaded.set(parsed.skill.id, parsed.skill)
-          }
-        }
-        skills.splice(0, skills.length, ...loaded.values())
+        yield* sources.renew(
+          Effect.gen(function* () {
+            for (const directory of directories) {
+              const resolved = yield* fs.realPath(directory).pipe(Effect.orElseSucceed(() => undefined))
+              if (!resolved) continue
+              yield* sources.watch(resolved, "directory")
+              for (const filepath of yield* SkillScan.scan(resolved)) {
+                const content = yield* fs.readFileStringSafe(filepath).pipe(Effect.orElseSucceed(() => undefined))
+                if (!content) continue
+                const parsed = SkillFile.parse(resolved, filepath, content)
+                if (parsed._tag === "Parsed") loaded.set(parsed.skill.id, parsed.skill)
+              }
+            }
+          }),
+        )
+        const next = [...loaded.values()]
+        if (isDeepStrictEqual(skills, next)) return false
+        skills.splice(0, skills.length, ...next)
+        return true
       },
       (effect) => sources.serialized(effect),
     )
 
-    yield* sources.rescan(() => refresh().pipe(Effect.andThen(ctx.skill.reload())))
+    yield* sources.rescan(() =>
+      refresh().pipe(Effect.flatMap((changed) => (changed ? ctx.skill.reload() : Effect.void))),
+    )
     yield* config.changes().pipe(
       Stream.filterEffect((update) =>
         Effect.map(compatibility(), (roots) => isCompatibilitySource(roots, update.path)),

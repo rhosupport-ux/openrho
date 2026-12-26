@@ -64,6 +64,28 @@ export function createComposerEditorActions(input: ComposerStateStoreInput) {
         })),
       )
     },
+    /** Replaces plain text between two offsets. The caret stays on the words it was on, or follows the new text. */
+    replaceText(start: number, end: number, content: string) {
+      const prompt = store().prompt
+      const cursor = store().cursor ?? promptLength(prompt)
+
+      const old = prompt
+        .map((part) => (isAttachment(part) ? "" : part.content))
+        .join("")
+        .slice(start, end)
+
+      const without = old ? removeTextBefore(prompt, end, old) : prompt
+
+      if (!without) return
+
+      batch(() =>
+        setStore()({
+          prompt: insertText(without, start, content),
+          cursor:
+            cursor >= end ? cursor + content.length - old.length : cursor > start ? start + content.length : cursor,
+        }),
+      )
+    },
     // Removes `content` from just before the cursor, when it is there, leaving every other part as it was.
     removeTextBefore(content: string) {
       const cursor = store().cursor ?? promptLength(store().prompt)

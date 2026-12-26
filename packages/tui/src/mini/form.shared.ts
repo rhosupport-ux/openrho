@@ -1,11 +1,11 @@
-import type { FormAnswer, FormField, FormInfo, FormValue } from "@opencode/client/promise"
+import type { FormAnswer, FormField, FormInfo, FormValue } from "@openrho/client/promise"
 import {
   formCustom,
   formDisplayValue,
   formInitialValues,
   formLabel,
   formRows,
-  formSelected,
+  FORM_NOTHING,
   formSetMultiselectCustom,
   formTextual,
   formToggleMultiselect,
@@ -35,7 +35,7 @@ export function createFormBodyState(form: FormInfo): FormBodyState {
     field: 0,
     answers: initial.answers,
     custom: initial.custom,
-    selected: formSelected(form.fields[0], initial.answers[form.fields[0]?.key ?? ""]),
+    selected: FORM_NOTHING,
     editing: formTextual(form.fields[0]),
     externalReady: {},
     submitting: false,
@@ -84,13 +84,6 @@ export function formSingle(form: FormInfo) {
 export function formPlaceholder(field: FormField | undefined) {
   if (field?.type === "string") return field.placeholder ?? "Type your answer"
   return "Enter a number"
-}
-
-export function formMove(state: FormBodyState, form: FormInfo, direction: -1 | 1): FormBodyState {
-  const field = formCurrent(form, state)
-  const total = formRows(field).length + (formCustom(field) ? 1 : 0)
-  if (total === 0) return state
-  return { ...state, selected: (state.selected + direction + total) % total, error: "" }
 }
 
 export function formSetSelected(state: FormBodyState, selected: number): FormBodyState {
@@ -158,7 +151,7 @@ export function formSetField(state: FormBodyState, form: FormInfo, index: number
   return {
     ...state,
     field: bounded,
-    selected: formSelected(field, field ? state.answers[field.key] : undefined),
+    selected: FORM_NOTHING,
     editing: formTextual(field),
     error: "",
   }

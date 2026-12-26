@@ -1,0 +1,80 @@
+.openrho-error {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--rb-space-3);
+  color: var(--rb-ink);
+  background: var(--rb-card);
+}
+.openrho-error-copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rb-space-1);
+  min-width: 0;
+}
+.openrho-error-copy strong {
+  font-weight: var(--rb-weight-strong);
+}
+.openrho-error-copy strong::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-inline-end: var(--rb-space-2);
+  border-radius: 50%;
+  background: var(--rb-red);
+  vertical-align: 1px;
+}
+.openrho-error[data-tone="warning"] .openrho-error-copy strong::before {
+  background: var(--rb-amber);
+}
+.openrho-error-copy p {
+  margin: 0;
+  color: var(--rb-muted);
+  overflow-wrap: anywhere;
+}
+.openrho-error-copy .openrho-error-quote {
+  color: var(--rb-ink);
+}
+.openrho-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--rb-space-2);
+}
+.openrho-error-details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--rb-space-2);
+  min-width: 0;
+  color: var(--rb-muted);
+  font-size: var(--rb-size-xs);
+  line-height: var(--rb-leading);
+}
+.openrho-error-details small {
+  overflow-wrap: anywhere;
+}
+.openrho-error-details [role="status"] {
+  color: var(--rb-accent);
+}
+
+.openrho-error-sheet {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--rb-space-4);
+  min-height: 100vh;
+  padding: var(--rb-space-4);
+  color: var(--rb-ink);
+  background: var(--rb-ground);
+  font-family: var(--rb-font);
+}
+.openrho-error-sheet > div {
+  min-width: 0;
+}
+.openrho-error-sheet .openrho-error {
+  height: 100%;
+}
+.openrho-error-sheet[data-component="openrho-retry-fixture"] {
+  grid-template-columns: minmax(0, 1fr);
+}

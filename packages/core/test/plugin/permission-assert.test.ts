@@ -1,11 +1,11 @@
 import { expect } from "bun:test"
-import { Permission } from "@opencode/core/permission"
-import { Plugin } from "@opencode/core/plugin"
-import { PluginHost } from "@opencode/core/plugin/host"
-import { PluginPromise } from "@opencode/core/plugin/promise"
-import { Tool } from "@opencode/core/tool"
-import type { PermissionDomain } from "@opencode/plugin/promise/permission"
-import { Session } from "@opencode/schema/session"
+import { Permission } from "@openrho/core/permission"
+import { Plugin } from "@openrho/core/plugin"
+import { PluginHost } from "@openrho/core/plugin/host"
+import { PluginPromise } from "@openrho/core/plugin/promise"
+import { Tool } from "@openrho/core/tool"
+import type { PermissionDomain } from "@openrho/plugin/promise/permission"
+import { Session } from "@openrho/schema/session"
 import { Cause, Effect, Exit, Layer, Option } from "effect"
 import { testEffect } from "../lib/effect"
 import { makePluginTestLayer } from "./fixture"
@@ -26,6 +26,8 @@ const permission = Layer.succeed(
       if (input.action === "declined") return Effect.die(new Permission.DeclinedError())
       return Effect.void
     },
+    hold: () => Effect.void,
+    free: () => Effect.succeed(true),
     assertNotDenied: () => Effect.void,
     allows: () => Effect.succeed(false),
     reply: () => Effect.void,

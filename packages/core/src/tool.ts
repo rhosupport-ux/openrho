@@ -10,7 +10,7 @@ export {
   isIdempotent,
   RegistrationError,
   TextContent,
-} from "@opencode/schema/tool"
+} from "@openrho/schema/tool"
 export type {
   Calls,
   Context,
@@ -23,15 +23,15 @@ export type {
   Namespace,
   Options,
   Result,
-} from "@opencode/schema/tool"
+} from "@openrho/schema/tool"
 
-import { ToolDefinition, type ToolCall } from "@opencode/ai/effect"
-import { CodeMode } from "@opencode/codemode"
-import { RegistrationError, Tool } from "@opencode/schema/tool"
-import { Identifier } from "@opencode/schema/identifier"
-import { isRecord } from "@opencode/util/record"
+import { ToolDefinition, type ToolCall } from "@openrho/ai/effect"
+import { CodeMode } from "@openrho/codemode"
+import { RegistrationError, Tool } from "@openrho/schema/tool"
+import { Identifier } from "@openrho/schema/identifier"
+import { isRecord } from "@openrho/util/record"
 import { Context, Effect, Exit, Layer, Option, Ref, Result, Schema, SchemaIssue, Stream, Types } from "effect"
-import { makeLocationNode } from "@opencode/util/effect/app-node"
+import { makeLocationNode } from "@openrho/util/effect/app-node"
 import type { Agent } from "./agent.js"
 import { App } from "./app.js"
 import { Bus } from "./bus.js"
@@ -102,7 +102,7 @@ export interface SnapshotOptions {
   readonly mode?: CodeModeTool.Mode
   /** The session's Location and file services, which full Code Mode's `path` and `Bun` globals act through. */
   readonly services?: Context.Context<CodeModeTool.Services>
-  /** What `opencode://` fetch sends requests through; see the `opencode_api` flag. */
+  /** What `openrho://` fetch sends requests through; see the `openrho_api` flag. */
   readonly api?: Context.Context<CodeModeTool.Api>
   /** What runs Code Mode's agent() and llm() with `mode.agents`. */
   readonly agents?: CodeModeAgents.Interface
@@ -186,7 +186,7 @@ export interface Snapshot {
   }) => Effect.Effect<Option.Option<Effect.Effect<NormalizedResult, Tool.Error>>>
 }
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/Tool") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/Tool") {}
 
 const layer = Layer.effect(
   Service,

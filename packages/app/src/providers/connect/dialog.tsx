@@ -1,21 +1,23 @@
-import { Button } from "@opencode/ui/button"
-import { Badge } from "@opencode/ui/badge"
-import { useDialog } from "@opencode/ui/context/dialog"
-import { Icon } from "@opencode/ui/icon"
-import { RadioGroup, RadioItem } from "@opencode/ui/radio"
-import { Checkbox } from "@opencode/ui/checkbox"
-import { Loader } from "@opencode/ui/loader"
-import { Field } from "@opencode/ui/field"
-import { DialogBody, DialogHeader, DialogTitle, DialogTitleGroup, Dialog } from "@opencode/ui/dialog"
-import { RedirectPasteForm } from "@opencode/ui/redirect-paste"
-import { TextInput } from "@opencode/ui/text-input"
+import { Button } from "@openrho/ui/button"
+import { Badge } from "@openrho/ui/badge"
+import { useDialog } from "@openrho/ui/context/dialog"
+import { Icon } from "@openrho/ui/icon"
+import { RadioGroup, RadioItem } from "@openrho/ui/radio"
+import { Checkbox } from "@openrho/ui/checkbox"
+import { Loader } from "@openrho/ui/loader"
+import { Field } from "@openrho/ui/field"
+import { DialogBody, DialogHeader, DialogTitle, DialogTitleGroup, Dialog } from "@openrho/ui/dialog"
+import { RedirectPasteForm } from "@openrho/ui/redirect-paste"
+import { TextInput } from "@openrho/ui/text-input"
 import { type Component, createMemo, createUniqueId, For, type JSX, Match, onMount, Show, Switch } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useParams } from "@solidjs/router"
+import { goesTo } from "@/openrho/goes-to"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useServerSDK } from "@/runtime/server/client"
 import { useIntegrations } from "@/providers/catalog/integrations"
+import { locked } from "@/providers/catalog/locked"
 import { popularProviders } from "@/providers/catalog/order"
 import { ProviderModelIcon } from "@/providers/models/provider-group"
 import type { ModelSelection } from "@/providers/models/selection"
@@ -23,10 +25,10 @@ import { decode64 } from "@/runtime/persistence/base64"
 import { Persist, persisted } from "@/runtime/persistence/storage"
 import { Persistence } from "@/runtime/persistence/schema"
 import { Schema } from "effect"
-import type { FormField, IntegrationInfo } from "@opencode/client/promise"
+import type { FormField, IntegrationInfo } from "@openrho/client/promise"
 import { createProviderDialogController } from "./controller"
 import type { ProviderDialogBody } from "./dialog-machine"
-import { connectMethods, selectProviderConnectView, type ProviderConnectMethod } from "./machine"
+import { connectMethods, opensPage, selectProviderConnectView, type ProviderConnectMethod } from "./machine"
 import type { ProviderFormInput, ProviderFormView } from "./form-machine"
 import { StepActions, WaitingButton } from "./step-actions"
 import { DialogChatGPTPlanWelcome } from "./chatgpt-welcome"
@@ -34,10 +36,11 @@ import { authServerName } from "./remote"
 import { ConnectedModelPicker } from "./connected-models"
 import { providerAccounts } from "@/settings/providers/accounts"
 import { AccountNameInput } from "@/settings/providers/account-name"
-import { IconButton } from "@opencode/ui/icon-button"
-import { Menu } from "@opencode/ui/menu"
-import { writeClipboard } from "@opencode/session-ui/copy"
+import { IconButton } from "@openrho/ui/icon-button"
+import { Menu } from "@openrho/ui/menu"
+import { writeClipboard } from "@openrho/session-ui/copy"
 import { showToast } from "@/shell/notifications/toast"
+import { SignInMark } from "@/openrho/first-minute/slides/sign-in-mark"
 import "@/shell/search-list.css"
 
 export function useProviderConnectController() {
@@ -65,6 +68,8 @@ export const DialogConnectProvider: Component<{
   standalone?: boolean
   /** Opens the selected provider at its accounts when it has any, as picking it from the provider list does. */
   accounts?: boolean
+  /** Starts the selected provider's first sign-in by itself, without asking how to connect. */
+  signIn?: boolean
   selection?: ModelSelection
   onDone?: () => void
   onConnected?: (provider: string) => void
@@ -86,6 +91,7 @@ export const DialogConnectProvider: Component<{
     directory: props.defaultLocation ? undefined : (props.directory ?? decode64(params.dir)),
     standalone: !!props.standalone,
     accounts: !!props.accounts,
+    signIn: !!props.signIn,
     selected: external.selected,
     onSelect: external.select,
     selection: props.selection,
@@ -256,7 +262,6 @@ export const DialogConnectProvider: Component<{
 
 const CLAUDE_CODE_SETUP_URL = "https://code.claude.com/docs/en/setup"
 
-
 const STEP_CLASS =
   "flex flex-col items-start gap-5 px-2 text-[13px] font-[440] leading-5 tracking-[-0.04px] text-v2-text-text-muted"
 
@@ -269,6 +274,12 @@ const METHOD_ICON = {
   command: "terminal",
   external: "server",
 } as const satisfies Record<ProviderConnectMethod["type"], string>
+
+const MARKS = ["apple", "google", "github"] as const
+
+/** Our own sign-in shows the maker's mark on each way in, as its first start does. */
+const rhobearMark = (provider: string | undefined, method: ProviderConnectMethod) =>
+  provider === "rhobear" && "id" in method ? MARKS.find((mark) => mark === method.id) : undefined
 
 const rank = (id: string) => (popularProviders.includes(id) ? popularProviders.indexOf(id) : popularProviders.length)
 
@@ -290,6 +301,8 @@ function ProviderPicker(props: { directory?: string; onSelect: (provider: string
     return integrations
       .list()
       .filter((row) => row.metadata?.source !== "mcp")
+      // What cannot be connected yet is not offered.
+      .filter((row) => !locked(row))
       .filter((row) => !query || `${row.id} ${row.name}`.toLowerCase().includes(query))
   })
 
@@ -321,7 +334,8 @@ function ProviderPicker(props: { directory?: string; onSelect: (provider: string
   ]
 
   // An integration that only reads environment variables has nothing to connect from here.
-  const disabled = (row: IntegrationInfo) => connectMethods(row).length === 0 && providerAccounts(row).length === 0
+  const disabled = (row: IntegrationInfo) =>
+    connectMethods(row).length === 0 && providerAccounts(row).length === 0
 
   const rows = createMemo(() => [...connected(), ...popular(), ...services()].filter((row) => !disabled(row)))
 
@@ -810,12 +824,26 @@ function ProviderSteps(props: { provider: string; controller: ProviderDialogCont
             <button
               type="button"
               data-action="provider-connect-method"
-              class="group flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] leading-5 tracking-[-0.04px] hover:bg-v2-overlay-simple-overlay-hover focus-visible:-outline-offset-2"
+              class="group flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] leading-5 tracking-[-0.04px] hover:bg-v2-overlay-simple-overlay-hover focus-visible:-outline-offset-2"
               onClick={() => props.controller.input({ type: "method.selected", index: index() })}
             >
-              <Icon name={METHOD_ICON[item.type]} class="shrink-0 text-v2-icon-icon-muted" />
+              <Show
+                when={rhobearMark(props.controller.view().provider, item)}
+                fallback={<Icon name={METHOD_ICON[item.type]} class="shrink-0 text-v2-icon-icon-muted" />}
+              >
+                {(mark) => (
+                  <span class="flex size-4 shrink-0 items-center justify-center text-v2-text-text-base [&>svg]:size-4">
+                    <SignInMark of={mark()} />
+                  </span>
+                )}
+              </Show>
               <span class="min-w-0 flex-1 truncate font-[530] text-v2-text-text-base">
                 {methodLabel(language, item)}
+                <Show when={props.controller.view().provider === "xai" && item.type === "oauth"}>
+                  <span class="block whitespace-normal font-[440] text-v2-text-text-muted">
+                    {language.t("provider.connect.xai.plan")}
+                  </span>
+                </Show>
               </span>
               <Icon
                 name="chevron-right"
@@ -869,9 +897,7 @@ function ProviderSteps(props: { provider: string; controller: ProviderDialogCont
   function ErrorRow() {
     return (
       <div class={STEP_CLASS}>
-        <ErrorLine>
-          {language.t("provider.connect.status.failed", { error: connect().error ?? "" })}
-        </ErrorLine>
+        <ErrorLine>{language.t("provider.connect.status.failed", { error: connect().error ?? "" })}</ErrorLine>
         <StepActions>
           <Button variant="submit" onClick={() => props.controller.input({ type: "retry" })}>
             {language.t("common.retry")}
@@ -918,6 +944,7 @@ function ProviderSteps(props: { provider: string; controller: ProviderDialogCont
             class="!w-full"
             appearance="large"
             name={input.name}
+            type={input.name === "apiKey" ? "password" : "text"}
             data-input={input.name === "apiKey" ? "provider-api-key" : undefined}
             placeholder={input.placeholder}
             readOnly={connect().submitting}
@@ -997,14 +1024,46 @@ function ProviderSteps(props: { provider: string; controller: ProviderDialogCont
     )
   }
 
+  function EmailedView(input: { email: string }) {
+    return (
+      <div class={STEP_CLASS}>
+        <div class="flex flex-col gap-2" role="status">
+          <h3 class="text-[15px] font-[530] leading-5 text-v2-text-text-base">
+            {language.t("provider.connect.email.title")}
+          </h3>
+          <p class="[overflow-wrap:anywhere]">
+            {language.t("provider.connect.email.description", { email: input.email })}
+          </p>
+        </div>
+        <StepActions>
+          <Button variant="ghost" onClick={() => props.controller.input({ type: "email.resend" })}>
+            {language.t("provider.connect.email.again")}
+          </Button>
+          <WaitingButton>{language.t("provider.connect.email.waiting")}</WaitingButton>
+        </StepActions>
+      </div>
+    )
+  }
+
   function OAuthAutoView() {
     const pasteOpen = () => connect().paste?.open ?? onRemote
+
+    const page = () => {
+      const authorization = connect().authorization
+
+      return !authorization || opensPage(authorization.url)
+    }
+
     // Stays up while the URL is being sent; once the server takes it, the sign-in is back to waiting.
     const pasteSendable = () => !connect().paste?.locked || connect().paste?.submitting
 
     return (
       <div class={STEP_CLASS}>
-        <p>{language.t("provider.connect.oauth.auto.description", { provider: name() })}</p>
+        <p>
+          {page()
+            ? language.t("provider.connect.oauth.auto.description", { provider: name() })
+            : connect().authorization?.instructions}
+        </p>
         <Show when={code()}>
           {(value) => (
             <label class="flex w-full flex-col gap-2 font-[530] leading-4 text-v2-text-text-base">
@@ -1060,9 +1119,11 @@ function ProviderSteps(props: { provider: string; controller: ProviderDialogCont
           )}
         </Show>
         <StepActions>
-          <Button variant="ghost" onClick={() => props.controller.input({ type: "browser.open" })}>
-            {language.t("provider.connect.oauth.openBrowser")}
-          </Button>
+          <Show when={page()}>
+            <Button variant="ghost" onClick={() => props.controller.input({ type: "browser.open" })}>
+              {language.t("provider.connect.oauth.openBrowser")}
+            </Button>
+          </Show>
           <Show
             when={pasteOpen() && connect().paste?.value.trim() && pasteSendable()}
             fallback={<WaitingButton>{language.t("provider.connect.status.waiting")}</WaitingButton>}
@@ -1232,10 +1293,24 @@ function ProviderSteps(props: { provider: string; controller: ProviderDialogCont
     )
   }
 
+  function ClaudeAgentLocked() {
+    return (
+      <div data-component="claude-agent-setup" class={STEP_CLASS}>
+        <StepActions>
+          <Button variant="submit" onClick={() => props.controller.select("anthropic")}>
+            {language.t("provider.connect.claudeAgent.locked.key")}
+          </Button>
+        </StepActions>
+      </div>
+    )
+  }
+
   function ClaudeAgentSetup(input: { body: Extract<ProviderDialogBody, { kind: "claude" }> }) {
     const problem = () =>
       props.controller.claudeProblem()?.message ??
       (input.body.timedOut ? language.t("provider.connect.claudeAgent.timeout") : undefined)
+
+    const setup = () => props.controller.claudeProblem()?.url ?? CLAUDE_CODE_SETUP_URL
 
     return (
       <div data-component="claude-agent-setup" class={STEP_CLASS}>
@@ -1253,11 +1328,8 @@ function ProviderSteps(props: { provider: string; controller: ProviderDialogCont
           classList={{ "[&_input]:font-mono": true }}
         />
         <StepActions>
-          <Button
-            variant="ghost"
-            onClick={() => platform.openExternal(props.controller.claudeProblem()?.url ?? CLAUDE_CODE_SETUP_URL)}
-          >
-            {language.t("provider.connect.claudeAgent.install")}
+          <Button variant="ghost" onClick={() => platform.openExternal(setup())}>
+            {goesTo(language.t("provider.connect.claudeAgent.install"), setup())}
           </Button>
           <Show
             when={!input.body.checking}
@@ -1299,11 +1371,21 @@ function ProviderSteps(props: { provider: string; controller: ProviderDialogCont
         classList={{ "pb-2": view().frame === "provider" && !kind("methods") }}
       >
         <Switch>
-          <Match when={narrow("claude")}>{(current) => <ClaudeAgentSetup body={current()} />}</Match>
+          <Match when={narrow("claude")}>
+            {(current) => (
+              <Show when={!props.controller.locked()} fallback={<ClaudeAgentLocked />}>
+                <ClaudeAgentSetup body={current()} />
+              </Show>
+            )}
+          </Match>
           <Match when={narrow("accounts")}>{(current) => <AccountsView body={current()} />}</Match>
           <Match when={kind("busy")}>
             <div class="px-2">
-              <StatusRow>{language.t("provider.connect.status.inProgress")}</StatusRow>
+              <StatusRow>
+                <Show when={connect().emailed} fallback={language.t("provider.connect.status.inProgress")}>
+                  {(email) => language.t("provider.connect.email.sending", { email: email() })}
+                </Show>
+              </StatusRow>
             </div>
           </Match>
           <Match when={kind("environment-only")}>
@@ -1330,7 +1412,9 @@ function ProviderSteps(props: { provider: string; controller: ProviderDialogCont
             <OAuthCodeView />
           </Match>
           <Match when={kind("browser")}>
-            <OAuthAutoView />
+            <Show when={connect().emailed} fallback={<OAuthAutoView />}>
+              {(email) => <EmailedView email={email()} />}
+            </Show>
           </Match>
         </Switch>
       </div>

@@ -1,3 +1,4 @@
+import { STEADY_CLOCK } from "../../../steady-clock"
 import electron, { type BrowserWindow, type Rectangle } from "electron"
 import type { ExtensionTabs } from "./tabs"
 
@@ -81,6 +82,7 @@ export function createPopups(input: { partition: string; tabs: ExtensionTabs }) 
 
       const view = new electron.WebContentsView({
         webPreferences: {
+          additionalArguments: STEADY_CLOCK(),
           partition: input.partition,
           sandbox: true,
           contextIsolation: true,

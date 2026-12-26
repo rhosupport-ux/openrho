@@ -19,8 +19,10 @@ describe("new session project selection", () => {
 
     const controls: PromptProjectControls = {
       available: [generic, current],
-      directory: "/repo/.opencode/worktree/feature",
+      directory: "/repo/.openrho/worktree/feature",
       projectID: "current",
+      noFolder: false,
+      clear() {},
       select() {},
       add() {},
     }
@@ -38,6 +40,7 @@ describe("new session project selection", () => {
       worktree: "/remote",
       server: { key: "remote", name: "Remote", kind: "remote" as const },
     }
+
     const local = {
       id: "shared",
       worktree: "/local",
@@ -49,6 +52,8 @@ describe("new session project selection", () => {
       directory: "/local/feature",
       projectID: "shared",
       server: "sidecar",
+      noFolder: false,
+      clear() {},
       select() {},
       add() {},
     }
@@ -63,6 +68,7 @@ describe("new session project selection", () => {
   test("lists every server's projects in one list: used first, then the rest, each by recent activity", () => {
     const local = { key: "sidecar", name: "hailmary", kind: "current" as const }
     const apollo = { key: "http://apollo:4096", name: "apollo", kind: "remote" as const }
+
     const entry = (id: string, server: typeof local | typeof apollo, active: number, used: boolean) => ({
       id,
       worktree: `/${id}`,
@@ -76,12 +82,14 @@ describe("new session project selection", () => {
       available: [
         entry("local-unused", local, 9, false),
         entry("local-used", local, 2, true),
-        entry("opencode", local, 1, true),
+        entry("openrho", local, 1, true),
         entry("apollo-unused", apollo, 5, false),
-        entry("opencode", apollo, 3, true),
+        entry("openrho", apollo, 3, true),
       ],
       directory: "/elsewhere",
       server: "sidecar",
+      noFolder: false,
+      clear() {},
       select() {},
       add() {},
     }
@@ -89,12 +97,30 @@ describe("new session project selection", () => {
     createRoot((dispose) => {
       const controller = createPromptProjectController({ controls: () => controls })
       expect(controller.projects().map((project) => `${project.server?.name}:${project.id}`)).toEqual([
-        "apollo:opencode",
+        "apollo:openrho",
         "hailmary:local-used",
-        "hailmary:opencode",
+        "hailmary:openrho",
         "hailmary:local-unused",
         "apollo:apollo-unused",
       ])
+      dispose()
+    })
+  })
+
+  test("a folder picked just now goes by its own name, not by that of the folder used last", () => {
+    const controls: PromptProjectControls = {
+      available: [{ id: "shop", worktree: "C:/Users/Sam/Shop", used: true, time: { active: 1 } }],
+      directory: "C:/Users/Sam/Pictures",
+      noFolder: false,
+      clear() {},
+      select() {},
+      add() {},
+    }
+
+    createRoot((dispose) => {
+      expect(createPromptProjectController({ controls: () => controls }).selected()?.worktree).toBe(
+        "C:/Users/Sam/Pictures",
+      )
       dispose()
     })
   })

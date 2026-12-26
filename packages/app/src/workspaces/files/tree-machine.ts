@@ -280,6 +280,13 @@ export function canRefreshDirectory(state: FileTreeState, dir: string) {
   return isDirectoryLoaded(entry) || isDirectoryLoading(entry)
 }
 
+/** The directories a tree shows open, whose listing a change on disk may have made stale. */
+export function selectShownDirectories(state: FileTreeState) {
+  if (state.status !== "active") return []
+
+  return Object.entries(state.dirs).flatMap(([dir, entry]) => (entry.expanded && isDirectoryLoaded(entry) ? [dir] : []))
+}
+
 /** Whether a listing for the directory is in flight; `listDir` callers wait until it is not. */
 export function isDirectoryBusy(state: FileTreeState, dir: string) {
   return state.status === "active" && isDirectoryLoading(state.dirs[dir])

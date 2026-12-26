@@ -1,10 +1,11 @@
-import { useI18n } from "@opencode/ui/context/i18n"
-import { Icon } from "@opencode/ui/icon"
-import { TextShimmer } from "@opencode/ui/text-shimmer"
+import { Option, Schema } from "effect"
+import { useI18n } from "@openrho/ui/context/i18n"
+import { Icon } from "@openrho/ui/icon"
+import { TextShimmer } from "@openrho/ui/text-shimmer"
 import { createMemo, Show } from "solid-js"
 import { BasicTool } from "../../components/basic-tool"
 import { displayFolder, ExaOutput, toolInput, urls, type ToolProps } from "../../tools/tool-renderer"
-import { repeatCountOf } from "../codemode"
+import { repeatCountOf } from "../../timeline/codemode"
 import { RepeatBadge } from "./codemode-tools"
 
 /**
@@ -107,9 +108,22 @@ export function WebFetchTool(props: ToolProps) {
   )
 }
 
+const decodeSearch = Schema.decodeUnknownOption(Schema.Struct({ name: Schema.optionalKey(Schema.String) }))
+
 // The body lists the result links, so a search that returned none has nothing to open.
 export function WebSearchTool(props: ToolProps) {
   const i18n = useI18n()
+
+  // Who was asked is part of what happened, so the step says it by name once the tool has told us.
+  const title = () => {
+    const name = Option.getOrUndefined(decodeSearch(props.metadata))?.name
+
+    if (!name) return i18n.t("ui.tool.searchWeb")
+
+    const running = props.status === "streaming" || props.status === "running"
+
+    return i18n.t(running ? "ui.tool.searchWeb.by.running" : "ui.tool.searchWeb.by", { provider: name })
+  }
 
   return (
     <BasicTool
@@ -117,7 +131,8 @@ export function WebSearchTool(props: ToolProps) {
       icon="select-element"
       hasContent={urls(props.output).length > 0}
       trigger={{
-        title: i18n.t("ui.tool.searchWeb"),
+        title: title(),
+        args: props.metadata.price === true ? [i18n.t("ui.tool.searchWeb.price")] : undefined,
         subtitle: toolInput(props.input).query ?? "",
         subtitleClass: "exa-tool-query",
         action: <RepeatBadge count={repeatCountOf(props.metadata)} />,

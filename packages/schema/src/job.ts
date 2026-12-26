@@ -28,6 +28,8 @@ const Base = {
   sessionID: SessionID,
   status: Status,
   title: optional(Schema.String),
+  output: optional(Schema.String).annotate({ description: "Final standard output or result, when available." }),
+  error: optional(Schema.String).annotate({ description: "Final failure detail, when available." }),
   time: Time,
 }
 

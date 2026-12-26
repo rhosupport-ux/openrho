@@ -1,6 +1,6 @@
-import type { IntegrationOAuthMethodRegistration } from "@opencode/plugin/effect/integration"
-import type { Context } from "@opencode/plugin/effect/plugin"
-import { define } from "@opencode/plugin/effect/plugin"
+import type { IntegrationOAuthMethodRegistration } from "@openrho/plugin/effect/integration"
+import type { Context } from "@openrho/plugin/effect/plugin"
+import { define } from "@openrho/plugin/effect/plugin"
 import { Deferred, Effect, Equal, Exit, Option, Schema, Semaphore } from "effect"
 import { HttpClientRequest } from "effect/http"
 import type { ServerResponse } from "node:http"
@@ -87,11 +87,12 @@ const decodeCachedModels = Schema.decodeUnknownOption(Schema.Array(RemoteModel))
 const decodeInvalidGrant = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ error: Schema.Literal("invalid_grant") })),
 )
-const decodeExpired = Schema.decodeUnknownOption(Schema.Array(Schema.String))
+const decodeStrings = Schema.decodeUnknownOption(Schema.Array(Schema.String))
 const expiredClients = (storage: Context["storage"]) =>
   storage
     .get(expiredKey)
-    .pipe(Effect.map((value) => Option.getOrElse(decodeExpired(value), (): readonly string[] => [])))
+    .pipe(Effect.map((value) => Option.getOrElse(decodeStrings(value), (): readonly string[] => [])))
+const namedKey = "chatgpt-logins-named"
 const Metadata = Schema.Struct({
   clientID: Schema.String,
   scopes: Schema.optional(Schema.Array(Schema.String)),
@@ -104,7 +105,12 @@ const decodeMetadata = Schema.decodeUnknownOption(
   }),
 )
 
-const signIn = (app: App.Info, active: () => Credential.OAuth | undefined, storage: Context["storage"]) =>
+const signIn = (
+  app: App.Info,
+  active: () => Credential.OAuth | undefined,
+  storage: Context["storage"],
+  ended: Effect.Effect<void>,
+) =>
   ({
     integrationID,
     method: {
@@ -224,14 +230,23 @@ const signIn = (app: App.Info, active: () => Credential.OAuth | undefined, stora
             if (!(error instanceof SignInExpired) || !clientID) return
             const expired = yield* expiredClients(storage)
             if (!expired.includes(clientID)) yield* storage.set(expiredKey, [...expired, clientID])
+            yield* ended
           }),
         ),
       ),
     revoke: (value) => revoke(value, app),
+    // OpenAI issues one client per account and workspace, and asks to keep two apart even when they share an address:
+    // https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions
+    same: (saved, renewed) => {
+      const client = Option.getOrUndefined(decodeMetadata(saved.metadata))?.clientID
+
+      return client !== undefined && client === Option.getOrUndefined(decodeMetadata(renewed.metadata))?.clientID
+    },
+    label: (value) => Option.getOrUndefined(decodeMetadata(value.metadata))?.email,
   }) satisfies IntegrationOAuthMethodRegistration
 
 export const ChatGPTPlugin = define({
-  id: "opencode.provider.chatgpt",
+  id: "openrho.provider.chatgpt",
   effect: Effect.fn(function* (ctx) {
     const credentials = yield* Credential.Service
     const loading = Semaphore.makeUnsafe(1)
@@ -246,10 +261,30 @@ export const ChatGPTPlugin = define({
       return !Equal.equals(previous, source)
     })
 
+    // Marks the logins OpenAI ended, so the app can offer to sign in again; a renewed one is a new row without the mark.
+    const ended = Effect.gen(function* () {
+      const expired = yield* expiredClients(ctx.storage)
+      if (!expired.length) return
+      yield* Effect.forEach(
+        yield* credentials.list(integrationID),
+        (row) => {
+          if (row.value.type !== "oauth" || row.value.methodID !== methodID) return Effect.void
+          const clientID = Option.getOrUndefined(decodeMetadata(row.value.metadata))?.clientID
+          if (!clientID || !expired.includes(clientID)) return Effect.void
+          return ctx.integration.connection.status({
+            integrationID,
+            connection: { type: "credential", id: row.id, label: row.label, method: "oauth" },
+            status: { status: "needs_auth", message: "This ChatGPT sign-in has ended. Sign in again." },
+          })
+        },
+        { discard: true },
+      )
+    })
+
     yield* ctx.integration.transform((editor) => {
       // The first choice: it signs people in as OpenRho, where the Codex methods use the Codex CLI's own client.
       editor.method.update(
-        signIn(ctx.app, () => chatgpt, ctx.storage),
+        signIn(ctx.app, () => chatgpt, ctx.storage, ended),
         { first: true },
       )
     })
@@ -273,6 +308,33 @@ export const ChatGPTPlugin = define({
       },
       { discard: true },
     )
+    // Logins saved before they were called by their address are "OpenAI", "OpenAI 2": nobody can tell those apart.
+    const saved = yield* credentials.list(integrationID)
+    const taken = new Set(saved.map((row) => row.label))
+    // Once, at the first start with addresses: whoever calls one "OpenAI 2" after that means it.
+    const named = Option.isSome(decodeStrings(yield* ctx.storage.get(namedKey)))
+    yield* Effect.forEach(
+      saved,
+      (row) => {
+        const email = Option.getOrUndefined(
+          decodeMetadata(
+            row.value.type === "oauth" && row.value.methodID === methodID ? row.value.metadata : undefined,
+          ),
+        )?.email
+        if (!email || named || !/^(openai|default)( \d+)?$/i.test(row.label)) return Effect.void
+        const label =
+          [email, ...saved.map((_, index) => `${email} ${index + 2}`)].find((name) => !taken.has(name)) ?? email
+        taken.add(label)
+        return credentials.update(row.id, { label })
+      },
+      { discard: true },
+    )
+    if (!named)
+      yield* ctx.storage.set(
+        namedKey,
+        saved.map((row) => row.id),
+      )
+    yield* ended
     yield* load()
     // Temporary: the Sign in with ChatGPT list from models.dev, see openai-subscription-models.ts.
     const plan = yield* OpenAISubscriptionModels.track("openai-chatgpt", ctx.provider.reload())

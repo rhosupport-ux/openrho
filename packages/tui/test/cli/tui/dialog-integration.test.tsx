@@ -1,6 +1,6 @@
 /** @jsxImportSource @opentui/solid */
 import { InputRenderable, TextareaRenderable } from "@opentui/core"
-import type { FormFields, LocationRef } from "@opencode/client"
+import type { FormFields, LocationRef } from "@openrho/client"
 import { testRender } from "@opentui/solid"
 import { expect, test } from "bun:test"
 import { onMount } from "solid-js"
@@ -13,7 +13,7 @@ import { LocationProvider, useLocation } from "../../../src/context/location"
 import { ThemeProvider } from "../../../src/context/theme"
 import { DialogProvider, useDialog } from "../../../src/ui/dialog"
 import { Toast, ToastProvider } from "../../../src/ui/toast"
-import { emptyThemeSource } from "../../fixture/fixture"
+import { cardQuiet, emptyThemeSource, pressTimes } from "../../fixture/fixture"
 import { createApi, createEventStream, createFetch, json } from "../../fixture/tui-client"
 import { TestTuiContexts } from "../../fixture/tui-environment"
 import { createTuiResolvedConfig } from "../../fixture/tui-runtime"
@@ -73,6 +73,129 @@ test("skips hidden authentication fields and sends their defaults", async () => 
     fixture.app.renderer.destroy()
   }
 })
+
+const REGION = {
+  type: "string",
+  key: "region",
+  title: "Which region?",
+  required: true,
+  default: "eu",
+  options: [
+    { value: "us", label: "America" },
+    { value: "eu", label: "Europe" },
+  ],
+} as const satisfies FormFields[number]
+const TICKS = {
+  type: "multiselect",
+  key: "may",
+  title: "What may it do?",
+  default: ["read", "send"],
+  options: [
+    { value: "read", label: "Read mail" },
+    { value: "send", label: "Send mail" },
+  ],
+} as const satisfies FormFields[number]
+const SHARE = { type: "boolean", key: "share", title: "Share with the team?", required: true, default: true } as const
+
+test("a preset choice is marked and never sent by Enter alone", async () => {
+  const fixture = await renderIntegration(undefined, [REGION])
+
+  try {
+    fixture.app.mockInput.pressEnter()
+    const frame = await fixture.app.waitForFrame((frame) => frame.includes("Which region?"))
+    expect(frame).toContain("Europe (suggested)")
+    expect(frame).toContain("Nothing chosen yet")
+    await cardQuiet()
+    // Neither Enter nor typed words nor an arrow choose anything.
+    fixture.app.mockInput.pressEnter()
+    fixture.app.mockInput.pressArrow("down")
+    await cardQuiet()
+    fixture.app.mockInput.pressEnter()
+    await fixture.app.mockInput.typeText("eu")
+    await cardQuiet()
+    fixture.app.mockInput.pressEnter()
+    await fixture.app.waitForVisualIdle({ quietFrames: 3 })
+    expect(fixture.app.captureCharFrame()).toContain("Which region?")
+
+    await cardQuiet()
+    await pressTimes(() => fixture.app.mockInput.pressTab(), 1)
+    fixture.app.mockInput.pressEnter()
+    await fixture.app.waitFor(() => fixture.app.renderer.currentFocusedEditor instanceof TextareaRenderable)
+    await fixture.app.mockInput.typeText("test-key")
+    fixture.app.mockInput.pressEnter()
+    await fixture.app.waitFor(() => fixture.requests.length === 1)
+    expect(fixture.requests[0]!.body).toEqual({ key: "test-key", answer: { region: "us" } })
+  } finally {
+    fixture.app.renderer.destroy()
+  }
+}, 20_000)
+
+test("a yes or no question starts with neither, and No stands first", async () => {
+  const fixture = await renderIntegration(undefined, [SHARE])
+
+  try {
+    fixture.app.mockInput.pressEnter()
+    const frame = await fixture.app.waitForFrame((frame) => frame.includes("Share with the team?"))
+    const at = (word: RegExp) => frame.split("\n").findIndex((line) => word.test(line))
+    expect(at(/Nothing chosen yet/)).toBeLessThan(at(/^\W*No\W*$/))
+    expect(at(/^\W*No\W*$/)).toBeLessThan(at(/Yes/))
+    expect(frame).toContain("Yes (suggested)")
+    await cardQuiet()
+    await pressTimes(() => fixture.app.mockInput.pressTab(), 1)
+    fixture.app.mockInput.pressEnter()
+    await fixture.app.waitFor(() => fixture.app.renderer.currentFocusedEditor instanceof TextareaRenderable)
+    await fixture.app.mockInput.typeText("test-key")
+    fixture.app.mockInput.pressEnter()
+    await fixture.app.waitFor(() => fixture.requests.length === 1)
+    expect(fixture.requests[0]!.body).toEqual({ key: "test-key", answer: { share: false } })
+  } finally {
+    fixture.app.renderer.destroy()
+  }
+}, 20_000)
+
+test("preset ticks open empty; what the person ticks is sent, and the row they ticked stays chosen", async () => {
+  const fixture = await renderIntegration(undefined, [TICKS])
+
+  try {
+    fixture.app.mockInput.pressEnter()
+    const frame = await fixture.app.waitForFrame((frame) => frame.includes("What may it do?"))
+    expect(frame).toContain("[ ] Read mail (suggested)")
+    expect(frame).toContain("[ ] Send mail (suggested)")
+    await cardQuiet()
+    await pressTimes(() => fixture.app.mockInput.pressTab(), 1)
+    fixture.app.mockInput.pressEnter()
+    await fixture.app.waitForFrame((frame) => frame.includes("[x] Read mail"))
+    // From the ticked row on: Send mail, then Continue.
+    await cardQuiet()
+    await pressTimes(() => fixture.app.mockInput.pressTab(), 2)
+    fixture.app.mockInput.pressEnter()
+    await fixture.app.waitFor(() => fixture.app.renderer.currentFocusedEditor instanceof TextareaRenderable)
+    await fixture.app.mockInput.typeText("test-key")
+    fixture.app.mockInput.pressEnter()
+    await fixture.app.waitFor(() => fixture.requests.length === 1)
+    expect(fixture.requests[0]!.body).toEqual({ key: "test-key", answer: { may: ["read"] } })
+  } finally {
+    fixture.app.renderer.destroy()
+  }
+}, 20_000)
+
+test("an own answer is typed in a box, and escape there goes back to the answers", async () => {
+  const fixture = await renderIntegration(undefined, [{ ...REGION, custom: true, default: "asia" }])
+
+  try {
+    fixture.app.mockInput.pressEnter()
+    await fixture.app.waitForFrame((frame) => frame.includes("Which region?"))
+    await cardQuiet()
+    await pressTimes(() => fixture.app.mockInput.pressTab(), 3)
+    fixture.app.mockInput.pressEnter()
+    await fixture.app.waitFor(() => fixture.app.renderer.currentFocusedEditor?.plainText === "asia")
+    fixture.app.mockInput.pressEscape()
+    await fixture.app.waitForFrame((frame) => frame.includes("Nothing chosen yet"))
+    expect(fixture.requests).toEqual([])
+  } finally {
+    fixture.app.renderer.destroy()
+  }
+}, 20_000)
 
 test("switches the selected account with enter and keeps the reactive account manager open", async () => {
   const fixture = await renderIntegration()

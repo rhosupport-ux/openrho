@@ -1,13 +1,23 @@
-export { AssistantReasoningContent, AssistantTextContent, CurrentUserMessageDisplay } from "../message/message-content"
+export {
+  AssistantReasoningContent,
+  AssistantTextContent,
+  CurrentUserMessageDisplay,
+  PacedMarkdown,
+} from "../message/message-content"
 
 export {
   CurrentContextToolGroup,
   SessionShellMessage,
   ToolDisplay,
-  toolComponent,
+  toolGroupComponent,
   ToolRegistry,
+  type ContextGroupPart,
+  type ContextToolGroupProps,
   type ToolProps,
 } from "../tools/tool-renderer"
+
 export { executeToolCalls } from "../message/current-tool-state"
+
 export { GenericTool } from "./basic-tool"
-export { SessionErrorCard, sessionErrorComponent, setSessionErrorCard } from "./session-error"
+
+export { SessionErrorCard, sessionErrorComponent, setSessionErrorCard, type SessionErrorProps } from "./session-error"

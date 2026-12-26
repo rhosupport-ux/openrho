@@ -1,13 +1,18 @@
+import "@/runtime/persistence/carry"
 import { AboutYouProvider } from "@/openrho/about-you-context"
 import { AboutYouWelcome } from "@/openrho/about-you"
+import { ChatSideProvider } from "@/openrho/chat-side"
 import "@/index.css"
 import { VoiceProvider } from "@/voice/context"
-import { VoiceOverlay } from "@/voice/composer"
-import { DialogProvider } from "@opencode/ui/context/dialog"
-import { FileComponentProvider } from "@opencode/ui/context/file"
-import { installFocusRescue } from "@opencode/ui/context/focus-rescue"
-import { Font } from "@opencode/ui/font"
-import { ThemeProvider } from "@opencode/ui/theme/context"
+import { EarProvider } from "@/voice/ear"
+import { ReaderProvider, useReader } from "@/voice-read/context"
+import { VoiceOverlay } from "@/voice/talk"
+import { RingOverlay } from "@/voice/ring-card"
+import { DialogProvider } from "@openrho/ui/context/dialog"
+import { FileComponentProvider } from "@openrho/ui/context/file"
+import { installFocusRescue } from "@openrho/ui/context/focus-rescue"
+import { Font } from "@openrho/ui/font"
+import { ThemeProvider } from "@openrho/ui/theme/context"
 import { MetaProvider, Title } from "@solidjs/meta"
 import { type BaseRouterProps, Router } from "@solidjs/router"
 import { QueryClient, QueryClientProvider } from "@tanstack/solid-query"
@@ -31,9 +36,10 @@ import { LanguageProvider, UiI18nBridge, type Locale } from "@/runtime/i18n/lang
 import { ServerConnection, ServersProvider } from "@/runtime/server/registry"
 import { SettingsProvider } from "@/settings/model"
 import { TabsProvider } from "@/shell/tabs/tabs"
+import { inOrbBar } from "@/runtime/orb-bar"
 import { ErrorPage } from "@/shell/errors/error"
 import { AppRoutes, File, preloadRoute } from "@/shell/routes/routes"
-import { PluginRoot } from "@/runtime/plugin/root"
+import { PluginRoot, useHostApis } from "@/runtime/plugin/root"
 import { baseRouter } from "@/runtime/platform/base-path-router"
 
 export { preloadRoute }
@@ -64,7 +70,7 @@ function BodyTypography() {
 
 // Prod crashes reach Sentry only when someone clicks Report; other channels send them as they happen.
 // Builds that set no channel, such as the web app's, count as prod.
-const CAPTURES_CRASHES = ["local", "dev", "beta"].includes(import.meta.env.VITE_OPENCODE_CHANNEL ?? "")
+const CAPTURES_CRASHES = ["local", "dev", "beta"].includes(import.meta.env.VITE_OPENRHO_CHANNEL ?? "")
 
 export function AppBaseProviders(
   props: ParentProps<{
@@ -105,6 +111,16 @@ export function AppBaseProviders(
   )
 }
 
+/** Lets plugins that talk with the person read aloud (`ctx.voice`). */
+function PluginReader() {
+  const reader = useReader().reader
+  const voice = useHostApis().voice
+
+  if (reader) onCleanup(voice.connect(reader))
+
+  return null
+}
+
 export function AppInterface(props: {
   children?: JSX.Element
   canonicalLocalServer?: ServerConnection.Key
@@ -118,21 +134,29 @@ export function AppInterface(props: {
     <TabsProvider>
       <GlobalProvider>
         <AboutYouProvider>
-          <SessionTitleRegeneratorProvider>
-            <ProjectIconsProvider>
-              <BodyTypography />
-              <CommandProvider>
-                <DesktopCommands />
-                <VoiceProvider>
-                  {props.children}
-                  {rootProps.children}
-                  <VoiceOverlay />
-                </VoiceProvider>
-                <KeySequenceHint />
-              </CommandProvider>
-            </ProjectIconsProvider>
-          </SessionTitleRegeneratorProvider>
-          <AboutYouWelcome />
+          <ChatSideProvider>
+            <SessionTitleRegeneratorProvider>
+              <ProjectIconsProvider>
+                <BodyTypography />
+                <CommandProvider>
+                  <DesktopCommands />
+                  <ReaderProvider>
+                    <VoiceProvider>
+                      <EarProvider>
+                        <PluginReader />
+                        {props.children}
+                        {rootProps.children}
+                        <VoiceOverlay />
+                        <RingOverlay />
+                      </EarProvider>
+                    </VoiceProvider>
+                  </ReaderProvider>
+                  <KeySequenceHint />
+                </CommandProvider>
+              </ProjectIconsProvider>
+            </SessionTitleRegeneratorProvider>
+            {!inOrbBar && <AboutYouWelcome />}
+          </ChatSideProvider>
         </AboutYouProvider>
       </GlobalProvider>
     </TabsProvider>

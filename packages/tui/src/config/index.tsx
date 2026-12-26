@@ -1,7 +1,7 @@
 export * as Config from "."
 
 import { createBindingLookup } from "@opentui/keymap/extras"
-import { Vcs } from "@opencode/schema/vcs"
+import { Vcs } from "@openrho/schema/vcs"
 import { Schema } from "effect"
 import { createContext, createMemo, onCleanup, type JSX, useContext } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
@@ -316,7 +316,7 @@ export function resolve(
       notifications: input.attention?.notifications ?? false,
       sound: input.attention?.sound ?? false,
       volume: input.attention?.volume ?? 0.4,
-      sound_pack: input.attention?.sound_pack ?? "opencode.default",
+      sound_pack: input.attention?.sound_pack ?? "openrho.default",
       sounds: input.attention?.sounds ?? {},
     },
     keybinds: createBindingLookup(TuiKeybind.toBindingConfig(TuiKeybind.parse(keybinds)), {
@@ -422,10 +422,10 @@ export function useNewDesigns() {
   return () => config.data.experimental?.["new-designs"] !== false
 }
 
-/** Reactive accessor for the temporary "session-find" experiment. */
+/** Reactive accessor for the temporary "session-find" experiment. On, as on the desktop, unless the config turns it off. */
 export function useSessionFindExperiment() {
   const config = useConfig()
-  return () => config.data.experimental?.["session-find"] === true
+  return () => config.data.experimental?.["session-find"] !== false
 }
 
 /** Reactive accessor for the temporary "client-mcp" experiment. */

@@ -309,7 +309,7 @@ const metadataOf = (credential: Credential.OAuth): typeof Metadata.Type =>
 
 export const clientFromCredential = (credential: Credential.OAuth) => metadataOf(credential).client
 
-// A client ID that is another metadata document's URL (OpenCode's, saved before OpenRho's hard fork) is never reused
+// A client ID that is another metadata document's URL (upstream's, saved before OpenRho's hard fork) is never reused
 // for a new login, so it signs in as OpenRho. Refresh still uses the saved client, which the token was issued to.
 const otherDocument = (client: typeof Client.Type) =>
   client.client_id !== CLIENT_METADATA_URL && URL.canParse(client.client_id) && client.client_id.startsWith("https://")
@@ -461,6 +461,17 @@ export const connectProvider = Effect.fnUntraced(function* (input: {
  * Bearer tokens from an identity, for a server that names one instead of its own OAuth. Every request asks the
  * identity for its current token. Without one the server ends in needs_auth with the identity's sign-in message.
  */
+/** Sends the token of the RHOBEAR account signed in on this computer. Refused or signed out, the server asks itself. */
+export const accountProvider = (input: {
+  readonly url: string
+  readonly token: () => Promise<string | undefined>
+}): AuthProvider => ({
+  token: input.token,
+  onUnauthorized: async () => {
+    throw new UnauthorizedError(`MCP server "${input.url}" requires user authorization`)
+  },
+})
+
 export const identityProvider = Effect.fnUntraced(function* (input: {
   readonly server: string
   readonly identity: string

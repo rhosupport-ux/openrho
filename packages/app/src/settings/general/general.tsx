@@ -1,9 +1,10 @@
-import { AboutYouSettings } from "@/openrho/about-you"
+import { YouSettings } from "./you"
+import { useOpenRhoFrame } from "@/openrho/frame"
 import { Component, Show, createMemo } from "solid-js"
 import { createMediaQuery } from "@solid-primitives/media"
-import { Select } from "@opencode/ui/select"
-import { Switch } from "@opencode/ui/switch"
-import { Icon } from "@opencode/ui/icon"
+import { Select } from "@openrho/ui/select"
+import { Switch } from "@openrho/ui/switch"
+import { Icon } from "@openrho/ui/icon"
 import { TimelineDetailControl } from "@/settings/timeline-detail"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
@@ -21,30 +22,15 @@ import { formatKeybind } from "@/shell/commands/command"
 import { SettingsList } from "@/settings/list"
 import { SettingsRow } from "@/settings/row"
 import { createShellOptions } from "./behavior"
-import { createOptimisticSetting, type ShellSettingsController } from "./controllers"
+import { createOptimisticSetting, type SearchSettingsController, type ShellSettingsController } from "./controllers"
 import { NavigationSettingsSection } from "@/shell/navigation/settings-page"
+import { createLivePanelsController } from "./live-panels"
 import { InterfaceModeSetting } from "./interface-mode"
+import { NextAsksSetting } from "./next-asks"
+import { ModelListSetting } from "./model-list"
+import { LocalAccount } from "@/openrho/shared"
 import { SUPPORT_URL } from "../../openrho/model"
 import "@/settings/settings.css"
-
-const AutoApprovePermissionsSetting: Component = () => {
-  const language = useLanguage()
-  const settings = useSettings()
-
-  return (
-    <SettingsRow
-      title={language.t("command.permissions.autoaccept.enable")}
-      description={language.t("settings.permissions.autoAccept.default.description")}
-    >
-      <div data-action="settings-auto-accept-permissions">
-        <Switch
-          checked={settings.permissions.autoApproveDefault()}
-          onChange={(checked) => settings.permissions.setAutoApproveDefault(checked)}
-        />
-      </div>
-    </SettingsRow>
-  )
-}
 
 const WorkspaceDestinationSetting: Component = () => {
   const language = useLanguage()
@@ -70,6 +56,37 @@ const WorkspaceDestinationSetting: Component = () => {
         placement="bottom-end"
         gutter={6}
         onSelect={(option) => option && settings.workspaces.setDefaultDestination(option.value)}
+      />
+    </SettingsRow>
+  )
+}
+
+export const SearchServiceSetting: Component<{ controller: SearchSettingsController }> = (props) => {
+  const language = useLanguage()
+
+  const options = createMemo(() => [
+    { id: "", name: language.t("settings.general.row.websearch.ours") },
+    // Anything else listed is something the person connected themselves.
+    ...props.controller.providers().filter((provider) => provider.id !== "rhobear"),
+    { id: "off", name: language.t("settings.general.row.websearch.off") },
+  ])
+
+  return (
+    <SettingsRow
+      title={language.t("settings.general.row.websearch.title")}
+      description={language.t("settings.general.row.websearch.description", {
+        price: language.t("ui.tool.searchWeb.price"),
+      })}
+    >
+      <Select
+        data-action="settings-websearch"
+        options={options()}
+        current={options().find((option) => option.id === props.controller.current()) ?? options()[0]}
+        placement="bottom-end"
+        gutter={6}
+        value={(option) => option.id}
+        label={(option) => option.name}
+        onSelect={(option) => option && props.controller.select(option.id)}
       />
     </SettingsRow>
   )
@@ -231,39 +248,11 @@ const TimelineWidthSetting = () => {
   )
 }
 
-const LanguageSetting = () => {
-  const language = useLanguage()
-
-  const options = createMemo(() =>
-    language.locales.map((locale) => ({
-      value: locale,
-      label: language.label(locale),
-    })),
-  )
-
-  return (
-    <SettingsRow
-      title={language.t("settings.general.row.language.title")}
-      description={language.t("settings.general.row.language.description")}
-    >
-      <Select
-        data-action="settings-language"
-        options={options()}
-        placement="bottom-end"
-        gutter={6}
-        current={options().find((option) => option.value === language.locale())}
-        value={(option) => option.value}
-        label={(option) => option.label}
-        onSelect={(option) => option && language.setLocale(option.value)}
-      />
-    </SettingsRow>
-  )
-}
-
 export const SettingsGeneral: Component = () => {
   const language = useLanguage()
   const platform = usePlatform()
   const settings = useSettings()
+  const openrho = useOpenRhoFrame()
   const mobile = createMediaQuery("(max-width: 767px)")
   const desktop = createMemo(() => platform.platform === "desktop")
   const linux = createMemo(() => platform.platform === "desktop" && platform.os === "linux")
@@ -300,17 +289,28 @@ export const SettingsGeneral: Component = () => {
     write: (checked) => platform.setKeepServiceRunning?.(checked),
   })
 
+  const keepComputerAwake = createOptimisticSetting({
+    source: () => (desktop() && "getKeepComputerAwake" in platform) || undefined,
+    initial: true,
+    initialMeta: undefined,
+    load: async () => ({ value: (await platform.getKeepComputerAwake?.()) ?? true, meta: undefined }),
+    write: (checked) => platform.setKeepComputerAwake?.(checked),
+  })
+
+  const livePanels = createLivePanelsController()
+
   const GeneralSection = () => (
     <div class="settings-section">
-      <h3 class="settings-section-title">{language.t("settings.general.section.general")}</h3>
+      <h3 class="settings-section-title">
+        {language.t(openrho() ? "openrho.you.work.how" : "settings.general.section.general")}
+      </h3>
       <SettingsList>
-        <Show when={!settings.general.newNavigation()}>
+        {/* OpenRho's frame draws the one sidebar there is, so none of these layouts would show. */}
+        <Show when={!openrho() && !settings.general.newNavigation()}>
           <InterfaceModeSetting />
         </Show>
-        <LanguageSetting />
 
         <WorkspaceDestinationSetting />
-        <AutoApprovePermissionsSetting />
 
         <SettingsRow
           title={language.t("settings.general.row.showCustomAgents.title")}
@@ -325,6 +325,28 @@ export const SettingsGeneral: Component = () => {
         </SettingsRow>
 
         <FollowUpBehaviorSetting />
+
+        <Show when={openrho()}>
+          <SettingsRow title={language.t("openrho.you.made")} description={language.t("openrho.you.made.text")}>
+            <div data-action="settings-open-made-files">
+              <Switch
+                hideLabel
+                checked={settings.general.openMadeFiles()}
+                onChange={(checked) => settings.general.setOpenMadeFiles(checked)}
+              >
+                {language.t("openrho.you.made")}
+              </Switch>
+            </div>
+          </SettingsRow>
+          <LocalAccount own>
+            <NextAsksSetting />
+          </LocalAccount>
+        </Show>
+
+        {/* The list belongs to the engine on this computer, so it is asked there. */}
+        <LocalAccount own>
+          <ModelListSetting />
+        </LocalAccount>
 
         <SettingsRow
           title={language.t("settings.general.row.sharedSidePanel.title")}
@@ -367,6 +389,26 @@ export const SettingsGeneral: Component = () => {
               <Switch checked={keepServiceRunning.value()} onChange={keepServiceRunning.select} />
             </div>
           </SettingsRow>
+          <SettingsRow
+            title={language.t("settings.general.row.keepComputerAwake.title")}
+            description={language.t("settings.general.row.keepComputerAwake.description")}
+          >
+            <div data-action="settings-keep-computer-awake">
+              <Switch checked={keepComputerAwake.value()} onChange={keepComputerAwake.select} />
+            </div>
+          </SettingsRow>
+          <Show when={livePanels.available()}>
+            <SettingsRow
+              title={language.t("settings.general.row.livePanels.title")}
+              description={language.t("settings.general.row.livePanels.description")}
+            >
+              <div data-action="settings-live-panels">
+                <Switch checked={livePanels.enabled()} onChange={livePanels.set} hideLabel>
+                  {language.t("settings.general.row.livePanels.title")}
+                </Switch>
+              </div>
+            </SettingsRow>
+          </Show>
         </Show>
 
         <Show when={linux()}>
@@ -382,7 +424,7 @@ export const SettingsGeneral: Component = () => {
 
         <PluginSettingsSections page="general" section="general" />
 
-        <Show when={mobile()}>
+        <Show when={mobile() && !openrho()}>
           <SettingsRow
             title={language.t("settings.general.row.mobileTitlebarBottom.title")}
             description={language.t("settings.general.row.mobileTitlebarBottom.description")}
@@ -406,7 +448,7 @@ export const SettingsGeneral: Component = () => {
           <div class="flex flex-col gap-1">
             <h2 class="settings-tab-title">{language.t("settings.tab.preferences")}</h2>
             <span class="text-11-regular text-v2-text-text-muted">
-              {language.t("settings.preferences.description")}
+              {language.t(openrho() ? "openrho.you.text" : "settings.preferences.description")}
             </span>
           </div>
           <div class="settings-tab-header-actions">
@@ -422,9 +464,8 @@ export const SettingsGeneral: Component = () => {
         </div>
       </div>
       <div class="settings-tab-body settings-tab-body--sectioned">
+        <YouSettings />
         <GeneralSection />
-
-        <AboutYouSettings />
 
         <Show when={settings.general.newNavigation()}>
           <NavigationSettingsSection />
@@ -433,12 +474,15 @@ export const SettingsGeneral: Component = () => {
         <section class="settings-section" aria-label={language.t("settings.timeline.title")}>
           <h3 class="settings-section-title">{language.t("settings.timeline.title")}</h3>
           <SettingsList>
-            <div class="border-b-[0.5px] border-v2-border-border-base py-5">
-              <TimelineDetailControl
-                value={settings.general.timelineDetail()}
-                onChange={settings.general.setTimelineDetail}
-              />
-            </div>
+            {/* OpenRho's chats place each step themselves (openrho/view-mode.ts) and never read this one. */}
+            <Show when={!openrho()}>
+              <div class="border-b-[0.5px] border-v2-border-border-base py-5">
+                <TimelineDetailControl
+                  value={settings.general.timelineDetail()}
+                  onChange={settings.general.setTimelineDetail}
+                />
+              </div>
+            </Show>
             <TimelineWidthSetting />
             <BackgroundActivitySetting />
             <SettingsRow

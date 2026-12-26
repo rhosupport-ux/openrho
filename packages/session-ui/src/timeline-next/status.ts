@@ -1,6 +1,6 @@
-import type { SessionMessageAssistant, SessionMessageAssistantTool } from "@opencode/client/promise"
+import type { SessionMessageAssistant, SessionMessageAssistantTool } from "@openrho/client/promise"
 import type { TimelineDetail } from "../timeline/detail"
-import { collapseExecuteCalls } from "./codemode"
+import { collapseExecuteCalls } from "../timeline/codemode"
 import { liveThinkingShows, toolRule } from "./rules"
 
 type Content = SessionMessageAssistant["content"][number]

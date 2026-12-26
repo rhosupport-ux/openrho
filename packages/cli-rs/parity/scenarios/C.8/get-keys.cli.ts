@@ -1,4 +1,4 @@
-// `service get <key> [name]` for every key, an unknown key, a name after a key that takes none, and the
+// `service get <key> [name]` for every key but `remote` (C41), an unknown key, a name after a key that takes none, and the
 // password.
 import { defineCli } from "../../cli/run"
 import { env, script, writeConfig } from "./fixture"
@@ -7,7 +7,6 @@ export default defineCli({
   args: [],
   command: script([
     ["service", "get", "disabled"],
-    ["service", "get", "remote"],
     ["service", "get", "hostname"],
     ["service", "get", "port"],
     ["service", "get", "cors"],

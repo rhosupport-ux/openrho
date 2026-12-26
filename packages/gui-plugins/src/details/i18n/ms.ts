@@ -54,9 +54,6 @@ export default {
   "mcp.error.status": "Sambungan gagal",
   "mcp.error.actionLabel": "Butiran untuk {{name}}",
   "mcp.signIn.open": "Log masuk ke {{name}}",
-  "mcp.signIn.description":
-    "Pelayar anda akan dibuka supaya anda boleh log masuk ke {{name}}. Jika ia tidak dapat mencapai mesin yang menjalankan OpenRho, tampal URL yang menjadi destinasi ubah halanya di bawah.",
-  "mcp.signIn.waiting": "Menunggu kebenaran…",
   "mcp.signIn.failed": "Kebenaran gagal: {{error}}",
   "mcp.signIn.expired": "Kebenaran tamat tempoh",
   "mcp.signIn.openBrowser": "Buka pelayar",

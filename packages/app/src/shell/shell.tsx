@@ -2,10 +2,11 @@ import { Title } from "@solidjs/meta"
 import { createEffect, createMemo, createSignal, on, Show, Suspense, type ParentProps } from "solid-js"
 import { createStore } from "solid-js/store"
 import { createMediaQuery } from "@solid-primitives/media"
-import { ResizeHandle } from "@opencode/ui/resize-handle"
-import { useDialog } from "@opencode/ui/context/dialog"
-import { prefersReducedMotion } from "@opencode/ui/motion"
+import { ResizeHandle } from "@openrho/ui/resize-handle"
+import { useDialog } from "@openrho/ui/context/dialog"
+import { prefersReducedMotion } from "@openrho/ui/motion"
 import { Titlebar } from "@/shell/titlebar/titlebar"
+import { useTitlebarItems } from "@/runtime/plugin/titlebar-items"
 import { usePlatform } from "@/runtime/platform/platform"
 import { ToastRegion } from "@/shell/notifications/toast"
 import { createTipToasts } from "@/tips/model"
@@ -28,15 +29,29 @@ import { createPanelMotion, guardClosingFocus, panelOpacity, setPanelResizing } 
 import { createSidebarPeek } from "@/shell/sidebar-peek"
 import { windowDragEnabled } from "@/session/header/drag-area"
 import { useLayout } from "@/shell/state/layout"
-import { useTheme } from "@opencode/ui/theme/context"
+import { useTheme } from "@openrho/ui/theme/context"
+import { useGlobal } from "@/runtime/server/runtime"
+import { WINDOWS_CONTROLS_WIDTH, windowControls } from "@/openrho/window-controls"
 import { OpenRhoSidebar } from "@/openrho/sidebar"
+import { OpenRhoUpdating, useOpenRhoUpdate } from "@/openrho/update"
+import { AutoClearFolderCopies } from "@/settings/memory-disk/auto-clear"
+import { askedPlace } from "@/openrho/go"
+import { registerTerminalCommands } from "@/terminals/commands"
+import { askedSettingsPage } from "@/openrho/settings-door"
 import { OpenRhoPanel } from "@/openrho/panels"
+import { OpenSkill, UsedSkills } from "@/openrho/skills/used"
+import { UserMessageNote } from "@openrho/session-ui/message"
 import type { Panel } from "@/openrho/panel-model"
-import "@/openrho/tool-card"
+import "@/openrho/steps"
 import "@/openrho/credit-card"
-import { OpenRhoChatTools, OpenRhoChatTop, OpenRhoFrame, OpenRhoPlaceholder } from "@/openrho/frame"
+import { createDrawer, DrawerButton } from "@/openrho/drawer"
+import { OpenRhoChatTools, OpenRhoChatTop, OpenRhoFrame } from "@/openrho/frame"
 import { whileFrame } from "@/openrho/frame-scope"
+import { useChatSide } from "@/openrho/chat-side"
+import { sideOf } from "@/openrho/chat-side-model"
+import { useTabs } from "@/shell/tabs/tabs"
 import { createSessionInbox } from "@/shell/titlebar/inbox-model"
+import { DeferredLoading } from "@/shell/loading-fallback"
 
 type SidebarPose = { closed: number; peek: number | undefined }
 
@@ -54,21 +69,24 @@ const settingsMacTitlebarHeight = 42
 
 const settingsWindowsTitlebarHeight = 44
 
-const settingsWindowsControlsBaseWidth = 138
-
 const settingsMinTitlebarZoom = 0.25
 
 function SettingsWindowShell(props: ParentProps) {
+  // The same Settings as in the main window, at every width: OpenRho's words, page order and type.
+  const openrho = () => true
   const platform = usePlatform()
   const command = useCommand()
   const language = useLanguage()
 
   const mac = createMemo(() => platform.platform === "desktop" && platform.os === "macos")
-  const windows = createMemo(() => platform.platform === "desktop" && platform.os === "windows")
+  // Linux draws its window controls as Windows does.
+  const windows = createMemo(
+    () => platform.platform === "desktop" && (platform.os === "windows" || platform.os === "linux"),
+  )
   const customTitlebar = createMemo(() => windowDragEnabled(platform))
   const zoom = () => platform.webviewZoom?.() ?? 1
   const titlebarZoom = () => (windows() ? Math.max(zoom(), settingsMinTitlebarZoom) : zoom())
-  const windowsControlsWidth = () => `${settingsWindowsControlsBaseWidth / Math.max(titlebarZoom(), 1)}px`
+  const windowsControlsWidth = () => `${WINDOWS_CONTROLS_WIDTH / Math.max(titlebarZoom(), 1)}px`
 
   createEffect(() => {
     if (!mac()) return
@@ -129,17 +147,22 @@ function SettingsWindowShell(props: ParentProps) {
           </span>
         </header>
       </Show>
-      <main class="flex-1 min-h-0 min-w-0 overflow-x-hidden flex flex-col items-start contain-content">
-        <PluginServerCover>
-          <Suspense>{props.children}</Suspense>
-        </PluginServerCover>
+      <main
+        class="flex-1 min-h-0 min-w-0 overflow-x-hidden flex flex-col items-start contain-content"
+        classList={{ "rb-app": openrho() }}
+      >
+        <OpenRhoFrame.Provider value={openrho}>
+          <PluginServerCover>
+            <Suspense fallback={<DeferredLoading />}>{props.children}</Suspense>
+          </PluginServerCover>
+        </OpenRhoFrame.Provider>
       </main>
       <ToastRegion />
     </div>
   )
 }
 
-// The settings the frame's links and account button open. OpenCode's titlebar registered it with its settings button,
+// The settings the frame's links and account button open. OpenRho's titlebar registered it with its settings button,
 // which the frame hides; a route that registers its own still takes over while it is mounted.
 function FrameSettingsCommand() {
   useSettingsCommand()
@@ -156,6 +179,7 @@ function MainShell(props: ParentProps) {
   const dialog = useDialog()
   const layout = useLayout()
   const mobile = createMediaQuery("(max-width: 767px)")
+  const global = useGlobal()
 
   createTipToasts()
 
@@ -171,18 +195,76 @@ function MainShell(props: ParentProps) {
     tabsPanel: undefined,
   })
 
-  const verticalTabs = () => preferences.appearance.tabLayout() !== "horizontal" && !mobile()
+  // A layout chosen before OpenRho's frame came must not leave its spaces and keys behind.
+  const tabLayout = () => (openrho() ? "horizontal" : preferences.appearance.tabLayout())
+  const verticalTabs = () => tabLayout() !== "horizontal" && !mobile()
   const theme = useTheme()
-  // OpenRho's frame on a window wide enough for its sidebar; a phone-width window keeps the drawer.
-  const openrho = () => !mobile()
+  // OpenRho's frame at every width; in a phone-width window its side bar is a drawer.
+  const openrho = () => true
+  const drawer = createDrawer(mobile)
   const mac = () => platform.platform === "desktop" && platform.os === "macos"
   // The chats OpenRho's sidebar and strip read. Made only while the frame shows; the frame replaces the titlebar's
   // tabs, so it is then the window's only inbox.
-  const inbox = whileFrame(openrho, () => createSessionInbox())
+  const inbox = whileFrame(openrho, () => createSessionInbox({ archived: true }))
+  const side = useChatSide()
+  const tabs = useTabs()
+
+  // The switch follows the chat on screen: opening one of the other side from anywhere (search, a notice) turns it.
+  createEffect(() => {
+    if (!openrho()) return
+    const route = layout.route()
+
+    if (route.type === "draft") {
+      const draft = tabs.store.find((tab) => tab.type === "draft" && tab.draftID === route.draftID)
+
+      if (draft?.type === "draft") side.follow(draft.chat ? "chat" : "code")
+
+      return
+    }
+
+    if (route.type !== "session") return
+
+    // The chat's own agent says its side, so an old chat opened from search turns the switch too.
+    const agent = global.serverCtx(route.server)?.data.session.get(route.sessionId)?.agent
+
+    if (agent) side.follow(sideOf(agent), { server: route.server, sessionId: route.sessionId })
+  })
+  const update = useOpenRhoUpdate()
+  // The frame hides the titlebar, so what add-ons put there shows in the sidebar.
+  const titlebarItems = useTitlebarItems()
   const [panel, setPanel] = createSignal<Panel>()
   const panelVisible = () => openrho() && !!panel()
-  const closePanel = () => setPanel(undefined)
-  createEffect(on(() => layout.route(), closePanel, { defer: true }))
+
+  const closePanel = () => {
+    drawer.close()
+    setPanel(undefined)
+  }
+
+  // A skill named under a message opens on the Skills page; any other way in starts at the list.
+  const [skill, setSkill] = createSignal<string>()
+  // Choosing the place that is open starts it again, at its list.
+  const [visit, setVisit] = createSignal(0)
+
+  const navigate = (to: Panel) => {
+    setSkill(undefined)
+    setVisit((count) => count + 1)
+    drawer.close()
+    setPanel(to)
+  }
+
+  createEffect(on(askedPlace, (asked) => asked && openrho() && navigate(asked.panel), { defer: true }))
+  // A link in a chat that names a page of Settings opens it, as a place of the left bar opens.
+  createEffect(on(askedSettingsPage, (view) => view && settings.replace(view), { defer: true }))
+
+  const openSkill = () =>
+    openrho()
+      ? (id: string) => {
+          setSkill(id)
+          setPanel("skills")
+        }
+      : undefined
+
+  createEffect(on([() => layout.route(), settings.requests], closePanel, { defer: true }))
   createEffect(() => {
     if (!openrho()) closePanel()
   })
@@ -195,11 +277,7 @@ function MainShell(props: ParentProps) {
     return route.type === "session" ? route.sessionId : undefined
   }
 
-  const placeholder = () =>
-    openrho() ? language.t("openrho.composer.placeholder", { agent: language.t("openrho.agent.rho") }) : undefined
-
-  const organizedSidebar = () =>
-    preferences.appearance.tabLayout() === "vertical" && preferences.general.sidebarOrganize() !== "list"
+  const organizedSidebar = () => tabLayout() === "vertical" && preferences.general.sidebarOrganize() !== "list"
 
   const toggleSidebar = () => preferences.appearance.setSidebarOpen(!preferences.appearance.sidebarOpen())
 
@@ -317,6 +395,8 @@ function MainShell(props: ParentProps) {
       },
     },
   ])
+  registerTerminalCommands()
+
   command.register("commands", () => [
     {
       id: COMMAND_SEARCH_ID,
@@ -328,7 +408,7 @@ function MainShell(props: ParentProps) {
       },
     },
   ])
-  const bottomTitlebar = () => mobile() && preferences.general.mobileTitlebarPosition() === "bottom"
+  const bottomTitlebar = () => !openrho() && mobile() && preferences.general.mobileTitlebarPosition() === "bottom"
   const dragInset = () => windowDragEnabled(platform) && !mobile()
 
   return (
@@ -340,13 +420,12 @@ function MainShell(props: ParentProps) {
         "--session-header-inset-end": verticalTabs() ? "10px" : "12px",
         "--sidebar-inset-start": "11px",
         "--sidebar-inset-end": "3px",
-        "--sidebar-divider-bleed":
-          preferences.appearance.tabLayout() === "inbox" || organizedSidebar() ? "var(--shell-inline-inset)" : "0px",
+        "--sidebar-divider-bleed": tabLayout() === "inbox" || organizedSidebar() ? "var(--shell-inline-inset)" : "0px",
         // A bottom mobile titlebar leaves main's top edge to the safe area. Native Windows chrome supplies the gap;
         // retain outer-outline clearance.
         "--shell-top-inset": bottomTitlebar()
           ? "0px"
-          : platform.platform === "desktop" && platform.os === "windows"
+          : platform.platform === "desktop" && (platform.os === "windows" || platform.os === "linux")
             ? "1px"
             : "8px",
         "--shell-bottom-inset": bottomTitlebar()
@@ -354,15 +433,23 @@ function MainShell(props: ParentProps) {
           : "max(0px, calc(8px - var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))))",
       }}
     >
+      <OpenRhoUpdating update={update} />
+      <AutoClearFolderCopies />
       {/* OpenRho draws its own sidebar (builds-2); the titlebar stays mounted, hidden, for its commands and keys. */}
       <div class="contents" classList={{ hidden: openrho() }}>
-        <Titlebar verticalTabs={verticalTabs() && !openrho() ? { mount: state.tabsMount } : undefined} />
+        <Titlebar
+          update={update}
+          verticalTabs={verticalTabs() && !openrho() ? { mount: state.tabsMount } : undefined}
+        />
       </div>
       <div
         class="relative flex flex-1 min-h-0 min-w-0 flex-row"
         classList={{ "rb-app": openrho() }}
         data-component={openrho() ? "openrho-shell" : undefined}
-        data-theme={openrho() ? (theme.mode() === "dark" ? "night" : "light") : undefined}
+        data-theme={theme.mode() === "dark" ? "night" : "light"}
+        data-narrow={mobile() ? "" : undefined}
+        data-drawer={drawer.open() ? "" : undefined}
+        style={windowControls(platform)}
       >
         <Show when={inbox()}>
           {(inbox) => (
@@ -371,12 +458,19 @@ function MainShell(props: ParentProps) {
               <OpenRhoSidebar
                 inbox={inbox()}
                 macInset={mac()}
+                hidden={mobile() && !drawer.open()}
                 panel={panel()}
-                navigate={setPanel}
+                navigate={navigate}
                 closePanel={closePanel}
+                update={update}
+                items={titlebarItems}
               />
             </>
           )}
+        </Show>
+        {/* Settings is a screen of its own, with its own way back. */}
+        <Show when={mobile() && inbox() && !settings.active()}>
+          <DrawerButton drawer={drawer} />
         </Show>
         {/* The empty inset above the panels moves the window, as the titlebar does. */}
         <Show when={dragInset()}>
@@ -452,7 +546,11 @@ function MainShell(props: ParentProps) {
         </Show>
         {/* Size containment collapses percentage-height descendants in WebKit. */}
         <main
-          class="flex-1 min-h-0 min-w-0 overflow-x-hidden flex flex-col items-start contain-content"
+          class="flex-1 min-h-0 min-w-0 flex flex-col items-start contain-content"
+          inert={drawer.open() || undefined}
+          // Hidden on one axis alone makes the other scroll. A panel fills this box and would be dragged out of it by
+          // whatever is taller beneath, so nothing scrolls here while one is open.
+          classList={{ "overflow-x-hidden": !panelVisible(), "overflow-clip": panelVisible() }}
           style={{
             "padding-top": bottomTitlebar() ? "env(safe-area-inset-top, 0px)" : "0px",
             // A docked composer touch bar takes over the safe area.
@@ -467,20 +565,35 @@ function MainShell(props: ParentProps) {
         >
           {/* Under an open panel the chat stays laid out (terminals and editors keep their size), only inert. */}
           <div style={{ display: "contents" }} inert={panelVisible() || undefined}>
+            <Show when={openrho() && layout.route().type === "draft"}>
+              <header class="rb-chat-status openrho-panel-header" data-tauri-drag-region>
+                <h1 class="openrho-panel-title">{language.t("openrho.newChat")}</h1>
+                <span class="rb-grow" />
+                <div ref={setChatTools} data-slot="openrho-chat-tools" class="openrho-chat-tools" />
+              </header>
+            </Show>
             <Show when={layout.route().type === "session" && inbox()}>
               {(inbox) => (
-                <OpenRhoChatTop inbox={inbox()} macInset={mac()} sessionID={sessionID()} tools={setChatTools} />
+                <OpenRhoChatTop
+                  inbox={inbox()}
+                  macInset={mac()}
+                  sessionID={sessionID()}
+                  tools={setChatTools}
+                  openRunning={() => navigate("running")}
+                />
               )}
             </Show>
-            <OpenRhoFrame.Provider value={openrho}>
-              <OpenRhoPlaceholder.Provider value={placeholder}>
-                <OpenRhoChatTools.Provider value={chatTools}>
-                  <PluginServerCover>
-                    <Suspense>{props.children}</Suspense>
-                  </PluginServerCover>
-                </OpenRhoChatTools.Provider>
-              </OpenRhoPlaceholder.Provider>
-            </OpenRhoFrame.Provider>
+            <OpenSkill.Provider value={openSkill}>
+              <UserMessageNote.Provider value={(message) => <UsedSkills message={message} />}>
+                <OpenRhoFrame.Provider value={openrho}>
+                  <OpenRhoChatTools.Provider value={chatTools}>
+                    <PluginServerCover>
+                      <Suspense fallback={<DeferredLoading />}>{props.children}</Suspense>
+                    </PluginServerCover>
+                  </OpenRhoChatTools.Provider>
+                </OpenRhoFrame.Provider>
+              </UserMessageNote.Provider>
+            </OpenSkill.Provider>
           </div>
           <Show when={panelVisible() && inbox()}>
             {(inbox) => (
@@ -490,7 +603,9 @@ function MainShell(props: ParentProps) {
                     panel={active()}
                     inbox={inbox()}
                     close={closePanel}
-                    navigate={setPanel}
+                    navigate={navigate}
+                    skill={skill()}
+                    visit={visit()}
                     macInset={mac()}
                   />
                 )}
@@ -506,7 +621,7 @@ function MainShell(props: ParentProps) {
           Last in order, so it stays below a bottom titlebar (also order-last, but earlier in the DOM). */}
       <div data-slot="composer-touch-bar-mount" class="order-last shrink-0" />
       <PluginSlot at="window.bottom" input={{}} />
-      <ToastRegion />
+      <ToastRegion overBox={openrho() && !panelVisible()} />
       <UploadToastHost />
     </div>
   )

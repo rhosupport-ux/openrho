@@ -1,4 +1,4 @@
-import type { JsonValue, SessionMessageAssistant } from "@opencode/client/promise"
+import type { JsonValue, SessionMessageAssistant } from "@openrho/client/promise"
 import { createEffect, createSignal } from "solid-js"
 import { CurrentSessionProviders } from "../lab/current-session-lab"
 import { LAB_TIME } from "../lab/current-session-fixtures"
@@ -8,7 +8,7 @@ import { timelinePresets } from "../timeline/detail"
 import { type ContextGroupPart, CurrentContextToolGroup } from "./tool-renderer"
 
 export default {
-  title: "OpenCode/Work/Read group",
+  title: "OpenRho/Work/Read group",
   id: "current-read-group",
   component: CurrentContextToolGroup,
   args: { width: 600 },

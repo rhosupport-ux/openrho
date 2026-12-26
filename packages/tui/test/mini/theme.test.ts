@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test"
 import path from "node:path"
 import { RGBA, type CliRenderer, type TerminalColors } from "@opentui/core"
 import { createTestRenderer } from "@opentui/core/testing"
-import { resolveThemeDocument, selectTheme, type ResolvedTheme } from "@opencode/theme/tui"
+import { resolveThemeDocument, selectTheme, type ResolvedTheme } from "@openrho/theme/tui"
 import {
   RUN_THEME_MONO,
   RUN_THEME_FALLBACK,
@@ -10,7 +10,7 @@ import {
   resolveRunTheme,
   type RunTheme,
 } from "../../src/mini/theme"
-import { DEFAULT_THEMES, getOpenCodeTheme, getRhobearTheme, parseTheme } from "../../src/theme"
+import { DEFAULT_THEMES, getOpenRhoTheme, getRhobearTheme, parseTheme } from "../../src/theme"
 import { generateSystem } from "../../src/theme/system"
 import { tmpdir } from "../fixture/fixture"
 
@@ -20,13 +20,13 @@ afterAll(async () => {
   resources.renderer.destroy()
   await resources.renderer.closed
 })
-const previousConfig = process.env.OPENCODE_CONFIG_DIR
+const previousConfig = process.env.OPENRHO_CONFIG_DIR
 beforeAll(() => {
-  process.env.OPENCODE_CONFIG_DIR = tmp.path
+  process.env.OPENRHO_CONFIG_DIR = tmp.path
 })
 afterAll(async () => {
-  if (previousConfig === undefined) delete process.env.OPENCODE_CONFIG_DIR
-  else process.env.OPENCODE_CONFIG_DIR = previousConfig
+  if (previousConfig === undefined) delete process.env.OPENRHO_CONFIG_DIR
+  else process.env.OPENRHO_CONFIG_DIR = previousConfig
   await tmp[Symbol.asyncDispose]()
 })
 
@@ -152,13 +152,13 @@ test.each(["light", "dark"] as const)("preserves %s monochrome terminal defaults
 
 test.each(["light", "dark"] as const)("uses shared %s defaults and named built-in themes", async (mode) => {
   const colors = terminalColors({}, mode)
-  for (const name of [undefined, "opencode", "tokyonight"] as const) {
+  for (const name of [undefined, "openrho", "tokyonight"] as const) {
     const theme = await resolveRunTheme(renderer({ colors }), { name, mode })
     const expected = resolveThemeDocument(
       name === undefined
         ? getRhobearTheme()
-        : name === "opencode"
-          ? getOpenCodeTheme()
+        : name === "openrho"
+          ? getOpenRhoTheme()
           : parseTheme(DEFAULT_THEMES[name]),
       mode,
     )
@@ -212,7 +212,7 @@ test.each(["light", "dark"] as const)("shares the %s system scheme while retaini
 test.each(["light", "dark"] as const)(
   "loads complete %s custom theme files",
   async (mode) => {
-    const base = selectTheme(getOpenCodeTheme(), mode)
+    const base = selectTheme(getOpenRhoTheme(), mode)
     const definition = {
       ...base,
       text: {
@@ -300,7 +300,7 @@ test.each(["light", "dark"] as const)("resolves dark-only Aura on an automatic %
 test.each(["light", "dark"] as const)(
   "falls back only for unsupported modes of a %s-only custom theme",
   async (mode) => {
-    const base = selectTheme(getOpenCodeTheme(), mode)
+    const base = selectTheme(getOpenRhoTheme(), mode)
     const definition = { ...base, text: { ...base.text, base: "#123456" } }
     const { hue, ...tokens } = definition
     const source = { base: tokens, [mode]: { hue } }
@@ -334,9 +334,9 @@ test.each(["light", "dark"] as const)("handles unavailable palettes in %s mode",
     expect(fallback).toBe(mode === "light" ? RUN_THEME_FALLBACK_LIGHT : RUN_THEME_FALLBACK)
     expectFooter(fallback, expected)
   }
-  const theme = await resolveRunTheme(renderer({ fail: true }), { name: "opencode", mode })
+  const theme = await resolveRunTheme(renderer({ fail: true }), { name: "openrho", mode })
   try {
-    expectFooter(theme, resolveThemeDocument(getOpenCodeTheme(), mode))
+    expectFooter(theme, resolveThemeDocument(getOpenRhoTheme(), mode))
   } finally {
     theme.block.syntax?.destroy()
   }
@@ -372,12 +372,12 @@ test.each(["light", "dark"] as const)("follows physical %s mode over opposite co
   }
 })
 
-test.each(["system", "opencode"])(
+test.each(["system", "openrho"])(
   "prefers a new renderer mode over cached %s colors after failed probes",
   async (name) => {
     const colors = terminalColors()
     const expected = resolveThemeDocument(
-      name === "system" ? parseTheme(generateSystem(colors, "light")) : getOpenCodeTheme(),
+      name === "system" ? parseTheme(generateSystem(colors, "light")) : getOpenRhoTheme(),
       "light",
     )
     const input = { colors, fail: false, themeMode: "dark" as "dark" | "light" }
@@ -418,7 +418,7 @@ test("retains a usable system palette after background-only and empty probes", a
   }
 })
 
-test.each(["system", "opencode"])(
+test.each(["system", "openrho"])(
   "retains and refreshes the %s scrollback palette across probe failures",
   async (name) => {
     const input = { fail: false, colors: terminalColors() }

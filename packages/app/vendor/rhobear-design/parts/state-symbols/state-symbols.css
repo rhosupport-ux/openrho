@@ -1,0 +1,3 @@
+/* Ink in the colour of the words beside it; only "needs you" and "stopped" bring their own (drawing.js). */
+.rb-state-symbol { display: block; flex: none; overflow: visible; fill: currentColor; }
+.rb-state-symbol g { transform-box: view-box; }

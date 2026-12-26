@@ -1,12 +1,14 @@
 {
+  "fill": {
+    "solid": "display-p3:0.043,0.043,0.059,1.000"
+  },
   "groups": [
     {
-      "name": "OpenRho",
       "layers": [
         {
-          "name": "OpenRho",
-          "image-name": "icon.png",
-          "glass": false
+          "glass": false,
+          "image-name": "claw.png",
+          "name": "claw"
         }
       ],
       "shadow": {
@@ -15,11 +17,13 @@
       },
       "translucency": {
         "enabled": false,
-        "value": 0.5
+        "value": 0
       }
     }
   ],
   "supported-platforms": {
-    "squares": ["macOS"]
+    "squares": [
+      "macOS"
+    ]
   }
 }

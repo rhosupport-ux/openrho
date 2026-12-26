@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test"
 import { once } from "node:events"
 import { createServer } from "node:http"
 import { WebSocketServer } from "@effect/platform-node/NodeWS"
-import { BrowserTunnelHost } from "@opencode/plugin-browser/experimental/stream"
-import { SessionID } from "@opencode/schema/session-id"
+import { BrowserTunnelHost } from "@openrho/plugin-browser/experimental/stream"
+import { SessionID } from "@openrho/schema/session-id"
 import { Data, Predicate } from "effect"
 import {
   classifyTicketFailure,
@@ -23,8 +23,8 @@ describe("resolveBrowserTunnelUrl and openAuthenticatedWebSocket credential boun
     const cases = [
       ["https://proxy.example", "wss://proxy.example/api/experimental/browser/tunnel"],
       ["https://proxy.example/", "wss://proxy.example/api/experimental/browser/tunnel"],
-      ["https://proxy.example/opencode", "wss://proxy.example/opencode/api/experimental/browser/tunnel"],
-      ["https://proxy.example/opencode/", "wss://proxy.example/opencode/api/experimental/browser/tunnel"],
+      ["https://proxy.example/openrho", "wss://proxy.example/openrho/api/experimental/browser/tunnel"],
+      ["https://proxy.example/openrho/", "wss://proxy.example/openrho/api/experimental/browser/tunnel"],
       ["http://127.0.0.1:4096/sub/path/", "ws://127.0.0.1:4096/sub/path/api/experimental/browser/tunnel"],
     ] as const
 
@@ -80,7 +80,7 @@ describe("resolveBrowserTunnelUrl and openAuthenticatedWebSocket credential boun
           await openAuthenticatedWebSocket({
             server: {
               id: "remote",
-              url: "http://127.0.0.1:1/opencode",
+              url: "http://127.0.0.1:1/openrho",
               headers: { authorization: "Basic c2VjcmV0OnRva2Vu" },
               sameMachine: false,
             },
@@ -138,7 +138,7 @@ describe("resolveBrowserTunnelUrl and openAuthenticatedWebSocket credential boun
       const ws = await openAuthenticatedWebSocket({
         server: {
           id: "remote",
-          url: `http://127.0.0.1:${addr.port}/opencode/proxy/`,
+          url: `http://127.0.0.1:${addr.port}/openrho/proxy/`,
           headers: { authorization: "Basic dGVzdDp0ZXN0", cookie: "session=must-not-send" },
           sameMachine: false,
         },
@@ -149,7 +149,7 @@ describe("resolveBrowserTunnelUrl and openAuthenticatedWebSocket credential boun
         protocol: 1,
       })
 
-      expect(seen.url).toBe("/opencode/proxy/api/experimental/browser/tunnel?location%5Bdirectory%5D=%2Fwork%2Frepo")
+      expect(seen.url).toBe("/openrho/proxy/api/experimental/browser/tunnel?location%5Bdirectory%5D=%2Fwork%2Frepo")
       expect(seen.ticket).toBe("tkt_prefixed_ok")
       expect(seen.auth).toBe("Basic dGVzdDp0ZXN0")
       expect(seen.cookie).toBeUndefined()

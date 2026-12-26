@@ -18,8 +18,9 @@ test(
     expect(result.person).toEqual({ popups: 1, menus: 2, inputs: 1, owner: "user" })
     // With the menu armed by the person, the agent's next right-click still opens none.
     expect(result.after).toEqual({ popups: 1, menus: 3, inputs: 1, owner: "agent" })
-    // The agent's `wait` holds a command on the tab but sends the page nothing: the person's right-click during it
-    // is their input, opens their menu and takes the tab back. Two of the person's clicks came since `after`.
+    // The agent's `wait` holds a command on the tab but sends the page nothing and takes nothing over: the person's
+    // right-click during it is their input, opens their menu and takes the tab back. Two of the person's clicks came
+    // since `after`.
     expect(result.waiting).toEqual({ popups: 3, menus: 5, inputs: 3, owner: "user", during: true })
     // createTab, closeTab, command, openPage and load: the window that registered the binding gets each call's own
     // answer, and any other window is refused before the call does anything.

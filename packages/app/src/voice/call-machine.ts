@@ -1,5 +1,12 @@
+import type { Model } from "@openrho/schema/model"
 import type { ServerConnection } from "@/runtime/server/registry"
 import type { VoiceFailure } from "./transport"
+
+export type VoiceTransportChoice =
+  /** One model that hears, thinks and speaks by itself. */
+  | { type: "realtime"; model?: string }
+  | { type: "house"; model?: Model.Ref; tools?: "full" | "small" | "none" }
+  | { type: "session" }
 
 /** Bounds the module load, microphone prompt, active-call IPC and WebRTC join; above the join's own 35 s timeout. */
 export const CONNECT_TIMEOUT = 45_000
@@ -25,6 +32,7 @@ type Call<TCtx> = {
   viewing: VoiceViewedSession
   muted: boolean
   captions: readonly VoiceCaption[]
+  transport?: VoiceTransportChoice
 }
 
 export type VoiceCallState<TCtx = unknown> =
@@ -37,7 +45,15 @@ export type VoiceCallState<TCtx = unknown> =
   | { status: "ending"; attempt: number }
 
 export type VoiceCallEvent<TCtx = unknown> =
-  | { type: "start"; server: ServerConnection.Key; ctx: TCtx; session: VoiceViewedSession }
+  | {
+      type: "start"
+      server: ServerConnection.Key
+      ctx: TCtx
+      session: VoiceViewedSession
+      transport?: VoiceTransportChoice
+      /** A call started anew for a muted one stays muted. */
+      muted?: boolean
+    }
   | { type: "rejoin" }
   | { type: "end" }
   | { type: "disposed" }
@@ -63,6 +79,7 @@ export type VoiceCallEffect<TCtx = unknown> =
       viewing: VoiceViewedSession
       muted: boolean
       timeout: number
+      transport?: VoiceTransportChoice
     }
   /** The transport is live; `sync` is a session the user moved to while it connected. */
   | { type: "activate"; attempt: number; sync?: VoiceViewedSession }
@@ -88,9 +105,15 @@ export type VoiceCallView = {
   level: number
   title: string
   failure: VoiceFailureReason | undefined
+  /** It has its own ears and mouth: the app opens no microphone and reads nothing aloud. */
+  whole: boolean
+  talkOnly: boolean
   captions: readonly VoiceCaption[]
   latestCaption: VoiceCaption | undefined
 }
+
+/** What a chat without a title is called here. */
+export const UNTITLED = "This chat"
 
 type Active<TCtx> = Exclude<VoiceCallState<TCtx>, { status: "idle" | "ending" }>
 
@@ -107,14 +130,18 @@ export function transitionVoiceCall<TCtx>(
   if (event.type === "start") {
     if (state.status !== "idle") return unchanged(state)
 
-    return connect({
+    const next: Call<TCtx> = {
       attempt: state.attempt + 1,
       server: event.server,
       ctx: event.ctx,
       viewing: event.session,
-      muted: false,
+      muted: event.muted ?? false,
       captions: NO_CAPTIONS,
-    })
+    }
+
+    if (event.transport) next.transport = event.transport
+
+    return connect(next)
   }
 
   if (event.type === "rejoin") {
@@ -245,6 +272,8 @@ export function voiceCallView(state: VoiceCallState): VoiceCallView {
       level: 0,
       title: "",
       failure: undefined,
+      whole: false,
+      talkOnly: false,
       captions: NO_CAPTIONS,
       latestCaption: undefined,
     }
@@ -257,8 +286,11 @@ export function voiceCallView(state: VoiceCallState): VoiceCallView {
     canRejoin: state.status === "dropped",
     muted: state.muted,
     level: state.status === "connected" ? state.level : 0,
-    title: state.viewing.title ?? state.viewing.id,
+    // A call to Rho is about every chat; the one on screen is only where it began.
+    title: state.transport?.type === "house" ? "Rho" : (state.viewing.title ?? UNTITLED),
     failure: state.status === "dropped" ? state.failure : undefined,
+    whole: !state.transport || state.transport.type === "realtime",
+    talkOnly: state.transport?.type === "house" && state.transport.tools === "none",
     captions: state.captions,
     latestCaption: state.captions.at(-1),
   }
@@ -284,19 +316,21 @@ export function isConnected(state: VoiceCallState) {
 }
 
 function connect<TCtx>(next: Call<TCtx>): VoiceCallTransition<TCtx> {
+  const effect: VoiceCallEffect<TCtx> = {
+    type: "connect",
+    attempt: next.attempt,
+    server: next.server,
+    ctx: next.ctx,
+    viewing: next.viewing,
+    muted: next.muted,
+    timeout: CONNECT_TIMEOUT,
+  }
+
+  if (next.transport) effect.transport = next.transport
+
   return {
     state: { status: "connecting", ...next, joined: next.viewing },
-    effects: [
-      {
-        type: "connect",
-        attempt: next.attempt,
-        server: next.server,
-        ctx: next.ctx,
-        viewing: next.viewing,
-        muted: next.muted,
-        timeout: CONNECT_TIMEOUT,
-      },
-    ],
+    effects: [effect],
   }
 }
 
@@ -308,7 +342,7 @@ function drop<TCtx>(state: Active<TCtx>, failure: VoiceFailureReason): VoiceCall
 }
 
 function call<TCtx>(state: Active<TCtx>): Call<TCtx> {
-  return {
+  const result: Call<TCtx> = {
     attempt: state.attempt,
     server: state.server,
     ctx: state.ctx,
@@ -316,6 +350,10 @@ function call<TCtx>(state: Active<TCtx>): Call<TCtx> {
     muted: state.muted,
     captions: state.captions,
   }
+
+  if (state.transport) result.transport = state.transport
+
+  return result
 }
 
 function sameSession(a: VoiceViewedSession, b: VoiceViewedSession) {

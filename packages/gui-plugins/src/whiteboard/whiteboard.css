@@ -1,0 +1,135 @@
+.whiteboard-shell {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+}
+
+.whiteboard-canvas {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Excalidraw's own root sizes itself from its parent; absolute keeps it from growing the panel. */
+.whiteboard-canvas > .excalidraw {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+}
+
+/* Beside a chat a board is often narrower than Excalidraw's one row of tools, which then loses its first and last ones.
+   The row breaks into two, so every tool stays in reach. */
+.whiteboard-canvas .App-top-bar > section {
+  width: 100%;
+}
+
+.whiteboard-canvas .App-top-bar .Stack_vertical,
+.whiteboard-canvas .App-top-bar .App-toolbar-container {
+  grid-auto-columns: auto;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.whiteboard-canvas .App-toolbar.App-toolbar--mobile {
+  justify-self: center;
+}
+
+/* The three small ones at the edge stay under the tools, however many rows those take. */
+.whiteboard-canvas .App-top-bar .App-toolbar-container {
+  position: relative;
+}
+
+.whiteboard-canvas .App-top-bar .mobile-misc-tools-container {
+  top: calc(100% + 12px);
+  inset-inline-end: -16px;
+}
+
+.whiteboard-canvas .App-toolbar--mobile > .Stack_horizontal {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+/* A page or a video added with Excalidraw's Embed tool would come back as a plain rectangle when the file is opened
+   again, so the tool is hidden: a board keeps its own pictures and no embedded pages. */
+.whiteboard-canvas [data-testid="toolbar-embeddable"] {
+  display: none;
+}
+
+/* The list of shortcuts and the person's own library stay; these only lead to Excalidraw's websites. */
+.excalidraw .library-menu-browse-button,
+.excalidraw .HelpDialog .HelpDialog__header {
+  display: none;
+}
+
+.whiteboard-loading,
+.whiteboard-failure {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: 24px;
+  color: var(--v2-text-text-muted, #6b7280);
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+}
+
+/* One plain line over the board: a save that failed, or a file that is not a whiteboard. */
+.whiteboard-line {
+  position: absolute;
+  z-index: 20;
+  top: 10px;
+  left: 50%;
+  max-width: calc(100% - 24px);
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--v2-background-bg-base, #ffffff);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.12);
+  color: var(--v2-text-text-muted, #6b7280);
+  font-size: 12px;
+  line-height: 1.4;
+  pointer-events: none;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.whiteboard-line + .whiteboard-line {
+  top: 36px;
+}
+
+/* "Browse libraries" opens excalidraw.com with a token; a board here keeps its library and its pictures in the app. */
+.whiteboard-shell .library-menu-browse-button {
+  display: none;
+}
+
+/* The living color behind the board: white lets it through, ink stays ink. */
+[data-slot="whiteboard"][data-living] .excalidraw__canvas.static {
+  mix-blend-mode: multiply;
+}
+
+[data-slot="whiteboard"][data-living] .excalidraw.theme--dark .excalidraw__canvas.static {
+  mix-blend-mode: screen;
+}
+
+/* The picked tool's tile is black and white like the app: Excalidraw's own two color variables set to our ink. */
+.excalidraw {
+  --color-surface-primary-container: #e4e4e7;
+  --color-on-primary-container: #1d1d1f;
+}
+
+.excalidraw.theme--dark {
+  --color-surface-primary-container: #3f3f43;
+  --color-on-primary-container: #f5f5f7;
+}
+
+/* A tool picked from behind "more tools" is painted with other variables; it gets the same tile. */
+.excalidraw .App-toolbar__extra-tools-trigger--selected,
+.excalidraw .App-toolbar__extra-tools-trigger--selected:hover {
+  background: var(--color-surface-primary-container);
+  color: var(--color-on-primary-container);
+}

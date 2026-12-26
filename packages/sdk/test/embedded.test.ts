@@ -1,23 +1,23 @@
 import fs from "fs/promises"
 import path from "path"
 import { expect } from "bun:test"
-import { LanguageModel } from "@opencode/ai/effect"
-import { ChatCompletions } from "@opencode/ai/apis"
-import { TestAI, TestLLM } from "@opencode/ai/testing"
-import { aiClient } from "@opencode/core/effect/app-node-platform"
-import { makeMemoryDriver } from "@opencode/core/environment/index"
-import { SessionRunnerModel } from "@opencode/core/session/runner/model"
-import { WorkspaceDriver } from "@opencode/core/workspace/driver"
-import { Plugin } from "@opencode/plugin/effect"
-import { bytesToBase64 } from "@opencode/util/base64"
+import { LanguageModel } from "@openrho/ai/effect"
+import { ChatCompletions } from "@openrho/ai/apis"
+import { TestAI, TestLLM } from "@openrho/ai/testing"
+import { aiClient } from "@openrho/core/effect/app-node-platform"
+import { makeMemoryDriver } from "@openrho/core/environment/index"
+import { SessionRunnerModel } from "@openrho/core/session/runner/model"
+import { WorkspaceDriver } from "@openrho/core/workspace/driver"
+import { Plugin } from "@openrho/plugin/effect"
+import { bytesToBase64 } from "@openrho/util/base64"
 import { makeDurableObjectStorage } from "../../core/test/fixture/durable-object-storage"
 import { AbsolutePath, Identity, Location } from "../src/effect"
 import { EffectSdk } from "../src/internal/effect"
-import { OpenCodeWorkerd } from "../src/effect/workerd"
+import { OpenRhoWorkerd } from "../src/effect/workerd"
 import { Deferred, Effect, Fiber, Latch, Layer, Option, Queue, Schedule, Stream } from "effect"
 import { testEffect } from "../../core/test/lib/effect"
 import { tmpdir } from "../../core/test/fixture/tmpdir"
-import type { OpenCodeEvent } from "../src/effect"
+import type { OpenRhoEvent } from "../src/effect"
 
 const it = testEffect(Layer.empty)
 type Sdk = typeof import("../src/effect")
@@ -44,14 +44,14 @@ const location = (fixture: Fixture) =>
 // Activation imports the plugins and their provider packages: well under 1s locally, past 3s on a loaded CI runner.
 // It reads again after each event the host publishes, so it waits on activation's own updates rather than a poll.
 const loaded = <A, E, R>(
-  opencode: { readonly events: { readonly subscribe: () => Stream.Stream<OpenCodeEvent, unknown> } },
+  openrho: { readonly events: { readonly subscribe: () => Stream.Stream<OpenRhoEvent, unknown> } },
   read: Effect.Effect<A, E, R>,
   ready: (value: A) => boolean,
 ) =>
   Effect.gen(function* () {
     const connected = yield* Latch.make(false)
     const published = yield* Queue.sliding<void>(1)
-    yield* opencode.events.subscribe().pipe(
+    yield* openrho.events.subscribe().pipe(
       Stream.runForEach((event) =>
         event.type === "server.connected" ? connected.open : Queue.offer(published, undefined),
       ),
@@ -69,12 +69,12 @@ const pluginTest = <A, E>(name: string, body: Parameters<typeof it.live<A, E>>[1
 
 for (const selection of ["explicit", "default"] as const) {
   pluginTest(`generate.text uses configured providers with ${selection} model selection`, () =>
-    withEmbedded("opencode-embedded-generate-", (fixture) =>
+    withEmbedded("openrho-embedded-generate-", (fixture) =>
       Effect.gen(function* () {
         const llm = yield* TestLLM.Test.pipe(
           Effect.provide(TestLLM.testLayer({ fallback: TestLLM.text("ready", "answer") })),
         )
-        const opencode = yield* EffectSdk.create(
+        const openrho = yield* EffectSdk.create(
           {
             config: {
               directory: fixture.directory,
@@ -97,11 +97,11 @@ for (const selection of ["explicit", "default"] as const) {
             overrides: [aiClient.replace(TestAI.layer(llm))],
           },
         )
-        yield* loaded(opencode, opencode.model.list({ location: location(fixture) }), (models) =>
+        yield* loaded(openrho, openrho.model.list({ location: location(fixture) }), (models) =>
           models.data.some((model) => model.providerID === "custom" && model.id === "fictional-chat"),
         )
 
-        const result = yield* opencode.experimental.generate.text({
+        const result = yield* openrho.experimental.generate.text({
           prompt: "Say ready",
           ...(selection === "explicit"
             ? {
@@ -123,7 +123,7 @@ for (const selection of ["explicit", "default"] as const) {
 }
 
 pluginTest("seeds host plugins from CreateOptions and loads delayed model plugins without self-deadlock", () =>
-  withEmbedded("opencode-embedded-seeded-plugin-", (fixture) =>
+  withEmbedded("openrho-embedded-seeded-plugin-", (fixture) =>
     Effect.gen(function* () {
       const llm = yield* TestLLM.Test.pipe(
         Effect.provide(TestLLM.testLayer({ fallback: TestLLM.text("ready", "answer") })),
@@ -142,7 +142,7 @@ pluginTest("seeds host plugins from CreateOptions and loads delayed model plugin
               providers.update(fixture.sdk.Provider.ID.make("seeded"), (provider) => {
                 provider.name = "Seeded Provider"
                 provider.activation = "enabled"
-                provider.package = "@opencode/ai/providers/openai-compatible"
+                provider.package = "@openrho/ai/providers/openai-compatible"
                 provider.settings = { baseURL: "https://provider.example/v1", apiKey: "secret" }
               })
               providers.models.update(
@@ -155,7 +155,7 @@ pluginTest("seeds host plugins from CreateOptions and loads delayed model plugin
             })
           }).pipe(Effect.orDie),
       })
-      const opencode = yield* EffectSdk.create(
+      const openrho = yield* EffectSdk.create(
         {
           config: {
             directory: fixture.directory,
@@ -172,13 +172,13 @@ pluginTest("seeds host plugins from CreateOptions and loads delayed model plugin
       )
 
       const defaultModel = yield* loaded(
-        opencode,
-        opencode.model
+        openrho,
+        openrho.model
           .default({ location: location(fixture) })
           .pipe(Effect.tap(() => Deferred.succeed(answered, undefined))),
         (model) => model.data?.providerID === "seeded",
       )
-      const generated = yield* opencode.experimental.generate.text({ prompt: "Say ready" })
+      const generated = yield* openrho.experimental.generate.text({ prompt: "Say ready" })
 
       expect(listedDuringSetup.length).toBeGreaterThan(0)
       expect(defaultModel.data).toMatchObject({
@@ -191,11 +191,11 @@ pluginTest("seeds host plugins from CreateOptions and loads delayed model plugin
   ),
 )
 
-pluginTest("OpenCodeWorkerd seeds plugins before cold model resolution", () =>
-  withEmbedded("opencode-workerd-seeded-plugin-", (fixture) =>
+pluginTest("OpenRhoWorkerd seeds plugins before cold model resolution", () =>
+  withEmbedded("openrho-workerd-seeded-plugin-", (fixture) =>
     Effect.gen(function* () {
       const answered = yield* Deferred.make<void>()
-      const opencode = yield* OpenCodeWorkerd.create({
+      const openrho = yield* OpenRhoWorkerd.create({
         storage: makeDurableObjectStorage(),
         models: { fetch: false },
         config: { model: "workerd-seeded/fictional-chat" },
@@ -210,7 +210,7 @@ pluginTest("OpenCodeWorkerd seeds plugins before cold model resolution", () =>
                   providers.update(fixture.sdk.Provider.ID.make("workerd-seeded"), (provider) => {
                     provider.name = "Workerd Seeded"
                     provider.activation = "enabled"
-                    provider.package = "@opencode/ai/providers/openai-compatible"
+                    provider.package = "@openrho/ai/providers/openai-compatible"
                     provider.settings = { baseURL: "https://provider.example/v1", apiKey: "secret" }
                   })
                   providers.models.update(
@@ -225,8 +225,8 @@ pluginTest("OpenCodeWorkerd seeds plugins before cold model resolution", () =>
       })
 
       const selected = yield* loaded(
-        opencode,
-        opencode.model
+        openrho,
+        openrho.model
           .default({
             location: fixture.sdk.Location.Ref.make({ directory: fixture.sdk.AbsolutePath.make("/workspace") }),
           })
@@ -244,57 +244,57 @@ pluginTest("OpenCodeWorkerd seeds plugins before cold model resolution", () =>
 it.live(
   "embedded client uses the real router and handlers",
   () =>
-    withEmbedded("opencode-embedded-", (fixture) =>
+    withEmbedded("openrho-embedded-", (fixture) =>
       Effect.gen(function* () {
-        const opencode = yield* fixture.sdk.OpenCode.create({ events: { persist: true } })
+        const openrho = yield* fixture.sdk.OpenRho.create({ events: { persist: true } })
         const id = sessionID(fixture)
         const model = fixture.sdk.Model.Ref.make({
           id: fixture.sdk.Model.ID.make("embedded"),
           providerID: fixture.sdk.Provider.ID.make("test"),
         })
 
-        const created = yield* opencode.sessions.create({
+        const created = yield* openrho.sessions.create({
           id,
           agent: fixture.sdk.Agent.ID.make("build"),
           location: location(fixture),
         })
-        yield* opencode.sessions.switchModel({ sessionID: id, model })
-        const selected = yield* opencode.sessions.get({ sessionID: id })
-        const page = yield* opencode.sessions.list({ directory: fixture.sdk.AbsolutePath.make(fixture.directory) })
-        const active = yield* opencode.sessions.active()
-        const admitted = yield* opencode.sessions.prompt({
+        yield* openrho.sessions.switchModel({ sessionID: id, model })
+        const selected = yield* openrho.sessions.get({ sessionID: id })
+        const page = yield* openrho.sessions.list({ directory: fixture.sdk.AbsolutePath.make(fixture.directory) })
+        const active = yield* openrho.sessions.active()
+        const admitted = yield* openrho.sessions.prompt({
           sessionID: id,
           text: "Do not run",
           resume: false,
         })
-        const context = yield* opencode.sessions.context({ sessionID: id })
-        const pendingAfterAdmit = yield* opencode.sessions.inbox.list({ sessionID: id })
-        yield* opencode.experimental.session.instructions.entry.put({
+        const context = yield* openrho.sessions.context({ sessionID: id })
+        const pendingAfterAdmit = yield* openrho.sessions.inbox.list({ sessionID: id })
+        yield* openrho.experimental.session.instructions.entry.put({
           sessionID: id,
           key: "deploy-target",
           value: "production",
         })
-        yield* opencode.experimental.session.instructions.entry.put({
+        yield* openrho.experimental.session.instructions.entry.put({
           sessionID: id,
           key: "flags",
           value: { beta: true },
         })
-        const contextEntries = yield* opencode.experimental.session.instructions.entry.list({ sessionID: id })
-        yield* opencode.experimental.session.instructions.entry.remove({ sessionID: id, key: "flags" })
-        const remainingContextEntries = yield* opencode.experimental.session.instructions.entry.list({ sessionID: id })
-        const wake = yield* opencode.sessions.prompt({
+        const contextEntries = yield* openrho.experimental.session.instructions.entry.list({ sessionID: id })
+        yield* openrho.experimental.session.instructions.entry.remove({ sessionID: id, key: "flags" })
+        const remainingContextEntries = yield* openrho.experimental.session.instructions.entry.list({ sessionID: id })
+        const wake = yield* openrho.sessions.prompt({
           sessionID: id,
           text: "Promote this input",
         })
-        const prompted = yield* opencode.experimental.session.log({ sessionID: id, follow: true }).pipe(
+        const prompted = yield* openrho.experimental.session.log({ sessionID: id, follow: true }).pipe(
           Stream.filter((event) => event.type === "session.inbox.delivered" && event.data.inboxID === wake.id),
           Stream.runHead,
           Effect.timeout("10 seconds"),
           Effect.map(Option.getOrThrow),
         )
-        const wakeContext = yield* opencode.sessions.context({ sessionID: id })
-        const pendingAfterPromote = yield* opencode.sessions.inbox.list({ sessionID: id })
-        const event = yield* opencode.experimental.session.log({ sessionID: id }).pipe(
+        const wakeContext = yield* openrho.sessions.context({ sessionID: id })
+        const pendingAfterPromote = yield* openrho.sessions.inbox.list({ sessionID: id })
+        const event = yield* openrho.experimental.session.log({ sessionID: id }).pipe(
           Stream.filter((item) => item.type === "session.model.selected"),
           Stream.take(1),
           Stream.runHead,
@@ -303,24 +303,24 @@ it.live(
         const modelMessage = Option.fromNullishOr(context.find((message) => message.type === "model-switched")).pipe(
           Option.getOrThrow,
         )
-        const message = yield* opencode.sessions.message.get({ sessionID: id, messageID: modelMessage.id })
-        yield* opencode.sessions.interrupt({ sessionID: id })
-        const other = yield* opencode.sessions.create({ location: location(fixture) })
+        const message = yield* openrho.sessions.message.get({ sessionID: id, messageID: modelMessage.id })
+        yield* openrho.sessions.interrupt({ sessionID: id })
+        const other = yield* openrho.sessions.create({ location: location(fixture) })
         const missingSessionID = fixture.sdk.Session.ID.create()
         const missing = yield* Effect.all(
           [
-            opencode.experimental.session.log({ sessionID: missingSessionID }).pipe(Stream.runHead, Effect.flip),
-            opencode.sessions.interrupt({ sessionID: missingSessionID }).pipe(Effect.flip),
-            opencode.sessions.message
+            openrho.experimental.session.log({ sessionID: missingSessionID }).pipe(Stream.runHead, Effect.flip),
+            openrho.sessions.interrupt({ sessionID: missingSessionID }).pipe(Effect.flip),
+            openrho.sessions.message
               .get({ sessionID: missingSessionID, messageID: modelMessage.id })
               .pipe(Effect.flip),
-            opencode.experimental.session.instructions.entry.list({ sessionID: missingSessionID }).pipe(Effect.flip),
-            opencode.sessions.inbox.list({ sessionID: missingSessionID }).pipe(Effect.flip),
+            openrho.experimental.session.instructions.entry.list({ sessionID: missingSessionID }).pipe(Effect.flip),
+            openrho.sessions.inbox.list({ sessionID: missingSessionID }).pipe(Effect.flip),
           ],
           { concurrency: "unbounded" },
         )
         const missingMessage = yield* Effect.flip(
-          opencode.sessions.message.get({
+          openrho.sessions.message.get({
             sessionID: other.id,
             messageID: modelMessage.id,
           }),
@@ -360,11 +360,11 @@ it.live(
 )
 
 pluginTest("embedded client exposes plugin-backed web search", () =>
-  withEmbedded("opencode-embedded-websearch-", (fixture) =>
+  withEmbedded("openrho-embedded-websearch-", (fixture) =>
     Effect.gen(function* () {
-      const opencode = yield* fixture.sdk.OpenCode.create()
+      const openrho = yield* fixture.sdk.OpenRho.create()
       const providerID = fixture.sdk.WebSearch.ID.make("embedded-websearch")
-      yield* opencode.plugin({
+      yield* openrho.plugin({
         id: `embedded-websearch-${crypto.randomUUID()}`,
         effect: (ctx) =>
           ctx.websearch.transform((editor) => {
@@ -376,19 +376,19 @@ pluginTest("embedded client exposes plugin-backed web search", () =>
             })
           }),
       })
-      yield* loaded(opencode, opencode.websearch.providers({ location: location(fixture) }), (providers) =>
+      yield* loaded(openrho, openrho.websearch.providers({ location: location(fixture) }), (providers) =>
         providers.data.some((provider) => provider.id === providerID),
       )
 
-      const result = yield* opencode.websearch.query({
-        query: "opencode",
+      const result = yield* openrho.websearch.query({
+        query: "openrho",
         providerID,
         location: location(fixture),
       })
 
       expect(result.data).toEqual({
         providerID,
-        results: [{ url: "https://example.com", content: "Found opencode", time: {} }],
+        results: [{ url: "https://example.com", content: "Found openrho", time: {} }],
       })
     }),
   ),
@@ -397,14 +397,14 @@ pluginTest("embedded client exposes plugin-backed web search", () =>
 it.live(
   "Location-owned runner events reach the ready global client",
   () =>
-    withEmbedded("opencode-embedded-events-", (fixture) =>
+    withEmbedded("openrho-embedded-events-", (fixture) =>
       Effect.gen(function* () {
-        const opencode = yield* fixture.sdk.OpenCode.create()
+        const openrho = yield* fixture.sdk.OpenRho.create()
         const id = sessionID(fixture)
         const connected = yield* Latch.make(false)
-        const prompted = yield* Deferred.make<Extract<OpenCodeEvent, { type: "session.inbox.delivered" }>>()
+        const prompted = yield* Deferred.make<Extract<OpenRhoEvent, { type: "session.inbox.delivered" }>>()
 
-        yield* opencode.events.subscribe().pipe(
+        yield* openrho.events.subscribe().pipe(
           Stream.runForEach((event) =>
             event.type === "server.connected"
               ? connected.open
@@ -415,8 +415,8 @@ it.live(
           Effect.forkScoped,
         )
         yield* connected.await
-        yield* opencode.sessions.create({ id, location: location(fixture) })
-        yield* opencode.sessions.prompt({
+        yield* openrho.sessions.create({ id, location: location(fixture) })
+        yield* openrho.sessions.prompt({
           sessionID: id,
           text: "Observe this input",
         })
@@ -431,17 +431,17 @@ it.live(
 it.live(
   "independent embedded hosts do not share live notifications",
   () =>
-    withEmbedded("opencode-embedded-hosts-", (fixture) =>
+    withEmbedded("openrho-embedded-hosts-", (fixture) =>
       Effect.gen(function* () {
-        const first = yield* fixture.sdk.OpenCode.create()
-        const second = yield* fixture.sdk.OpenCode.create()
+        const first = yield* fixture.sdk.OpenRho.create()
+        const second = yield* fixture.sdk.OpenRho.create()
         const id = sessionID(fixture)
         const firstReady = yield* Latch.make(false)
         const secondReady = yield* Latch.make(false)
         const firstEvent = yield* Latch.make(false)
         const secondEvent = yield* Latch.make(false)
         const observe = (ready: Latch.Latch, event: Latch.Latch) =>
-          Stream.runForEach((notification: OpenCodeEvent) =>
+          Stream.runForEach((notification: OpenRhoEvent) =>
             notification.type === "server.connected"
               ? ready.open
               : notification.type === "session.agent.selected" && notification.data.sessionID === id
@@ -463,18 +463,18 @@ it.live(
 )
 
 it.live("embedded client is available as a Layer service", () =>
-  withEmbedded("opencode-embedded-layer-", (fixture) => {
+  withEmbedded("openrho-embedded-layer-", (fixture) => {
     const id = sessionID(fixture)
     return Effect.gen(function* () {
-      const opencode = yield* fixture.sdk.OpenCode.Service
-      const created = yield* opencode.sessions.create({ id, location: location(fixture) })
+      const openrho = yield* fixture.sdk.OpenRho.Service
+      const created = yield* openrho.sessions.create({ id, location: location(fixture) })
       expect(created.id).toBe(id)
-    }).pipe(Effect.provide(fixture.sdk.OpenCode.layer()))
+    }).pipe(Effect.provide(fixture.sdk.OpenRho.layer()))
   }),
 )
 
 it.live("configures workspace providers through the SDK facade", () =>
-  withEmbedded("opencode-embedded-workspace-", (fixture) =>
+  withEmbedded("openrho-embedded-workspace-", (fixture) =>
     Effect.gen(function* () {
       const calls: Array<{ readonly operation: string; readonly workspaceID: string }> = []
       const driver = WorkspaceDriver.make({
@@ -492,15 +492,15 @@ it.live("configures workspace providers through the SDK facade", () =>
           return Effect.void
         },
       })
-      const opencode = yield* fixture.sdk.OpenCode.create({ workspaceProviders: { fake: driver } })
+      const openrho = yield* fixture.sdk.OpenRho.create({ workspaceProviders: { fake: driver } })
       const requestedID = fixture.sdk.Workspace.ID.create()
-      const workspaceID = yield* opencode.workspace.create({ id: requestedID, provider: "fake" })
+      const workspaceID = yield* openrho.workspace.create({ id: requestedID, provider: "fake" })
 
       expect(workspaceID).toBe(requestedID)
-      expect(yield* opencode.workspace.create({ id: requestedID, provider: "fake" })).toBe(requestedID)
+      expect(yield* openrho.workspace.create({ id: requestedID, provider: "fake" })).toBe(requestedID)
       expect(calls).toEqual([])
 
-      const workspace = yield* opencode.workspace.provision({ workspaceID })
+      const workspace = yield* openrho.workspace.provision({ workspaceID })
 
       expect(workspace.provider).toBe("fake")
       expect(workspace.binding).toEqual({ externalID: workspace.id })
@@ -510,12 +510,12 @@ it.live("configures workspace providers through the SDK facade", () =>
         directory: fixture.sdk.AbsolutePath.make("/"),
         workspaceID: workspace.id,
       })
-      const session = yield* opencode.sessions.create({ location: workspaceLocation })
+      const session = yield* openrho.sessions.create({ location: workspaceLocation })
       expect(session.location.workspaceID).toBe(workspace.id)
 
-      expect(yield* opencode.workspace.destroy({ workspaceID: workspace.id })).toEqual({ destroyed: true })
+      expect(yield* openrho.workspace.destroy({ workspaceID: workspace.id })).toEqual({ destroyed: true })
       expect(calls.map((call) => call.operation)).toEqual(["create", "destroy"])
-      expect(yield* opencode.workspace.destroy({ workspaceID: workspace.id })).toEqual({ destroyed: false })
+      expect(yield* openrho.workspace.destroy({ workspaceID: workspace.id })).toEqual({ destroyed: false })
       expect(calls.map((call) => call.operation)).toEqual(["create", "destroy"])
     }),
   ),
@@ -568,7 +568,7 @@ const workspaceModelScenario = (fixture: Fixture, policy: "eager" | "lazy") =>
     })
     const configDirectory = path.join(fixture.directory, "config")
     yield* Effect.promise(() => fs.mkdir(configDirectory))
-    const opencode = yield* EffectSdk.create(
+    const openrho = yield* EffectSdk.create(
       {
         config: { directory: configDirectory, project: false, content: "{}" },
         workspaceProviders: { fake: driver },
@@ -577,10 +577,10 @@ const workspaceModelScenario = (fixture: Fixture, policy: "eager" | "lazy") =>
         overrides: [aiClient.replace(client), SessionRunnerModel.node.replace(models)],
       },
     )
-    const workspaceID = yield* opencode.workspace.create({ provider: "fake" })
+    const workspaceID = yield* openrho.workspace.create({ provider: "fake" })
     const provisioning =
       policy === "eager"
-        ? yield* opencode.workspace.provision({ workspaceID }).pipe(Effect.forkScoped({ startImmediately: true }))
+        ? yield* openrho.workspace.provision({ workspaceID }).pipe(Effect.forkScoped({ startImmediately: true }))
         : undefined
     if (provisioning) {
       yield* Deferred.await(createStarted).pipe(
@@ -588,13 +588,13 @@ const workspaceModelScenario = (fixture: Fixture, policy: "eager" | "lazy") =>
       )
     }
 
-    const session = yield* opencode.sessions.create({
+    const session = yield* openrho.sessions.create({
       location: fixture.sdk.Location.Ref.make({
         directory: fixture.sdk.AbsolutePath.make(fixture.directory),
         workspaceID,
       }),
     })
-    yield* opencode.sessions.prompt({ sessionID: session.id, text: "Answer without using tools" })
+    yield* openrho.sessions.prompt({ sessionID: session.id, text: "Answer without using tools" })
     yield* Deferred.await(modelStarted).pipe(
       Effect.timeoutOrElse({ duration: "8 seconds", orElse: () => Effect.die("model stream did not start") }),
     )
@@ -612,20 +612,20 @@ const workspaceModelScenario = (fixture: Fixture, policy: "eager" | "lazy") =>
 
 it.live(
   "starts model execution while eager workspace provisioning is blocked",
-  () => withEmbedded("opencode-embedded-workspace-eager-", (fixture) => workspaceModelScenario(fixture, "eager")),
+  () => withEmbedded("openrho-embedded-workspace-eager-", (fixture) => workspaceModelScenario(fixture, "eager")),
   15_000,
 )
 
 it.live(
   "starts model execution without provisioning a lazy workspace",
-  () => withEmbedded("opencode-embedded-workspace-lazy-", (fixture) => workspaceModelScenario(fixture, "lazy")),
+  () => withEmbedded("openrho-embedded-workspace-lazy-", (fixture) => workspaceModelScenario(fixture, "lazy")),
   15_000,
 )
 
 it.live(
   "blocks the model-selected first tool on lazy provisioning",
   () =>
-    withEmbedded("opencode-embedded-workspace-tool-", (fixture) =>
+    withEmbedded("openrho-embedded-workspace-tool-", (fixture) =>
       Effect.gen(function* () {
         const calls: string[] = []
         const createStarted = yield* Deferred.make<void>()
@@ -674,7 +674,7 @@ it.live(
         })
         const configDirectory = path.join(fixture.directory, "config")
         yield* Effect.promise(() => fs.mkdir(configDirectory))
-        const opencode = yield* EffectSdk.create(
+        const openrho = yield* EffectSdk.create(
           {
             config: { directory: configDirectory, project: false, content: "{}" },
             workspaceProviders: { fake: driver },
@@ -683,8 +683,8 @@ it.live(
             overrides: [aiClient.replace(TestAI.layer(llm)), SessionRunnerModel.node.replace(models)],
           },
         )
-        const workspaceID = yield* opencode.workspace.create({ provider: "fake" })
-        const session = yield* opencode.sessions.create({
+        const workspaceID = yield* openrho.workspace.create({ provider: "fake" })
+        const session = yield* openrho.sessions.create({
           location: fixture.sdk.Location.Ref.make({
             directory: fixture.sdk.AbsolutePath.make(fixture.directory),
             workspaceID,
@@ -692,7 +692,7 @@ it.live(
         })
         expect(calls).toEqual([])
 
-        yield* opencode.sessions.prompt({ sessionID: session.id, text: "Run echo" })
+        yield* openrho.sessions.prompt({ sessionID: session.id, text: "Run echo" })
         // The model-selected shell tool is the first execution-plane demand: it alone
         // starts provisioning and blocks inside the tool call until the provider is ready.
         yield* Deferred.await(createStarted).pipe(
@@ -701,7 +701,7 @@ it.live(
         expect(calls).toEqual(["create"])
 
         yield* Deferred.succeed(createRelease, undefined)
-        yield* opencode.experimental.session.wait({ sessionID: session.id })
+        yield* openrho.experimental.session.wait({ sessionID: session.id })
         // Provisioning settled, the workspace connected, and the turn completed. The
         // memory driver rejects the actual spawn, which surfaces to the model as an
         // ordinary tool error before the final text response.
@@ -713,16 +713,16 @@ it.live(
 )
 
 it.live("preserves unknown workspace provider errors", () =>
-  withEmbedded("opencode-embedded-workspace-provider-", (fixture) =>
+  withEmbedded("openrho-embedded-workspace-provider-", (fixture) =>
     Effect.gen(function* () {
-      const opencode = yield* fixture.sdk.OpenCode.create()
-      const error = yield* opencode.workspace.create({ provider: "missing" }).pipe(Effect.flip)
+      const openrho = yield* fixture.sdk.OpenRho.create()
+      const error = yield* openrho.workspace.create({ provider: "missing" }).pipe(Effect.flip)
       expect(error).toEqual(new WorkspaceDriver.ProviderNotFound({ provider: "missing" }))
     }),
   ),
 )
 
-it.live("OpenCodeWorkerd exposes alarm(), workspace.attach, and KV-backed Identity for WorkspaceDriver", () =>
+it.live("OpenRhoWorkerd exposes alarm(), workspace.attach, and KV-backed Identity for WorkspaceDriver", () =>
   Effect.gen(function* () {
     const storage = makeDurableObjectStorage()
     const memory = makeMemoryDriver()
@@ -739,54 +739,54 @@ it.live("OpenCodeWorkerd exposes alarm(), workspace.attach, and KV-backed Identi
       destroy: () => Effect.void,
     })
 
-    const opencode = yield* OpenCodeWorkerd.create({
+    const openrho = yield* OpenRhoWorkerd.create({
       storage,
       models: { fetch: false },
       workspaceProviders: { sandbox: driver },
     })
 
     // Provisioning calls driver.create() with the DO's persistent 32-byte KV Identity key.
-    const createdID = yield* opencode.workspace.create({ provider: "sandbox" })
-    yield* opencode.workspace.provision({ workspaceID: createdID })
+    const createdID = yield* openrho.workspace.create({ provider: "sandbox" })
+    yield* openrho.workspace.provision({ workspaceID: createdID })
     expect(seenKeys).toHaveLength(1)
     expect(seenKeys[0]?.length).toBe(32)
 
     // Attach registers an already-provisioned binding without calling driver.create().
-    const attachedID = yield* opencode.workspace.attach({
+    const attachedID = yield* openrho.workspace.attach({
       provider: "sandbox",
       binding: { url: "wss://sandbox.example/ws" },
     })
     expect(seenKeys).toHaveLength(1)
 
-    const session = yield* opencode.sessions.create({
+    const session = yield* openrho.sessions.create({
       location: Location.Ref.make({ directory: AbsolutePath.make("/workspace"), workspaceID: attachedID }),
     })
     expect(session.location.workspaceID).toBe(attachedID)
 
     // alarm() and workspace.suspendIdle() run cleanly when no workspaces are past idleThreshold.
-    yield* opencode.alarm
-    expect(yield* opencode.workspace.suspendIdle()).toEqual([])
+    yield* openrho.alarm
+    expect(yield* openrho.workspace.suspendIdle()).toEqual([])
     expect(suspended).toEqual([])
 
-    // Promise OpenCodeWorkerd also exposes alarm(): Promise<void> and Symbol.asyncDispose.
+    // Promise OpenRhoWorkerd also exposes alarm(): Promise<void> and Symbol.asyncDispose.
     yield* Effect.promise(async () => {
-      const { OpenCodeWorkerd } = await import("../src/workerd")
-      await using sdk = await OpenCodeWorkerd.create({ storage: makeDurableObjectStorage(), models: { fetch: false } })
+      const { OpenRhoWorkerd } = await import("../src/workerd")
+      await using sdk = await OpenRhoWorkerd.create({ storage: makeDurableObjectStorage(), models: { fetch: false } })
       await sdk.alarm()
     })
   }),
 )
 
 it.live(
-  "OpenCodeWorkerd wires options.image for prompt attachment normalization in Effect and Promise entrypoints",
+  "OpenRhoWorkerd wires options.image for prompt attachment normalization in Effect and Promise entrypoints",
   () =>
     Effect.gen(function* () {
       const inputBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])
       const resizedBytes = new Uint8Array([255, 216, 255, 224])
       const dataUri = `data:image/png;base64,${bytesToBase64(inputBytes)}`
 
-      const effectSeen: OpenCodeWorkerd.ImageResizerInput[] = []
-      const effectSdk = yield* OpenCodeWorkerd.create({
+      const effectSeen: OpenRhoWorkerd.ImageResizerInput[] = []
+      const effectSdk = yield* OpenRhoWorkerd.create({
         storage: makeDurableObjectStorage(),
         models: { fetch: false },
         config: { media: { image: { max_width: 1_024 } } },
@@ -816,9 +816,9 @@ it.live(
       })
 
       yield* Effect.promise(async () => {
-        const { OpenCodeWorkerd } = await import("../src/workerd")
-        const promiseSeen: OpenCodeWorkerd.ImageResizerInput[] = []
-        await using sdk = await OpenCodeWorkerd.create({
+        const { OpenRhoWorkerd } = await import("../src/workerd")
+        const promiseSeen: OpenRhoWorkerd.ImageResizerInput[] = []
+        await using sdk = await OpenRhoWorkerd.create({
           storage: makeDurableObjectStorage(),
           models: { fetch: false },
           config: { media: { image: { max_height: 768 } } },
@@ -850,19 +850,19 @@ it.live(
 
 // Only a positive relative delay is required; the host's loop wakes at the due time.
 pluginTest("embedded host runs scheduled automations", () =>
-  withEmbedded("opencode-embedded-automation-", (fixture) =>
+  withEmbedded("openrho-embedded-automation-", (fixture) =>
     Effect.gen(function* () {
-      const opencode = yield* fixture.sdk.OpenCode.create()
-      const session = yield* opencode.sessions.create({ location: location(fixture) })
-      const created = yield* opencode.experimental.automation.create({
+      const openrho = yield* fixture.sdk.OpenRho.create()
+      const session = yield* openrho.sessions.create({ location: location(fixture) })
+      const created = yield* openrho.experimental.automation.create({
         sessionID: session.id,
         name: "embedded-once",
         trigger: { type: "at", at: "in 150 millis" },
         action: { type: "code", code: "return { state: { ran: true } }" },
       })
       // The host publishes no event when a run finishes, and the trigger runs on the product's real clock, so this
-      // one still polls. Follow-up: https://github.com/anomalyco/opencode/issues/69464
-      const completed = yield* opencode.experimental.automation.get({ automationID: created.id }).pipe(
+      // one still polls. Follow-up: https://github.com/rhobear75/rho/issues/69464
+      const completed = yield* openrho.experimental.automation.get({ automationID: created.id }).pipe(
         Effect.repeat({
           until: (info) => info.runCount > 0 && info.status === "done",
           schedule: Schedule.spaced("10 millis"),

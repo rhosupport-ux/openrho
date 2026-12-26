@@ -1,16 +1,16 @@
-import { SessionMessage } from "@opencode/schema/session-message"
-import { SessionInbox } from "@opencode/schema/session-inbox"
-import { PromptInput } from "@opencode/schema/prompt-input"
-import { Session } from "@opencode/schema/session"
-import { SessionContextUsage } from "@opencode/schema/session-context-usage"
-import { SessionStats } from "@opencode/schema/session-stats"
-import { TokenUsage } from "@opencode/schema/token-usage"
-import { Money } from "@opencode/schema/money"
-import { InstructionEntry } from "@opencode/schema/instruction-entry"
-import { Project } from "@opencode/schema/project"
-import { DateTimeUtcFromMillis, NonNegativeInt, optional, PositiveInt } from "@opencode/schema/schema"
-import { Event } from "@opencode/schema/event"
-import { SessionLegacy } from "@opencode/schema/session-legacy"
+import { SessionMessage } from "@openrho/schema/session-message"
+import { SessionInbox } from "@openrho/schema/session-inbox"
+import { PromptInput } from "@openrho/schema/prompt-input"
+import { Session } from "@openrho/schema/session"
+import { SessionContextUsage } from "@openrho/schema/session-context-usage"
+import { SessionStats } from "@openrho/schema/session-stats"
+import { TokenUsage } from "@openrho/schema/token-usage"
+import { Money } from "@openrho/schema/money"
+import { InstructionEntry } from "@openrho/schema/instruction-entry"
+import { Project } from "@openrho/schema/project"
+import { DateTimeUtcFromMillis, NonNegativeInt, optional, PositiveInt } from "@openrho/schema/schema"
+import { Event } from "@openrho/schema/event"
+import { SessionLegacy } from "@openrho/schema/session-legacy"
 import { Context, Schema, SchemaGetter, Struct } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, HttpApiSchema, OpenApi } from "effect/http-api"
 import {
@@ -31,15 +31,15 @@ import {
   SkillNotFoundError,
   UnknownError,
 } from "../errors.js"
-import { Agent } from "@opencode/schema/agent"
-import { Skill } from "@opencode/schema/skill"
-import { Model } from "@opencode/schema/model"
-import { Permission } from "@opencode/schema/permission"
-import { Location } from "@opencode/schema/location"
-import { SessionEvent } from "@opencode/schema/session-event"
-import { EventLog } from "@opencode/schema/event-log"
-import { FileDiff } from "@opencode/schema/file-diff"
-import { Form } from "@opencode/schema/form"
+import { Agent } from "@openrho/schema/agent"
+import { Skill } from "@openrho/schema/skill"
+import { Model } from "@openrho/schema/model"
+import { Permission } from "@openrho/schema/permission"
+import { Location } from "@openrho/schema/location"
+import { SessionEvent } from "@openrho/schema/session-event"
+import { EventLog } from "@openrho/schema/event-log"
+import { FileDiff } from "@openrho/schema/file-diff"
+import { Form } from "@openrho/schema/form"
 import { PublicSessionMessage } from "./message.js"
 
 const SessionActive = Schema.Struct({
@@ -291,7 +291,7 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S, FormI ext
       HttpApiEndpoint.delete("session.remove", "/api/session/:sessionID", {
         params: { sessionID: Session.ID },
         success: HttpApiSchema.NoContent,
-        error: SessionNotFoundError,
+        error: [SessionNotFoundError, ConflictError],
       }).annotateMerge(
         OpenApi.annotations({
           identifier: "session.remove",
@@ -320,7 +320,7 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S, FormI ext
         params: { sessionID: Session.ID },
         payload: Schema.Struct({ agent: Agent.ID }),
         success: HttpApiSchema.NoContent,
-        error: SessionNotFoundError,
+        error: [SessionNotFoundError, ConflictError],
       }).annotateMerge(
         OpenApi.annotations({
           identifier: "session.switchAgent",
@@ -334,7 +334,7 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S, FormI ext
         params: { sessionID: Session.ID },
         payload: Schema.Struct({ model: Model.Ref }),
         success: HttpApiSchema.NoContent,
-        error: SessionNotFoundError,
+        error: [SessionNotFoundError, ConflictError],
       }).annotateMerge(
         OpenApi.annotations({
           identifier: "session.switchModel",
@@ -805,6 +805,10 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S, FormI ext
           resume: BooleanFromString.pipe(Schema.optional).annotateKey({
             description:
               "Set to true to resume pending steering input and next-in-line control items after interrupting.",
+          }),
+          think: Schema.Literals(["answer", "less"]).pipe(Schema.optional).annotateKey({
+            description:
+              "Only while the model is thinking, otherwise nothing happens and interrupted=false. answer: stop and answer now with what it has, thinking as little as the model can, for this one answer. less: go on one thinking level lower, and stay there; interrupted=false when there is no lower level.",
           }),
         },
         success: Schema.Struct({

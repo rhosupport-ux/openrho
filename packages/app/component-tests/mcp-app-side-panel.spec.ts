@@ -6,6 +6,12 @@ test("an MCP App view moves to the side panel and back", async ({ mount, page })
   const timeline = root.locator('[data-slot="lab-timeline"]')
   const side = root.locator("aside")
 
+  // One yes counts for both of the connector's panels in this chat.
+  const yes = timeline.getByRole("button", { name: "Show it", exact: true }).first()
+  await expect(yes).toBeVisible()
+  // An answer in the card's first moment is none.
+  await page.waitForTimeout(900)
+  await yes.click()
   await timeline.getByRole("button", { name: "Move to side panel" }).first().click()
 
   const moved = timeline.locator('[data-slot="mcp-app-moved"]')

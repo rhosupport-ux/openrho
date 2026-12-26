@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import type { StreamMux } from "@opencode/plugin-browser/experimental/stream"
+import type { StreamMux } from "@openrho/plugin-browser/experimental/stream"
 import {
   canGrantPrivateTarget,
   initialNetworkState,

@@ -1,25 +1,23 @@
-import { Global } from "@opencode/util/global"
-import { OPENCODE_CHANNEL, OPENCODE_VERSION } from "../version"
-import { Hash } from "@opencode/util/hash"
-import { notOlderThan, Service } from "@opencode/client/effect/service"
-import { OpenCode } from "@opencode/client/promise"
+import { Global } from "@openrho/util/global"
+import { OPENRHO_CHANNEL, OPENRHO_VERSION } from "../version"
+import { Hash } from "@openrho/util/hash"
+import { notOlderThan, Service } from "@openrho/client/effect/service"
+import { OpenRho } from "@openrho/client/promise"
 import { Effect, FileSystem, Option, Result, Schedule, Schema } from "effect"
 import { randomBytes } from "crypto"
 import path from "path"
 import { selfCommand } from "../util/process"
-import { RemoteTunnel } from "./remote-tunnel"
 
 // The CLI's service configuration file, plus the Service.EnsureOptions binding that
 // points the client package's service operations at this CLI: which
-// registration file (by channel), which version, and how to spawn opencode.
+// registration file (by channel), which version, and how to spawn openrho.
 
 export const Info = Schema.Struct({
   disabled: Schema.optional(Schema.Boolean),
-  // Present when remote access is on. The route is generated, never user-set: the secret subdomain the service is
-  // served on.
+  // Left by versions before 2.6.0, which reached the phone through another company's tunnel. The service takes it out as
+  // it starts and has the person told once. Whether the phone gets in now is the RHOBEAR account's switch, not this file's.
   remote: Schema.optional(Schema.Struct({ route: Schema.String })),
-  // Set once the user has accepted exposing the service to the internet, or had remote access on before, so turning
-  // remote access off and on again does not ask a second time.
+  // From the same time: the person accepted that tunnel. It is no yes to anything else.
   remoteAccepted: Schema.optional(Schema.Literal(true)),
   hostname: Schema.optional(Schema.String),
   port: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(65_535))),
@@ -48,12 +46,12 @@ const decodeLegacy = Schema.decodeUnknownOption(
 )
 const decodeRegistration = Schema.decodeUnknownEffect(Schema.fromJsonString(Service.Info))
 
-export function filename(channel = OPENCODE_CHANNEL) {
+export function filename(channel = OPENRHO_CHANNEL) {
   if (channel === "latest" || channel === "dev" || channel === "beta" || channel === "next") return "service.json"
   return `service-${channel.replace(/[^a-zA-Z0-9._-]/g, "-")}.json`
 }
 
-export function defaultPort(channel = OPENCODE_CHANNEL, platform = process.platform) {
+export function defaultPort(channel = OPENRHO_CHANNEL, platform = process.platform) {
   const port = channelPort(channel)
   // Windows hands out 0xC000-0xFFFF for outgoing connections, Hyper-V and WinNAT reserve blocks of that range at boot,
   // and WSL mirrored networking reserves a 4096-port block that usually covers 44620-48715. A reserved port fails as in
@@ -63,22 +61,31 @@ export function defaultPort(channel = OPENCODE_CHANNEL, platform = process.platf
   return port
 }
 
-// rho: its own ports, so rho and OpenCode can run their services side by side (OpenCode uses 0xc0de and 0xc0df).
+// rho: its own ports, so rho and OpenRho can run their services side by side (OpenRho uses 0xc0de and 0xc0df).
 function channelPort(channel: string) {
   if (channel === "latest" || channel === "dev" || channel === "beta" || channel === "next") return 0xc0e1
   if (channel === "local") return 0xc0e2
   return 10_000 + (Number.parseInt(Hash.fast(channel).slice(0, 8), 16) % 50_000)
 }
 
-export function legacyFilename(channel = OPENCODE_CHANNEL) {
+/**
+ * The port of a person who finds the default one taken, as by a second person signed in to the same computer. It follows
+ * from the home folder, so all of one person's programs come to the same port and still share one service, and it lies
+ * below every range `defaultPort` avoids.
+ */
+export function ownPort(home: string) {
+  return 10_000 + (Number.parseInt(Hash.fast(home).slice(0, 8), 16) % 18_000)
+}
+
+export function legacyFilename(channel = OPENRHO_CHANNEL) {
   if (channel === "latest" || channel === "local") return
   return `service-${Hash.fast(channel)}.json`
 }
 
 export function versionBelongsToChannel(
   version: string | undefined,
-  channel = OPENCODE_CHANNEL,
-  installedVersion = OPENCODE_VERSION,
+  channel = OPENRHO_CHANNEL,
+  installedVersion = OPENRHO_VERSION,
 ) {
   if (version === undefined) return false
   if (version === installedVersion) return true
@@ -90,8 +97,8 @@ export function versionBelongsToChannel(
 export const migrateRegistration = Effect.fnUntraced(function* (
   legacy: string,
   file: string,
-  channel = OPENCODE_CHANNEL,
-  installedVersion = OPENCODE_VERSION,
+  channel = OPENRHO_CHANNEL,
+  installedVersion = OPENRHO_VERSION,
 ) {
   const fs = yield* FileSystem.FileSystem
   const text = yield* fs.readFileString(legacy).pipe(Effect.option)
@@ -128,7 +135,7 @@ const paths = Effect.gen(function* () {
     legacyConfigFile: legacy ? path.join(global.config, legacy) : undefined,
     legacyRegistrationFiles: [
       ...(legacy ? [path.join(global.state, legacy)] : []),
-      ...(name !== "service.json" && OPENCODE_CHANNEL !== "local" ? [path.join(global.state, "service.json")] : []),
+      ...(name !== "service.json" && OPENRHO_CHANNEL !== "local" ? [path.join(global.state, "service.json")] : []),
     ],
     configFile: path.join(global.config, name),
   }
@@ -144,13 +151,13 @@ export function processEnv(env: Info["env"]) {
 }
 
 /**
- * The key the program that started this service handed it (OPENCODE_SERVICE_RELEASE_KEY), which alone can release it.
+ * The key the program that started this service handed it (OPENRHO_SERVICE_RELEASE_KEY), which alone can release it.
  * It is taken out of the environment, so no session's shell or tool, which inherit that environment, ever sees it.
  */
 export function takeReleaseKey(env: Record<string, string | undefined> = process.env) {
-  const key = env.OPENCODE_SERVICE_RELEASE_KEY
+  const key = env.OPENRHO_SERVICE_RELEASE_KEY
 
-  delete env.OPENCODE_SERVICE_RELEASE_KEY
+  delete env.OPENRHO_SERVICE_RELEASE_KEY
 
   return key || undefined
 }
@@ -165,7 +172,7 @@ export const options = Effect.fnUntraced(function* (input: { readonly checkVersi
   return {
     file: yield* registrationFile(),
     // A service as new as this CLI or newer is used as it is; only an older one is replaced (the Rust client's rule).
-    version: input.checkVersion ? notOlderThan(OPENCODE_VERSION) : undefined,
+    version: input.checkVersion ? notOlderThan(OPENRHO_VERSION) : undefined,
     env: processEnv((yield* read()).env),
     command: [...selfCommand(), "serve", "--service"],
   }
@@ -173,16 +180,16 @@ export const options = Effect.fnUntraced(function* (input: { readonly checkVersi
 
 const matchesStar = /^\**[*?]\**$/
 
-// Asks the service whether managed policy allows remote access, so a deny fails before the consent prompt, tunnel
-// provisioning, restart, or saving remote=true. The service is started if needed and waited for: one that is still
+// Asks the service whether managed policy allows remote access, so a deny fails before the consent prompt and
+// before the switch is turned. The service is started if needed and waited for: one that is still
 // starting, or does not answer in time, has not said yes. Never mints a pairing code.
 export const assertRemoteAllowed = Effect.fn("cli.service-config.assert-remote-allowed")(function* (
-  client?: ReturnType<typeof OpenCode.make>,
+  client?: ReturnType<typeof OpenRho.make>,
 ) {
   const target =
     client ??
     (yield* Service.ensure(yield* options()).pipe(
-      Effect.map((endpoint) => OpenCode.make({ baseUrl: endpoint.url, headers: Service.headers(endpoint) })),
+      Effect.map((endpoint) => OpenRho.make({ baseUrl: endpoint.url, headers: Service.headers(endpoint) })),
     ))
   const global = yield* Global.Service
   const entries = yield* Effect.tryPromise(() => target.config.get({ location: { directory: global.config } }))
@@ -242,24 +249,42 @@ export const password = Effect.fn("cli.service-config.password")(function* (valu
   return next
 })
 
-export const acceptRemote = Effect.fn("cli.service-config.accept-remote")(function* () {
-  yield* write({ ...(yield* read()), remoteAccepted: true })
+/** Takes the old tunnel's setting out. Nothing of the tunnel's own on disk is touched: another program may use it. */
+export const forgetTunnel = Effect.fn("cli.service-config.forget-tunnel")(function* () {
+  const { remote, remoteAccepted: _, ...next } = yield* read()
+  if (remote !== undefined) yield* write(next)
 })
 
-// Disabling forgets the address, so enabling again issues a new unguessable one. Having had it on counts as
-// accepting remote access.
-const disableRemote = Effect.fnUntraced(function* () {
-  const { remote, ...next } = yield* read()
-  yield* write(remote === undefined ? next : { ...next, remoteAccepted: true })
+/** Remembers where this person's service moved to, with the password made for it, so its address goes on working. */
+export const keepPlace = Effect.fn("cli.service-config.keep-place")(function* (place: {
+  readonly port: number
+  readonly password: string
+}) {
+  yield* write({ ...(yield* read()), ...place })
 })
 
-// Turns remote access on and returns its route, created once and kept so the remote URL survives restarts.
-export const remote = Effect.fn("cli.service-config.remote")(function* () {
-  const existing = yield* read()
-  if (existing.remote) return existing.remote.route
-  const next = route()
-  yield* write({ ...existing, remote: { route: next } })
-  return next
+/** Whether somebody is signed in to RHOBEAR here, and whether their phone reaches this computer through it. */
+export const phone = Effect.fn("cli.service-config.phone")(function* () {
+  const { RhoRemote } = yield* rhoRemote
+  return RhoRemote.phone((yield* Global.Service).data)
+})
+
+/** What a person who is not signed in can do instead. */
+export const signInToPair = [
+  "Sign in to pair: run `rho auth login rhobear` here, then sign in with the same account in OpenRho on your phone.",
+  "Or use an address of your own, such as Tailscale's: `rho pair --url https://your-computer.example`.",
+].join("\n")
+
+// Turning it off also ends the chats let in one by one, and forgets the old tunnel.
+const letPhoneIn = Effect.fnUntraced(function* (enabled: boolean) {
+  // A settings file that cannot be read is said first, as every other setting does.
+  const { remote: tunnel } = yield* read()
+  if (enabled && !(yield* phone()).signedIn) return yield* Effect.fail(new Error(signInToPair))
+  // A service from before still holds the tunnel in its own process. A newer one took the setting out as it started.
+  if (tunnel !== undefined) yield* stopForChange
+  yield* forgetTunnel()
+  const { RhoRemote } = yield* rhoRemote
+  yield* RhoRemote.letPhoneIn((yield* Global.Service).data, enabled)
 })
 
 export const get = Effect.fn("cli.service-config.get")(function* (key?: string, name?: string) {
@@ -275,7 +300,8 @@ export const get = Effect.fn("cli.service-config.get")(function* (key?: string, 
       return String((yield* read()).disabled ?? false)
     }
     case "remote": {
-      return String((yield* read()).remote !== undefined)
+      yield* read()
+      return String((yield* phone()).on)
     }
     case "hostname": {
       return (yield* read()).hostname ?? ""
@@ -297,10 +323,22 @@ export const get = Effect.fn("cli.service-config.get")(function* (key?: string, 
   }
 })
 
+// Loaded only here: the server's code is slow to start, and few commands need it.
+const rhoRemote = Effect.promise(() => import("@openrho/server/rho-remote"))
+
+const forgetPhones = Effect.gen(function* () {
+  const { RhoRemote } = yield* rhoRemote
+  yield* RhoRemote.forgetPhones()
+})
+
+// Whoever changes the service starts it again with the change, so the chats at work go on then.
+const stopForChange = Effect.gen(function* () {
+  yield* Service.stop({ ...(yield* options()), restarting: true })
+})
+
 export const set = Effect.fn("cli.service-config.set")(function* (key: string, value: string, nestedValue?: string) {
   const selected = configKey(key)
-  if (selected !== "env" && nestedValue !== undefined)
-    throw new Error(`Usage: rho service set ${selected} <value>`)
+  if (selected !== "env" && nestedValue !== undefined) throw new Error(`Usage: rho service set ${selected} <value>`)
   switch (selected) {
     case "disabled": {
       if (value !== "true" && value !== "false") throw new Error("Disabled must be true or false")
@@ -310,37 +348,30 @@ export const set = Effect.fn("cli.service-config.set")(function* (key: string, v
     }
     case "remote": {
       if (value !== "true" && value !== "false") throw new Error("Remote must be true or false")
-      const stopOptions = yield* options()
-      // A tunnel that cannot be created leaves remote access off instead of a service that keeps retrying.
-      if (value === "true") yield* RemoteTunnel.ensure()
-      yield* Service.stop(stopOptions)
-      if (value === "true") {
-        yield* remote()
-        return
-      }
-      yield* disableRemote()
+      yield* letPhoneIn(value === "true")
       return
     }
     case "hostname": {
-      yield* Service.stop(yield* options())
+      yield* stopForChange
       yield* write({ ...(yield* read()), hostname: value })
       return
     }
     case "port": {
       const port = Number(value)
       if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error("Port must be between 1 and 65535")
-      yield* Service.stop(yield* options())
+      yield* stopForChange
       yield* write({ ...(yield* read()), port })
       return
     }
     case "password": {
-      yield* Service.stop(yield* options())
+      yield* stopForChange
       yield* password(value)
+      yield* forgetPhones
       return
     }
     case "env": {
       if (nestedValue === undefined) throw new Error("Usage: rho service set env <key> <value>")
-      yield* Service.stop(yield* options())
+      yield* stopForChange
       const existing = yield* read()
       yield* write({ ...existing, env: { ...existing.env, [value]: nestedValue } })
       return
@@ -354,7 +385,7 @@ export const set = Effect.fn("cli.service-config.set")(function* (key: string, v
         })
       )
         throw new Error("CORS must be a comma-separated list of HTTP(S) origins without paths or trailing slashes")
-      yield* Service.stop(yield* options())
+      yield* stopForChange
       yield* write({ ...(yield* read()), cors })
       return
     }
@@ -371,31 +402,31 @@ export const unset = Effect.fn("cli.service-config.unset")(function* (key: strin
       return
     }
     case "remote": {
-      yield* Service.stop(yield* options())
-      yield* disableRemote()
+      yield* letPhoneIn(false)
       return
     }
     case "hostname": {
-      yield* Service.stop(yield* options())
+      yield* stopForChange
       const { hostname: _hostname, ...next } = yield* read()
       yield* write(next)
       return
     }
     case "port": {
-      yield* Service.stop(yield* options())
+      yield* stopForChange
       const { port: _port, ...next } = yield* read()
       yield* write(next)
       return
     }
     case "password": {
-      yield* Service.stop(yield* options())
+      yield* stopForChange
       const { password: _password, ...next } = yield* read()
       yield* write(next)
+      yield* forgetPhones
       return
     }
     case "env": {
       if (name === undefined) throw new Error("Usage: rho service unset env <key>")
-      yield* Service.stop(yield* options())
+      yield* stopForChange
       const existing = yield* read()
       const { [name]: _removed, ...env } = existing.env ?? {}
       const { env: _existingEnv, ...rest } = existing
@@ -403,7 +434,7 @@ export const unset = Effect.fn("cli.service-config.unset")(function* (key: strin
       return
     }
     case "cors": {
-      yield* Service.stop(yield* options())
+      yield* stopForChange
       const { cors: _cors, ...next } = yield* read()
       yield* write(next)
       return

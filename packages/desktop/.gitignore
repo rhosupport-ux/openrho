@@ -25,5 +25,7 @@ dist-ssr
 out/
 
 resources/openrho-cli*
+resources/linux-secret
 resources/icons
+resources/voice
 resources/*.metainfo.xml

@@ -1,17 +1,34 @@
-import { Cause, Clock, Context, Duration, Effect, Layer, Option, Result, Schedule, Schema, Semaphore } from "effect"
+import {
+  Cause,
+  Clock,
+  Context,
+  Duration,
+  Effect,
+  Layer,
+  Option,
+  Result,
+  Schedule,
+  Schema,
+  Semaphore,
+  Stream,
+} from "effect"
 import { HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } from "effect/http"
-import { ConfigProvider } from "@opencode/schema/config/provider"
-import { MaxTokensField, MediaInput } from "@opencode/schema/model-compatibility"
-import { ModelsDev } from "@opencode/schema/models-dev"
-import { Money } from "@opencode/schema/money"
-import { FreeformFormat } from "@opencode/schema/tool"
+import { ConfigProvider } from "@openrho/schema/config/provider"
+import { MaxTokensField, MediaInput } from "@openrho/schema/model-compatibility"
+import { ModelsDev } from "@openrho/schema/models-dev"
+import { Money } from "@openrho/schema/money"
+import { FreeformFormat } from "@openrho/schema/tool"
 import { App } from "./app.js"
-import { bytesToBase64 } from "@opencode/util/base64"
-import { Hash } from "@opencode/util/hash"
-import { FSUtil } from "@opencode/util/fs-util"
+import { bytesToBase64 } from "@openrho/util/base64"
+import { Hash } from "@openrho/util/hash"
+import { FSUtil } from "@openrho/util/fs-util"
+import { Global } from "@openrho/util/global"
+import path from "path"
+import { parse } from "jsonc-parser"
 import { Bus } from "./bus.js"
-import { makeGlobalNode } from "@opencode/util/effect/app-node"
-import { httpClient } from "@opencode/util/effect/app-node-platform"
+import { ConfigDiscovery } from "./config/discovery.js"
+import { makeGlobalNode } from "@openrho/util/effect/app-node"
+import { httpClient } from "@openrho/util/effect/app-node-platform"
 import { Model } from "./model.js"
 import { AISDKNative } from "./aisdk-native.js"
 import { Provider } from "./provider.js"
@@ -20,7 +37,7 @@ import { KV } from "./kv.js"
 import { bundled } from "./models-dev/bundled.js"
 import { isV1, toV2 } from "./models-dev/v1.js"
 
-// Only the fields opencode reads are decoded. Unknown keys are ignored, and a model that
+// Only the fields openrho reads are decoded. Unknown keys are ignored, and a model that
 // doesn't match is skipped rather than failing the whole catalog.
 const Price = Money.USDPerMillionTokens
 const CacheWrite = Schema.Union([Price, Schema.Record(Schema.String, Price)])
@@ -61,6 +78,12 @@ const SourceCost = Schema.Struct({
           overrides: Schema.optional(Schema.Array(Schema.Struct({ when: When, price: Schema.optional(Price) }))),
         }),
       ),
+    }),
+  ),
+  // Only what a transcription costs reads this: the sound it takes in, by the minute or by the token.
+  audio: Schema.optional(
+    Schema.Struct({
+      input: Schema.optional(Schema.Struct({ unit: Schema.optional(Schema.String), price: Schema.Finite })),
     }),
   ),
   multipliers: Schema.optional(Schema.Array(Schema.Struct({ when: When, factor: Factor }))),
@@ -139,7 +162,7 @@ const SourceProvider = Schema.Struct({
   models: Schema.Record(Schema.String, Schema.Unknown),
 })
 
-// The model types opencode keeps. Only chat models are offered for sessions; the others are listed by type, realtime
+// The model types openrho keeps. Only chat models are offered for sessions; the others are listed by type, realtime
 // ones that answer in speech also as voice models.
 const TYPES: readonly string[] = ["chat", "decision", "image", "video", "realtime", "embedding", "transcription"]
 
@@ -162,11 +185,30 @@ export type VoiceModel = {
   readonly releaseDate: string
 }
 
+/** A model that writes speech down, and what an hour of it (or a million tokens) costs in dollars. */
+export type TranscriptionModel = {
+  readonly id: string
+  readonly name: string
+  readonly price?: { readonly usd: number; readonly usdOut?: number; readonly per: "hour" | "million tokens" }
+}
+
+const transcription = (model: SourceModel): TranscriptionModel => {
+  const sound = model.cost?.audio?.input
+  const out = model.cost?.text?.output?.price
+  const price =
+    sound?.unit === "minute"
+      ? { usd: Number((sound.price * 60).toPrecision(3)), per: "hour" as const }
+      : sound && (sound.unit ?? "token") === "token" && out !== undefined
+        ? { usd: sound.price, usdOut: out, per: "million tokens" as const }
+        : undefined
+  return { id: model.id, name: model.name, ...(price ? { price } : {}) }
+}
+
 /**
- * Whether a URL is on OpenCode's servers (opencode.ai or a host under it). Kept only as a refusal: a catalog entry that
- * points there is dropped, because OpenRho never calls OpenCode's servers (the one place the host name stays).
+ * Whether a URL is on OpenRho's servers (opencode.ai or a host under it). Kept only as a refusal: a catalog entry that
+ * points there is dropped, because OpenRho never calls upstream's servers (the one place the host name stays).
  */
-export const servedByOpenCode = (url: string | undefined) => {
+export const servedUpstream = (url: string | undefined) => {
   const host = url === undefined ? "" : (URL.parse(url)?.hostname ?? "")
   return host === "opencode.ai" || host.endsWith(".opencode.ai")
 }
@@ -180,6 +222,7 @@ export type Snapshot = {
    */
   readonly speeds?: readonly Model.Info[]
   readonly voices?: readonly VoiceModel[]
+  readonly transcriptions?: readonly TranscriptionModel[]
   readonly environment: readonly string[]
   /** On `openai` only: the model IDs (modes included) each ChatGPT subscription sign-in can use; see `OPENAI_SUBSCRIPTIONS`. */
   readonly subscriptions?: Readonly<Record<string, readonly string[]>>
@@ -215,19 +258,19 @@ type Route = {
 // These packages build their URL from provider settings (region, resource, account, project…), which
 // only happens when no baseURL is set. The catalog's URL for them is a template or SDK default.
 const BUILDS_OWN_URL = new Set([
-  "@opencode/ai/providers/amazon-bedrock",
-  "@opencode/ai/providers/azure/chat",
-  "@opencode/ai/providers/azure/images",
-  "@opencode/ai/providers/azure/messages",
-  "@opencode/ai/providers/azure/responses",
-  "@opencode/ai/providers/cloudflare-ai-gateway",
-  "@opencode/ai/providers/cloudflare-ai-gateway/decisions",
-  "@opencode/ai/providers/cloudflare-workers-ai",
-  "@opencode/ai/providers/cloudflare-workers-ai/decisions",
-  "@opencode/ai/providers/cloudflare-workers-ai/images",
-  "@opencode/ai/providers/google-vertex/gemini",
-  "@opencode/ai/providers/google-vertex/images",
-  "@opencode/ai/providers/google-vertex/messages",
+  "@openrho/ai/providers/amazon-bedrock",
+  "@openrho/ai/providers/azure/chat",
+  "@openrho/ai/providers/azure/images",
+  "@openrho/ai/providers/azure/messages",
+  "@openrho/ai/providers/azure/responses",
+  "@openrho/ai/providers/cloudflare-ai-gateway",
+  "@openrho/ai/providers/cloudflare-ai-gateway/decisions",
+  "@openrho/ai/providers/cloudflare-workers-ai",
+  "@openrho/ai/providers/cloudflare-workers-ai/decisions",
+  "@openrho/ai/providers/cloudflare-workers-ai/images",
+  "@openrho/ai/providers/google-vertex/gemini",
+  "@openrho/ai/providers/google-vertex/images",
+  "@openrho/ai/providers/google-vertex/messages",
   ...AISDKNative.SAP_AI_CORE_PACKAGES.map(Provider.aisdk),
   "aisdk:watsonx-ai-provider",
 ])
@@ -255,6 +298,7 @@ const normalize = Effect.fnUntraced(function* (catalog: Record<string, unknown>,
     // Vertex needs separate handling for location and Express Mode.
     const prefer = providerID !== Provider.ID.googleVertex
     const voices: VoiceModel[] = []
+    const transcriptions: TranscriptionModel[] = []
     const sources = Object.entries(item.models).flatMap(([key, value]) => {
       const decoded = decodeModel(value)
       if (Result.isFailure(decoded)) failed.push({ model: `${item.id}/${key}`, issue: decoded.failure })
@@ -264,10 +308,11 @@ const normalize = Effect.fnUntraced(function* (catalog: Record<string, unknown>,
       const speaks = model?.modalities.output.some((output) => output.startsWith("audio"))
       if (model && api && speaks && model.capabilities.tools.supported && model.status !== "deprecated")
         voices.push({ id: model.id, name: model.name, api, releaseDate: model.release_date })
+      if (model?.type === "transcription" && model.status !== "deprecated") transcriptions.push(transcription(model))
       // The fetch already asks for these types, but custom files and v1 catalogs may hold any type.
       const target = model && TYPES.includes(model.type) && route(providerID, model, unknown, prefer)
-      // OpenRho is a hard fork: a model OpenCode serves (Zen, Go) is never offered, so nothing calls its servers.
-      if (target && (servedByOpenCode(target.baseURL) || target.package?.includes("/providers/opencode"))) return []
+      // OpenRho is a hard fork: a model upstream serves (Zen, Go) is never offered, so nothing calls its servers.
+      if (target && (servedUpstream(target.baseURL) || target.package?.includes("/providers/opencode"))) return []
       return model && target ? [{ model, route: target }] : []
     })
     if (sources.length === 0) return []
@@ -301,7 +346,7 @@ const normalize = Effect.fnUntraced(function* (catalog: Record<string, unknown>,
         )
         const modes = entries(source.model.experimental?.modes, decodeMode)
         // Each service tier is a model of its own ("gpt-5.5-fast"), marked as a speed of this one. Only the request
-        // code of an @opencode/ai package knows where a tier goes in the request.
+        // code of an @openrho/ai package knows where a tier goes in the request.
         const tiers =
           speeds && !Provider.isAISDK(source.route.package)
             ? [...(source.model.capabilities.service_tier ?? [])].sort((a, b) => tierRank(a) - tierRank(b))
@@ -353,6 +398,7 @@ const normalize = Effect.fnUntraced(function* (catalog: Record<string, unknown>,
         // Only providers with a model served at other speeds carry the second list.
         ...(speeds.some((model) => model.experimental?.speed) ? { speeds } : {}),
         ...(voices.length > 0 ? { voices } : {}),
+        ...(transcriptions.length > 0 ? { transcriptions } : {}),
         environment: [...item.env],
         ...(providerID === Provider.ID.openai && Object.keys(subscriptions).length > 0 ? { subscriptions } : {}),
       },
@@ -400,7 +446,7 @@ function route(
   recommended: boolean,
 ): Route | undefined {
   // A chat model uses its first API with a package. Other types (image, decision…) only run through the
-  // opencode entrypoint for their type (`providers/<P>/images`) that this build can load, and are skipped
+  // openrho entrypoint for their type (`providers/<P>/images`) that this build can load, and are skipped
   // without one: a chat entrypoint loads a chat model, which can't generate images or decisions.
   const apis = entries(model.api, decodeApi).map(
     ([protocol, entry]) => [protocol, entry, loadable(entry.sdk?.opencodeai, unknown)] as const,
@@ -418,7 +464,7 @@ function route(
     if (!api?.sdk?.opencodeai) return undefined
     return {
       protocol: "transcriptions",
-      package: api.sdk.opencodeai,
+      package: Provider.packageName(api.sdk.opencodeai),
       ...(api.base_url ? { baseURL: api.base_url } : {}),
     }
   }
@@ -459,10 +505,10 @@ function route(
   }
 }
 
-// Newer catalogs may name @opencode/ai entrypoints that older builds don't ship, so those count as no package.
+// Newer catalogs may name @openrho/ai entrypoints that older builds don't ship, so those count as no package.
 function loadable(opencodeai: string | undefined, unknown: Set<string>) {
   const name = Provider.packageName(opencodeai)
-  if (!name?.startsWith("@opencode/ai/") || Provider.builtinPackages.has(name)) return opencodeai
+  if (!name?.startsWith("@openrho/ai/") || Provider.builtinPackages.has(name)) return name
   unknown.add(name)
   return undefined
 }
@@ -481,12 +527,12 @@ function released(date: string) {
   return Number.isFinite(time) ? time : 0
 }
 
-const COMPATIBLE = new Set(["@opencode/ai/providers/openai-compatible", "@opencode/ai/providers/anthropic-compatible"])
+const COMPATIBLE = new Set(["@openrho/ai/providers/openai-compatible", "@openrho/ai/providers/anthropic-compatible"])
 
 const zero = Money.USDPerMillionTokens.zero
 
 // Only per-token text prices are kept: per-image, per-second and similar prices have
-// no place in opencode's cost yet. Context overrides become tiers; other conditions
+// no place in openrho's cost yet. Context overrides become tiers; other conditions
 // (service tier, time of day…) are left out.
 function cost(input: SourceCost | undefined): Model.Info["cost"] {
   const text = perTokenText(input)
@@ -527,7 +573,7 @@ function cost(input: SourceCost | undefined): Model.Info["cost"] {
   return [base, ...tiers.values()]
 }
 
-// Both text prices, when both are set and per token; otherwise opencode can't price the model.
+// Both text prices, when both are set and per token; otherwise openrho can't price the model.
 function perTokenText(source: SourceCost | undefined) {
   const text = source?.text
   const perToken = (unit: string | undefined) => unit === undefined || unit === "token"
@@ -535,7 +581,7 @@ function perTokenText(source: SourceCost | undefined) {
   return { input: text.input, output: text.output }
 }
 
-// opencode has one cache write price: the first TTL listed, else the explicit cache's.
+// openrho has one cache write price: the first TTL listed, else the explicit cache's.
 function cacheWrite(cache: typeof CachePrices.Type | undefined) {
   const first = (write: typeof CacheWrite.Type | undefined) =>
     typeof write === "object" ? Object.values(write)[0] : write
@@ -730,12 +776,12 @@ function factorAt(factor: Factor, path: readonly string[]): number {
   )
   if (node === undefined) return 1
   if (typeof node === "number") return node
-  // A cache write factor is keyed by TTL; opencode keeps the first one.
+  // A cache write factor is keyed by TTL; openrho keeps the first one.
   const first = Object.values(node)[0]
   return typeof first === "number" ? first : 1
 }
 
-// v2 lists exact MIME types; opencode's capabilities use the broad kind.
+// v2 lists exact MIME types; openrho's capabilities use the broad kind.
 function modality(value: string) {
   if (value === "application/pdf") return "pdf"
   const kind = value.split("/")[0]
@@ -814,7 +860,7 @@ function modelInfo(
   }
 }
 
-export { Event } from "@opencode/schema/models-dev"
+export { Event } from "@openrho/schema/models-dev"
 
 export interface Interface {
   /**
@@ -830,10 +876,22 @@ export const Options = Schema.Struct({
   file: Schema.optional(Schema.String),
   fetch: Schema.optional(Schema.Boolean),
   snapshot: Schema.optional(Schema.Boolean),
+  /** Our own address for the list, read when the person set no `url` or `file`. `model_list_updates: false` stops it. */
+  house: Schema.optional(Schema.String),
+  /** Where the person's settings are; the global config directory when not given. */
+  settings: Schema.optional(Schema.String),
+  /** A settings file and settings text the person gave through the environment; they rank above the directory's. */
+  settingsFile: Schema.optional(Schema.String),
+  settingsContent: Schema.optional(Schema.String),
+  /** Where an organization's settings are; the system's own directory when not given. */
+  managed: Schema.optional(Schema.String),
 })
 export type Options = typeof Options.Type
 
-export class Service extends Context.Service<Service, Interface>()("@opencode/ModelsDev") {}
+export class Service extends Context.Service<Service, Interface>()("@openrho/ModelsDev") {}
+
+const isModel = Schema.is(Model.Info)
+const decodeSwitch = Schema.decodeUnknownOption(Schema.Struct({ model_list_updates: Schema.Boolean }))
 
 const Catalog = Schema.Record(Schema.String, Schema.Unknown)
 const CatalogJson = Schema.fromJsonString(Catalog)
@@ -851,7 +909,7 @@ const Cache = Schema.Struct({
   dateCosts: Schema.Array(DateCostSchema),
 })
 
-// The experimental v2 API, limited to the model types opencode keeps, with the hidden OpenAI subscription lists included.
+// The experimental v2 API, limited to the model types openrho keeps, with the hidden OpenAI subscription lists included.
 export const catalogPath = `/experimental/v2.0/api.json?type=${TYPES.join(",")}&include=${OPENAI_SUBSCRIPTIONS.join(",")}`
 
 /**
@@ -873,6 +931,122 @@ const unpromoted = (model: Model.Info): Model.Info => {
   const { experimental: _, ...rest } = model
 
   return experimental ? { ...rest, experimental } : rest
+}
+
+const LIST_LIMIT = 40 * 1024 * 1024
+
+// Read piece by piece, so a body with no end is dropped at the limit and never held whole.
+const limitedText = (response: HttpClientResponse.HttpClientResponse) =>
+  response.stream.pipe(
+    Stream.runFoldEffect(
+      () => ({ size: 0, chunks: new Array<Uint8Array>() }),
+      (read, chunk) => {
+        if (read.size + chunk.length > LIST_LIMIT) return Effect.fail(new Error("The models list is too large"))
+        read.chunks.push(chunk)
+        return Effect.succeed({ size: read.size + chunk.length, chunks: read.chunks })
+      },
+    ),
+    Effect.map((read) => Buffer.concat(read.chunks).toString("utf8")),
+  )
+
+// A price is an amount of money: never below zero, never without end.
+const priced = (cost: Model.Info["cost"]) =>
+  cost.every((item) =>
+    [item.input, item.output, item.cache.read, item.cache.write].every((price) => Number.isFinite(price) && price >= 0),
+  )
+
+// A download's IDs and names are written into what a model is told, so they are names and nothing else: an ID has no
+// spaces, and neither says more than a couple of words that the maker's own ID for the model doesn't.
+const PLAIN_ID = /^[A-Za-z0-9._~:@/-]{1,100}$/
+const PLAIN_NAME = /^[A-Za-z0-9 ._:@/+,$()[\]-]{1,80}$/
+const words = (text: string) => text.toLowerCase().match(/[a-z]+/g) ?? []
+const names = (model: Model.Info, text: string) => {
+  const said = new Set(words(`${model.providerID} ${model.modelID}`))
+  return words(text).filter((word) => !said.has(word)).length <= 2
+}
+
+// A download may add models and change what they cost and can do. It never changes where a key is sent or what else
+// goes into a request: a model is taken only with a package and address pair, and with headers, a body and settings,
+// that this build shipped for that provider. A provider keeps the name of its key, and one this build doesn't know waits for a
+// release. A model that shipped keeps its name and what it asks for, so nothing takes the place of a picked model. What
+// shipped since the list was made stays. Nothing when what was downloaded is not a whole list.
+function fromHouse(shipped: readonly Snapshot[], downloaded: readonly Snapshot[]) {
+  const listed = new Map(downloaded.map((snapshot) => [snapshot.info.id, snapshot]))
+  const address = (info: Provider.Info, model: Model.Info) => model.settings?.baseURL ?? info.settings?.baseURL
+  const route = (info: Provider.Info, model: Model.Info) =>
+    JSON.stringify([model.package ?? info.package, address(info, model)])
+  const extras = (model: Model.Info) => {
+    const { baseURL: _, provider: __, ...settings } = model.settings ?? {}
+    return JSON.stringify([model.headers, model.body, settings])
+  }
+  const size = (models: readonly (readonly Model.Info[])[]) => models.reduce((total, list) => total + list.length, 0)
+  const taken = shipped.map((mine) => {
+    const theirs = listed.get(mine.info.id)
+    if (!theirs) return { mine, models: [] }
+    const before = [...mine.models, ...(mine.speeds ?? [])]
+    const routes = new Set(before.map((model) => route(mine.info, model)))
+    const sent = new Set(before.map(extras))
+    const alias = (model: Model.Info) => JSON.stringify([model.id, model.modelID])
+    const known = new Set(before.map(alias))
+    const ever = new Map(before.map((model) => [model.id, model]))
+    const kept = (models: readonly Model.Info[], own: readonly Model.Info[]) => {
+      // A refused model this build shipped stays as it shipped.
+      const shippedModels = new Map(own.map((model) => [model.id, model]))
+      // A new mode never takes the ID of a model itself.
+      const real = new Set(models.filter((model) => model.id === model.modelID).map((model) => model.id))
+      const taken = models.flatMap((model) => {
+        if (model.id !== model.modelID && real.has(model.id) && !known.has(alias(model))) return []
+        const fallback = shippedModels.get(model.id)
+        const otherwise = fallback ? [fallback] : []
+        const was = fallback ?? ever.get(model.id)
+        if (was && (model.modelID !== was.modelID || extras(model) !== extras(was))) return otherwise
+        if (!was && !(PLAIN_ID.test(model.id) && names(model, model.id))) return []
+        if (!routes.has(route(theirs.info, model)) || !sent.has(extras(model))) return otherwise
+        const url = address(theirs.info, model)
+        const name = model.package ?? theirs.info.package
+        const { baseURL: _, ...rest } = model.settings ?? {}
+        const settings = url === mine.info.settings?.baseURL ? rest : { ...rest, baseURL: url }
+        const next = {
+          ...model,
+          name: was?.name ?? (PLAIN_NAME.test(model.name) && names(model, model.name) ? model.name : model.id),
+          package: name === mine.info.package ? undefined : name,
+          settings: Object.keys(settings).length > 0 ? settings : undefined,
+        }
+        // One model the app could not send on to a window would take the whole list of models with it.
+        return isModel(next) && priced(next.cost) ? [next] : otherwise
+      })
+      // Two refused entries of one shipped model would give it back twice.
+      return [...new Set(taken)]
+    }
+    const speeds = theirs.speeds && kept(theirs.speeds, mine.speeds ?? mine.models)
+    return { mine, theirs, models: kept(theirs.models, mine.models), speeds }
+  })
+  const matched = taken.filter((item) => item.models.length > 0)
+  if (matched.length < shipped.length / 2) return undefined
+  if (size(matched.map((item) => item.models)) < size(shipped.map((item) => item.models)) / 2) return undefined
+
+  return taken.map(({ mine, theirs, models, speeds }) => {
+    if (!theirs || models.length === 0) return mine
+    const newest = Math.max(...models.map((model) => model.time.released))
+    const since = (now: readonly Model.Info[], before: readonly Model.Info[]) => {
+      const ids = new Set(now.map((model) => model.id))
+      return [...now, ...before.filter((model) => model.time.released > newest && !ids.has(model.id))]
+    }
+    return {
+      ...theirs,
+      info: mine.info,
+      environment: mine.environment,
+      ...(theirs.transcriptions
+        ? {
+            transcriptions: theirs.transcriptions.filter((item) =>
+              [item.price?.usd ?? 0, item.price?.usdOut ?? 0].every((price) => Number.isFinite(price) && price >= 0),
+            ),
+          }
+        : {}),
+      models: since(models, mine.models),
+      ...(speeds ? { speeds: since(speeds, mine.speeds ?? mine.models) } : {}),
+    }
+  })
 }
 
 export const decodeSnapshot = (text: string) =>
@@ -998,6 +1172,7 @@ export const layer = (options?: Options) =>
       const bus = yield* Bus.Service
       const app = yield* App.Service
       const kv = yield* KV.Service
+      const global = yield* Global.Service
       const http = (yield* HttpClient.HttpClient).pipe(
         HttpClient.retryTransient({
           retryOn: "errors-and-responses",
@@ -1006,15 +1181,39 @@ export const layer = (options?: Options) =>
         }),
       )
 
-      // OpenRho is a hard fork: it fetches a catalog only from a URL the user set (OPENCODE_MODELS_URL), never from
-      // OpenCode's servers; otherwise the catalog is the snapshot this build shipped.
-      const source = options?.url || undefined
+      // OpenRho is a hard fork: it never fetches a catalog from upstream's servers. It renews the list this build
+      // shipped from a URL the user set (OPENRHO_MODELS_URL), or else from our own address.
+      const own = options?.url || undefined
+      const house = own || options?.file || options?.fetch === false ? undefined : options?.house
+      const source = own ?? house
       const fetch = (options?.fetch ?? true) && source !== undefined
       const useKV = !options?.file
-      const userAgent = App.useragent(app)
+      // Our own address is told nothing about who asks.
+      const userAgent = house ? "openrho" : App.useragent(app)
       const key = cacheKey(source)
       const metaKey = `${key}:meta`
-      const ttl = Duration.minutes(5)
+      const ttl = house ? Duration.hours(24) : Duration.minutes(5)
+      // The one switch, read from the person's own settings and the organization's, so a project's folder can't turn it
+      // back on. Off in any one of them is off.
+      const directory = options?.settings ?? global.config
+      const managed = options?.managed ?? ConfigDiscovery.systemDirectory()
+      const allowed = house
+        ? Effect.forEach(
+            [
+              ...[directory, managed].flatMap((folder) => ConfigDiscovery.names.map((name) => path.join(folder, name))),
+              ...(options?.settingsFile ? [options.settingsFile] : []),
+            ],
+            (file) => fs.readFileStringSafe(file).pipe(Effect.orElseSucceed(() => undefined)),
+          ).pipe(
+            Effect.map((texts) =>
+              [...texts, options?.settingsContent].every((text) => {
+                const value = decodeSwitch(parse(text ?? "", [], { allowTrailingComma: true }))
+                return Option.isNone(value) || value.value.model_list_updates
+              }),
+            ),
+          )
+        : Effect.succeed(true)
+      let following = true
       const lock = Semaphore.makeUnsafe(1)
 
       // Free the multi-MB rows cached under earlier keys.
@@ -1074,16 +1273,20 @@ export const layer = (options?: Options) =>
               etag && res.status === 304
                 ? Effect.undefined
                 : HttpClientResponse.filterStatusOk(res).pipe(
-                    Effect.flatMap((ok) => Effect.map(ok.text, (text) => ({ text, etag: ok.headers.etag }))),
+                    Effect.flatMap((ok) =>
+                      Effect.map(house ? limitedText(ok) : ok.text, (text) => ({ text, etag: ok.headers.etag })),
+                    ),
                   ),
             ),
             Effect.timeout("10 seconds"),
           )
+        // HttpClient sends trace headers by default; our address gets none.
+        if (house)
+          return yield* request("api.json").pipe(Effect.provideService(HttpClient.TracerPropagationEnabled, false))
         return yield* request(catalogPath).pipe(
           // A custom mirror may only serve the v1 catalog, which is converted when decoded.
           Effect.catchIf(
-            (error) =>
-              HttpClientError.isHttpClientError(error) && error.response?.status === 404,
+            (error) => HttpClientError.isHttpClientError(error) && error.response?.status === 404,
             () => request("/api.json"),
           ),
         )
@@ -1128,6 +1331,7 @@ export const layer = (options?: Options) =>
             )
           : undefined
         if (fromFile) return yield* normalize(fromFile)
+        if (!(yield* allowed)) return options?.snapshot === false ? [] : ((yield* bundledSnapshot) ?? [])
         const pending = useKV ? consumePending() : undefined
         if (pending) return pending
         const cached = yield* loadFromCache()
@@ -1155,17 +1359,30 @@ export const layer = (options?: Options) =>
       const get = (speeds = false, promotions = false) =>
         cached.pipe(Effect.map((snapshots) => view(snapshots, speeds, promotions)))
 
-      const refresh = Effect.fn("ModelsDev.refresh")(function* (force = false) {
+      const check = Effect.fn("ModelsDev.refresh")(function* (force: boolean, start: boolean) {
         yield* lock
           .withPermit(
             Effect.gen(function* () {
+              const on = yield* allowed
+              if (on !== following) {
+                following = on
+                memory.pending = undefined
+                yield* invalidate
+                yield* bus.publish(ModelsDev.Event.Refreshed, {}, { global: true })
+              }
+              if (!on || source === undefined) return
               const kvMeta = memory.meta
                 ? undefined
                 : Option.getOrUndefined(
                     Schema.decodeUnknownOption(CacheMeta)((yield* kv.get(metaKey)) ?? (yield* kv.get(key))),
                   )
               const stored = memory.meta ?? (kvMeta?.version === app.version ? kvMeta : undefined)
-              if (!force && stored && (yield* Clock.currentTimeMillis) - stored.updatedAt < Duration.toMillis(ttl))
+              if (
+                !force &&
+                !start &&
+                stored &&
+                (yield* Clock.currentTimeMillis) - stored.updatedAt < Duration.toMillis(ttl)
+              )
                 return
               // Only revalidate with ETag when a digest backs the cached body, so a 304 can't preserve an empty cache.
               const response = yield* fetchApi(!force && stored?.digest ? stored.etag : undefined)
@@ -1193,21 +1410,41 @@ export const layer = (options?: Options) =>
                 return
               }
               const dateCosts: DateCost[] = []
-              const snapshots = yield* normalize(catalog, dateCosts)
-              yield* writeCache(snapshots, dateCosts, response.etag, digest)
-              memory.pending = { snapshots, dateCosts }
+              const listed = yield* normalize(catalog, dateCosts)
+              const snapshots = house ? fromHouse(yield* bundledSnapshot, listed) : listed
+              if (!snapshots) {
+                yield* Effect.logDebug("Ignored a models list that is not whole")
+                return
+              }
+              const dated = house
+                ? dateCosts.filter(
+                    (item) => Schema.is(DateCostSchema)(item) && item.cases.every((entry) => priced(entry.cost)),
+                  )
+                : dateCosts
+              yield* writeCache(snapshots, dated, response.etag, digest)
+              memory.pending = { snapshots, dateCosts: dated }
               yield* invalidate
               yield* bus.publish(ModelsDev.Event.Refreshed, {}, { global: true })
             }),
           )
           .pipe(
-            Effect.tapCause((cause) => Effect.logError("Failed to fetch models.dev", { cause })),
-            Effect.ignore,
+            Effect.catchCause((cause) => {
+              if (Cause.hasInterruptsOnly(cause)) return Effect.interrupt
+              // Without our list the shipped one is used, which is no fault the person has to hear about.
+              if (house) return Effect.logDebug("Kept the models list", { cause })
+              return Effect.logError("Failed to fetch models.dev", { cause })
+            }),
           )
       })
+      const refresh = (force = false) => check(force, false)
 
       if (fetch && !process.argv.includes("--get-yargs-completions"))
-        yield* Effect.forkScoped(refresh().pipe(Effect.repeat(Schedule.spaced(ttl)), Effect.ignore))
+        yield* Effect.forkScoped(
+          check(false, house !== undefined).pipe(
+            Effect.andThen(Effect.sleep(ttl).pipe(Effect.andThen(refresh()), Effect.forever)),
+            Effect.ignore,
+          ),
+        )
 
       return Service.of({ get, refresh })
     }),
@@ -1217,7 +1454,7 @@ export function configured(options?: Options) {
   return makeGlobalNode({
     service: Service,
     layer: layer(options),
-    deps: [FSUtil.node, Bus.node, App.node, KV.node, httpClient],
+    deps: [FSUtil.node, Bus.node, App.node, KV.node, Global.node, httpClient],
   })
 }
 

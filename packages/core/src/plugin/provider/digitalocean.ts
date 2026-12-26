@@ -1,5 +1,5 @@
-import type { IntegrationOAuthMethodRegistration } from "@opencode/plugin/effect/integration"
-import { define } from "@opencode/plugin/effect/plugin"
+import type { IntegrationOAuthMethodRegistration } from "@openrho/plugin/effect/integration"
+import { define } from "@openrho/plugin/effect/plugin"
 import { Clock, Effect, Option, Schema } from "effect"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { App } from "../../app.js"
@@ -107,7 +107,7 @@ function exchange(http: HttpClient.HttpClient, body: Record<string, string>) {
 }
 
 export const DigitalOceanPlugin = define({
-  id: "opencode.provider.digitalocean",
+  id: "openrho.provider.digitalocean",
   effect: Effect.fn(function* (ctx) {
     const cache = yield* SharedCache.Service
     const client = yield* HttpClient.HttpClient

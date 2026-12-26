@@ -54,9 +54,6 @@ export default {
   "mcp.error.status": "A kapcsolódás sikertelen",
   "mcp.error.actionLabel": "A(z) {{name}} részletei",
   "mcp.signIn.open": "Bejelentkezés ide: {{name}}",
-  "mcp.signIn.description":
-    "Megnyílik a böngésző, hogy bejelentkezhessen ide: {{name}}. Ha nem éri el az OpenRho-ot futtató gépet, illessze be alább az URL-t, amelyre átirányította.",
-  "mcp.signIn.waiting": "Várakozás az engedélyezésre…",
   "mcp.signIn.failed": "Az engedélyezés sikertelen: {{error}}",
   "mcp.signIn.expired": "Az engedélyezés lejárt",
   "mcp.signIn.openBrowser": "Böngésző megnyitása",

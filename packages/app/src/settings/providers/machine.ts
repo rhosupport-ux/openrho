@@ -1,25 +1,5 @@
 import type { ProviderAccount } from "./accounts"
 
-export type DisconnectFailure =
-  | { readonly kind: "no-credentials" }
-  | { readonly kind: "request"; readonly error: unknown }
-
-export type ProviderRowState =
-  | { readonly status: "connected" }
-  | {
-      readonly status: "removing"
-      readonly attempt: number
-      readonly integrationID: string
-      readonly providerName: string
-      /** Whether the server catalog still lists the provider, so a confirmed removal knows whether to keep hiding it. */
-      readonly inCatalog: boolean
-    }
-  // The server confirmed the removal but its catalog still lists the provider.
-  | { readonly status: "removed"; readonly integrationID: string }
-
-/** Holds only rows that are not "connected"; a missing ID is a connected row. */
-export type ProviderRows = Readonly<Record<string, Exclude<ProviderRowState, { status: "connected" }>>>
-
 /** The connect dialog is open, or closed and refreshing the catalog it may have changed. */
 export type ProviderDialogHold = {
   readonly phase: "open" | "refreshing"
@@ -34,7 +14,6 @@ export type ProviderAccountBusy = {
 }
 
 type ProvidersBase = {
-  readonly rows: ProviderRows
   readonly nextAttempt: number
 }
 
@@ -64,7 +43,13 @@ export type SettingsProvidersState<T = unknown> =
 
 export type SettingsProvidersEvent<T = unknown> =
   /** `catalog` is the live Connected list, which the list holds if nothing holds it yet. */
-  | { readonly type: "dialog.opened"; readonly provider?: string; readonly catalog: readonly T[] }
+  | {
+      readonly type: "dialog.opened"
+      readonly provider?: string
+      /** Goes straight to the provider's sign-in, without asking how. */
+      readonly signIn?: boolean
+      readonly catalog: readonly T[]
+    }
   | { readonly type: "dialog.closed"; readonly attempt: number }
   | { readonly type: "dialog.refresh.settled"; readonly attempt: number }
   | { readonly type: "account.rename.started"; readonly credentialID: string }
@@ -86,20 +71,9 @@ export type SettingsProvidersEvent<T = unknown> =
       readonly catalog: readonly T[]
     }
   | { readonly type: "account.settled"; readonly attempt: number }
-  | {
-      readonly type: "disconnect.requested"
-      /** The clicked provider, plus its Console workspace providers when it is the Console root. */
-      readonly providerIDs: readonly string[]
-      readonly integrationID: string
-      readonly providerName: string
-    }
-  | { readonly type: "disconnect.succeeded"; readonly attempt: number }
-  | { readonly type: "disconnect.failed"; readonly attempt: number; readonly reason: DisconnectFailure }
-  | { readonly type: "provider.reconnected"; readonly providerID: string }
-  | { readonly type: "catalog.synced"; readonly providerIDs: readonly string[] }
 
 export type SettingsProvidersEffect =
-  | { readonly type: "dialog.open"; readonly attempt: number; readonly provider?: string }
+  | { readonly type: "dialog.open"; readonly attempt: number; readonly provider?: string; readonly signIn?: boolean }
   | { readonly type: "catalog.refresh"; readonly attempt: number }
   | {
       readonly type: "account.activate.run"
@@ -116,19 +90,14 @@ export type SettingsProvidersEffect =
       readonly account: ProviderAccount
       readonly final: boolean
     }
-  | { readonly type: "disconnect.run"; readonly attempt: number; readonly integrationID: string }
-  | { readonly type: "toast.disconnected"; readonly providerName: string }
-  | { readonly type: "toast.failed"; readonly providerName: string; readonly reason: DisconnectFailure }
 
 export type SettingsProvidersTransition<T = unknown> = {
   readonly state: SettingsProvidersState<T>
   readonly effects: readonly SettingsProvidersEffect[]
 }
 
-const CONNECTED: ProviderRowState = { status: "connected" }
-
 export function createSettingsProvidersState<T>(): SettingsProvidersState<T> {
-  return { status: "live", rows: {}, nextAttempt: 1 }
+  return { status: "live", nextAttempt: 1 }
 }
 
 export function transitionSettingsProviders<T>(
@@ -146,7 +115,7 @@ export function transitionSettingsProviders<T>(
         state.account,
         state.renaming,
       ),
-      effects: [{ type: "dialog.open", attempt, provider: event.provider }],
+      effects: [{ type: "dialog.open", attempt, provider: event.provider, signIn: event.signIn }],
     }
   }
 
@@ -216,36 +185,9 @@ export function transitionSettingsProviders<T>(
     }
   }
 
-  if (event.type === "account.settled") {
-    if (state.account?.attempt !== event.attempt || state.status !== "holding") return { state, effects: [] }
+  if (state.account?.attempt !== event.attempt || state.status !== "holding") return { state, effects: [] }
 
-    return { state: hold(state, state.held, state.dialog, undefined, undefined), effects: [] }
-  }
-
-  if (event.type === "disconnect.requested") return requested(state, event)
-
-  if (event.type === "disconnect.succeeded") return settled(state, event.attempt, undefined)
-
-  if (event.type === "disconnect.failed") return settled(state, event.attempt, event.reason)
-
-  if (event.type === "provider.reconnected")
-    return {
-      state: update(state, (id, row) =>
-        id === event.providerID || row.integrationID === event.providerID ? CONNECTED : row,
-      ),
-      effects: [],
-    }
-
-  return {
-    state: update(state, (id, row) => {
-      const inCatalog = event.providerIDs.includes(id)
-
-      if (row.status === "removed") return inCatalog ? row : CONNECTED
-
-      return row.inCatalog === inCatalog ? row : { ...row, inCatalog }
-    }),
-    effects: [],
-  }
+  return { state: hold(state, state.held, state.dialog, undefined, undefined), effects: [] }
 }
 
 /** The Connected list to show: the held one while the dialog or an account action runs, otherwise the live one. */
@@ -257,15 +199,6 @@ export function providerAccountView(state: SettingsProvidersState) {
   return { busy: state.account !== undefined, renaming: state.renaming }
 }
 
-export function providerRow(state: ProvidersBase, providerID: string): ProviderRowState {
-  return state.rows[providerID] ?? CONNECTED
-}
-
-/** A row leaves the Connected list while its removal runs and after the server confirms it, and returns on failure. */
-export function connectedProviders<T extends { readonly id: string }>(state: ProvidersBase, available: readonly T[]) {
-  return available.filter((item) => providerRow(state, item.id).status === "connected")
-}
-
 function hold<T>(
   base: ProvidersBase,
   held: readonly T[],
@@ -273,85 +206,11 @@ function hold<T>(
   account: ProviderAccountBusy | undefined,
   renaming: string | undefined,
 ): SettingsProvidersState<T> {
-  const rows = base.rows
   const nextAttempt = base.nextAttempt
 
-  if (account) return { status: "holding", rows, nextAttempt, held, dialog, account }
+  if (account) return { status: "holding", nextAttempt, held, dialog, account }
 
-  if (dialog) return { status: "holding", rows, nextAttempt, held, dialog, renaming }
+  if (dialog) return { status: "holding", nextAttempt, held, dialog, renaming }
 
-  return { status: "live", rows, nextAttempt, renaming }
-}
-
-function requested<T>(
-  state: SettingsProvidersState<T>,
-  event: Extract<SettingsProvidersEvent<T>, { type: "disconnect.requested" }>,
-): SettingsProvidersTransition<T> {
-  if (event.providerIDs.some((id) => providerRow(state, id).status !== "connected")) return { state, effects: [] }
-  const attempt = state.nextAttempt
-
-  return {
-    state: {
-      ...state,
-      rows: {
-        ...state.rows,
-        ...Object.fromEntries(
-          event.providerIDs.map((id) => [
-            id,
-            {
-              status: "removing",
-              attempt,
-              integrationID: event.integrationID,
-              providerName: event.providerName,
-              inCatalog: true,
-            } as const,
-          ]),
-        ),
-      },
-      nextAttempt: attempt + 1,
-    },
-    effects: [{ type: "disconnect.run", attempt, integrationID: event.integrationID }],
-  }
-}
-
-function settled<T>(
-  state: SettingsProvidersState<T>,
-  attempt: number,
-  failure: DisconnectFailure | undefined,
-): SettingsProvidersTransition<T> {
-  const current = Object.values(state.rows).find((row) => row.status === "removing" && row.attempt === attempt)
-
-  if (current?.status !== "removing") return { state, effects: [] }
-
-  return {
-    state: update(state, (_, row) => {
-      if (row.status !== "removing" || row.attempt !== attempt) return row
-
-      if (failure || !row.inCatalog) return CONNECTED
-
-      return { status: "removed", integrationID: row.integrationID }
-    }),
-    effects: [
-      failure
-        ? { type: "toast.failed", providerName: current.providerName, reason: failure }
-        : { type: "toast.disconnected", providerName: current.providerName },
-    ],
-  }
-}
-
-// Returns the same state object when no row changes, so the signal holding it does not notify.
-function update<T>(
-  state: SettingsProvidersState<T>,
-  next: (id: string, row: ProviderRows[string]) => ProviderRowState,
-): SettingsProvidersState<T> {
-  const entries = Object.entries(state.rows).map(([id, row]) => [id, row, next(id, row)] as const)
-
-  if (entries.every(([, row, result]) => row === result)) return state
-
-  return {
-    ...state,
-    rows: Object.fromEntries(
-      entries.flatMap(([id, , row]) => (row.status === "connected" ? [] : [[id, row] as const])),
-    ),
-  }
+  return { status: "live", nextAttempt, renaming }
 }

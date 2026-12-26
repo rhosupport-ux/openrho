@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test"
-import { dict } from "@opencode/ui/i18n/en"
+import { dict } from "@openrho/ui/i18n/en"
 import en from "@/runtime/i18n/en"
 import { settingsSearchIndex, type SettingsSearchServer } from "./search-index"
 import { rankSettings } from "./search-results"
 
 const strings = new Map(Object.entries({ ...dict, ...en }))
 
-const project = { id: "proj_opencode", name: "OpenCode", worktree: "/projects/opencode" }
+const project = { id: "proj_orchard", name: "Orchard", worktree: "/projects/orchard" }
 
 const servers: SettingsSearchServer[] = [
   { key: "local", name: "Local server", connected: true, projects: [project] },
@@ -31,11 +31,11 @@ describe("settings search index", () => {
   test("indexes the selected server's pages and names it only when there are several servers", () => {
     const multi = rankSettings("models", index({ selected: "remote" })).filter((item) => item.topLevel)
     expect(multi.map((item) => item.view)).toEqual([
-      { type: "root", server: "remote", tab: "models", target: undefined, subtab: undefined },
+      { type: "root", server: "remote", tab: "models", target: undefined },
     ])
     const single = rankSettings("models", index({ servers: [servers[0]] })).find((item) => item.topLevel)!
     expect(single.server).toBe("local")
-    expect(single.view).toEqual({ type: "root", tab: "models", target: undefined, subtab: undefined })
+    expect(single.view).toEqual({ type: "root", tab: "models", target: undefined })
   })
 
   test("keeps unavailable servers discoverable without advertising unloaded settings", () => {
@@ -45,7 +45,6 @@ describe("settings search index", () => {
       type: "root",
       tab: "servers",
       target: undefined,
-      subtab: undefined,
     })
     expect(rankSettings("font", items)).toHaveLength(3)
   })
@@ -56,7 +55,18 @@ describe("settings search index", () => {
     expect(targets({})).not.toContain("settings-zoom")
     expect(targets({})).not.toContain("settings-experimental-browser")
     expect(targets({})).not.toContain("settings-show-project-icon")
-    expect(targets({})).toContain("settings-tab-layout")
+
+    // OpenRho's frame has one sidebar; only a phone-width window goes without it.
+    for (const layout of [
+      "settings-tab-layout",
+      "settings-tab-groups",
+      "settings-sidebar-organize",
+      "settings-new-timeline",
+    ]) {
+      expect(targets({})).not.toContain(layout)
+      expect(targets({ mobile: true })).toContain(layout)
+    }
+
     expect(targets({ desktop: true })).toContain("settings-pinch-zoom")
     expect(targets({ desktop: true })).toContain("settings-zoom")
     expect(targets({ desktop: true })).not.toContain("settings-smooth-scrolling")
@@ -76,16 +86,16 @@ describe("settings search index", () => {
       items.map((item) => item.id),
     )
     expect(
-      rankSettings("agent", items)
-        .filter((item) => item.title === "Agent")
+      rankSettings("chat is done", items)
+        .filter((item) => item.title === "A chat is done")
         .map((item) => item.page),
-    ).toEqual(["Desktop notifications", "Sound effects"])
-    expect(rankSettings("follow-up behavior", items)[0].page).toBe("Preferences / General")
+    ).toEqual(["Tell me when", "Sounds"])
+    expect(rankSettings("while it works", items)[0].page).toBe("Preferences / General")
     expect(rankSettings("fold long messages", items)[0]).toMatchObject({
       page: "Preferences / Timeline",
       view: { tab: "general", target: "settings-fold-user-messages" },
     })
-    expect(rankSettings("new timeline", items)[0].view).toMatchObject({
+    expect(rankSettings("new timeline", index({ mobile: true }))[0].view).toMatchObject({
       tab: "experimental",
       target: "settings-new-timeline",
     })
@@ -99,30 +109,30 @@ describe("settings search index", () => {
   test("retains project avatars and excludes color when a custom icon owns its appearance", () => {
     const withIcon = { ...project, icon: { color: "orange", override: "data:image/png;base64,example" } }
     const items = index({ servers: [{ ...servers[0], projects: [withIcon] }] })
-    expect(rankSettings("opencode", items)[0].projectInfo).toEqual(withIcon)
-    expect(rankSettings("opencode color", items)).toEqual([])
+    expect(rankSettings("orchard", items)[0].projectInfo).toEqual(withIcon)
+    expect(rankSettings("orchard color", items)).toEqual([])
   })
 })
 
 describe("settings search ranking", () => {
   test("prioritizes top-level pages and omits generic project-setting copies", () => {
     expect(rankSettings("work", index({ servers: [servers[0]] })).map((item) => item.title)).toEqual([
+      "How freely may your AI work?",
       "Worktrees",
-      "Default environment",
-    ])
-    expect(rankSettings("mcps", index()).map((item) => item.view)).toEqual([
-      { type: "root", server: "local", tab: "extensions", target: undefined, subtab: "mcps" },
+      "When you write while it works",
+      "Where new chats work",
     ])
     expect(rankSettings("project name", index())).toEqual([])
     expect(rankSettings("startup", index())).toEqual([])
   })
 
+  test("typing folder finds the Voice page, where the talk's folders are chosen", () => {
+    expect(rankSettings("folder", index({ desktop: true })).map((item) => item.view.tab)).toContain("voice")
+  })
+
   test("qualifies project settings by project name on the selected server", () => {
-    expect(rankSettings("opencode name", index()).map((item) => item.view.target)).toEqual(["settings-project-name"])
-    expect(rankSettings("opencode name", index({ selected: "remote" })).map((item) => item.server)).toEqual([
-      "remote",
-    ])
-    expect(rankSettings("opencode skills", index()).map((item) => item.view.subtab)).toEqual(["skills"])
+    expect(rankSettings("orchard name", index()).map((item) => item.view.target)).toEqual(["settings-project-name"])
+    expect(rankSettings("orchard name", index({ selected: "remote" })).map((item) => item.server)).toEqual(["remote"])
   })
 
   test("project names alone find projects, including names that are setting labels", () => {
@@ -132,7 +142,7 @@ describe("settings search ranking", () => {
         .filter((item) => item.project)
         .map((item) => item.entity),
     ).toEqual([true])
-    expect(rankSettings("opencode", index()).map((item) => item.entity)).toEqual([true])
+    expect(rankSettings("orchard", index()).map((item) => item.entity)).toEqual([true])
   })
 
   test("normalizes whitespace, case, and Unicode in qualified names", () => {
@@ -145,7 +155,7 @@ describe("settings search ranking", () => {
   test("does not search paths or use the Projects category to match unrelated names", () => {
     const items = index({ servers: [{ ...servers[0], projects: [{ ...project, name: "codename" }] }] })
     expect(rankSettings("project name", items).some((item) => item.project)).toBe(false)
-    expect(rankSettings("/projects/opencode", items)).toEqual([])
+    expect(rankSettings("/projects/orchard", items)).toEqual([])
   })
 
   test("supports synonyms and fuzzy title matches while rejecting unrelated queries", () => {
@@ -153,5 +163,21 @@ describe("settings search ranking", () => {
     expect(rankSettings("termfont", index())[0].title).toBe("Terminal Font")
     expect(rankSettings("  ", index())).toEqual([])
     expect(rankSettings("zzzzzzzzz", index())).toEqual([])
+  })
+})
+
+// The owner's wish 86: a checker looked for the small Rho and did not find it.
+describe("the small Rho on the desktop", () => {
+  test("is found by searching for it, in the desktop app only", () => {
+    for (const asked of ["small rho", "rho orb", "bubble"]) {
+      const found = rankSettings(asked, index({ desktop: true })).map((item) => item.view)
+      expect(found).toContainEqual({ type: "root", tab: "notifications", target: "settings-rho-on-desktop" })
+    }
+
+    expect(rankSettings("small rho", index()).map((item) => item.view)).not.toContainEqual({
+      type: "root",
+      tab: "notifications",
+      target: "settings-rho-on-desktop",
+    })
   })
 })

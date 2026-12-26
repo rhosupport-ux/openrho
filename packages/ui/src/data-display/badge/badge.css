@@ -29,7 +29,7 @@
 [data-component="tag"][data-variant="accent"] {
   border: 0;
   background: var(--v2-background-bg-accent);
-  color: var(--v2-text-text-contrast);
+  color: var(--rb-on-accent, var(--v2-text-text-contrast));
 }
 
 [data-component="tag"][data-variant="danger"] {

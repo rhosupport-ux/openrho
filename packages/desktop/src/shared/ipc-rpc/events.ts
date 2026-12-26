@@ -1,4 +1,4 @@
-import { desktopZoomLevels } from "@opencode/app/desktop-menu"
+import { desktopZoomLevels } from "@openrho/app/desktop-menu"
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { PluginInstalled, PluginMenubarItem, PluginPayload, PluginGuis } from "./plugins"
@@ -86,6 +86,14 @@ export class SidecarChanged extends Schema.TaggedClass<SidecarChanged>()("Sideca
 // The machine woke from sleep; every window checks its server event streams instead of waiting for them to time out.
 export class SystemResumed extends Schema.TaggedClass<SystemResumed>()("SystemResumed", {}) {}
 
+// The ear opened, closed or failed; every window shows the same state.
+export class EarStateChanged extends Schema.TaggedClass<EarStateChanged>()("EarStateChanged", {
+  state: Schema.Unknown,
+}) {}
+
+// A keyword was heard. The window has already come forward.
+export class EarHeard extends Schema.TaggedClass<EarHeard>()("EarHeard", {}) {}
+
 export const DesktopEvent = Schema.Union([
   DeepLinkReceived,
   ToastActivated,
@@ -104,6 +112,8 @@ export const DesktopEvent = Schema.Union([
   PluginsChanged,
   PluginGuisChanged,
   PluginMenubarItemsChanged,
+  EarStateChanged,
+  EarHeard,
 ])
 
 export type DesktopEvent = Schema.Schema.Type<typeof DesktopEvent>

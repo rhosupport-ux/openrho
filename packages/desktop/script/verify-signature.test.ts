@@ -31,6 +31,7 @@ function output({ signer = "Sun Sponge, LLC", stamped = true } = {}) {
     ...cert("        ", "Microsoft ID Verified CS EOC CA 01", root),
     ...cert("            ", signer, "Microsoft ID Verified CS EOC CA 01"),
   ]
+
   if (stamped)
     lines.push(
       "The signature is timestamped: Wed Dec 16 20:30:00 2026",
@@ -39,6 +40,7 @@ function output({ signer = "Sun Sponge, LLC", stamped = true } = {}) {
       ...cert("        ", "Microsoft Public RSA Time Stamping CA 2020", root),
     )
   else lines.push("File is not timestamped.", "")
+
   return [...lines, "Successfully verified: app.exe", ""].join("\n")
 }
 
@@ -62,12 +64,15 @@ async function verify(text: string, opts: { code?: number; extra?: string[]; mis
   const paths = [app, ...(opts.missing ? [path.join(dir, "missing", "*.exe")] : [])].map(q).join(", ")
   const call = `& ${q(script)} -SignTool ${q(tool)} -Path ${paths} ${(opts.extra ?? []).join(" ")}`
   const proc = Bun.spawn([pwsh!, "-NoProfile", "-NonInteractive", "-Command", call], { stdout: "pipe", stderr: "pipe" })
+
   const [stdout, stderr, exit] = await Promise.all([
     new Response(proc.stdout).text(),
     new Response(proc.stderr).text(),
     proc.exited,
   ])
+
   await rm(dir, { recursive: true, force: true })
+
   return { exit, out: stdout + stderr }
 }
 

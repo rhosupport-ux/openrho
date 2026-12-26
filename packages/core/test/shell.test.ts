@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import path from "path"
-import { ShellSelect } from "@opencode/core/shell/select"
-import { FSUtil } from "@opencode/util/fs-util"
-import { which } from "@opencode/core/util/which"
+import { ShellSelect } from "@openrho/core/shell/select"
+import { FSUtil } from "@openrho/util/fs-util"
+import { which } from "@openrho/core/util/which"
 import fs from "node:fs/promises"
 import { appExecutionAlias } from "./fixture/app-execution-alias"
 import { tmpdir } from "./fixture/tmpdir"
@@ -42,8 +42,8 @@ describe("shell", () => {
     await withShell(undefined, async () => {
       const configured = ShellSelect.resolve({ priority: "config" })
       const compatible = ShellSelect.resolve({ priority: "compat" })
-      expect(ShellSelect.resolve({ priority: "config" }, "opencode-missing-shell")).toBe(configured)
-      expect(ShellSelect.resolve({ priority: "compat" }, "opencode-missing-shell")).toBe(compatible)
+      expect(ShellSelect.resolve({ priority: "config" }, "openrho-missing-shell")).toBe(configured)
+      expect(ShellSelect.resolve({ priority: "compat" }, "openrho-missing-shell")).toBe(compatible)
     })
   })
 
@@ -57,6 +57,13 @@ describe("shell", () => {
     expect(ShellSelect.args("/usr/bin/fish", "echo hi")).toEqual(["-c", "echo hi"])
     expect(ShellSelect.args("/bin/zsh", "echo hi")).toEqual(["+o", "nomatch", "-c", "echo hi"])
     expect(ShellSelect.args("/bin/bash", "echo hi")).toEqual(["-c", "echo hi"])
+    // cmd reads the line itself: it gets it whole, in one pair of quotes, with its own quotes as they are.
+    expect(ShellSelect.args("C:\\WINDOWS\\system32\\cmd.exe", 'rd /s "a b"')).toEqual([
+      "/d",
+      "/s",
+      "/c",
+      '"rd /s "a b""',
+    ])
     for (const shell of ["pwsh", "powershell", "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"])
       expect(ShellSelect.args(shell, "Write-Output hi")).toEqual([
         "-NoLogo",
@@ -70,8 +77,8 @@ describe("shell", () => {
   const zsh = which("zsh")
   test.skipIf(!zsh || process.platform === "win32")("passes an unmatched zsh glob through to the command", () => {
     if (!zsh) return
-    const result = Bun.spawnSync([zsh, ...ShellSelect.args(zsh, "echo opencode-missing-*.nope; echo after")])
-    expect(result.stdout.toString()).toBe("opencode-missing-*.nope\nafter\n")
+    const result = Bun.spawnSync([zsh, ...ShellSelect.args(zsh, "echo openrho-missing-*.nope; echo after")])
+    expect(result.stdout.toString()).toBe("openrho-missing-*.nope\nafter\n")
     expect(result.exitCode).toBe(0)
   })
 

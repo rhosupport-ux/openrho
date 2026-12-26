@@ -1,5 +1,5 @@
 [package]
-name = "opencode-mini"
+name = "openrho-mini"
 description = "mini: the split-footer interface (M.1 to M.4)."
 version.workspace = true
 edition.workspace = true
@@ -11,11 +11,11 @@ workspace = true
 
 [dependencies]
 opentui.workspace = true
-opencode-api.workspace = true
-opencode-ui.workspace = true
-opencode-store.workspace = true
-opencode-local.workspace = true
-opencode-util.workspace = true
+openrho-api.workspace = true
+openrho-ui.workspace = true
+openrho-store.workspace = true
+openrho-local.workspace = true
+openrho-util.workspace = true
 futures-util.workspace = true
 indexmap.workspace = true
 log.workspace = true

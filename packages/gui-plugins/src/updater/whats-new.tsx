@@ -1,7 +1,7 @@
 import { createSignal, Index, Show } from "solid-js"
-import { Button } from "@opencode/ui/button"
-import { Dialog } from "@opencode/ui/dialog"
-import { usePlugin, type DialogHandle, type SetupContext } from "@opencode/plugin/gui"
+import { Button } from "@openrho/ui/button"
+import { Dialog } from "@openrho/ui/dialog"
+import { usePlugin, type DialogHandle, type SetupContext } from "@openrho/plugin/gui"
 import type definition from "./index"
 import type { Highlight } from "./whats-new-changelog"
 

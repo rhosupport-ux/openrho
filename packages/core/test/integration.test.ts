@@ -2,13 +2,13 @@ import { describe, expect, test } from "bun:test"
 import path from "path"
 import { Cause, Clock, Duration, Effect, Exit, Fiber, Layer, Scope, Stream } from "effect"
 import { TestClock } from "effect/testing"
-import { Credential } from "@opencode/core/credential"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { makeGlobalNode } from "@opencode/util/effect/app-node"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { Bus } from "@opencode/core/bus"
-import { Integration } from "@opencode/core/integration"
-import { State } from "@opencode/core/state"
+import { Credential } from "@openrho/core/credential"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { makeGlobalNode } from "@openrho/util/effect/app-node"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { Bus } from "@openrho/core/bus"
+import { Integration } from "@openrho/core/integration"
+import { State } from "@openrho/core/state"
 import { withEnv } from "./fixture/env"
 import { tmpdirScoped } from "./fixture/tmpdir"
 import { trackSleeps } from "./lib/clock"
@@ -21,6 +21,7 @@ const failingCredentialNode = makeGlobalNode({
   layer: Layer.succeed(
     Credential.Service,
     Credential.Service.of({
+      locked: () => Effect.succeed(false),
       refresh: () => Effect.die("unused Credential.refresh"),
       all: () => Effect.succeed([]),
       list: () => Effect.succeed([]),
@@ -310,6 +311,99 @@ describe("Integration", () => {
           }),
         }),
       )
+    }),
+  )
+
+  it.effect("signing in to the same account again renews its row, every other account stays beside it", () =>
+    Effect.gen(function* () {
+      const integrations = yield* Integration.Service
+      const credentials = yield* Credential.Service
+      const integrationID = Integration.ID.make("openai")
+      const methodID = Integration.MethodID.make("chatgpt")
+      yield* integrations.transform((editor) => {
+        editor.update(integrationID, (integration) => (integration.name = "OpenAI"))
+        editor.method.update({
+          integrationID,
+          method: { id: methodID, type: "oauth", label: "ChatGPT" },
+          authorize: () =>
+            Effect.succeed({
+              mode: "code" as const,
+              url: "https://example.com/authorize",
+              instructions: "Paste the code",
+              callback: (code: string) => {
+                const [client = "", email = "", access = ""] = code.split(" ")
+                return Effect.succeed(
+                  Credential.OAuth.make({
+                    type: "oauth",
+                    methodID,
+                    access,
+                    refresh: access,
+                    expires: 1,
+                    metadata: { client, email },
+                  }),
+                )
+              },
+            }),
+          label: (credential) => String(credential.metadata?.email),
+          same: (saved, renewed) => saved.metadata?.client === renewed.metadata?.client,
+        })
+      })
+      const signIn = Effect.fnUntraced(function* (code: string) {
+        const attempt = yield* integrations.oauth.connect({ integrationID, methodID })
+        yield* integrations.oauth.complete({ integrationID, attemptID: attempt.attemptID, code })
+      })
+      const rows = credentials
+        .list(integrationID)
+        .pipe(Effect.map((list) => list.map((row) => [row.label, row.value.type === "oauth" && row.value.access])))
+      // A row from before logins had their address as a name, and a key: neither is touched by another account.
+      yield* credentials.create({
+        integrationID,
+        label: "OpenAI",
+        value: Credential.OAuth.make({
+          type: "oauth",
+          methodID,
+          access: "old",
+          refresh: "old",
+          expires: 1,
+          metadata: { client: "one" },
+        }),
+      })
+      yield* credentials.create({ integrationID, label: "Key", value: Credential.Key.make({ type: "key", key: "k" }) })
+
+      yield* signIn("two b@example.com b1")
+      expect((yield* rows).toSorted()).toEqual([
+        ["Key", false],
+        ["OpenAI", "old"],
+        ["b@example.com", "b1"],
+      ])
+
+      yield* signIn("one a@example.com a2")
+      expect((yield* rows).toSorted()).toEqual([
+        ["Key", false],
+        ["a@example.com", "a2"],
+        ["b@example.com", "b1"],
+      ])
+
+      // One address may hold two accounts (a private plan and a company's): both stay, each with a name of its own.
+      yield* signIn("three b@example.com c1")
+      expect((yield* rows).toSorted()).toEqual([
+        ["Key", false],
+        ["a@example.com", "a2"],
+        ["b@example.com 2", "c1"],
+        ["b@example.com", "b1"],
+      ])
+
+      // A name the person gave stays when that account signs in again.
+      const named = (yield* credentials.list(integrationID)).find((row) => row.label === "b@example.com 2")
+      yield* credentials.update(named!.id, { label: "Company" })
+      yield* signIn("three b@example.com c2")
+      expect((yield* rows).toSorted()).toEqual([
+        ["Company", "c2"],
+        ["Key", false],
+        ["a@example.com", "a2"],
+        ["b@example.com", "b1"],
+      ])
+      expect(yield* integrations.connection.active(integrationID)).toMatchObject({ label: "Company" })
     }),
   )
 
@@ -638,8 +732,15 @@ describe("Integration", () => {
           time: attempt.time,
         })
 
-        // After terminal retention (1m), the scrubber removes the entry and parks with zero pending timers.
-        yield* TestClock.adjust(Duration.minutes(1))
+        // A window behind the browser asks rarely: how the attempt ended is still there minutes later.
+        yield* TestClock.adjust(Duration.minutes(5))
+        yield* Effect.yieldNow
+        expect((yield* integrations.oauth.status({ integrationID, attemptID: attempt.attemptID })).status).toBe(
+          "expired",
+        )
+
+        // After terminal retention (10m), the scrubber removes the entry and parks with zero pending timers.
+        yield* TestClock.adjust(Duration.minutes(5))
         yield* Effect.yieldNow
         expect(
           yield* integrations.oauth.status({ integrationID, attemptID: attempt.attemptID }).pipe(Effect.flip),

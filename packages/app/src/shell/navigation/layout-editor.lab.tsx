@@ -1,5 +1,5 @@
-import { Button } from "@opencode/ui/button"
-import { DialogProvider, useDialog } from "@opencode/ui/context/dialog"
+import { Button } from "@openrho/ui/button"
+import { DialogProvider, useDialog } from "@openrho/ui/context/dialog"
 import { DialogLabRuntime } from "@/lab/dialog-runtime"
 import { createSignal, onMount, Show } from "solid-js"
 import { DEFAULT_CUSTOM_LAYOUT, DEFAULT_ROW_LAYOUT, type RowLayout } from "./model"

@@ -4,10 +4,11 @@ import { type ServerCtx, useGlobal } from "@/runtime/server/runtime"
 import { useServer } from "@/runtime/server/current"
 import { useServerSDK } from "@/runtime/server/client"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
+import { reach } from "@/runtime/server/reach"
 import { isServerFailed } from "@/runtime/server/health-machine"
 import { useWorkspaceLocation } from "@/workspaces/location"
-import { workspaceSelectionDestination } from "@/workspaces/paths"
-import { useTabs } from "@/shell/tabs/tabs"
+import { namedFolderDestination, workspaceSelectionDestination } from "@/workspaces/paths"
+import { useTabs, type DraftTab } from "@/shell/tabs/tabs"
 import type { PromptProjectControls, PromptServer } from "./selector"
 
 export function createComposerProjectControls(props: { draftId: string; worktree: () => string }) {
@@ -73,6 +74,7 @@ export function createComposerProjectControls(props: { draftId: string; worktree
     tabs.updateDraft(props.draftId, {
       server: ServerConnection.key(connection),
       directory,
+      noFolder: false,
       worktree: workspace ?? workspaceSelectionDestination(props.worktree(), location().directory),
       branch: undefined,
     })
@@ -93,10 +95,13 @@ export function createComposerProjectControls(props: { draftId: string; worktree
 
         if (!directory) return
         void global.serverCtx(ServerConnection.key(connection))?.projects.add(directory)
-        selectProject(directory, serverKey)
+        selectProject(directory, serverKey, namedFolderDestination(props.worktree(), directory))
       },
     })
   }
+
+  // The tab may be gone a moment before this page is: that is no folder, not an error.
+  const draft = () => tabs.store.find((tab): tab is DraftTab => tab.type === "draft" && tab.draftID === props.draftId)
 
   return createMemo<PromptProjectControls>(() => ({
     available: projects(),
@@ -104,6 +109,16 @@ export function createComposerProjectControls(props: { draftId: string; worktree
     directory: location().directory,
     projectID: location().current?.project.id,
     server: servers.visible.length > 1 ? ServerConnection.key(projectServer()) : undefined,
+    noFolder: !!draft()?.noFolder,
+    // A computer opened through the account's door knows its own folders; a picker would browse its disk instead.
+    canAdd: reach(ServerConnection.key(projectServer())).worktrees,
+    clear: () =>
+      tabs.updateDraft(props.draftId, {
+        directory: projectServerCtx.data.location.info()?.directory ?? location().directory,
+        noFolder: true,
+        worktree: undefined,
+        branch: undefined,
+      }),
     select: selectProject,
     add: addProject,
   }))

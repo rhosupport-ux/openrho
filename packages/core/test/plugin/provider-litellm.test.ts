@@ -1,13 +1,13 @@
-import { Config } from "@opencode/core/config"
-import { ConfigProviderPlugin } from "@opencode/core/config/plugin/provider"
-import { Credential } from "@opencode/core/credential"
-import { Integration } from "@opencode/core/integration"
-import { Model } from "@opencode/core/model"
-import { Plugin } from "@opencode/core/plugin"
-import { PluginHost } from "@opencode/core/plugin/host"
-import { LiteLLMPlugin } from "@opencode/core/plugin/provider/litellm"
-import { Provider } from "@opencode/core/provider"
-import { Document, Info } from "@opencode/schema/config"
+import { Config } from "@openrho/core/config"
+import { ConfigProviderPlugin } from "@openrho/core/config/plugin/provider"
+import { Credential } from "@openrho/core/credential"
+import { Integration } from "@openrho/core/integration"
+import { Model } from "@openrho/core/model"
+import { Plugin } from "@openrho/core/plugin"
+import { PluginHost } from "@openrho/core/plugin/host"
+import { LiteLLMPlugin } from "@openrho/core/plugin/provider/litellm"
+import { Provider } from "@openrho/core/provider"
+import { Document, Info } from "@openrho/schema/config"
 import { describe, expect } from "bun:test"
 import { Clock, Effect, Schema } from "effect"
 import { TestClock } from "effect/testing"
@@ -154,7 +154,7 @@ const discoveredModel = (id: string) =>
     return yield* eventually(models.get(providerID, Model.ID.make(id)), (model) => model !== undefined)
   })
 
-// The browser: it follows the proxy's redirect back to OpenCode's loopback callback.
+// The browser: it follows the proxy's redirect back to OpenRho's loopback callback.
 const signIn = Effect.gen(function* () {
   const integrations = yield* Integration.Service
   const attempt = yield* integrations.oauth.connect({ integrationID, methodID })
@@ -165,7 +165,7 @@ const signIn = Effect.gen(function* () {
   )
 })
 
-// Moves the stored sign-in to within the five minutes before expiry in which OpenCode renews it.
+// Moves the stored sign-in to within the five minutes before expiry in which OpenRho renews it.
 const expireSoon = Effect.gen(function* () {
   const credentials = yield* Credential.Service
   const [stored] = yield* credentials.list(integrationID)
@@ -201,7 +201,7 @@ describe("LiteLLMPlugin", () => {
         expect(litellm.state.requests[0]?.path).toBe("/v1/model/info")
         expect(yield* providers.get(providerID)).toMatchObject({
           name: "LiteLLM",
-          package: "@opencode/ai/providers/openai-compatible",
+          package: "@openrho/ai/providers/openai-compatible",
           activation: "enabled",
           settings: { baseURL: `${litellm.origin}/v1`, provider: "litellm" },
         })
@@ -221,7 +221,7 @@ describe("LiteLLMPlugin", () => {
         })
         expect(yield* discoveredModel("bare-custom")).toMatchObject({
           capabilities: { tools: false, input: ["text"] },
-          limit: { context: 200_000, output: 32_000 },
+          limit: { context: 0, output: 0 },
           cost: [],
         })
         // Embedding, transcription and malformed entries are left out.
@@ -439,7 +439,7 @@ describe("LiteLLMPlugin", () => {
         yield* configure(
           {
             litellm: {
-              package: "@opencode/ai/providers/openai-compatible",
+              package: "@openrho/ai/providers/openai-compatible",
               settings: { baseURL: litellm.origin, apiKey: "sk-key" },
               models: { "hand-listed": {} },
             },

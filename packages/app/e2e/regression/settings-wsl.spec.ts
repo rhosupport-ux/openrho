@@ -1,7 +1,7 @@
-import { base64Encode } from "@opencode/util/encode"
+import { base64Encode } from "@openrho/util/encode"
 import { expect, test, type Locator } from "@playwright/test"
 import { NO_PROVIDER, REMOTE_SERVER, SERVER, holdRoute, project, provider, session } from "../utils/app"
-import { mockOpenCodeServer, mockServers } from "../utils/mock-server"
+import { mockOpenRhoServer, mockServers } from "../utils/mock-server"
 import { expectSessionTitle } from "../utils/waits"
 import { skipWhatTheFrameReplaces } from "../utils/openrho-frame"
 
@@ -10,7 +10,7 @@ skipWhatTheFrameReplaces()
 test.use({ viewport: { width: 1280, height: 900 } })
 
 test("WSL distribution radios stay inset and aligned in both add-server lists", async ({ page }) => {
-  await mockOpenCodeServer(page, {
+  await mockOpenRhoServer(page, {
     directory: "/repo",
     project: project({ id: "proj_wsl_alignment", directory: "/repo", name: "WSL project" }),
     provider: NO_PROVIDER,
@@ -30,10 +30,10 @@ test("WSL distribution radios stay inset and aligned in both add-server lists", 
   await settings.getByRole("button", { name: "Add server", exact: true }).press("Enter")
   await page.getByRole("menuitem", { name: "Add WSL server", exact: true }).click()
   const dialog = page.getByRole("dialog")
-  const ubuntu = dialog.getByRole("radio", { name: "Ubuntu-24.04 OpenCode not installed", exact: true })
-  const alma = dialog.getByRole("radio", { name: "AlmaLinux-9 OpenCode not installed", exact: true })
+  const ubuntu = dialog.getByRole("radio", { name: "Ubuntu-24.04 OpenRho not installed", exact: true })
+  const alma = dialog.getByRole("radio", { name: "AlmaLinux-9 OpenRho not installed", exact: true })
   await expect(ubuntu).toBeEnabled()
-  await expect(dialog.getByText("OpenCode not installed", { exact: true })).toHaveCount(2)
+  await expect(dialog.getByText("OpenRho not installed", { exact: true })).toHaveCount(2)
   await expect(dialog.getByRole("radio", { name: "Debian-WSL1 Unsupported · Use WSL 2", exact: true })).toBeDisabled()
   await expectDistroLayout(dialog)
   await dialog
@@ -91,7 +91,7 @@ async function expectDistroLayout(dialog: Locator) {
 
 for (const mode of ["failed", "stopped", "ready"] as const) {
   test(`manages a ${mode} configured WSL server from the Servers page`, async ({ page }) => {
-    await mockOpenCodeServer(page, {
+    await mockOpenRhoServer(page, {
       directory: "/repo",
       project: project({ id: "proj_wsl_settings", directory: "/repo", name: "WSL project" }),
       provider: NO_PROVIDER,
@@ -121,9 +121,9 @@ for (const mode of ["failed", "stopped", "ready"] as const) {
     await expect(switcher).toHaveText("ServerUbuntu")
     await expect(unavailable).toHaveCount(0)
     await settings.getByRole("tab", { name: "Servers", exact: true }).click()
-    await connection.getByRole("button", { name: "Update OpenCode", exact: true }).click()
+    await connection.getByRole("button", { name: "Update OpenRho", exact: true }).click()
     await expect(page.getByLabel("WSL actions")).toContainText("update:Ubuntu")
-    await expect(connection.getByRole("button", { name: "Update OpenCode", exact: true })).toHaveCount(0)
+    await expect(connection.getByRole("button", { name: "Update OpenRho", exact: true })).toHaveCount(0)
 
     await connection.getByRole("button", { name: "More options", exact: true }).click()
     await page.getByRole("menuitem", { name: "Remove", exact: true }).click()
@@ -134,7 +134,7 @@ for (const mode of ["failed", "stopped", "ready"] as const) {
 }
 
 test("adding a WSL server while the WSL plugin is down shows that WSL is unavailable", async ({ page }) => {
-  await mockOpenCodeServer(page, {
+  await mockOpenRhoServer(page, {
     directory: "/repo",
     project: project({ id: "proj_wsl_unavailable", directory: "/repo", name: "WSL project" }),
     provider: NO_PROVIDER,
@@ -151,12 +151,12 @@ test("adding a WSL server while the WSL plugin is down shows that WSL is unavail
   await page.getByRole("menuitem", { name: "Add WSL server", exact: true }).click()
   const dialog = page.getByRole("dialog")
   await expect(dialog.getByRole("heading", { name: "WSL unavailable", exact: true })).toBeVisible()
-  await expect(dialog.getByText("OpenCode could not verify WSL on this machine.", { exact: true })).toBeVisible()
+  await expect(dialog.getByText("OpenRho could not verify WSL on this machine.", { exact: true })).toBeVisible()
   await expect(dialog.getByText("WSL is unavailable", { exact: true })).toBeVisible()
 })
 
 test("adding an SSH server while the SSH plugin is down fails instead of connecting forever", async ({ page }) => {
-  await mockOpenCodeServer(page, {
+  await mockOpenRhoServer(page, {
     directory: "/repo",
     project: project({ id: "proj_ssh_unavailable", directory: "/repo", name: "SSH project" }),
     provider: NO_PROVIDER,
@@ -179,7 +179,7 @@ test("adding an SSH server while the SSH plugin is down fails instead of connect
 })
 
 test("adding an SSH server closes the dialog when the connection is ready", async ({ page }) => {
-  await mockOpenCodeServer(page, {
+  await mockOpenRhoServer(page, {
     directory: "/repo",
     project: project({ id: "proj_ssh_add", directory: "/repo" }),
     provider: NO_PROVIDER,
@@ -204,7 +204,7 @@ test("adding an SSH server closes the dialog when the connection is ready", asyn
 })
 
 test("SSH asks for the account password after a rejected key passphrase", async ({ page }) => {
-  await mockOpenCodeServer(page, {
+  await mockOpenRhoServer(page, {
     directory: "/repo",
     project: project({ id: "proj_ssh_fallback", directory: "/repo" }),
     provider: NO_PROVIDER,
@@ -257,7 +257,7 @@ test("WSL session and draft tabs outlive the plugin going away until the server 
     `/e2e/utils/settings-wsl.html?${new URLSearchParams({ server: SERVER, mode: "ready", wsl: REMOTE_SERVER, path: href })}`,
   )
   await expectSessionTitle(page, wsl.title)
-  await page.getByRole("button", { name: "New session", exact: true }).click()
+  await page.getByRole("button", { name: "New chat", exact: true }).click()
   await expect(page.getByRole("heading", { name: wsl.title })).toHaveCount(0)
   const editor = page.locator('[data-component="composer-editor"]')
   await editor.fill("keep this draft")
@@ -327,7 +327,7 @@ test("an SSH host that asks for sign-in again opens the dialog once per selected
 
   // Another tab selected and this one selected again is a new selection, even while the host was ready.
   const tabs = page.locator("a[data-titlebar-tab-link]")
-  await page.getByRole("button", { name: "New session", exact: true }).click()
+  await page.getByRole("button", { name: "New chat", exact: true }).click()
   await expect(tabs).toHaveCount(2)
   await expect(tabs.nth(1)).toHaveAttribute("href", /^\/new-session\?draftId=/)
   await expect(page.getByRole("heading", { name: box.title })).toHaveCount(0)
@@ -415,7 +415,7 @@ test("a session being created on an SSH host that turns out incompatible says so
   await expectSessionTitle(page, box.title)
   // New chat opens nothing until the session has loaded; the frame titles the chat before that, from the inbox.
   await expect(page.locator('[data-component="composer-editor"]')).toBeEditable()
-  // OpenRho's sidebar starts the new chat, where OpenCode's titlebar had New session.
+  // OpenRho's sidebar starts the new chat, where upstream's titlebar had New session.
   await page.getByRole("button", { name: "New chat", exact: true }).click()
 
   // The create request stays in flight, so the new session stays in preparation.

@@ -3,8 +3,8 @@
 use std::collections::VecDeque;
 
 use base64::Engine;
-use opencode_api::generated::{ExperimentalPersistentPtySnapshotInput, PtyID};
-use opencode_api::pty::{self, ConnectInput, Incoming, Message, Role, Size};
+use openrho_api::generated::{ExperimentalPersistentPtySnapshotInput, PtyID};
+use openrho_api::pty::{self, ConnectInput, Incoming, Message, Role, Size};
 use opentui::input::{KeyEvent, MouseEventKind};
 use opentui::widget::{TerminalData, TerminalView};
 use tokio::sync::mpsc;
@@ -83,7 +83,7 @@ impl Pane {
             socket: RefCell::default(),
             state: RefCell::new(State { terminal_size: Some(Size { cols: 80, rows: 24 }), ..State::default() }),
             disposed: Cell::new(false),
-            attachment: opencode_local::id::v4(),
+            attachment: openrho_local::id::v4(),
             theme: RefCell::new(super::palette::osc(&page, mode, background)),
             tui: tui.weak(),
         });

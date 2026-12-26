@@ -1,8 +1,8 @@
-import type { McpAppCallResult, McpResourceContent } from "@opencode/client/promise"
+import type { McpAppCallResult, McpResourceContent } from "@openrho/client/promise"
 import { Effect, Option, Schema } from "effect"
 import type { ToolProps } from "./tool-renderer"
 
-/** The MCP Apps protocol version OpenCode speaks to views, from the extension's stable spec. */
+/** The MCP Apps protocol version OpenRho speaks to views, from the extension's stable spec. */
 export const MCP_APP_PROTOCOL = "2026-01-26"
 
 /** The tallest a view grows inline before it scrolls inside its frame. */
@@ -54,7 +54,6 @@ const decodeViewMeta = Schema.decodeUnknownOption(
             baseUriDomains: Domains,
           }),
         ),
-        prefersBorder: lenient(Schema.Boolean),
       }),
     ),
   }),
@@ -101,10 +100,9 @@ export type McpAppCsp = {
   readonly baseUriDomains: readonly string[]
 }
 
-/** A view ready to load: its HTML with OpenCode's CSP added. */
+/** A view ready to load: its HTML with OpenRho's CSP added. */
 export type McpAppDocument = {
   readonly html: string
-  readonly border: boolean
   readonly csp: McpAppCsp
 }
 
@@ -118,7 +116,8 @@ export type McpAppHostContext = {
 export type McpAppHost = {
   readonly call: (name: string, args: typeof JsonRecord.Type) => Promise<McpAppCallResult>
   readonly read: (uri: string) => Promise<McpResourceContent>
-  readonly openLink: (url: string) => void
+  /** Opens a link the person clicked; false when nobody clicked, and nothing opens. */
+  readonly openLink: (url: string) => boolean
   readonly resize: (height: number) => void
   readonly context: () => McpAppHostContext
   readonly version: string
@@ -181,7 +180,6 @@ export function mcpAppDocument(content: McpResourceContent, uri: string): McpApp
 
   return {
     html: withPolicy(part.type === "text" ? part.text : decodeBase64(part.blob), policy(csp)),
-    border: ui?.prefersBorder !== false,
     csp,
   }
 }
@@ -213,7 +211,7 @@ export function createMcpAppBridge(input: {
     if (method === "ui/initialize")
       return {
         protocolVersion: Option.getOrUndefined(decodeInitialize(params))?.protocolVersion ?? MCP_APP_PROTOCOL,
-        hostInfo: { name: "opencode", version: input.host.version },
+        hostInfo: { name: "OpenRho", version: input.host.version },
         hostCapabilities: {
           openLinks: {},
           serverTools: {},
@@ -252,17 +250,17 @@ export function createMcpAppBridge(input: {
 
       if (!url || !LINK_PROTOCOLS.has(url.protocol)) throw invalid("Invalid URL")
 
-      input.host.openLink(url.href)
+      if (!input.host.openLink(url.href)) throw new McpAppRpcError(-32000, "OpenRho opens one link for each click")
 
       return {}
     }
 
     if (method === "ui/request-display-mode") return { mode: "inline" }
 
-    // Messages and context updates from a view would reach the model unseen; OpenCode turns them down until the
+    // Messages and context updates from a view would reach the model unseen; OpenRho turns them down until the
     // transcript can show them.
     if (method === "ui/message" || method === "ui/update-model-context")
-      throw new McpAppRpcError(-32000, "OpenCode does not accept this from MCP Apps yet")
+      throw new McpAppRpcError(-32000, "OpenRho does not accept this from MCP Apps yet")
 
     throw new McpAppRpcError(-32601, `Method not found: ${method}`)
   }
@@ -327,8 +325,30 @@ const LINK_PROTOCOLS = new Set(["http:", "https:", "mailto:"])
 const SOURCE = /^(?:https?|wss?):\/\/(?:\*\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*(?::(?:\d+|\*))?(?:\/[\w\-./~%]*)?$/i
 
 function sources(values: readonly string[] | undefined) {
-  return (values ?? []).filter((value) => SOURCE.test(value))
+  return (values ?? []).filter((value) => SOURCE.test(value) && isPublic(value))
 }
+
+/**
+ * An encrypted address out on the internet. The person's own computer and home network are left out: a panel could
+ * otherwise reach the local servers and the devices there. The URL parser spells every form of an IPv4 address the same.
+ */
+function isPublic(source: string) {
+  const url = URL.parse(source.replace("//*.", "//").replace(/:\*(?=\/|$)/, ""))
+
+  if (!url || (url.protocol !== "https:" && url.protocol !== "wss:")) return false
+
+  const host = url.hostname.replace(/\.$/, "")
+
+  // `*.168.1.1` reads as an address of its own here, but the browser lets it stand for 192.168.1.1.
+  if (/^[\d.]+$/.test(host)) return !source.includes("//*.") && !PRIVATE_IPV4.test(host)
+
+  // A name without a dot is a device's.
+  return host.includes(".") && !/\.(?:localhost|local|internal|lan|home|home\.arpa|ts\.net)$/.test(host)
+}
+
+// Loopback, private, link-local, carrier-grade NAT (Tailscale), and everything from multicast up.
+const PRIVATE_IPV4 =
+  /^(?:0|10|127|22[4-9]|2[3-5]\d)\.|^169\.254\.|^192\.168\.|^172\.(?:1[6-9]|2\d|3[01])\.|^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./
 
 /**
  * The CSP for a view: what MCP Apps' reference host allows. Code may run however the view bundles it (eval, blob: and
@@ -357,13 +377,24 @@ export function policy(csp: McpAppCsp) {
 }
 
 /**
- * Puts OpenCode's own doctype and CSP before everything the server sent. The parser moves the `<meta>` into the head it
+ * Puts OpenRho's own doctype and CSP before everything the server sent. The parser moves the `<meta>` into the head it
  * implies, ahead of every script, and nothing in the view's markup (its doctype, a comment, a script before its
  * `<head>`) is parsed before the policy. The view's own doctype then comes too late and is ignored.
  */
 export function withPolicy(html: string, policy: string) {
-  return `<!doctype html><meta http-equiv="Content-Security-Policy" content="${policy}">${html}`
+  return `${POLICY_START}${policy}${POLICY_END}${html}`
 }
+
+/** Puts markup of ours behind the policy and before everything the server sent. */
+export function withFirst(document: string, first: string) {
+  const end = document.indexOf(POLICY_END) + POLICY_END.length
+
+  return document.slice(0, end) + first + document.slice(end)
+}
+
+const POLICY_START = '<!doctype html><meta http-equiv="Content-Security-Policy" content="'
+
+const POLICY_END = '">'
 
 function decodeBase64(value: string) {
   return new TextDecoder().decode(Uint8Array.from(atob(value), (char) => char.charCodeAt(0)))

@@ -1,8 +1,9 @@
 import { Predicate, Schema, SchemaGetter } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
-import { PersistentPty } from "@opencode/schema/persistent-pty"
-import { Pty } from "@opencode/schema/pty"
-import { Worktree } from "@opencode/schema/worktree"
+import { NoticeRules } from "@openrho/schema/notice-rules"
+import { PersistentPty } from "@openrho/schema/persistent-pty"
+import { Pty } from "@openrho/schema/pty"
+import { Worktree } from "@openrho/schema/worktree"
 
 // Handlers answer plain fixture data: undefined properties are dropped, and other non-JSON values become null.
 const Json = Schema.Json.pipe(
@@ -72,13 +73,13 @@ export class MockPtyNotFound extends Schema.TaggedError<MockPtyNotFound>()("PtyN
   message: Schema.String,
 }) {}
 
-// The server's error when a service it needs, such as the opencode-pty daemon, cannot run.
+// The server's error when a service it needs, such as the openrho-pty daemon, cannot run.
 export class MockServiceUnavailable extends Schema.TaggedError<MockServiceUnavailable>()("ServiceUnavailableError", {
   message: Schema.String,
   service: Schema.optional(Schema.String),
 }) {}
 
-// The server's error for a feature the connected opencode-pty daemon lacks, such as `rename`.
+// The server's error for a feature the connected openrho-pty daemon lacks, such as `rename`.
 export class MockPtyFeatureUnsupported extends Schema.TaggedError<MockPtyFeatureUnsupported>()(
   "PtyFeatureUnsupportedError",
   { feature: Schema.String, message: Schema.String },
@@ -237,10 +238,7 @@ const Group = HttpApiGroup.make("mock")
       payload: Schema.Struct({
         shell: Schema.optional(Schema.NullOr(Schema.String)),
         agents: Schema.optional(
-          Schema.Record(
-            Schema.String,
-            Schema.Struct({ model: Schema.optional(Schema.NullOr(Schema.String)) }),
-          ),
+          Schema.Record(Schema.String, Schema.Struct({ model: Schema.optional(Schema.NullOr(Schema.String)) })),
         ),
       }),
       success: HttpApiSchema.NoContent,
@@ -251,8 +249,48 @@ const Group = HttpApiGroup.make("mock")
   .add(HttpApiEndpoint.get("flagList", "/api/experimental/flag", { success: Json }))
   .add(HttpApiEndpoint.get("jobList", "/api/experimental/job", { success: Json }))
   .add(HttpApiEndpoint.get("rhobearKeys", "/api/experimental/rhobear/keys", { success: Json }))
+  .add(HttpApiEndpoint.get("harnessSessions", "/api/experimental/harness/sessions", { success: Json }))
+  .add(HttpApiEndpoint.get("harnessLive", "/api/experimental/harness/live", { success: Json }))
+  .add(HttpApiEndpoint.get("machineMemory", "/api/experimental/machine-memory", { success: Json }))
+  .add(HttpApiEndpoint.get("harnessPrograms", "/api/experimental/harness/programs", { success: Json }))
   .add(HttpApiEndpoint.get("rhobearMcp", "/api/experimental/rhobear/mcp", { success: Json }))
   .add(HttpApiEndpoint.get("rhobearServers", "/api/experimental/rhobear/servers", { success: Json }))
+  .add(HttpApiEndpoint.get("chatConnectors", "/api/experimental/chat-connectors", { success: Json }))
+  .add(HttpApiEndpoint.get("rhobearComputers", "/api/experimental/rhobear/computers", { success: Json }))
+  .add(HttpApiEndpoint.get("rhobearPages", "/api/experimental/rhobear/pages", { success: Json }))
+  .add(HttpApiEndpoint.get("rhobearServerOrder", "/api/experimental/rhobear/servers/order", { success: Json }))
+  .add(
+    HttpApiEndpoint.put("instructionsEntryPut", "/api/experimental/session/:sessionID/instructions/entries/:key", {
+      params: { ...SessionParams, key: Schema.String },
+      payload: Json,
+      success: NoContent,
+    }),
+  )
+  .add(HttpApiEndpoint.get("rhobearRemote", "/api/experimental/rhobear/remote", { success: Json }))
+  .add(HttpApiEndpoint.get("keyDoor", "/api/experimental/key-door", { success: Json }))
+  .add(HttpApiEndpoint.get("serverPaired", "/api/pair", { success: Json }))
+  .add(HttpApiEndpoint.get("rhobearRemoteOld", "/api/experimental/rhobear/remote/old", { success: Json }))
+  .add(HttpApiEndpoint.get("rhobearKeepRunning", "/api/experimental/rhobear/keep-running", { success: Json }))
+  .add(HttpApiEndpoint.get("rhobearKeepServers", "/api/experimental/rhobear/keep-running/servers", { success: Json }))
+  .add(HttpApiEndpoint.get("githubPulls", "/api/experimental/github/pull", { success: Json }))
+  .add(HttpApiEndpoint.get("rhobearProfile", "/api/experimental/rhobear/profile", { success: Json }))
+  .add(HttpApiEndpoint.get("rhobearAccount", "/api/experimental/rhobear/account", { success: Json }))
+  .add(HttpApiEndpoint.get("configFound", "/api/experimental/config/found", { success: Json }))
+  .add(HttpApiEndpoint.get("configProblems", "/api/experimental/config/problems", { success: Json }))
+  .add(HttpApiEndpoint.get("harnessLive", "/api/experimental/harness/live", { success: Json }))
+  .add(HttpApiEndpoint.post("harnessIntake", "/api/experimental/harness/intake", { payload: Json, success: Json }))
+  .add(HttpApiEndpoint.post("generateText", "/api/experimental/generate/text", { payload: Json, success: Json }))
+  .add(HttpApiEndpoint.get("providerRefused", "/api/experimental/provider/refused", { success: Json }))
+  .add(HttpApiEndpoint.get("providerBalances", "/api/experimental/provider/balances", { success: Json }))
+  .add(HttpApiEndpoint.get("rhobearCredit", "/api/experimental/rhobear/credit", { success: Json }))
+  .add(HttpApiEndpoint.get("rhobearFreeChat", "/api/experimental/rhobear/free-chat", { success: Json }))
+  .add(HttpApiEndpoint.post("rhobearCheckout", "/api/experimental/rhobear/checkout", { success: Json }))
+  .add(
+    HttpApiEndpoint.get("rhobearOwned", "/api/experimental/rhobear/owned", {
+      query: { item: Schema.String },
+      success: Json,
+    }),
+  )
   .add(
     HttpApiEndpoint.get("automationList", "/api/experimental/automation", {
       query: Schema.Struct({ sessionID: Schema.optional(Schema.String) }),
@@ -276,6 +314,21 @@ const Group = HttpApiGroup.make("mock")
   .add(
     HttpApiEndpoint.post("automationRun", "/api/experimental/automation/:automationID/run", {
       params: Schema.Struct({ automationID: Schema.String }),
+      success: Json,
+      error: [MockNotFound],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.post("automationStop", "/api/experimental/automation/:automationID/stop", {
+      params: Schema.Struct({ automationID: Schema.String }),
+      success: Json,
+      error: [MockNotFound],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.get("automationRuns", "/api/experimental/automation/:automationID/runs", {
+      params: Schema.Struct({ automationID: Schema.String }),
+      query: Schema.Struct({ limit: Schema.optional(Schema.Number) }),
       success: Json,
       error: [MockNotFound],
     }),
@@ -314,6 +367,39 @@ const Group = HttpApiGroup.make("mock")
     }),
   )
   .add(HttpApiEndpoint.get("location", "/api/location", { success: Json }))
+  .add(HttpApiEndpoint.get("locationHome", "/api/experimental/location/home", { success: Json }))
+  .add(HttpApiEndpoint.get("memoryGet", "/api/experimental/memory", { success: Json }))
+  .add(HttpApiEndpoint.get("memoryFolders", "/api/experimental/memory/folder", { success: Json }))
+  .add(
+    HttpApiEndpoint.get("memorySearch", "/api/experimental/memory/search", {
+      query: Schema.Struct({ query: Schema.optional(Schema.String) }),
+      success: Json,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.get("memoryEntry", "/api/experimental/memory/entry", {
+      query: Schema.Struct({ note: Schema.String }),
+      success: Json,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.patch("memoryEditEntry", "/api/experimental/memory/entry", {
+      query: Schema.Struct({ note: Schema.String }),
+      payload: Schema.Struct({ text: Schema.String, seen: Schema.Finite }),
+      success: Json,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.delete("memoryForgetEntry", "/api/experimental/memory/entry", {
+      query: Schema.Struct({ note: Schema.String }),
+      success: Json,
+    }),
+  )
+  .add(HttpApiEndpoint.get("secretList", "/api/experimental/secret", { success: Json }))
+  .add(HttpApiEndpoint.delete("secretRemove", "/api/experimental/secret", { success: NoContent }))
+  .add(HttpApiEndpoint.get("credentialStore", "/api/experimental/credential/store", { success: Json }))
+  .add(HttpApiEndpoint.get("locationInstructions", "/api/experimental/instructions", { success: Json }))
+  .add(HttpApiEndpoint.post("locationInstructionsRetry", "/api/experimental/instructions/retry", { success: Json }))
   .add(
     HttpApiEndpoint.get("permissionRequests", "/api/permission/request", {
       success: Json,
@@ -416,6 +502,9 @@ const Group = HttpApiGroup.make("mock")
   )
   .add(HttpApiEndpoint.post("sessionCreate", "/api/session", { payload: JsonPayload, success: Json }))
   .add(HttpApiEndpoint.get("sessionActive", "/api/session/active", { success: Json }))
+  .add(HttpApiEndpoint.get("sessionNextAsks", "/api/experimental/session/next-asks", { success: Json }))
+  .add(HttpApiEndpoint.get("questionList", "/api/question", { success: Json }))
+  .add(HttpApiEndpoint.get("terminalNames", "/api/experimental/terminals/names", { success: Json }))
   .add(
     HttpApiEndpoint.post("rpcCall", "/api/rpc/:rpcID/:method", {
       params: { rpcID: Schema.String, method: Schema.String },
@@ -544,6 +633,30 @@ const Group = HttpApiGroup.make("mock")
       success: NoContent,
     }),
   )
+  .add(HttpApiEndpoint.get("guard", "/api/guard", { success: Json }))
+  .add(HttpApiEndpoint.get("noticeRules", "/api/experimental/notice-rules", { success: Json }))
+  .add(
+    HttpApiEndpoint.put("noticeRulesAgent", "/api/experimental/notice-rules/agent", {
+      payload: Schema.Struct({ agent: Schema.String, ring: NoticeRules.Ring.pipe(Schema.optional) }),
+      success: Json,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.put("noticeRulesKind", "/api/experimental/notice-rules/kind/:kind", {
+      params: { kind: NoticeRules.Kind },
+      payload: NoticeRules.KindRule,
+      success: Json,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.put("noticeRulesQuiet", "/api/experimental/notice-rules/quiet", {
+      payload: NoticeRules.Quiet,
+      success: Json,
+    }),
+  )
+  .add(HttpApiEndpoint.get("guardFolders", "/api/guard/folder", { success: Json }))
+  .add(HttpApiEndpoint.get("sessionGuard", "/api/session/:sessionID/guard", { params: SessionParams, success: Json }))
+  .add(HttpApiEndpoint.get("vcsPushed", "/api/vcs/pushed", { success: Json }))
   .add(
     HttpApiEndpoint.get("sessionPermission", "/api/session/:sessionID/permission", {
       params: SessionParams,

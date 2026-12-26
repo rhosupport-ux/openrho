@@ -1,31 +1,21 @@
-import { NodeFileSystem } from "@effect/platform-node"
-import { Global } from "@opencode/util/global"
 import { afterEach, beforeEach, expect, test } from "bun:test"
-import { Effect, FileSystem } from "effect"
+import { Effect } from "effect"
 import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
+import { cliName } from "@openrho/util/brand"
 import { remoteConsent, type RemoteConsentPrompt } from "../src/commands/handlers/pair"
-import { ServiceConfig } from "../src/services/service-config"
 import { isolatedEnv } from "./fixture/environment"
 import { renderHelp } from "./fixture/help"
 
 let root = ""
 beforeEach(async () => {
-  root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-pair-remote-consent-"))
+  root = await fs.mkdtemp(path.join(os.tmpdir(), "openrho-pair-remote-consent-"))
 })
 afterEach(async () => {
   await fs.rm(root, { recursive: true, force: true })
   process.exitCode = 0
 })
-
-const run = <A, E>(effect: Effect.Effect<A, E, Global.Service | FileSystem.FileSystem>) =>
-  Effect.runPromise(
-    effect.pipe(
-      Effect.provide(Global.layerWith({ config: path.join(root, "config"), state: path.join(root, "state") })),
-      Effect.provide(NodeFileSystem.layer),
-    ),
-  )
 
 // Records whether the user was asked so tests can assert the prompt was skipped.
 function terminal(input: { readonly interactive: boolean; readonly answer?: boolean | symbol }) {
@@ -40,58 +30,30 @@ function terminal(input: { readonly interactive: boolean; readonly answer?: bool
   return { prompt, asked }
 }
 
-const consent = (yes: boolean, prompt: RemoteConsentPrompt) =>
-  run(ServiceConfig.read().pipe(Effect.flatMap((config) => remoteConsent(config, { yes }, prompt))))
+const consent = (yes: boolean, prompt: RemoteConsentPrompt) => Effect.runPromise(remoteConsent({ yes }, prompt))
 
-test("first enable asks before remote access is enabled and remembers acceptance", async () => {
+test("a yes lets the phone in, a no and Escape do not, and it is asked each time", async () => {
   const accepting = terminal({ interactive: true, answer: true })
   expect(await consent(false, accepting.prompt)).toBe(true)
-  expect(accepting.asked).toHaveLength(1)
-  expect(await run(ServiceConfig.read())).toEqual({ remoteAccepted: true })
+  expect(await consent(false, accepting.prompt)).toBe(true)
+  expect(accepting.asked).toHaveLength(2)
 
-  const again = terminal({ interactive: true, answer: false })
-  expect(await consent(false, again.prompt)).toBe(true)
-  expect(again.asked).toHaveLength(0)
-})
-
-test("declining enables nothing and asks again next time", async () => {
   const declining = terminal({ interactive: true, answer: false })
   expect(await consent(false, declining.prompt)).toBe(false)
   expect(declining.asked).toHaveLength(1)
-  expect(await run(ServiceConfig.read())).toEqual({})
 
-  const cancelling = terminal({ interactive: true, answer: Symbol("clack:cancel") })
-  expect(await consent(false, cancelling.prompt)).toBe(false)
-  expect(await run(ServiceConfig.read())).toEqual({})
+  expect(await consent(false, terminal({ interactive: true, answer: Symbol("clack:cancel") }).prompt)).toBe(false)
 })
 
-test("already enabled or previously enabled remote access does not ask", async () => {
-  await run(ServiceConfig.remote())
-  const enabled = terminal({ interactive: false })
-  expect(await consent(false, enabled.prompt)).toBe(true)
-  expect(enabled.asked).toHaveLength(0)
-
-  // Turning remote access off forgets the address but not that it was enabled.
-  await run(ServiceConfig.set("remote", "false"))
-  expect(await run(ServiceConfig.read())).toEqual({ remoteAccepted: true })
-  const disabled = terminal({ interactive: false })
-  expect(await consent(false, disabled.prompt)).toBe(true)
-  expect(disabled.asked).toHaveLength(0)
-})
-
-test("without a terminal, first enable fails unless --yes accepts", async () => {
+test("without a terminal only --yes lets the phone in", async () => {
   const headless = terminal({ interactive: false })
   expect(await consent(false, headless.prompt)).toBe(false)
   expect(process.exitCode).toBe(1)
-  expect(headless.asked).toHaveLength(0)
-  expect(await run(ServiceConfig.read())).toEqual({})
-
   expect(await consent(true, headless.prompt)).toBe(true)
   expect(headless.asked).toHaveLength(0)
-  expect(await run(ServiceConfig.read())).toEqual({ remoteAccepted: true })
 })
 
-test("pair --remote without a terminal fails before enabling anything, and help documents --yes", async () => {
+test("pair --remote says how to sign in, then without a terminal what it means, and turns nothing on", async () => {
   const cli = async (args: string[]) => {
     const child = Bun.spawn([process.execPath, "run", path.join(import.meta.dir, "../src/index.ts"), ...args], {
       env: isolatedEnv(root),
@@ -106,19 +68,31 @@ test("pair --remote without a terminal fails before enabling anything, and help 
     ])
     return { output: stdout + stderr, exitCode }
   }
-  const [pair, help] = await Promise.all([cli(["pair", "--remote"]), renderHelp(["pair", "--help"])])
+  const [signedOut, help] = await Promise.all([cli(["pair", "--remote"]), renderHelp(["pair", "--help"])])
+  expect(signedOut.exitCode).toBe(1)
+  expect(signedOut.output).toContain("Sign in to pair: run `rho auth login rhobear` here")
+  expect(signedOut.output).toContain("`rho pair --url https://your-computer.example`")
 
+  const data = path.join(root, "data", cliName)
+  await fs.mkdir(data, { recursive: true })
+  await fs.writeFile(
+    path.join(data, "cloud.json"),
+    JSON.stringify({ url: "http://127.0.0.1:9", email: "synthetic@example.test", signedInAt: "", sessionId: "s1" }),
+  )
+  const pair = await cli(["pair", "--remote"])
   expect(pair.exitCode).toBe(1)
   expect(pair.output).toBe(
     [
-      "This will expose your OpenRho server to the internet.",
-      "Traffic is end-to-end encrypted, and access requires your server password.",
-      "To pair locally instead, run `rho pair` without the --remote flag.",
+      "Your phone reaches this computer through your RHOBEAR account, from anywhere.",
+      "It goes through our own server, which can read what passes: it is not sealed end to end yet.",
+      "It stays on until you run `rho service set remote false`, or turn it off in Machines.",
+      "To pair without our server, run `rho pair`, or `rho pair --url` with an address of your own.",
       "Run interactively or pass --yes to continue.",
       "",
     ].join(os.EOL),
   )
   expect(await Array.fromAsync(new Bun.Glob("**/service*.json").scan({ cwd: root, dot: true }))).toEqual([])
+  expect(await Bun.file(path.join(data, "remote.json")).exists()).toBe(false)
   expect(help.exitCode).toBe(0)
   expect(help.stdout).toContain("--yes")
 })

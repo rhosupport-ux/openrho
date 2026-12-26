@@ -1,7 +1,8 @@
+import type { Thumbs } from "./thumbs"
 import { createContext, useContext } from "solid-js"
 import type { Renderable } from "@opentui/core"
-import type { ModelInfo } from "@opencode/client"
-import type { SessionInbox } from "@opencode/schema/session-inbox"
+import type { ModelInfo } from "@openrho/client"
+import type { SessionInbox } from "@openrho/schema/session-inbox"
 import type { useConfig } from "../../config"
 import type { ThinkingMode } from "../../context/thinking"
 import type { MediaItem } from "../../component/media/model"
@@ -34,6 +35,8 @@ export const context = createContext<{
   messageIndex: (messageID: string) => number | undefined
   /** True when the session has no idle markers, so turn footers end at the next prompt. */
   legacyTurns: () => boolean
+  /** Good and Bad under an answer; a view without them has none. */
+  thumbs?: Thumbs
   config: ReturnType<typeof useConfig>["data"]
   mutatePending: (action: PendingAction, inboxID: string) => Promise<boolean>
   pendingDelivery: (inboxID: string) => SessionInbox.Delivery | undefined

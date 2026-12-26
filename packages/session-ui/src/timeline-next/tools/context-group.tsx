@@ -1,8 +1,8 @@
-import type { SessionMessageAssistantTool } from "@opencode/client/promise"
-import { AnimatedNumber } from "@opencode/ui/animated-number"
-import { Badge } from "@opencode/ui/badge"
-import { type UiI18n, useI18n } from "@opencode/ui/context/i18n"
-import { TextShimmer } from "@opencode/ui/text-shimmer"
+import type { SessionMessageAssistantTool } from "@openrho/client/promise"
+import { AnimatedNumber } from "@openrho/ui/animated-number"
+import { Badge } from "@openrho/ui/badge"
+import { type UiI18n, useI18n } from "@openrho/ui/context/i18n"
+import { TextShimmer } from "@openrho/ui/text-shimmer"
 import { createMemo, For, Index, type JSX, Match, Show, Switch } from "solid-js"
 import { BasicTool } from "../../components/basic-tool"
 import { useData } from "../../context"
@@ -513,7 +513,7 @@ function SkillsItem(props: { tools: SessionMessageAssistantTool[] }) {
     }),
   )
 
-  const marker = "__OPENCODE_LOADED_SKILL__"
+  const marker = "__OPENRHO_LOADED_SKILL__"
   const loaded = createMemo(() => i18n.plural("ui.tool.loadedSkills", skills().length, { name: marker }))
 
   return (

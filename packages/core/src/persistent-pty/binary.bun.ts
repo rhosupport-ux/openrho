@@ -5,13 +5,13 @@ import asset from "./pty-binding.js"
 export const available = true
 
 export async function resolveBinary(bin: string) {
-  if (process.env.OPENCODE_PTY_BIN) return process.env.OPENCODE_PTY_BIN
-  if (!asset) return "opencode-pty"
+  if (process.env.OPENRHO_PTY_BIN) return process.env.OPENRHO_PTY_BIN
+  if (!asset) return "openrho-pty"
   if (typeof asset === "string") return asset
   const embedded = asset
   return install({
-    root: path.join(bin, "opencode-pty"),
-    name: "opencode-pty",
+    root: path.join(bin, "openrho-pty"),
+    name: "openrho-pty",
     version: embedded.version,
     sha256: embedded.sha256,
     read: async () => new Uint8Array(await Bun.file(embedded.path).arrayBuffer()),

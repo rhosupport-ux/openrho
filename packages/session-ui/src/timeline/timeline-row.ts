@@ -1,3 +1,4 @@
+import type { SessionStructuredError } from "@openrho/client/promise"
 import { Data, Match, Predicate } from "effect"
 import { isScriptFilePartID } from "./facts"
 
@@ -68,8 +69,8 @@ export namespace TimelineRow {
   }> {}
 
   /**
-   * `free-limit` marks OpenCode Zen's daily free allowance running out and `go-limit` an OpenCode Go subscription's
-   * usage limit. `budget-limit` marks an OpenCode Console budget
+   * `free-limit` marks Upstream Zen's daily free allowance running out and `go-limit` an Upstream Go subscription's
+   * usage limit. `budget-limit` marks an Upstream Console budget
    * on all spend pausing paid models, and `model-budget-limit` one pausing only the models it covers. `resetAt` is when
    * the allowance or budget comes back, if known.
    */
@@ -78,6 +79,9 @@ export namespace TimelineRow {
     text: string
     kind?: "free-limit" | "go-limit" | "budget-limit" | "model-budget-limit"
     resetAt?: number
+    cause?: SessionStructuredError
+    provider?: string
+    at?: number
   }> {}
 
   /** The active turn waits to retry its step: `attempt` counts tries, `next` is when the next one starts. */
@@ -86,6 +90,9 @@ export namespace TimelineRow {
     attempt: number
     message: string
     next: number
+    cause?: SessionStructuredError
+    provider?: string
+    at?: number
   }> {}
 
   /** A compaction the server has admitted but not started. */
@@ -179,12 +186,18 @@ export namespace TimelineRow {
       Predicate.isTagged(other, "Error") &&
       other.text === row.text &&
       other.kind === row.kind &&
-      other.resetAt === row.resetAt,
+      other.resetAt === row.resetAt &&
+      other.provider === row.provider &&
+      other.at === row.at &&
+      sameCause(other.cause, row.cause),
     Retry: (row) => (other: TimelineRow) =>
       Predicate.isTagged(other, "Retry") &&
       other.attempt === row.attempt &&
       other.message === row.message &&
-      other.next === row.next,
+      other.next === row.next &&
+      other.provider === row.provider &&
+      other.at === row.at &&
+      sameCause(other.cause, row.cause),
     CompactionQueued: (row) => (other: TimelineRow) =>
       Predicate.isTagged(other, "CompactionQueued") && other.inboxID === row.inboxID,
     TurnDiff: (row) => (other: TimelineRow) =>
@@ -211,6 +224,19 @@ export namespace TimelineRow {
   export function equals(a: TimelineRow, b: TimelineRow) {
     return a === b || (a.userMessageID === b.userMessageID && sameFields(a)(b))
   }
+}
+
+function sameCause(a: SessionStructuredError | undefined, b: SessionStructuredError | undefined) {
+  return (
+    a === b ||
+    (!!a &&
+      !!b &&
+      a.type === b.type &&
+      a.message === b.message &&
+      a.status === b.status &&
+      a.retryAfterMs === b.retryAfterMs &&
+      a.response?.body === b.response?.body)
+  )
 }
 
 function sameGroup(a: PartGroup, b: PartGroup) {
@@ -246,12 +272,23 @@ export type TimelineRowMap = {
     spacing?: "tool" | "content"
   }
   Thinking: { userMessageID: string; ref: PartRef; before?: readonly PartRef[] }
-  Retry: { userMessageID: string; attempt: number; message: string; next: number }
+  Retry: {
+    userMessageID: string
+    attempt: number
+    message: string
+    next: number
+    cause?: SessionStructuredError
+    provider?: string
+    at?: number
+  }
   Error: {
     userMessageID: string
     text: string
     kind?: "free-limit" | "go-limit" | "budget-limit" | "model-budget-limit"
     resetAt?: number
+    cause?: SessionStructuredError
+    provider?: string
+    at?: number
   }
   CompactionQueued: { userMessageID: string; inboxID: string }
   TurnDiff: { userMessageID: string; messageID: string; from: string; files: readonly string[] }

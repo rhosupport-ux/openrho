@@ -1,18 +1,21 @@
 export * as PushWatcher from "./watcher.js"
 
 import { Context, Effect, Exit, Layer, Option, Schema, Scope, Stream } from "effect"
-import { Form } from "@opencode/schema/form"
-import { Permission } from "@opencode/schema/permission"
-import { SessionError } from "@opencode/schema/session-error"
-import { SessionEvent } from "@opencode/schema/session-event"
-import { SessionMessage } from "@opencode/schema/session-message"
-import { makeGlobalNode } from "@opencode/util/effect/app-node"
+import { Form } from "@openrho/schema/form"
+import { Guard } from "@openrho/schema/guard"
+import { Permission } from "@openrho/schema/permission"
+import { SessionError } from "@openrho/schema/session-error"
+import { SessionEvent } from "@openrho/schema/session-event"
+import { SessionMessage } from "@openrho/schema/session-message"
+import { SessionState } from "@openrho/schema/session-state"
+import { makeGlobalNode } from "@openrho/util/effect/app-node"
 import { Bus } from "../bus.js"
 import { Job } from "../job.js"
 import { LocationServiceMap } from "../location-service-map.js"
 import { PluginHooks } from "../plugin/hooks.js"
 import { Session } from "../session.js"
 import { SessionBackground } from "../session/background.js"
+import { SessionBeside } from "../session/beside.js"
 import { PushList } from "./list.js"
 import { PushSender } from "./sender.js"
 
@@ -123,7 +126,8 @@ const layer = Layer.effectDiscard(
     ) {
       if (!(yield* list.hasDevices())) return
       const session = yield* sessions.get(sessionID)
-      if (session.parentID) return
+      // What a side chat answers is being heard: only a question of its own may still ring.
+      if (session.parentID || SessionBeside.beside(session.metadata)) return
       // A running subagent's report starts another turn, so this one isn't the last. Running shells don't hold the
       // push, or a session with a dev server running would never send one.
       const running = yield* SessionBackground.outstanding(
@@ -220,12 +224,15 @@ const layer = Layer.effectDiscard(
     const permission = Effect.fn("PushWatcher.permission")(function* (request: Permission.Request, time: number) {
       if (!(yield* list.hasDevices())) return
       const session = yield* topLevel(request.sessionID)
+      const question = Option.getOrUndefined(Schema.decodeUnknownOption(Guard.Question)(request.metadata?.guard))
       asking.set(request.sessionID, (asking.get(request.sessionID) ?? new Set()).add(request.id))
       yield* sendThroughHooks(session, {
         id: request.id,
         type: "permission",
         time,
-        body: `Needs permission: ${request.action}`,
+        body: question
+          ? `${request.message ?? `Needs permission: ${request.action}`} No answer means no.`
+          : `Needs permission: ${request.action}`,
         // A reply has to name the session that asked, which may be a subagent's.
         data: {
           requestID: request.id,
@@ -236,6 +243,20 @@ const layer = Layer.effectDiscard(
           ...(request.save?.length && { save: [...request.save] }),
           decisions: request.save?.length ? ["once", "always", "reject"] : ["once", "reject"],
           message: request.message,
+          // What is asked, where "Always" may hold and since when it waits, for the phone's own words and clock.
+          ...(question && {
+            guard: {
+              mode: question.mode,
+              asked: question.asked,
+              always: [...question.always],
+              findings: question.findings.map((item) => ({
+                kind: item.kind,
+                say: item.say,
+                title: item.title,
+                ...(item.target && { target: item.target }),
+              })),
+            },
+          }),
           ...(request.source && { source: { ...request.source } }),
         },
         attention: true,
@@ -308,6 +329,9 @@ const layer = Layer.effectDiscard(
           asking.delete(sessionID)
           if (event.type === "session.execution.interrupted") return clear(unanswered, event.created)
           if (event.type === "session.execution.succeeded" && !ran) return clear(unanswered, event.created)
+          // Told by the chat itself: a start that finds ten of them must not ring a phone ten times.
+          if (event.type === "session.execution.failed" && event.data.error.type === SessionState.CUT_OFF)
+            return clear(unanswered, event.created)
           const outcome = event.type === "session.execution.succeeded" ? "succeeded" : "failed"
           const error = event.type === "session.execution.failed" ? event.data.error : undefined
           return clear(unanswered, event.created).pipe(

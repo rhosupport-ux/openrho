@@ -1,15 +1,16 @@
+import { ALL_CHATS } from "../../src/openrho/home-start"
 import { expect, test, type Page } from "@playwright/test"
 import en from "../../src/runtime/i18n/en"
 import { clientSettings } from "../../src/settings/search-catalog"
 import { NO_PROVIDER, REMOTE_SERVER, holdRoute, project, type SeedInput } from "../utils/app"
-import { mockOpenCodeServer } from "../utils/mock-server"
+import { mockOpenRhoServer } from "../utils/mock-server"
 import { openSettings } from "../utils/workspace"
 
-const directory = "/projects/opencode"
+const directory = "/projects/orchard"
 
 test.use({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" })
 
-// `count` replaces the single "OpenCode" project with "OpenCode 00".."OpenCode NN".
+// `count` replaces the single "Orchard" project with "Orchard 00".."Orchard NN".
 async function open(page: Page, input: { count?: number; seed?: SeedInput } = {}) {
   const projects =
     input.count === undefined
@@ -18,14 +19,14 @@ async function open(page: Page, input: { count?: number; seed?: SeedInput } = {}
           project({
             id: `proj_search_${index}`,
             directory: `${directory}-${index}`,
-            name: `OpenCode ${String(index).padStart(2, "0")}`,
+            name: `Orchard ${String(index).padStart(2, "0")}`,
           }),
         )
 
   await page.route("https://api.github.com/**", (route) => route.fulfill({ json: [] }))
 
   const { settings } = await openSettings(page, {
-    name: "OpenCode",
+    name: "Orchard",
     directory,
     project: { icon: { color: "orange" } },
     provider: NO_PROVIDER,
@@ -42,7 +43,7 @@ async function open(page: Page, input: { count?: number; seed?: SeedInput } = {}
 
   // Readiness includes the server-backed project inventory, not just the settings shell.
   if (input.count === 0) return view
-  await view.search.fill("OpenCode")
+  await view.search.fill("Orchard")
   // Only the selected server's projects are indexed.
   await expect(view.results.getByRole("option")).toHaveCount(input.count ?? 1)
   await view.search.clear()
@@ -59,14 +60,10 @@ async function findShortcut(page: Page) {
 test("pointer selection, keyboard navigation, the empty state, and the local find shortcut", async ({ page }) => {
   const view = await open(page)
   await view.search.fill("font")
-  const code = view.results.getByRole("option", { name: "Code Font, Appearance", exact: true })
-  const terminal = view.results.getByRole("option", { name: "Terminal Font, Appearance", exact: true })
-  const font = view.results.getByRole("option", { name: "UI Font, Appearance", exact: true })
-  await expect(view.results.getByRole("option")).toHaveText([
-    "Code FontAppearance",
-    "Terminal FontAppearance",
-    "UI FontAppearance",
-  ])
+  const code = view.results.getByRole("option", { name: "Code Font, Look", exact: true })
+  const terminal = view.results.getByRole("option", { name: "Terminal Font, Look", exact: true })
+  const font = view.results.getByRole("option", { name: "UI Font, Look", exact: true })
+  await expect(view.results.getByRole("option")).toHaveText(["Code FontLook", "Terminal FontLook", "UI FontLook"])
   // Keys stay with the field, as in every shared search list.
   await code.click()
   await expect(view.search).toBeFocused()
@@ -92,7 +89,7 @@ test("pointer selection, keyboard navigation, the empty state, and the local fin
     0, 4,
   ])
 
-  // OpenRho's sidebar narrows settings, so a query short enough to show whole stands in for OpenCode's ten letters.
+  // OpenRho's sidebar narrows settings, so a query short enough to show whole stands in for upstream's ten letters.
   await view.search.fill("zzzzz")
   await expect(view.results.getByRole("option")).toHaveCount(0)
   await expect(view.settings.getByRole("status")).toHaveText('No results for "zzzzz"')
@@ -115,7 +112,7 @@ test("pointer selection, keyboard navigation, the empty state, and the local fin
   await view.settings.getByRole("button", { name: "Back to app", exact: true }).click()
   await expect(view.settings).toBeHidden()
   await findShortcut(page)
-  await expect(page.getByRole("textbox", { name: /Search sessions/ })).toBeFocused()
+  await expect(page.getByRole("textbox", { name: /Search chats/ })).toBeFocused()
 })
 
 test("the narrow layout floats the results in the shared search list popover", async ({ page }) => {
@@ -152,10 +149,10 @@ test("the narrow layout floats the results in the shared search list popover", a
 })
 
 test("a category's results stay under one run of headers when its groups interleave by rank", async ({ page }) => {
-  await mockOpenCodeServer(page, {
+  await mockOpenRhoServer(page, {
     server: REMOTE_SERVER,
-    directory: "/remote/opencode",
-    project: project({ id: "proj_search_remote", directory: "/remote/opencode", name: "Remote app" }),
+    directory: "/remote/orchard",
+    project: project({ id: "proj_search_remote", directory: "/remote/orchard", name: "Remote app" }),
     provider: NO_PROVIDER,
     sessions: [],
     pageMessages: () => ({ items: [] }),
@@ -181,7 +178,7 @@ test("a long empty-state query keeps its closing quote beside the ellipsis while
   const view = await open(page)
   const query = "zzzz 🧑🏽‍💻 ".repeat(40)
   await view.search.fill(query)
-  const status = view.settings.getByRole("status")
+  const status = view.settings.getByRole("status").filter({ hasText: "No results" })
   const quoted = status.locator("bdi")
 
   // Rects, not clientWidth: the centred quote is exactly as wide as its text, and clientWidth rounds.
@@ -240,9 +237,12 @@ test("a search result reveal highlights once and cleans up after it finishes", a
       root.setAttribute("data-search-flashes", String(Number(root.getAttribute("data-search-flashes")) + 1))
     })
   })
-  await view.search.fill("skills")
-  await view.results.getByRole("option").click()
-  await expect(view.settings.getByRole("tab", { name: "Skills", exact: true })).toHaveAttribute("aria-selected", "true")
+  await view.search.fill("notifications")
+  await view.results
+    .getByRole("option", { name: /^Notifications/ })
+    .first()
+    .click()
+  await expect(view.settings.getByRole("heading", { name: "Notifications", exact: true })).toBeVisible()
   await expect(view.settings).toHaveAttribute("data-search-flashes", "1")
   await view.settings.evaluate((root) =>
     Promise.all(
@@ -256,7 +256,9 @@ test("a search result reveal highlights once and cleans up after it finishes", a
   )
   await expect(view.settings.locator("[data-search-target]")).toHaveCount(0)
 
-  for (const tab of ["MCPs", "Skills"]) {
+  await view.search.clear()
+
+  for (const tab of ["Shortcuts", "Notifications"]) {
     await view.settings.getByRole("tab", { name: tab, exact: true }).click()
     await expect(view.settings.getByRole("tab", { name: tab, exact: true })).toHaveAttribute("aria-selected", "true")
   }
@@ -308,7 +310,7 @@ test("section search takes typed input, clears in place, and escapes in steps", 
   await expect(view.settings).toBeFocused()
   await page.keyboard.press("Escape")
   await expect(view.settings).toBeHidden()
-  await expect(page).toHaveURL("/")
+  await expect(page).toHaveURL(ALL_CHATS)
 })
 
 for (const count of [0, 7, 8]) {
@@ -320,7 +322,7 @@ for (const count of [0, 7, 8]) {
 
     await view.settings.getByRole("tab", { name: "Projects", exact: true }).click()
     const search = view.settings.getByRole("searchbox", { name: "Search projects", exact: true })
-    const projects = view.settings.getByRole("button", { name: /^OpenCode / })
+    const projects = view.settings.getByRole("button", { name: /^Orchard / })
 
     if (count === 0) {
       await expect(view.settings.getByText("No projects yet", { exact: true })).toBeVisible()
@@ -341,16 +343,16 @@ for (const count of [0, 7, 8]) {
       return
     }
 
-    await search.fill("  CODE 06  ")
+    await search.fill("  CHARD 06  ")
     await expect(projects).toHaveCount(1)
-    await expect(projects).toHaveAccessibleName("OpenCode 06")
+    await expect(projects).toHaveAccessibleName("Orchard 06")
     await search.fill("missing-project")
     await expect(projects).toHaveCount(0)
     await view.settings.getByRole("button", { name: "Clear", exact: true }).click()
     await expect(projects).toHaveCount(count)
-    await search.fill("OpenCode 06")
+    await search.fill("Orchard 06")
     await projects.click()
-    await expect(view.settings.getByRole("heading", { name: "OpenCode 06", exact: true })).toBeVisible()
+    await expect(view.settings.getByRole("heading", { name: "Orchard 06", exact: true })).toBeVisible()
   })
 }
 
@@ -369,25 +371,25 @@ test("all indexed client controls resolve to visible production controls", async
 
 test("project results keep the query, selection, and scroll position on return", async ({ page }) => {
   const view = await open(page, { count: 30 })
-  await view.search.fill("OpenCode 25 name")
+  await view.search.fill("Orchard 25 name")
   const name = view.results.getByRole("option")
   await expect(name).toHaveText("Project nameGeneral")
   await name.click()
   await expect(view.search).toHaveCount(0)
-  await expect(view.settings.getByRole("textbox", { name: "Project name", exact: true })).toHaveValue("OpenCode 25")
+  await expect(view.settings.getByRole("textbox", { name: "Project name", exact: true })).toHaveValue("Orchard 25")
   await page.keyboard.press("Escape")
   await expect(view.search).toBeFocused()
-  await expect(view.search).toHaveValue("OpenCode 25 name")
+  await expect(view.search).toHaveValue("Orchard 25 name")
   await expect(name).toHaveAttribute("aria-selected", "true")
 
-  await view.search.fill("OpenCode")
+  await view.search.fill("Orchard")
   await expect(view.results.getByRole("option")).toHaveCount(30)
-  const target = view.results.getByRole("option", { name: /^OpenCode 25,/ })
+  const target = view.results.getByRole("option", { name: /^Orchard 25,/ })
   await target.scrollIntoViewIfNeeded()
   await expect.poll(() => view.viewport.evaluate((list) => list.scrollTop)).toBeGreaterThan(0)
   const scroll = await view.viewport.evaluate((list) => list.scrollTop)
   await target.click()
-  await expect(view.settings.getByRole("heading", { name: "OpenCode 25", exact: true })).toBeVisible()
+  await expect(view.settings.getByRole("heading", { name: "Orchard 25", exact: true })).toBeVisible()
   await view.settings.getByRole("button", { name: "Back to settings", exact: true }).click()
   await expect(view.search).toBeFocused()
   await expect(target).toHaveAttribute("aria-selected", "true")
@@ -399,8 +401,8 @@ test("a page reached through an opened result keeps its own way back", async ({ 
   await view.search.fill("Projects")
   await view.results.getByRole("option", { name: "Projects, This computer", exact: true }).click()
   await expect(view.settings.getByRole("heading", { name: "Projects", exact: true })).toBeVisible()
-  await view.settings.getByRole("button", { name: "OpenCode", exact: true }).click()
-  await expect(view.settings.getByRole("heading", { name: "OpenCode", exact: true })).toBeVisible()
+  await view.settings.getByRole("button", { name: "Orchard", exact: true }).click()
+  await expect(view.settings.getByRole("heading", { name: "Orchard", exact: true })).toBeVisible()
   await expect(view.settings.getByRole("button", { name: "Back to projects", exact: true })).toBeVisible()
   // Escape leaves the project for its own parent, not for the page the search started on.
   await page.keyboard.press("Escape")
@@ -414,19 +416,19 @@ test("a page reached through an opened result keeps its own way back", async ({ 
 
   await page.keyboard.press(key)
   const palette = page.getByRole("dialog")
-  await palette.getByRole("combobox").fill("OpenCode name")
+  await palette.getByRole("combobox").fill("Orchard name")
   await palette.getByRole("option", { name: /^Project name/ }).click()
-  await expect(view.settings.getByRole("textbox", { name: "Project name", exact: true })).toHaveValue("OpenCode")
+  await expect(view.settings.getByRole("textbox", { name: "Project name", exact: true })).toHaveValue("Orchard")
   await expect(view.settings.locator('[data-search-target="row"]')).toContainText("Project name")
   await expect(view.settings.getByRole("button", { name: "Back to projects", exact: true })).toBeVisible()
 })
 
 test("project edits queued behind a save reach their project in order across jumps away and back", async ({ page }) => {
   const view = await open(page, { count: 2 })
-  await view.search.fill("OpenCode 00 name")
+  await view.search.fill("Orchard 00 name")
   await view.results.getByRole("option").click()
   const name = view.settings.getByRole("textbox", { name: "Project name", exact: true })
-  await expect(name).toHaveValue("OpenCode 00")
+  await expect(name).toHaveValue("Orchard 00")
   const hold = await holdRoute(page, /\/api\/project\/proj_search_\d+(\?|$)/, { method: "PATCH" })
 
   await name.fill("Renamed")
@@ -453,7 +455,7 @@ test("project edits queued behind a save reach their project in order across jum
       .filter((request) => new URL(request.url()).pathname === `/api/project/${projectID}`)
       .map((request) => request.postDataJSON())
 
-  await jump("OpenCode 01 name", "OpenCode 01")
+  await jump("Orchard 01 name", "Orchard 01")
 
   // Another project's save does not wait behind the first project's held one.
   await name.fill("Bravo")
@@ -461,7 +463,7 @@ test("project edits queued behind a save reach their project in order across jum
   await expect.poll(() => sent("proj_search_1")).toEqual([{ name: "Bravo" }])
 
   // Back on the first project before its queued edit went out, a new save must not overtake it.
-  await jump("OpenCode 00 name", "OpenCode 00")
+  await jump("Orchard 00 name", "Orchard 00")
   await startup.fill("bun start")
   await startup.blur()
   hold.release()
@@ -478,14 +480,14 @@ test("IME confirmation does not activate a search result", async ({ page }) => {
   await view.search.dispatchEvent("keydown", { key: "Enter", isComposing: true, bubbles: true, cancelable: true })
   await expect(view.settings.getByRole("heading", { name: "Preferences", exact: true })).toBeVisible()
   await view.search.press("Enter")
-  await expect(view.settings.getByRole("heading", { name: "Appearance", exact: true })).toBeVisible()
+  await expect(view.settings.getByRole("heading", { name: "Look", exact: true })).toBeVisible()
 })
 
 test("multi-server results follow the selected server and keep the query on return", async ({ page }) => {
-  await mockOpenCodeServer(page, {
+  await mockOpenRhoServer(page, {
     server: REMOTE_SERVER,
-    directory: "/remote/opencode",
-    project: project({ id: "proj_search_remote", directory: "/remote/opencode", name: "Remote app" }),
+    directory: "/remote/orchard",
+    project: project({ id: "proj_search_remote", directory: "/remote/orchard", name: "Remote app" }),
     provider: NO_PROVIDER,
     sessions: [],
     pageMessages: () => ({ items: [] }),
@@ -499,17 +501,17 @@ test("multi-server results follow the selected server and keep the query on retu
 
   await view.search.fill("Remote app")
   await expect(view.results.getByRole("option")).toHaveCount(0)
-  await view.search.fill("MCPs")
-  await expect(view.results.getByRole("option")).toHaveCount(1)
+  await view.search.fill("Providers")
+  await expect(view.results.getByRole("option", { name: /^Providers/ })).toHaveCount(1)
   await view.search.clear()
   await view.settings.getByRole("tab", { name: "Providers", exact: true }).click()
   await view.settings.getByRole("button", { name: "Server This computer", exact: true }).click()
   await page.getByRole("menuitemradio", { name: "Build server", exact: true }).click()
 
-  await view.search.fill("MCPs")
-  await view.results.getByRole("option", { name: "MCPs, Build server, Extensions", exact: true }).click()
+  await view.search.fill("Providers")
+  await view.results.getByRole("option", { name: /^Providers.*Build server/ }).click()
   await expect(view.settings.getByRole("button", { name: "Server Build server", exact: true })).toBeVisible()
-  await expect(view.settings.getByRole("tab", { name: "MCPs", exact: true })).toHaveAttribute("aria-selected", "true")
+  await expect(view.settings.getByRole("heading", { name: "Providers", exact: true })).toBeVisible()
   await view.search.fill("Remote app name")
   await expect(view.results.getByRole("option")).toHaveCount(1)
   await view.results.getByRole("option").click()

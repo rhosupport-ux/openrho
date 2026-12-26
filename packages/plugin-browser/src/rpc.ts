@@ -1,9 +1,9 @@
 export * as Browser from "./rpc.js"
 
 import { Schema } from "effect"
-import { Rpc } from "@opencode/schema/rpc"
-import { Session } from "@opencode/schema/session"
-import { optional } from "@opencode/schema/schema"
+import { Rpc } from "@openrho/schema/rpc"
+import { Session } from "@openrho/schema/session"
+import { optional } from "@openrho/schema/schema"
 
 /**
  * Codes of the failures the server acts on, beside the general ones (`operation_failed`, `navigation_failed`,
@@ -410,6 +410,16 @@ export const Operations = [
       ).check(Schema.isMaxLength(100)),
     },
     Tab,
+  ),
+  operation(
+    "sign_in",
+    "Sign in to the site this tab shows with a password the person saved in OpenRho. The person is asked in the app; OpenRho then signs in in a window of its own, and this tab is reloaded signed in. You never see, get or type the password. Use this at a sign-in page instead of asking the person for a password. status: signed_in; waiting (the person has not answered, or finishes a code there: call it again to go on waiting); closed; refused; none (nothing saved for this site); failed. Follow message.",
+    tab,
+    Schema.Struct({
+      ...page,
+      status: Schema.Literals(["signed_in", "waiting", "closed", "refused", "none", "failed"]),
+      message: short,
+    }),
   ),
   operation(
     "select",

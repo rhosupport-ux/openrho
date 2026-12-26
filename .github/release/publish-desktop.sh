@@ -10,7 +10,7 @@ linux=("$linux_x64/openrho-desktop-linux-x86_64.AppImage" "$linux_x64/openrho-de
 linux_arm=("$linux_arm64/openrho-desktop-linux-arm64.AppImage" "$linux_arm64/openrho-desktop-linux-arm64.deb" "$linux_arm64/openrho-desktop-linux-aarch64.rpm")
 # Dev and beta skip the .app.tar.gz, which only the retired Tauri updater feed read.
 bundles=()
-case "$OPENCODE_CHANNEL" in
+case "$OPENRHO_CHANNEL" in
   dev | beta) ;;
   *) bundles=("$macos/openrho-desktop-mac-arm64.app.tar.gz" "$macos/openrho-desktop-mac-x64.app.tar.gz") ;;
 esac
@@ -33,4 +33,4 @@ files=$(upload_files "${win[@]}" "${mac[@]}" "${linux[@]}" "${linux_arm[@]}" "${
 manifests=$(jq -n --argjson win "$(feed "${win[@]}")" --argjson mac "$(feed "${mac[@]}")" \
   --argjson linux "$(feed "${linux[@]}")" --argjson linux_arm64 "$(feed "${linux_arm[@]}")" \
   '{"desktop.yml": $win, "desktop-mac.yml": $mac, "desktop-linux.yml": $linux, "desktop-linux-arm64.yml": $linux_arm64}')
-publish_update desktop opencode "$(jq -n --argjson files "$files" --argjson manifests "$manifests" '{files: $files, manifests: $manifests}')"
+publish_update desktop openrho "$(jq -n --argjson files "$files" --argjson manifests "$manifests" '{files: $files, manifests: $manifests}')"

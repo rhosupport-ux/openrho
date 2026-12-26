@@ -1,4 +1,4 @@
-import type { ExperimentalMachineUpdateInput, MachineInfo, MachineUpdateResult } from "@opencode/client/promise"
+import type { ExperimentalMachineUpdateInput, MachineInfo, MachineUpdateResult } from "@openrho/client/promise"
 import { Duration, Effect, Option } from "effect"
 import { EOL } from "node:os"
 import { Commands } from "../../commands"

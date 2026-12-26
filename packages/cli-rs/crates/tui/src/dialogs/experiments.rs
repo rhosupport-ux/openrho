@@ -1,7 +1,7 @@
 //! Opt-in feature settings.
 
-use opencode_local::flag::Source;
-use opencode_ui::select::select;
+use openrho_local::flag::Source;
+use openrho_ui::select::select;
 
 use super::settings::{self, set_path};
 
@@ -47,7 +47,7 @@ fn enabled(tui: &Tui, experiment: &Experiment) -> bool {
 
 fn flag_state(tui: &Tui, flag: &str) -> (bool, Source) {
     let experimental = tui.settings.config().info.experimental.clone();
-    opencode_local::flag::state(flag, experimental.as_ref(), tui.flag_channel(), tui.flag_overrides())
+    openrho_local::flag::state(flag, experimental.as_ref(), tui.flag_channel(), tui.flag_overrides())
 }
 
 fn options(tui: &Tui) -> Vec<SelectOption<&'static str>> {
@@ -70,9 +70,9 @@ fn toggle(tui: &Tui, saving: &Rc<Cell<bool>>, id: &'static str) {
     if saving.get() {
         return;
     }
-    // No setting overrides `OPENCODE_FLAGS`, so a write would change nothing the entry shows.
+    // No setting overrides `OPENRHO_FLAGS`, so a write would change nothing the entry shows.
     if experiment.flag.is_some_and(|flag| flag_state(tui, flag).1 == Source::Env) {
-        let message = format!("OPENCODE_FLAGS sets {}, so this setting cannot change it", experiment.title);
+        let message = format!("OPENRHO_FLAGS sets {}, so this setting cannot change it", experiment.title);
         tui.toasts.show(ToastOptions::new(Variant::Warning, message));
         return;
     }

@@ -7,7 +7,7 @@ test.use({ viewport: { width: 390, height: 844 } })
 
 async function openFiles(page: Page) {
   await page
-    .getByRole("tablist", { name: "Session view", exact: true })
+    .getByRole("tablist", { name: "Chat view", exact: true })
     .getByRole("tab", { name: "More...", exact: true })
     .click()
   await page
@@ -24,7 +24,7 @@ test("mobile files browse, comment, search, and close tabs", async ({ page }) =>
       ["first.ts", "second.ts"].flatMap((path) => (path.includes(query) ? [fileNode(fixture.directory, path)] : [])),
   })
   await page.goto(sessionHref(fixture.targetID))
-  const navigation = page.getByRole("tablist", { name: "Session view", exact: true })
+  const navigation = page.getByRole("tablist", { name: "Chat view", exact: true })
   await openFiles(page)
   const files = page.locator('[data-slot="session-mobile-files"]')
   await files.getByRole("treeitem", { name: "first.ts", exact: true }).click()
@@ -59,7 +59,7 @@ test("mobile files browse, comment, search, and close tabs", async ({ page }) =>
 
   await page.setViewportSize({ width: 390, height: 844 })
   // Its composer chip reveals the comment without leaving the conversation.
-  const session = navigation.getByRole("tab", { name: "Session", exact: true })
+  const session = navigation.getByRole("tab", { name: "Chat", exact: true })
   await session.click()
   await page
     .locator('[data-component="composer-attachments"]')
@@ -79,7 +79,7 @@ test("mobile files browse, comment, search, and close tabs", async ({ page }) =>
   await expect(openTabs.getByRole("tab")).toHaveText(["first.ts", "second.ts"])
   await openTabs.getByRole("tab", { name: "first.ts", exact: true }).click()
   await expect(files.getByText("contents:first.ts", { exact: true })).toBeVisible()
-  await navigation.getByRole("tab", { name: "Session", exact: true }).click()
+  await navigation.getByRole("tab", { name: "Chat", exact: true }).click()
   await openFiles(page)
   await expect(files.getByText("contents:first.ts", { exact: true })).toBeVisible()
   await files
@@ -137,7 +137,7 @@ test("mobile changes summarize expanded diffs, stage comments, wrap by setting, 
     },
   })
   await page.goto(sessionHref(fixture.targetID))
-  const navigation = page.getByRole("tablist", { name: "Session view", exact: true })
+  const navigation = page.getByRole("tablist", { name: "Chat view", exact: true })
   const files = page.locator('[data-slot="session-mobile-files"]')
   await navigation.getByRole("tab", { name: "Changes", exact: true }).click()
   const review = page.locator('[data-component="session-review"]')
@@ -193,7 +193,7 @@ test("mobile changes summarize expanded diffs, stage comments, wrap by setting, 
   await commented.getByRole("textbox").fill(note)
   await commented.locator('[data-slot="line-comment-action"][data-variant="primary"]').click()
   await expect(commented.getByText(note, { exact: true })).toBeVisible()
-  await navigation.getByRole("tab", { name: "Session", exact: true }).click()
+  await navigation.getByRole("tab", { name: "Chat", exact: true }).click()
   const attachments = page.locator('[data-component="composer-attachments"]')
   await expect(attachments.getByText(note, { exact: true })).toBeVisible()
   await expect(attachments).toContainText("review.ts:2")
@@ -206,7 +206,7 @@ test("mobile changes summarize expanded diffs, stage comments, wrap by setting, 
   const wrapControl = settings.locator('[data-action="settings-mobile-diff-wrap"] [data-slot="switch-control"]')
 
   const storedWrap = () =>
-    page.evaluate(() => JSON.parse(localStorage.getItem("opencode.global.dat:plugin.review.mobileDiff") ?? "{}").wrap)
+    page.evaluate(() => JSON.parse(localStorage.getItem("openrho.global.dat:plugin.review.mobileDiff") ?? "{}").wrap)
 
   await expect(wrap).toBeChecked()
   await wrapControl.click()
@@ -225,7 +225,7 @@ test("mobile changes summarize expanded diffs, stage comments, wrap by setting, 
   await expect
     .poll(() => modified.locator("[data-code]").evaluate((element) => Math.abs(element.scrollLeft)))
     .toBeGreaterThan(0)
-  await navigation.getByRole("tab", { name: "Session", exact: true }).click()
+  await navigation.getByRole("tab", { name: "Chat", exact: true }).click()
   await navigation.getByRole("tab", { name: "Changes", exact: true }).click()
   await expect(modified.locator("[data-diff]")).toHaveAttribute("data-overflow", "scroll")
   await page.keyboard.press("Control+,")
@@ -269,17 +269,17 @@ test("summary drawer dismisses by backdrop, Escape, and drag", async ({ page }) 
   await page.goto(sessionHref(fixture.targetID))
 
   const more = page
-    .getByRole("tablist", { name: "Session view", exact: true })
+    .getByRole("tablist", { name: "Chat view", exact: true })
     .getByRole("tab", { name: "More...", exact: true })
 
-  const drawer = page.getByRole("dialog", { name: "Session details", exact: true })
+  const drawer = page.getByRole("dialog", { name: "Chat details", exact: true })
   const overlay = page.locator('[data-slot="mobile-drawer-overlay"]')
 
   for (const dismissal of ["backdrop", "escape", "drag"] as const) {
     await more.click()
     await page
       .getByRole("dialog", { name: "More options", exact: true })
-      .getByRole("button", { name: "Session details", exact: true })
+      .getByRole("button", { name: "Chat details", exact: true })
       .click()
     await expect(drawer.getByRole("button", { name: "MCP", exact: true })).toBeVisible()
     // Corvu starts opening after paint; the transition flag is also absent

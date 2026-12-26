@@ -1,8 +1,8 @@
 import { Effect, Layer, Stream } from "effect"
-import { Config } from "@opencode/core/config"
-import { Location } from "@opencode/core/location"
-import { Mcp } from "@opencode/core/mcp/index"
-import { AbsolutePath } from "@opencode/core/schema"
+import { Config } from "@openrho/core/config"
+import { Location } from "@openrho/core/location"
+import { Mcp } from "@openrho/core/mcp/index"
+import { AbsolutePath } from "@openrho/core/schema"
 import { location } from "./location"
 
 // Plugins may register MCP transforms at startup; with no servers there is nothing to rebuild.
@@ -11,11 +11,14 @@ export const emptyMcp = Mcp.Service.of({
   reload: () => Effect.void,
   servers: () => Effect.succeed([]),
   add: () => Effect.die("unused mcp.add"),
+  probe: () => Effect.die("unused mcp.probe"),
   connect: () => Effect.die("unused mcp.connect"),
   disconnect: () => Effect.die("unused mcp.disconnect"),
   remove: () => Effect.die("unused mcp.remove"),
   attach: () => Effect.die("unused mcp.attach"),
   tools: () => Effect.succeed([]),
+  account: () => Effect.undefined,
+  accountState: () => Effect.undefined,
   awaitStartup: () => Effect.void,
   callTool: () => Effect.die("unused mcp.callTool"),
   instructions: () => Effect.succeed([]),
@@ -32,6 +35,8 @@ export const emptyMcp = Mcp.Service.of({
   subscribe: () => Effect.die("unused Mcp.subscribe"),
   unsubscribe: () => Effect.void,
   subscriptions: () => Effect.succeed([]),
+  running: () => Effect.succeed([]),
+  rest: () => Effect.succeed(false),
 })
 
 export const emptyMcpLayer = Layer.succeed(Mcp.Service, emptyMcp)

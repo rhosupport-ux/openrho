@@ -321,7 +321,7 @@ test("retains local and download link routing and bounds untrusted application m
 
     return [
       '<a href="file:///C:/workspace/a.ts">file</a>', '<a href="src/a.ts">relative</a>',
-      '<a download href="obsidian:fixture">download</a>', '<a href="opencode:fixture">deep link</a>',
+      '<a download href="obsidian:fixture">download</a>', '<a href="openrho:fixture">deep link</a>',
       '<a data-app-link="forged">text</a>', '<a href="DaTa:text/plain,test">data</a>',
       `<a href="obsidian:${"a".repeat(2048)}">long</a>`, '<a href="obsidian:a&lt;b">angle</a>',
       '<a download="report" href="mailto:fixture@example.invalid?attach=fixture">mail</a>',
@@ -337,7 +337,7 @@ test("retains local and download link routing and bounds untrusted application m
 
   // Only a web link downloads. Another app's address loses `download` and is reviewed like every app link.
   expect(result).toEqual([["C:/workspace/a.ts", undefined, false, false], ["src/a.ts", undefined, false, false],
-    [undefined, "obsidian:fixture", false, false], [undefined, "opencode:fixture", false, false], [undefined, undefined, false, false],
+    [undefined, "obsidian:fixture", false, false], [undefined, "openrho:fixture", false, false], [undefined, undefined, false, false],
     [undefined, "DaTa:text/plain,test", false, false], [undefined, undefined, false, false], [undefined, undefined, false, false],
     [undefined, "mailto:fixture@example.invalid?attach=fixture", true, false], [undefined, undefined, true, true]])
 })
@@ -574,7 +574,7 @@ test("shows a stable GitHub mark without changing link text or other sites", asy
     const { mountMarkdown } = await import(fixture)
     await mountMarkdown({
       text: [
-        "[#540](https://github.com/anomalyco/opencode/pull/540)",
+        "[#540](https://github.com/rhobear75/rho/pull/540)",
         "[GitHub](https://github.com)",
         "[other site](https://example.com/docs)",
         "[lookalike](https://github.com.evil.example/pull/540)",
@@ -586,7 +586,7 @@ test("shows a stable GitHub mark without changing link text or other sites", asy
   const markdown = page.getByTestId("markdown-fixture").locator('[data-component="markdown"]')
   await expect(markdown).toHaveAttribute("data-markdown-ready", "")
   const github = markdown.getByRole("link", { name: "#540" })
-  await expect(github).toHaveAttribute("href", "https://github.com/anomalyco/opencode/pull/540")
+  await expect(github).toHaveAttribute("href", "https://github.com/rhobear75/rho/pull/540")
   await expect(github).toHaveText("#540")
   const mark = github.locator(".markdown-link-favicon[data-github]")
   expect(await mark.evaluate((icon) => getComputedStyle(icon, "::before").width)).toBe("14px")
@@ -608,8 +608,8 @@ for (const mode of ["cached", "streamed"] as const) {
         const { mountMarkdown } = await import(fixture)
         await mountMarkdown({
           text: [
-            "Console [removes `providerCost` from managed standard and Go events](https://github.com/anomalyco/opencode/pull/1) **before** [writing them to the log queue](https://github.com/anomalyco/opencode/pull/2).",
-            "[`providerCost`](https://github.com/anomalyco/opencode/pull/3) and [`https://example.com/code`](https://example.com/target)",
+            "Console [removes `providerCost` from managed standard and Go events](https://github.com/rhobear75/rho/pull/1) **before** [writing them to the log queue](https://github.com/rhobear75/rho/pull/2).",
+            "[`providerCost`](https://github.com/rhobear75/rho/pull/3) and [`https://example.com/code`](https://example.com/target)",
           ].join("\n\n"),
           cached: mode === "cached",
           streaming: mode === "streamed",
@@ -625,19 +625,19 @@ for (const mode of ["cached", "streamed"] as const) {
     await expect(markdown).toHaveAttribute("data-markdown-ready", "")
 
     const mixed = markdown.getByRole("link", { name: "removes providerCost from managed standard and Go events" })
-    await expect(mixed).toHaveAttribute("href", "https://github.com/anomalyco/opencode/pull/1")
+    await expect(mixed).toHaveAttribute("href", "https://github.com/rhobear75/rho/pull/1")
     await expect(mixed.locator("code")).toHaveText("providerCost")
     await expect(mixed.locator(".markdown-link-favicon[data-github]")).toHaveCount(1)
     await expect(markdown.getByRole("link", { name: "writing them to the log queue" })).toHaveAttribute(
       "href",
-      "https://github.com/anomalyco/opencode/pull/2",
+      "https://github.com/rhobear75/rho/pull/2",
     )
     await expect(markdown.locator("p").first()).toHaveText(
       "Console removes providerCost from managed standard and Go events before writing them to the log queue.",
     )
 
     const code = markdown.getByRole("link", { name: "providerCost", exact: true })
-    await expect(code).toHaveAttribute("href", "https://github.com/anomalyco/opencode/pull/3")
+    await expect(code).toHaveAttribute("href", "https://github.com/rhobear75/rho/pull/3")
     await expect(code.locator("code")).toHaveText("providerCost")
     await expect(markdown.getByRole("link", { name: "https://example.com/code" })).toHaveAttribute(
       "href",
@@ -653,7 +653,7 @@ for (const theme of ["dark"]) {
     await page.evaluate(async (fixture) => {
       const { mountMarkdown } = await import(fixture)
       await mountMarkdown({
-        text: "[removes `providerCost` from events](https://github.com/anomalyco/opencode/pull/1) and `plainCode`",
+        text: "[removes `providerCost` from events](https://github.com/rhobear75/rho/pull/1) and `plainCode`",
         cached: true,
       })
     }, fixture)
@@ -697,85 +697,42 @@ for (const theme of ["dark"]) {
   })
 }
 
-test("keeps favicon space stable across loading and failure without fetching private hosts", async ({ page }) => {
-  const requested: string[] = []
-  let release: () => void = () => undefined
-  const loading = new Promise<void>((resolve) => (release = resolve))
-  await page.route("https://www.google.com/s2/favicons?**", async (route) => {
-    requested.push(route.request().url())
-
-    if (route.request().url().includes("developer.mozilla.org")) await loading
-
-    if (route.request().url().includes("broken.example.org")) return route.abort()
-    await route.fulfill({ status: 200, contentType: "image/png", body: png })
+test("draws its own mark beside a link and asks nobody about the page", async ({ page }) => {
+  const asked: string[] = []
+  page.on("request", (request) => {
+    if (/favicon|developer\.mozilla\.org/.test(request.url())) asked.push(request.url())
   })
 
   await page.evaluate(async (fixture) => {
     const { mountMarkdown } = await import(fixture)
     await mountMarkdown({
-      text: [
-        "[docs](https://developer.mozilla.org/docs)",
-        "[missing](https://broken.example.org/docs)",
-        "[private](http://localhost:8080/docs)",
-        "[GitHub](https://github.com/anomalyco/opencode)",
-      ].join(" · "),
+      text: "[docs](https://developer.mozilla.org/docs) · [GitHub](https://github.com/rhobear75/rho)",
       cached: true,
     })
   }, fixture)
 
   const markdown = page.getByTestId("markdown-fixture").locator('[data-component="markdown"]')
   await expect(markdown).toHaveAttribute("data-markdown-ready", "")
-  const docs = markdown.getByRole("link", { name: "docs" })
-  const mark = docs.locator(".markdown-link-favicon")
 
-  const artwork = (mark: Locator) =>
-    mark.evaluate((icon) => {
-      const style = getComputedStyle(icon, "::before")
+  const mask = (name: string) =>
+    markdown
+      .getByRole("link", { name })
+      .locator(".markdown-link-favicon")
+      .evaluate((icon) => getComputedStyle(icon, "::before").maskImage)
 
-      return { mask: style.maskImage, background: style.backgroundImage }
-    })
-
-  await expect.poll(() => requested.some((url) => url.includes("developer.mozilla.org"))).toBe(true)
-  await expect(mark).not.toHaveAttribute("data-loaded", "")
-  expect((await artwork(mark)).mask).toContain("data:image/svg+xml")
-  expect((await mark.boundingBox())?.width).toBe(14)
-  // A late web font swap also changes the link width; measure after fonts settle.
-  await page.evaluate(() => document.fonts.ready.then(() => undefined))
-  const width = await docs.evaluate((link) => link.getBoundingClientRect().width)
-  release()
-  await expect(mark).toHaveAttribute("data-loaded", "")
-  expect(await artwork(mark)).toEqual({
-    mask: "none",
-    background: expect.stringContaining("https://www.google.com/s2/favicons?domain=developer.mozilla.org"),
-  })
-  await expect(mark.locator("img")).toBeHidden()
-  expect(await docs.evaluate((link) => link.getBoundingClientRect().width)).toBe(width)
-
-  const missing = markdown.getByRole("link", { name: "missing" }).locator(".markdown-link-favicon")
-  await expect(missing).not.toHaveAttribute("data-loaded", "")
-  expect((await artwork(missing)).mask).toContain("data:image/svg+xml")
-  await expect(markdown.getByRole("link", { name: "private" }).locator(".markdown-link-favicon img")).toHaveCount(0)
-  await expect(markdown.getByRole("link", { name: "GitHub" }).locator(".markdown-link-favicon img")).toHaveCount(0)
-
-  // Routing disables the browser cache, so a loaded favicon's CSS artwork requests its URL again here. That includes
-  // the page's own example.com link, whose favicon can load before this route exists and its artwork after.
-  const domains = new Set(requested.map((url) => new URL(url).searchParams.get("domain")))
-  domains.delete("example.com")
-
-  expect(domains).toEqual(new Set(["developer.mozilla.org", "broken.example.org"]))
-  expect(requested.every((url) => !url.includes("localhost") && !url.includes("github.com"))).toBe(true)
+  expect(await mask("docs")).toContain("url(")
+  expect(await mask("GitHub")).not.toBe(await mask("docs"))
+  await expect(markdown.locator(".markdown-link-favicon img")).toHaveCount(0)
+  expect(asked).toEqual([])
 })
 
 test("keeps link icons on the same line as the start of their label", async ({ page }) => {
-  await page.route("https://www.google.com/s2/favicons?**", (route) =>
-    route.fulfill({ status: 200, contentType: "image/png", body: png }),
-  )
   await page.evaluate(async (fixture) => {
     const { mountMarkdown } = await import(fixture)
     await mountMarkdown({
       text: [
         "Read the [MDN reference](https://developer.mozilla.org/docs) and",
-        "[#540](https://github.com/anomalyco/opencode/pull/540) then",
+        "[#540](https://github.com/rhobear75/rho/pull/540) then",
         "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/white-space/long-path",
       ].join(" "),
       cached: true,
@@ -783,7 +740,7 @@ test("keeps link icons on the same line as the start of their label", async ({ p
   }, fixture)
   const markdown = page.getByTestId("markdown-fixture").locator('[data-component="markdown"]')
   await expect(markdown).toHaveAttribute("data-markdown-ready", "")
-  await expect(markdown.locator(".markdown-link-favicon img")).toHaveCount(2)
+  await expect(markdown.locator(".markdown-link-favicon")).toHaveCount(3)
   await page.evaluate(() => document.fonts.ready.then(() => undefined))
 
   const result = await markdown.evaluate((root: HTMLElement) => {
@@ -815,9 +772,6 @@ test("keeps link icons on the same line as the start of their label", async ({ p
 })
 
 test("selects the whole paragraph on triple click across link icons", async ({ page }) => {
-  await page.route("https://www.google.com/s2/favicons?**", (route) =>
-    route.fulfill({ status: 200, contentType: "image/png", body: png }),
-  )
   await page.evaluate(async (fixture) => {
     const { mountMarkdown } = await import(fixture)
     await mountMarkdown({
@@ -827,7 +781,6 @@ test("selects the whole paragraph on triple click across link icons", async ({ p
   }, fixture)
   const markdown = page.getByTestId("markdown-fixture").locator('[data-component="markdown"]')
   await expect(markdown).toHaveAttribute("data-markdown-ready", "")
-  await expect(markdown.locator(".markdown-link-favicon img[data-loaded]")).toHaveCount(1)
 
   // Click the plain text after the last link, so the selection has to extend back across both icons.
   const point = await markdown.evaluate((root: HTMLElement) => {
@@ -1790,7 +1743,7 @@ test("copies selected Markdown as semantic HTML without theme or highlight colou
     document.body.style.color = "rgb(237, 237, 237)"
     const { mountMarkdown } = await import(fixture)
     await mountMarkdown({
-      text: "## Answer\n\nSome **bold** and [docs](https://opencode.ai/docs).\n\n- one\n- two\n\n```ts\nconst value = 42\n```",
+      text: "## Answer\n\nSome **bold** and [docs](https://example.com/docs).\n\n- one\n- two\n\n```ts\nconst value = 42\n```",
     })
   }, fixture)
   const harness = page.getByTestId("markdown-fixture")
@@ -1802,7 +1755,7 @@ test("copies selected Markdown as semantic HTML without theme or highlight colou
   expect(copied.text).toContain("Some bold and docs.")
   expect(copied.text).toContain("const value = 42")
   expect(copied.html).toContain("<h2>Answer</h2>")
-  expect(copied.html).toContain('<p>Some <strong>bold</strong> and <a href="https://opencode.ai/docs">docs</a>.</p>')
+  expect(copied.html).toContain('<p>Some <strong>bold</strong> and <a href="https://example.com/docs">docs</a>.</p>')
   expect(copied.html).toContain("<li>one</li>")
   expect(copied.html).toMatch(/<pre><code>(<span>[^<]*<\/span>)+<\/code><\/pre>/)
   expect(copied.html).not.toMatch(/style=|class=|<button|<svg/)

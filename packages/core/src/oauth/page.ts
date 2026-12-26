@@ -213,7 +213,7 @@ const STYLES = `${houseCSS}
   @keyframes oc-spin { to { transform: rotate(360deg); } }
 `
 
-// rho: the product name as the wordmark (OpenCode's pixel wordmark spelled "opencode").
+// rho: the product name as the wordmark (OpenRho's pixel wordmark spelled "openrho").
 const WORDMARK = `<span class="wordmark" role="img" aria-label="OpenRho">OpenRho</span>`
 
 const ICON_CHECK = `<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="m8.5 12.5 2.4 2.4 4.6-5.4" /></svg>`

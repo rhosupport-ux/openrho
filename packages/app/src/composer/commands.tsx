@@ -1,5 +1,7 @@
 import { createMemo } from "solid-js"
 import { useCommand, type CommandOption } from "@/shell/commands/command"
+import { openPop } from "@/openrho/box/pop"
+import { useOpenRhoFrame } from "@/openrho/frame"
 import { useLanguage } from "@/runtime/i18n/language"
 import { DialogSelectModel } from "@/providers/models/select-dialog"
 import { createModelPresets, toggleModelPresetMenu } from "@/providers/models/preset-menu"
@@ -7,14 +9,14 @@ import { PRESET_SLOTS, toggleSpeed } from "@/providers/models/presets"
 import { useSettings } from "@/settings/model"
 import { createMediaQuery } from "@solid-primitives/media"
 import { useLocal, type ModelSelection } from "@/providers/models/selection"
-import { useDialog } from "@opencode/ui/context/dialog"
+import { useDialog } from "@openrho/ui/context/dialog"
 import { useSessionLayout } from "@/session/session-layout"
 import { useWorkspaceLocation } from "@/workspaces/location"
 import { useData } from "@/runtime/server/current"
 import { useServerSDK } from "@/runtime/server/client"
 import { formatServerError } from "@/runtime/server/errors"
 import { showToast } from "@/shell/notifications/toast"
-import { toaster } from "@opencode/ui/toast"
+import { toaster } from "@openrho/ui/toast"
 import { createConfigReloadState, transitionConfigReload, type ConfigReloadEvent } from "@/composer/reload-machine"
 import { composerSecrets, secretScopeKey } from "@/secrets/composer-secret-state"
 import { createEnvSecretsEnabled } from "@/secrets/enabled"
@@ -109,7 +111,12 @@ export const useComposerCommands = (input: { model?: ModelSelection } = {}) => {
   // Read only while the menu is on, so the experiment costs nothing when it is off.
   const presets = createMemo(() => (presetMenu() ? createModelPresets({ model }) : undefined))
 
+  const openrho = useOpenRhoFrame()
+
   const chooseModel = () => {
+    // In OpenRho the list of models hangs above the box (openrho/box).
+    if (openrho()) return openPop("model")
+
     if (presetMenu()) return toggleModelPresetMenu()
     void dialog.show(() => <DialogSelectModel model={model} />)
   }

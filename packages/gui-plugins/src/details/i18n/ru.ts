@@ -55,9 +55,6 @@ export default {
   "mcp.error.status": "Ошибка подключения",
   "mcp.error.actionLabel": "Подробности о {{name}}",
   "mcp.signIn.open": "Войти в {{name}}",
-  "mcp.signIn.description":
-    "Откроется браузер, чтобы вы могли войти в {{name}}. Если он не может достучаться до компьютера, на котором запущен OpenRho, вставьте ниже URL, на который он был перенаправлен.",
-  "mcp.signIn.waiting": "Ожидание авторизации…",
   "mcp.signIn.failed": "Ошибка авторизации: {{error}}",
   "mcp.signIn.expired": "Срок авторизации истёк",
   "mcp.signIn.openBrowser": "Открыть браузер",

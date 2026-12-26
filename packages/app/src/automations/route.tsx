@@ -1,12 +1,12 @@
-import { Button } from "@opencode/ui/button"
-import { useDialog } from "@opencode/ui/context/dialog"
-import { Dialog, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
-import { Icon } from "@opencode/ui/icon"
-import { IconButton } from "@opencode/ui/icon-button"
-import { Loader } from "@opencode/ui/loader"
-import { TextInput } from "@opencode/ui/text-input"
-import { Tooltip } from "@opencode/ui/tooltip"
+import { Button } from "@openrho/ui/button"
+import { useDialog } from "@openrho/ui/context/dialog"
+import { Dialog, DialogFooter, DialogHeader, DialogTitleGroup } from "@openrho/ui/dialog"
+import { Icon } from "@openrho/ui/icon"
+import { IconButton } from "@openrho/ui/icon-button"
+import { TextInput } from "@openrho/ui/text-input"
+import { Tooltip } from "@openrho/ui/tooltip"
 import { For, Show } from "solid-js"
+import { Loading } from "@/openrho/kit"
 import { AutomationInspector, AutomationListRow } from "./view"
 import { CollapsedSidebarToggleSpace } from "@/shell/sidebar-toggle"
 import { type AutomationItem, createAutomationsController } from "./model"
@@ -65,35 +65,39 @@ export function AutomationsScreen() {
               </h1>
             </div>
 
-            <div class="mx-auto flex w-full max-w-[440px] flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
-              <div class="flex flex-col items-center gap-2">
-                <span class="text-v2-icon-icon-muted">
-                  <Show when={controller.loading()} fallback={<Icon name="clock" />}>
-                    <Loader />
-                  </Show>
-                </span>
-                <div class="flex flex-col items-center gap-1 text-[13px] leading-5 tracking-[-0.04px]">
-                  <h2 class="font-[530] text-v2-text-text-base">
-                    {language.t(
-                      controller.failed()
-                        ? "automations.failed"
-                        : controller.loading()
-                          ? "automations.loading"
-                          : "automations.empty.title",
-                    )}
-                  </h2>
-                  <Show when={controller.draftTarget() && !controller.loading() && !controller.failed()}>
-                    <p class="font-[440] text-v2-text-text-muted">{language.t("automations.empty.description")}</p>
+            {/* Grey shapes in the form of the automation list while the list loads; nothing else while it waits. */}
+            <Show
+              when={controller.loading() && !controller.failed()}
+              fallback={
+                <div class="mx-auto flex w-full max-w-[440px] flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
+                  <div class="flex flex-col items-center gap-2">
+                    <span class="text-v2-icon-icon-muted">
+                      <Icon name="clock" />
+                    </span>
+                    <div class="flex flex-col items-center gap-1 text-[13px] leading-5 tracking-[-0.04px]">
+                      <h2 class="font-[530] text-v2-text-text-base">
+                        {language.t(controller.failed() ? "automations.failed" : "automations.empty.title")}
+                      </h2>
+                      <Show when={controller.draftTarget() && !controller.failed()}>
+                        <p class="font-[440] text-v2-text-text-muted">{language.t("automations.empty.description")}</p>
+                      </Show>
+                    </div>
+                  </div>
+                  <Show when={controller.draftTarget() && !controller.failed()}>
+                    <Button variant="neutral" size="small" onClick={() => controller.openNewAutomation()}>
+                      <Icon name="plus" size="small" />
+                      {language.t("automations.empty.cta")}
+                    </Button>
                   </Show>
                 </div>
+              }
+            >
+              <div class="automations-layout">
+                <aside class="automations-sidebar">
+                  <Loading rows={4} label={language.t("automations.loading")} />
+                </aside>
               </div>
-              <Show when={controller.draftTarget() && !controller.loading() && !controller.failed()}>
-                <Button variant="neutral" size="small" onClick={() => controller.openNewAutomation()}>
-                  <Icon name="plus" size="small" />
-                  {language.t("automations.empty.cta")}
-                </Button>
-              </Show>
-            </div>
+            </Show>
           </>
         }
       >
@@ -209,7 +213,19 @@ export function AutomationsScreen() {
                   busy={controller.busy()}
                   running={controller.running(entry())}
                   context={controller.context(entry())}
-                  onTogglePause={() => controller.update(entry(), entry().row.status === "paused" ? "resume" : "pause")}
+                  counting={controller.history.counting()}
+                  runs={
+                    controller.history.loading() || controller.history.failed()
+                      ? undefined
+                      : {
+                          runs: controller.history.runs(),
+                          total: controller.history.total(),
+                          unknown: controller.history.unknown(),
+                          earlier: controller.history.earlier(),
+                        }
+                  }
+                  onStop={() => controller.update(entry(), "stop")}
+                  onResume={() => controller.update(entry(), "resume")}
                   onRunNow={() => controller.update(entry(), "run")}
                   onFixInSession={() => controller.fixInSession(entry())}
                   onOpenSession={(id) => controller.openSession(entry(), id)}

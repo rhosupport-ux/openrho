@@ -24,7 +24,7 @@ credentials=false
 for version in "$@"; do
   dir=$(mktemp -d)
   for name in "${names[@]}"; do
-    url="$(OPENCODE_VERSION=$version release_base)/$name"
+    url="$(OPENRHO_VERSION=$version release_base)/$name"
     case "$(status "$url.blockmap")" in
       200) echo "$version/$name.blockmap exists" && continue ;;
       404) ;;
@@ -45,7 +45,7 @@ for version in "$@"; do
       r2_credentials
       credentials=true
     fi
-    OPENCODE_VERSION=$version upload_file "$dir/$name.blockmap" "$name.blockmap" application/octet-stream ||
+    OPENRHO_VERSION=$version upload_file "$dir/$name.blockmap" "$name.blockmap" application/octet-stream ||
       die "Upload failed: $version/$name.blockmap"
     echo "uploaded bin/$version/$name.blockmap"
   done

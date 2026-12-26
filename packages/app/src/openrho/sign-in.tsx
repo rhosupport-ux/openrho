@@ -1,4 +1,4 @@
-import { useTheme } from "@opencode/ui/theme/context"
+import { useTheme } from "@openrho/ui/theme/context"
 import type { ModelSelection } from "@/providers/models/selection"
 import { Show } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"

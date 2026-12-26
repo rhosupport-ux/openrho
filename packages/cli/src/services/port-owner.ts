@@ -1,4 +1,4 @@
-import { AppProcess } from "@opencode/util/process"
+import { AppProcess } from "@openrho/util/process"
 import { Duration, Effect } from "effect"
 import { ChildProcess } from "effect/process"
 import net from "node:net"

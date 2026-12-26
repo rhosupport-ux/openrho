@@ -2,17 +2,18 @@ import { Schema } from "effect"
 import { createEffect, createMemo, For, onCleanup, Show, type JSX } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useQueries } from "@tanstack/solid-query"
-import type { SessionInfo } from "@opencode/client/promise"
-import { Button } from "@opencode/ui/button"
-import { Icon } from "@opencode/ui/icon"
-import { IconButton } from "@opencode/ui/icon-button"
-import { Menu } from "@opencode/ui/menu"
-import { displayName } from "@opencode/ui/project-avatar"
+import type { SessionInfo } from "@openrho/client/promise"
+import { Button } from "@openrho/ui/button"
+import { Icon } from "@openrho/ui/icon"
+import { IconButton } from "@openrho/ui/icon-button"
+import { Menu } from "@openrho/ui/menu"
+import { displayName } from "@openrho/ui/project-avatar"
 import { homeSessionsQuery } from "@/home/sessions/queries"
 import { useLanguage } from "@/runtime/i18n/language"
 import { Persistence } from "@/runtime/persistence/schema"
 import { Persist, persisted } from "@/runtime/persistence/storage"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
+import { reach } from "@/runtime/server/reach"
 import { useGlobal, type ServerCtx } from "@/runtime/server/runtime"
 import type { Project } from "@/runtime/server/types"
 import { projectSettingsKey, useSettings } from "@/settings/model"
@@ -604,13 +605,23 @@ export function SidebarCustomized(props: {
       if (value && conn) actions.openProjectNewSession(conn, copy(conn)?.worktree ?? value.worktree)
     }
 
+    // A computer opened through the account's door keeps no project settings to edit here.
+    const canEditProject = () => {
+      const conn = owner()
+
+      return !!conn && reach(ServerConnection.key(conn)).settings
+    }
+
     const editProject = () => {
       const value = project()
 
       const conn = owner()
 
       if (value && conn)
-        settingsSurface.openProject({ server: ServerConnection.key(conn), project: copy(conn)?.worktree ?? value.worktree })
+        settingsSurface.openProject({
+          server: ServerConnection.key(conn),
+          project: copy(conn)?.worktree ?? value.worktree,
+        })
     }
 
     // Closing takes the project off this group's server, or off every server it spans.
@@ -675,8 +686,10 @@ export function SidebarCustomized(props: {
             />
             <Menu.Portal>
               <Menu.Content>
-                <Menu.Item onSelect={editProject}>{language.t("dialog.project.edit.title")}</Menu.Item>
-                <Menu.Separator />
+                <Show when={canEditProject()}>
+                  <Menu.Item onSelect={editProject}>{language.t("dialog.project.edit.title")}</Menu.Item>
+                  <Menu.Separator />
+                </Show>
                 <Menu.Item onSelect={closeProject}>{language.t("common.close")}</Menu.Item>
               </Menu.Content>
             </Menu.Portal>

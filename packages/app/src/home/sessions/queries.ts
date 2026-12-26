@@ -1,4 +1,4 @@
-import type { SessionInfo, SessionListInput } from "@opencode/client/promise"
+import type { SessionInfo, SessionListInput } from "@openrho/client/promise"
 import { hashKey, queryOptions, skipToken } from "@tanstack/solid-query"
 import type { ServerConnection } from "@/runtime/server/registry"
 import type { ServerCtx } from "@/runtime/server/runtime"

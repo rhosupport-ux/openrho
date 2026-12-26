@@ -3,7 +3,8 @@ import path from "node:path"
 import { readFile, stat, writeFile } from "node:fs/promises"
 import { Effect, Option } from "effect"
 import { applyEdits, modify } from "jsonc-parser"
-import { Global } from "@opencode/util/global"
+import { Global } from "@openrho/util/global"
+import { oldConfigNames, oldProjectFolder } from "@openrho/util/legacy-name"
 import { Commands } from "../../commands"
 import { Runtime } from "../../../framework/runtime"
 
@@ -38,12 +39,10 @@ export default Runtime.handler(
 )
 
 export async function resolveConfigPath(directory: string) {
-  const candidates = [
-    path.join(directory, "opencode.json"),
-    path.join(directory, "opencode.jsonc"),
-    path.join(directory, ".opencode", "opencode.json"),
-    path.join(directory, ".opencode", "opencode.jsonc"),
-  ]
+  const names = ["openrho.jsonc", "openrho.json", ...oldConfigNames]
+  const candidates = ["", ".openrho", oldProjectFolder].flatMap((folder) =>
+    names.map((name) => path.join(directory, folder, name)),
+  )
   for (const candidate of candidates) {
     if (
       await stat(candidate).then(

@@ -54,9 +54,6 @@ export default {
   "mcp.error.status": "Lidhja dështoi",
   "mcp.error.actionLabel": "Detajet për {{name}}",
   "mcp.signIn.open": "Hyr në {{name}}",
-  "mcp.signIn.description":
-    "Shfletuesi do të hapet që të hyni në {{name}}. Nëse nuk arrin te makina ku ekzekutohet OpenRho, ngjitni më poshtë URL-në ku u ridrejtua.",
-  "mcp.signIn.waiting": "Në pritje të autorizimit…",
   "mcp.signIn.failed": "Autorizimi dështoi: {{error}}",
   "mcp.signIn.expired": "Autorizimi skadoi",
   "mcp.signIn.openBrowser": "Hap shfletuesin",

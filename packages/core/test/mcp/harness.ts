@@ -1,38 +1,39 @@
 import path from "node:path"
-import { Document, Event, Info } from "@opencode/schema/config"
-import { ConfigExperimental } from "@opencode/schema/config/experimental"
-import { ConfigIdentity } from "@opencode/schema/config/identity"
-import { ConfigMCP } from "@opencode/schema/config/mcp"
-import type { ConfigPolicy } from "@opencode/schema/config/policy"
-import { App } from "@opencode/core/app"
-import { Bus } from "@opencode/core/bus"
-import { Command } from "@opencode/core/command"
-import { Config } from "@opencode/core/config"
-import { ConfigMcpPlugin } from "@opencode/core/config/plugin/mcp"
-import { Credential } from "@opencode/core/credential"
-import { Database } from "@opencode/core/database/database"
-import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
-import { Environment } from "@opencode/core/environment/index"
-import { Flag } from "@opencode/core/flag"
-import { Form } from "@opencode/core/form"
-import { Integration } from "@opencode/core/integration"
-import { KV } from "@opencode/core/kv"
-import { Location } from "@opencode/core/location"
-import { Mcp } from "@opencode/core/mcp/index"
-import { McpPool } from "@opencode/core/mcp/pool"
-import { CommandPlugin } from "@opencode/core/plugin/command"
-import { McpSkillPlugin } from "@opencode/core/plugin/mcp-skill"
-import { AbsolutePath } from "@opencode/core/schema"
-import { Skill } from "@opencode/core/skill"
-import { State } from "@opencode/core/state"
-import { makeLocationNode } from "@opencode/util/effect/app-node"
-import { LayerNode } from "@opencode/util/effect/layer-node"
+import { Document, Event, Info } from "@openrho/schema/config"
+import { ConfigExperimental } from "@openrho/schema/config/experimental"
+import { ConfigIdentity } from "@openrho/schema/config/identity"
+import { ConfigMCP } from "@openrho/schema/config/mcp"
+import type { ConfigPolicy } from "@openrho/schema/config/policy"
+import { App } from "@openrho/core/app"
+import { Bus } from "@openrho/core/bus"
+import { Command } from "@openrho/core/command"
+import { Config } from "@openrho/core/config"
+import { ConfigMcpPlugin } from "@openrho/core/config/plugin/mcp"
+import { Credential } from "@openrho/core/credential"
+import { Database } from "@openrho/core/database/database"
+import { AppNodeBuilder } from "@openrho/core/effect/app-node-builder"
+import { Environment } from "@openrho/core/environment/index"
+import { Flag } from "@openrho/core/flag"
+import { Form } from "@openrho/core/form"
+import { Integration } from "@openrho/core/integration"
+import { KV } from "@openrho/core/kv"
+import { Location } from "@openrho/core/location"
+import { RhoConnector } from "@openrho/core/rho/connector"
+import { Mcp } from "@openrho/core/mcp/index"
+import { McpPool } from "@openrho/core/mcp/pool"
+import { CommandPlugin } from "@openrho/core/plugin/command"
+import { McpSkillPlugin } from "@openrho/core/plugin/mcp-skill"
+import { AbsolutePath } from "@openrho/core/schema"
+import { Skill } from "@openrho/core/skill"
+import { State } from "@openrho/core/state"
+import { makeLocationNode } from "@openrho/util/effect/app-node"
+import { LayerNode } from "@openrho/util/effect/layer-node"
 import { Duration, absurd, Context, Effect, Exit, Layer, Option, Schema, Scope, Stream } from "effect"
-import { Image } from "@opencode/core/image"
-import { Permission } from "@opencode/core/permission"
-import { Tool } from "@opencode/core/tool"
-import { McpTool } from "@opencode/core/tool/mcp"
-import { Global } from "@opencode/util/global"
+import { Image } from "@openrho/core/image"
+import { Permission } from "@openrho/core/permission"
+import { Tool } from "@openrho/core/tool"
+import { McpTool } from "@openrho/core/tool/mcp"
+import { Global } from "@openrho/util/global"
 import { hostEnvironmentLayer } from "../fixture/environment"
 import { tmpdirScoped } from "../fixture/tmpdir"
 import { imagePassthrough } from "../lib/image"
@@ -148,7 +149,7 @@ const plugins = (config: boolean) =>
         )
       }),
     ),
-    deps: [Bus.node, Config.node, Mcp.node, Skill.node, Command.node, Location.node],
+    deps: [Bus.node, Config.node, Global.node, Mcp.node, Skill.node, Command.node, Location.node],
   })
 
 export interface Configuration {
@@ -156,6 +157,10 @@ export interface Configuration {
   /** Timeout defaults for every configured server. */
   readonly timeout?: ConfigMCP.Timeout
   readonly policies?: ReadonlyArray<ConfigPolicy.Info>
+  /** The person's own settings file, the one updates are written to, instead of a project's. */
+  readonly own?: boolean
+  /** The settings file, in the folder of the project it belongs to. */
+  readonly file?: string
   /** Any other setting, which no MCP server depends on. */
   readonly username?: string
   readonly identities?: Record<string, unknown>
@@ -169,6 +174,8 @@ export interface Open extends Configuration {
   /** What the Location's tool registry asks before running a tool; allows everything by default. */
   readonly permission?: Layer.Layer<Permission.Service>
   readonly directory?: string
+  /** The person's home folder; one of its own by default. */
+  readonly home?: string
   readonly flags?: string
   /** Registers OAuth servers as integrations; a stub that accepts every registration by default, or the real one. */
   readonly integration?: Layer.Layer<Integration.Service> | "real"
@@ -179,6 +186,8 @@ export interface Open extends Configuration {
   /** The client identity the Mcp service announces to servers, as the app's version sets it. */
   readonly clientInfo?: Mcp.Options["clientInfo"]
   readonly reopen?: Duration.Duration
+  /** The RHOBEAR account signed in on this computer; nobody by default. */
+  readonly connector?: RhoConnector.Interface
 }
 
 /**
@@ -214,6 +223,8 @@ const makeWorld = (options?: { readonly database?: string }) =>
       const document = (configuration: Configuration) =>
         new Document({
           type: "document",
+          writable: configuration.own,
+          path: configuration.file === undefined ? undefined : AbsolutePath.make(configuration.file),
           info: new Info({
             username: configuration.username,
             policies: [...(configuration.policies ?? [])],
@@ -227,6 +238,7 @@ const makeWorld = (options?: { readonly database?: string }) =>
         AppNodeBuilder.build(
           LayerNode.group([
             Mcp.node,
+            Database.node,
             Integration.node,
             KV.node,
             Form.node,
@@ -241,9 +253,20 @@ const makeWorld = (options?: { readonly database?: string }) =>
             database,
             Mcp.node.replace(Mcp.configured({ clientInfo: input.clientInfo, reopen: input.reopen })),
             KV.node.replace(Layer.succeed(KV.Service, input.kv ? input.kv(kv) : kv)),
+            RhoConnector.node.replace(
+              Layer.succeed(
+                RhoConnector.Service,
+                input.connector ?? { reaches: () => false, token: async () => undefined },
+              ),
+            ),
             Permission.node.replace(input.permission ?? permissionLayer()),
             Image.node.replace(imagePassthrough),
-            Global.node.replace(Global.layerWith({ data: (yield* tmpdirScoped()).path })),
+            Global.node.replace(
+              Global.layerWith({
+                data: (yield* tmpdirScoped()).path,
+                home: input.home ?? (yield* tmpdirScoped()).path,
+              }),
+            ),
             Bus.node.replace(Layer.succeed(Bus.Service, bus)),
             Credential.node.replace(Layer.succeed(Credential.Service, credentials)),
             McpPool.node.replace(Layer.succeed(McpPool.Service, pool)),
@@ -290,6 +313,7 @@ const makeWorld = (options?: { readonly database?: string }) =>
         commands: Context.get(context, Command.Service),
         tools: Context.get(context, Tool.Service),
         mcpTool: Context.get(context, McpTool.Service),
+        db: Context.get(context, Database.Service).db,
         events,
         /** The events of one kind this Location saw, decoded, with where they fall among all its events. */
         published: <A>(definition: {

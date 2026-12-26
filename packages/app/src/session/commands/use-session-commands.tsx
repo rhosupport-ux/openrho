@@ -1,18 +1,22 @@
+import { openGuard } from "@/openrho/guard/sign"
+import { openDid } from "@/openrho/guard/did-sheet"
 import { createEffect, createMemo, createSignal, createUniqueId, on, onCleanup, type JSX } from "solid-js"
 import { createEventListener } from "@solid-primitives/event-listener"
 import { useCommand, type CommandOption } from "@/shell/commands/command"
 import { adjacentTabKey } from "@/shell/titlebar/tab-order"
-import { useDialog } from "@opencode/ui/context/dialog"
-import { previewSelectedLines } from "@opencode/session-ui/pierre/selection-bridge"
+import { useDialog } from "@openrho/ui/context/dialog"
+import { previewSelectedLines } from "@openrho/session-ui/pierre/selection-bridge"
 import { useFile, selectionFromLines, type FileSelection } from "@/workspaces/files/model"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useComposerState } from "@/composer/persistence"
 import { useServerSDK } from "@/runtime/server/client"
 import { useData, useServer } from "@/runtime/server/current"
+import { reach } from "@/runtime/server/reach"
 import { formatServerError } from "@/runtime/server/errors"
-import { projectSettingsKey, useSettings } from "@/settings/model"
+import { useSettings } from "@/settings/model"
 import { showToast } from "@/shell/notifications/toast"
 import { useSessionExporter } from "@/session/commands/export-session"
+import { useCopySessionChat } from "@/session/commands/copy-chat-session"
 import { usePlatform } from "@/runtime/platform/platform"
 import type { SessionModel } from "@/session/model"
 import type { SessionRevert } from "@/session/revert"
@@ -107,6 +111,7 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
   const settings = useSettings()
   const platform = usePlatform()
   const exporter = useSessionExporter()
+  const copySessionChat = useCopySessionChat()
   const pluginScoped = usePluginScoped()
   const pluginClaims = usePluginClaims()
   const tabs = useTabs()
@@ -315,6 +320,12 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
     if (sessionID) exporter.export({ server: server.key, sessionID })
   }
 
+  const copyChat = () => {
+    const sessionID = actions.session.identity.params.id
+
+    if (sessionID) void copySessionChat({ server: server.key, sessionID })
+  }
+
   const copySessionID = async () => {
     const sessionID = actions.session.identity.params.id
 
@@ -487,41 +498,6 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
 
   const chooseMcp = () => openDialog("mcp")
 
-  const sessionProject = () => projectSettingsKey(serverSDK.scope, actions.session.data.info()?.projectID)
-
-  const autoAccepting = () => settings.permissions.autoApproves(sessionProject())
-
-  // From a session the toggle sets this project's choice, falling back to the default when they match.
-  const toggleAutoAccept = () => {
-    const project = sessionProject()
-    const active = !autoAccepting()
-
-    if (!project) settings.permissions.setAutoApproveDefault(active)
-    else
-      settings.permissions.setAutoApproveOverride(
-        project,
-        active === settings.permissions.autoApproveDefault() ? undefined : active,
-      )
-
-    if (!active) {
-      showToast({
-        title: language.t("toast.permissions.autoaccept.off.title"),
-        description: language.t("toast.permissions.autoaccept.off.description"),
-      })
-
-      return
-    }
-
-    showToast({
-      title: project
-        ? language.t("toast.permissions.autoaccept.project.title")
-        : language.t("toast.permissions.autoaccept.on.title"),
-      description: project
-        ? language.t("toast.permissions.autoaccept.project.description")
-        : language.t("toast.permissions.autoaccept.on.description"),
-    })
-  }
-
   const undo = actions.revert.undo
   const redo = actions.revert.redo
 
@@ -598,6 +574,14 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
         !actions.session.identity.params.id ||
         exporter.exporting({ server: server.key, sessionID: actions.session.identity.params.id }),
       onSelect: exportSession,
+    }),
+    sessionCommand({
+      id: "session.copyChat",
+      title: language.t("command.session.copyChat"),
+      description: language.t("command.session.copyChat.description"),
+      slash: "copy",
+      disabled: !actions.session.identity.params.id || !hasMessages(),
+      onSelect: copyChat,
     }),
     sessionCommand({
       id: "session.copyID",
@@ -758,6 +742,13 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
       onSelect: () => openDialog("jump"),
     }),
     sessionCommand({
+      id: "session.did",
+      title: language.t("openrho.guard.did"),
+      description: language.t("openrho.guard.did.text"),
+      disabled: !actions.session.identity.params.id,
+      onSelect: openDid,
+    }),
+    sessionCommand({
       id: "message.previous",
       title: language.t("command.message.previous"),
       description: language.t("command.message.previous.description"),
@@ -786,28 +777,25 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
     }),
   ]
 
-  const permissionsCmds = () => [
+  const guardCmds = () => [
     permissionsCommand({
-      id: "permissions.autoaccept",
-      title: autoAccepting()
-        ? language.t("command.permissions.autoaccept.disable")
-        : sessionProject()
-          ? language.t("command.permissions.autoaccept.project")
-          : language.t("command.permissions.autoaccept.enable"),
+      id: "session.openrho.guard",
+      title: language.t("openrho.guard.title"),
       keybind: "mod+shift+a",
       disabled: false,
-      onSelect: toggleAutoAccept,
+      onSelect: openGuard,
     }),
   ]
 
   command.register("session", () => [
+    ...guardCmds(),
     ...sessionCmds(),
     ...projectCmds(),
     ...fileCmds(),
     ...contextCmds(),
     ...viewCmds(),
     ...messageCmds(),
-    ...mcpCmds(),
-    ...permissionsCmds(),
+    // A computer opened through the account's door has no add-ons of its own to turn on or off.
+    ...(reach(server.key).addons ? mcpCmds() : []),
   ])
 }

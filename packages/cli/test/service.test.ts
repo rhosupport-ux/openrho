@@ -1,8 +1,7 @@
 import { NodeFileSystem } from "@effect/platform-node"
-import { validateRoutes } from "@opentunnel/client/effect"
-import { Service, type Info } from "@opencode/client/effect/service"
-import { Global } from "@opencode/util/global"
-import { OPENCODE_VERSION } from "../src/version"
+import { Service, type Info } from "@openrho/client/effect/service"
+import { Global } from "@openrho/util/global"
+import { OPENRHO_VERSION } from "../src/version"
 import { expect, test } from "bun:test"
 import { Clock, Deferred, Duration, Effect, FileSystem, Queue, Schedule, Schema } from "effect"
 import { NetAddress } from "effect/net"
@@ -10,15 +9,15 @@ import { TestClock } from "effect/testing"
 import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
-import { LayerNode } from "@opencode/util/effect/layer-node"
-import { AppProcess } from "@opencode/util/process"
+import { LayerNode } from "@openrho/util/effect/layer-node"
+import { AppProcess } from "@openrho/util/process"
 import { PortOwner } from "../src/services/port-owner"
 import { ServiceConfig } from "../src/services/service-config"
 import { ServiceRegistration } from "../src/services/service-registration"
 import { isolatedEnv, transpilerCache } from "./fixture/environment"
 import { tmpdir } from "./fixture/tmpdir"
 import { testEffect } from "../../core/test/lib/effect"
-import { cliName } from "@opencode/util/brand"
+import { cliName } from "@openrho/util/brand"
 
 const it = testEffect(NodeFileSystem.layer)
 
@@ -33,12 +32,12 @@ test("managed service ports are stable per installation channel", () => {
   expect(ServiceConfig.defaultPort("preview-a", "linux")).not.toBe(ServiceConfig.defaultPort("preview-b", "linux"))
 })
 
-// rho: an installed OpenCode keeps its own service, so rho must never take its ports.
-test("rho's service ports differ from OpenCode's", () => {
-  const opencode = [0xc0de, 0xc0df, 0x70de, 0x70df]
+// rho: an installed OpenRho keeps its own service, so rho must never take its ports.
+test("rho's service ports differ from OpenRho's", () => {
+  const openrho = [0xc0de, 0xc0df, 0x70de, 0x70df]
   for (const platform of ["linux", "darwin", "win32"] as const)
     for (const channel of ["latest", "dev", "local"])
-      expect(opencode).not.toContain(ServiceConfig.defaultPort(channel, platform))
+      expect(openrho).not.toContain(ServiceConfig.defaultPort(channel, platform))
 })
 
 test("managed service ports on Windows stay below the ranges Windows and WSL reserve", () => {
@@ -54,8 +53,15 @@ test("managed service ports on Windows stay below the ranges Windows and WSL res
   expect(ports.filter((port) => port.linux < 0x8000 && port.windows !== port.linux)).toEqual([])
 })
 
+test("a second person's port is stable and below every range the default avoids", () => {
+  expect(ServiceConfig.ownPort("/home/ann")).toBe(ServiceConfig.ownPort("/home/ann"))
+  expect(ServiceConfig.ownPort("/home/ann")).not.toBe(ServiceConfig.ownPort("/home/ben"))
+  const ports = Array.from({ length: 500 }, (_, index) => ServiceConfig.ownPort(`/home/person-${index}`))
+  expect(ports.every((port) => port >= 10_000 && port < 0x7000)).toBe(true)
+})
+
 test("service disabled accepts only booleans without changing configuration on invalid input", async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-service-disabled-config-"))
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "openrho-service-disabled-config-"))
   const layer = Global.layerWith({ config: path.join(root, "config"), state: path.join(root, "state") })
   const run = <A, E>(effect: Effect.Effect<A, E, Global.Service | FileSystem.FileSystem>) =>
     Effect.runPromise(effect.pipe(Effect.provide(layer), Effect.provide(NodeFileSystem.layer)))
@@ -102,55 +108,111 @@ test.concurrent.each([
   expect(log).not.toContain("not-in-log")
 })
 
-// Enabling remote creates a real tunnel, so only the paths that stay local are covered here.
-test("service remote accepts only booleans and persists across set and unset", async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-service-remote-config-"))
-  const layer = Global.layerWith({ config: path.join(root, "config"), state: path.join(root, "state") })
+/** Somebody is signed in to RHOBEAR in this data folder. The token stays in the password store, so nothing dials. */
+async function signIn(data: string) {
+  await fs.mkdir(data, { recursive: true })
+  await fs.writeFile(
+    path.join(data, "cloud.json"),
+    JSON.stringify({ url: "http://127.0.0.1:9", email: "synthetic@example.test", signedInAt: "", sessionId: "s1" }),
+  )
+}
+
+test("service remote is the RHOBEAR account's switch, and needs somebody signed in", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "openrho-service-remote-config-"))
+  const data = path.join(root, "data")
+  const layer = Global.layerWith({ config: path.join(root, "config"), state: path.join(root, "state"), data })
   const run = <A, E>(effect: Effect.Effect<A, E, Global.Service | FileSystem.FileSystem>) =>
     Effect.runPromise(effect.pipe(Effect.provide(layer), Effect.provide(NodeFileSystem.layer)))
+  const setting = () => Bun.file(path.join(data, "remote.json")).json()
   try {
     expect(await run(ServiceConfig.get("remote"))).toBe("false")
     await expect(run(ServiceConfig.set("remote", "on"))).rejects.toThrow("Remote must be true or false")
+    await expect(run(ServiceConfig.set("remote", "true"))).rejects.toThrow("Sign in to pair")
+    expect(await Bun.file(path.join(data, "remote.json")).exists()).toBe(false)
+
+    await signIn(data)
+    await run(ServiceConfig.set("remote", "true"))
+    expect(await setting()).toEqual({ enabled: true })
+    expect(await run(ServiceConfig.get("remote"))).toBe("true")
+    // Nothing of it stands in the service's own file.
     expect(await run(ServiceConfig.read())).toEqual({})
-    await run(ServiceConfig.set("remote", "false"))
-    expect(await run(ServiceConfig.read())).toEqual({})
-    expect(await run(ServiceConfig.get("remote"))).toBe("false")
+
     await run(ServiceConfig.unset("remote"))
-    expect(await run(ServiceConfig.read())).toEqual({})
+    expect(await setting()).toEqual({ enabled: false })
+    expect(await run(ServiceConfig.get("remote"))).toBe("false")
   } finally {
     await fs.rm(root, { recursive: true, force: true })
   }
 })
 
-test("remote access route is random, stable once created, hidden, and forgotten when remote is turned off", async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-service-remote-route-"))
-  const layer = Global.layerWith({ config: path.join(root, "config"), state: path.join(root, "state") })
+test("a tunnel left on from before does not count as let in, stays hidden, and goes with the first word", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "openrho-service-remote-route-"))
+  const data = path.join(root, "data")
+  const layer = Global.layerWith({ config: path.join(root, "config"), state: path.join(root, "state"), data })
   const run = <A, E>(effect: Effect.Effect<A, E, Global.Service | FileSystem.FileSystem>) =>
     Effect.runPromise(effect.pipe(Effect.provide(layer), Effect.provide(NodeFileSystem.layer)))
+  const file = path.join(root, "config", ServiceConfig.filename())
   try {
-    const route = await run(ServiceConfig.remote())
-    // The SDK rejects invalid route names, which would keep the service from ever attaching.
-    expect(() => validateRoutes({ [route]: "127.0.0.1:4096" })).not.toThrow()
-    expect(route).toMatch(/^[0-9a-f]{16}$/)
-    expect(await run(ServiceConfig.read())).toEqual({ remote: { route } })
-    expect(await run(ServiceConfig.remote())).toBe(route)
-    expect(await run(ServiceConfig.get("remote"))).toBe("true")
-    expect(await run(ServiceConfig.get())).not.toContain(route)
-
-    await run(ServiceConfig.set("remote", "false"))
-    expect(await run(ServiceConfig.read())).toEqual({ remoteAccepted: true })
+    await signIn(data)
+    await fs.mkdir(path.dirname(file), { recursive: true })
+    await Bun.write(file, JSON.stringify({ remote: { route: "0123456789abcdef" }, remoteAccepted: true, port: 5000 }))
     expect(await run(ServiceConfig.get("remote"))).toBe("false")
-    expect(await run(ServiceConfig.remote())).not.toBe(route)
-
-    await run(ServiceConfig.unset("remote"))
-    expect(await run(ServiceConfig.read())).toEqual({ remoteAccepted: true })
+    expect(await run(ServiceConfig.get())).not.toContain("0123456789abcdef")
+    await run(ServiceConfig.set("remote", "false"))
+    expect(await run(ServiceConfig.read())).toEqual({ port: 5000 })
   } finally {
     await fs.rm(root, { recursive: true, force: true })
   }
 })
 
+// The computer that had the old tunnel on: its service dials nobody for it, and what the tunnel's own program keeps stays.
+test.concurrent(
+  "a service with the old tunnel on starts without it, and the app can tell the person once",
+  async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "openrho-service-old-tunnel-"))
+    const file = path.join(root, "config", cliName, "service-local.json")
+    const registration = path.join(root, "state", cliName, "service-local.json")
+    const identity = path.join(root, "data", "opentunnel", "default", "tunnel.json")
+    await fs.mkdir(path.dirname(file), { recursive: true })
+    await fs.mkdir(path.dirname(identity), { recursive: true })
+    await fs.writeFile(identity, "theirs")
+    await fs.writeFile(
+      file,
+      JSON.stringify({ port: await availablePort(), password: "kept", remote: { route: "0123456789abcdef" } }),
+    )
+    const owner = Bun.spawn([process.execPath, path.join(import.meta.dir, "../src/index.ts"), "serve", "--service"], {
+      env: serviceEnv(root),
+      stderr: "pipe",
+      stdout: "ignore",
+    })
+    try {
+      const info = await waitForInfo(registration)
+      const ask = async (method: string) => {
+        const response = await fetch(new URL("/api/experimental/rhobear/remote/old", info.url), {
+          method,
+          headers: { authorization: `Basic ${btoa("opencode:kept")}` },
+        })
+        return response.json()
+      }
+      const kept = async () => JSON.parse(await fs.readFile(file, "utf8")).remote
+      // The note for the person is written first and the setting taken out after it, so both are waited for.
+      for (let left = 100; left > 0 && (!(await ask("GET")).gone || (await kept())); left--) await Bun.sleep(100)
+      expect(await ask("GET")).toEqual({ gone: true })
+      expect(await kept()).toBeUndefined()
+      expect(await fs.readFile(identity, "utf8")).toBe("theirs")
+      expect(await ask("DELETE")).toEqual({ gone: false })
+      expect(await ask("GET")).toEqual({ gone: false })
+    } finally {
+      owner.kill("SIGTERM")
+      await owner.exited
+      await fs.rm(root, { recursive: true, force: true })
+    }
+  },
+  45_000,
+)
+
 test("reading a config with remote access stored as a boolean repairs it in place and keeps other settings", async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-service-remote-legacy-"))
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "openrho-service-remote-legacy-"))
   const layer = Global.layerWith({ config: path.join(root, "config"), state: path.join(root, "state") })
   const run = <A, E>(effect: Effect.Effect<A, E, Global.Service | FileSystem.FileSystem>) =>
     Effect.runPromise(effect.pipe(Effect.provide(layer), Effect.provide(NodeFileSystem.layer)))
@@ -180,7 +242,7 @@ test("reading a config with remote access stored as a boolean repairs it in plac
 })
 
 test("local channel stores service config with the local service filename", async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-service-"))
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "openrho-service-"))
   try {
     await Effect.runPromise(
       ServiceConfig.set("hostname", "127.0.0.2").pipe(
@@ -198,18 +260,18 @@ test("local channel stores service config with the local service filename", asyn
 })
 
 test("service config manages environment variables", async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-service-env-"))
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "openrho-service-env-"))
   const layer = Global.layerWith({ config: path.join(root, "config"), state: path.join(root, "state") })
   try {
     await Effect.runPromise(
-      ServiceConfig.set("env", "OPENCODE_SERVICE_ENV_TEST", "configured").pipe(
+      ServiceConfig.set("env", "OPENRHO_SERVICE_ENV_TEST", "configured").pipe(
         Effect.provide(layer),
         Effect.provide(NodeFileSystem.layer),
       ),
     )
     expect(
       await Effect.runPromise(
-        ServiceConfig.get("env", "OPENCODE_SERVICE_ENV_TEST").pipe(
+        ServiceConfig.get("env", "OPENRHO_SERVICE_ENV_TEST").pipe(
           Effect.provide(layer),
           Effect.provide(NodeFileSystem.layer),
         ),
@@ -221,10 +283,10 @@ test("service config manages environment variables", async () => {
           ServiceConfig.options().pipe(Effect.provide(layer), Effect.provide(NodeFileSystem.layer)),
         )
       ).env,
-    ).toEqual({ OPENCODE_SERVICE_ENV_TEST: "configured" })
+    ).toEqual({ OPENRHO_SERVICE_ENV_TEST: "configured" })
 
     await Effect.runPromise(
-      ServiceConfig.unset("env", "OPENCODE_SERVICE_ENV_TEST").pipe(
+      ServiceConfig.unset("env", "OPENRHO_SERVICE_ENV_TEST").pipe(
         Effect.provide(layer),
         Effect.provide(NodeFileSystem.layer),
       ),
@@ -242,7 +304,7 @@ test("saved service environment cannot move the registration's state directory",
     A: "1",
   })
 
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-service-env-state-"))
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "openrho-service-env-state-"))
   const layer = Global.layerWith({ config: path.join(root, "config"), state: path.join(root, "state") })
   try {
     await fs.mkdir(path.join(root, "config"), { recursive: true })
@@ -273,7 +335,7 @@ test.skipIf(process.platform === "win32" || !Bun.which("lsof"))("port owner name
 })
 
 test.skipIf(process.platform === "win32")("port owner gives up on a lookup that ignores SIGTERM", async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-port-owner-stuck-"))
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "openrho-port-owner-stuck-"))
   const PATH = process.env.PATH
   try {
     // The lookup would outlast the test, so only giving up at the 200ms budget lets the test finish.
@@ -314,7 +376,7 @@ test("service filenames share release channels and identify preview channels", (
 })
 
 test("service config migrates from the hashed channel filename", async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-service-config-migration-"))
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "openrho-service-config-migration-"))
   const legacy = path.join(root, ServiceConfig.legacyFilename("preview-a")!)
   const target = path.join(root, ServiceConfig.filename("preview-a"))
   try {
@@ -331,7 +393,7 @@ test("service config migrates from the hashed channel filename", async () => {
 })
 
 test("preview registration migration never moves stable discovery", async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-service-migration-"))
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "openrho-service-migration-"))
   const legacy = path.join(root, "service.json")
   const target = path.join(root, ServiceConfig.filename("preview-a"))
   try {
@@ -406,89 +468,251 @@ it.effect("replacing a managed service registration stops its owner and preserve
 )
 
 // Real process: a server whose boot failed must still be watching its registration.
-test.concurrent("deleting a failed service registration stops its owner", async () => {
-  const service = await startManagedService("opencode-service-failed-delete-", true)
-  try {
-    await waitForFailed(service.info)
-    await fs.rm(service.registration)
-    expect(await waitForExit(service.owner)).toBe(true)
-    await expectPortAvailable(service.port)
-  } finally {
-    await stopManagedService(service)
-  }
-}, 30_000)
-
-test.concurrent("concurrent service processes elect one server", async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-service-election-"))
-  const env = serviceEnv(root)
-  const command = [process.execPath, path.join(import.meta.dir, "../src/index.ts"), "serve", "--service"]
-  const registration = path.join(root, "state", cliName, "service-local.json")
-  const port = await availablePort()
-  const config = path.join(root, "config", cliName, "service-local.json")
-  await fs.mkdir(path.join(root, "config", cliName), { recursive: true })
-  await fs.writeFile(config, JSON.stringify({ port }))
-  const processes = Array.from({ length: 4 }, () => Bun.spawn(command, { env, stderr: "pipe", stdout: "pipe" }))
-
-  try {
-    const info = await waitForInfo(registration)
-    const winner = processes.find((process) => process.pid === info.pid)
-    const losers = processes.filter((process) => process.pid !== info.pid)
-    const exited = await Promise.all(
-      losers.map((process) => process.exited.then(() => true)),
-    )
-
-    expect(exited).toEqual(losers.map(() => true))
-    const errors = await Promise.all(
-      losers.map(
-        async (process) => (await new Response(process.stdout).text()) + (await new Response(process.stderr).text()),
-      ),
-    )
-    expect(
-      losers.map((process) => process.exitCode),
-      errors.filter(Boolean).join("\n"),
-    ).toEqual(losers.map(() => 0))
-    expect(winner?.exitCode).toBe(null)
-    expect(new URL(info.url).port).toBe(String(port))
-    expect((await Bun.file(config).json()).password).toBe(info.password)
-    expect(await Bun.file(registration + ".lock").exists()).toBe(false)
-    expect(await waitForReady(info)).toMatchObject({
-      version: info.version,
-      pid: info.pid,
-      hostname: os.hostname(),
-      urls: [info.url],
-      // The server reports the canonical tmp directory; Windows os.tmpdir() can be an 8.3 short name.
-      paths: { tmp: await fs.realpath(path.join(os.tmpdir(), cliName)) },
-      capabilities: { persistentPty: true },
-    })
-    const contender = Bun.spawn(command, { env, stderr: "pipe", stdout: "ignore" })
+test.concurrent(
+  "deleting a failed service registration stops its owner",
+  async () => {
+    const service = await startManagedService("openrho-service-failed-delete-", true)
     try {
-      await contender.exited
-      expect(contender.exitCode).toBe(0)
-      expect((await waitForInfo(registration)).id).toBe(info.id)
+      await waitForFailed(service.info)
+      await fs.rm(service.registration)
+      expect(await waitForExit(service.owner)).toBe(true)
+      await expectPortAvailable(service.port)
     } finally {
-      contender.kill("SIGTERM")
-      await contender.exited
+      await stopManagedService(service)
     }
-    await Effect.runPromise(Service.stop({ file: registration }).pipe(Effect.provide(NodeFileSystem.layer)))
-    await winner?.exited
-    expect(await Bun.file(registration).exists()).toBe(false)
-  } finally {
-    processes.forEach((process) => process.kill("SIGTERM"))
-    await Promise.all(processes.map((process) => process.exited))
-    await fs.rm(root, { recursive: true, force: true })
-  }
-}, 120_000)
+  },
+  30_000,
+)
 
-test.concurrent("a policy that turns off remote access refuses it before the CLI changes anything", async () => {
-  const content = JSON.stringify({ policies: [{ action: "experimental.server.pair", resource: "*", effect: "deny" }] })
-  const service = await startManagedService("opencode-service-remote-policy-", false, content)
-  try {
-    for (const args of [
-      ["pair", "--remote", "--yes"],
-      ["service", "set", "remote", "true"],
-    ]) {
+test.concurrent(
+  "concurrent service processes elect one server",
+  async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "openrho-service-election-"))
+    const env = serviceEnv(root)
+    const command = [process.execPath, path.join(import.meta.dir, "../src/index.ts"), "serve", "--service"]
+    const registration = path.join(root, "state", cliName, "service-local.json")
+    const port = await availablePort()
+    const config = path.join(root, "config", cliName, "service-local.json")
+    await fs.mkdir(path.join(root, "config", cliName), { recursive: true })
+    await fs.writeFile(config, JSON.stringify({ port }))
+    const processes = Array.from({ length: 4 }, () => Bun.spawn(command, { env, stderr: "pipe", stdout: "pipe" }))
+
+    try {
+      const info = await waitForInfo(registration)
+      const winner = processes.find((process) => process.pid === info.pid)
+      const losers = processes.filter((process) => process.pid !== info.pid)
+      const exited = await Promise.all(losers.map((process) => process.exited.then(() => true)))
+
+      expect(exited).toEqual(losers.map(() => true))
+      const errors = await Promise.all(
+        losers.map(
+          async (process) => (await new Response(process.stdout).text()) + (await new Response(process.stderr).text()),
+        ),
+      )
+      expect(
+        losers.map((process) => process.exitCode),
+        errors.filter(Boolean).join("\n"),
+      ).toEqual(losers.map(() => 0))
+      expect(winner?.exitCode).toBe(null)
+      expect(new URL(info.url).port).toBe(String(port))
+      expect((await Bun.file(config).json()).password).toBe(info.password)
+      expect(await Bun.file(registration + ".lock").exists()).toBe(false)
+      expect(await waitForReady(info)).toMatchObject({
+        version: info.version,
+        pid: info.pid,
+        hostname: os.hostname(),
+        urls: [info.url],
+        // The server reports the canonical tmp directory; Windows os.tmpdir() can be an 8.3 short name.
+        paths: { tmp: await fs.realpath(path.join(os.tmpdir(), cliName)) },
+        capabilities: { persistentPty: true },
+      })
+      const contender = Bun.spawn(command, { env, stderr: "pipe", stdout: "ignore" })
+      try {
+        await contender.exited
+        expect(contender.exitCode).toBe(0)
+        expect((await waitForInfo(registration)).id).toBe(info.id)
+      } finally {
+        contender.kill("SIGTERM")
+        await contender.exited
+      }
+      await Effect.runPromise(Service.stop({ file: registration }).pipe(Effect.provide(NodeFileSystem.layer)))
+      await winner?.exited
+      expect(await Bun.file(registration).exists()).toBe(false)
+    } finally {
+      processes.forEach((process) => process.kill("SIGTERM"))
+      await Promise.all(processes.map((process) => process.exited))
+      await fs.rm(root, { recursive: true, force: true })
+    }
+  },
+  120_000,
+)
+
+test.concurrent(
+  "a policy that turns off remote access refuses it before the CLI changes anything",
+  async () => {
+    const content = JSON.stringify({
+      policies: [{ action: "experimental.server.pair", resource: "*", effect: "deny" }],
+    })
+    const service = await startManagedService("openrho-service-remote-policy-", false, content)
+    const data = path.join(service.root, "data", cliName)
+    await signIn(data)
+    try {
+      for (const args of [
+        ["pair", "--remote", "--yes"],
+        ["service", "set", "remote", "true"],
+      ]) {
+        const child = Bun.spawn([process.execPath, path.join(import.meta.dir, "../src/index.ts"), ...args], {
+          env: serviceEnv(service.root, content),
+          stdin: "ignore",
+          stdout: "pipe",
+          stderr: "pipe",
+        })
+        const [stdout, stderr, exitCode] = await Promise.all([
+          new Response(child.stdout).text(),
+          new Response(child.stderr).text(),
+          child.exited,
+        ])
+        expect(exitCode).not.toBe(0)
+        expect(stdout + stderr).toContain("Blocked by configuration policy: remote access is turned off")
+      }
+      const config = JSON.parse(
+        await fs.readFile(path.join(service.root, "config", cliName, "service-local.json"), "utf8"),
+      )
+      expect(config.remote).toBeUndefined()
+      expect(await Bun.file(path.join(data, "remote.json")).exists()).toBe(false)
+    } finally {
+      await stopManagedService(service)
+    }
+  },
+  45_000,
+)
+
+// A service from before keeps the old tunnel in its own process, so taking the setting out of the file is not enough.
+for (const words of [
+  ["set", "remote", "false"],
+  ["unset", "remote"],
+])
+  test.concurrent(
+    `service ${words.join(" ")} ends a service that still has the old tunnel, and only that one`,
+    async () => {
+      const service = await startManagedService("openrho-service-old-tunnel-off-")
+      const file = path.join(service.root, "config", cliName, "service-local.json")
+      const off = async () => {
+        const child = Bun.spawn(
+          [process.execPath, path.join(import.meta.dir, "../src/index.ts"), "service", ...words],
+          { env: serviceEnv(service.root), stdin: "ignore", stdout: "ignore", stderr: "pipe" },
+        )
+        expect(await new Response(child.stderr).text()).toBe("")
+        expect(await child.exited).toBe(0)
+      }
+      try {
+        await off()
+        await Bun.sleep(1_000)
+        expect(service.owner.exitCode).toBeNull()
+
+        const settings = JSON.parse(await fs.readFile(file, "utf8"))
+        await fs.writeFile(file, JSON.stringify({ ...settings, remote: { route: "0123456789abcdef" } }))
+        await off()
+        expect(await Promise.race([waitForExit(service.owner), Bun.sleep(10_000).then(() => false)])).toBe(true)
+        expect(JSON.parse(await fs.readFile(file, "utf8")).remote).toBeUndefined()
+      } finally {
+        await stopManagedService(service)
+      }
+    },
+    90_000,
+  )
+
+for (const args of [
+  ["service", "set", "remote", "true"],
+  ["pair", "--remote", "--yes"],
+])
+  test.concurrent(
+    `${args.join(" ")} ends the old tunnel's service and leaves a new one running`,
+    async () => {
+      const service = await startManagedService("openrho-service-old-tunnel-on-")
+      const data = path.join(service.root, "data", cliName)
+      const file = path.join(service.root, "config", cliName, "service-local.json")
+      const run = async (...words: string[]) => {
+        const child = Bun.spawn([process.execPath, path.join(import.meta.dir, "../src/index.ts"), ...words], {
+          env: serviceEnv(service.root),
+          stdin: "ignore",
+          stdout: "ignore",
+          stderr: "ignore",
+        })
+        return child.exited
+      }
+      try {
+        await signIn(data)
+        const settings = JSON.parse(await fs.readFile(file, "utf8"))
+        await fs.writeFile(file, JSON.stringify({ ...settings, remote: { route: "0123456789abcdef" } }))
+        expect(await run(...args)).toBe(0)
+        expect(await Promise.race([waitForExit(service.owner), Bun.sleep(10_000).then(() => false)])).toBe(true)
+        expect(JSON.parse(await fs.readFile(file, "utf8")).remote).toBeUndefined()
+        expect((await Bun.file(path.join(data, "remote.json")).json()).enabled).toBe(true)
+        const now = await waitForInfo(service.registration)
+        expect(now.pid).not.toBe(service.info.pid)
+        expect(() => process.kill(now.pid, 0)).not.toThrow()
+      } finally {
+        await run("service", "stop")
+        await stopManagedService(service)
+      }
+    },
+    90_000,
+  )
+
+test.concurrent(
+  "a service starts although the old tunnel's setting cannot be taken out",
+  async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "openrho-service-old-tunnel-kept-"))
+    const file = path.join(root, "config", cliName, "service-local.json")
+    await fs.mkdir(path.dirname(file), { recursive: true })
+    await fs.writeFile(
+      file,
+      JSON.stringify({ port: await availablePort(), password: "kept", remote: { route: "0123456789abcdef" } }),
+    )
+    // The note for the person cannot be written where a folder has its name.
+    await fs.mkdir(path.join(root, "data", cliName, "remote-old-way"), { recursive: true })
+    const owner = Bun.spawn([process.execPath, path.join(import.meta.dir, "../src/index.ts"), "serve", "--service"], {
+      env: serviceEnv(root),
+      stderr: "ignore",
+      stdout: "pipe",
+    })
+    try {
+      const reader = owner.stdout.getReader()
+      const said = await Promise.race([
+        reader.read().then((chunk) => new TextDecoder().decode(chunk.value)),
+        Bun.sleep(30_000).then(() => "nothing"),
+      ])
+      expect(said).toContain("server listening on")
+      expect(owner.exitCode).toBeNull()
+      // It is tried again at the next start.
+      expect(JSON.parse(await fs.readFile(file, "utf8")).remote).toBeDefined()
+    } finally {
+      owner.kill("SIGTERM")
+      await owner.exited
+      await fs.rm(root, { recursive: true, force: true })
+    }
+  },
+  90_000,
+)
+
+// A service that is still starting gives no answer yet, just as one that is not running: the CLI must wait for it, not
+// take silence for permission.
+test.concurrent(
+  "a remote access policy is enforced when no service was running to ask",
+  async () => {
+    const content = JSON.stringify({
+      policies: [{ action: "experimental.server.pair", resource: "*", effect: "deny" }],
+    })
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "openrho-service-remote-cold-"))
+    const file = path.join(root, "config", cliName, "service-local.json")
+    await fs.mkdir(path.dirname(file), { recursive: true })
+    await fs.writeFile(file, JSON.stringify({ port: await availablePort() }))
+    const data = path.join(root, "data", cliName)
+    await signIn(data)
+    const run = async (...args: string[]) => {
       const child = Bun.spawn([process.execPath, path.join(import.meta.dir, "../src/index.ts"), ...args], {
-        env: serviceEnv(service.root, content),
+        env: serviceEnv(root, content),
         stdin: "ignore",
         stdout: "pipe",
         stderr: "pipe",
@@ -498,90 +722,61 @@ test.concurrent("a policy that turns off remote access refuses it before the CLI
         new Response(child.stderr).text(),
         child.exited,
       ])
-      expect(exitCode).not.toBe(0)
-      expect(stdout + stderr).toContain("Blocked by configuration policy: remote access is turned off")
+      return { output: stdout + stderr, exitCode }
     }
-    const config = JSON.parse(
-      await fs.readFile(path.join(service.root, "config", cliName, "service-local.json"), "utf8"),
-    )
-    expect(config.remote).toBeUndefined()
-    expect(config.remoteAccepted).toBeUndefined()
-  } finally {
-    await stopManagedService(service)
-  }
-}, 45_000)
+    try {
+      for (const args of [
+        ["service", "set", "remote", "true"],
+        ["pair", "--remote", "--yes"],
+      ]) {
+        expect((await run("service", "stop")).exitCode).toBe(0)
+        const result = await run(...args)
+        expect(await Bun.file(path.join(data, "remote.json")).exists()).toBe(false)
+        expect(result.output).toContain("Blocked by configuration policy: remote access is turned off")
+        expect(result.exitCode).not.toBe(0)
+      }
+      await run("service", "set", "disabled", "true")
+      const disabled = await run("service", "set", "remote", "true")
+      expect(disabled.output).toContain("run `rho service unset disabled` first")
+      expect(JSON.parse(await fs.readFile(file, "utf8")).remote).toBeUndefined()
+    } finally {
+      await run("service", "stop")
+      await fs.rm(root, { recursive: true, force: true })
+    }
+  },
+  90_000,
+)
 
-// A service that is still starting gives no answer yet, just as one that is not running: the CLI must wait for it, not
-// take silence for permission.
-test.concurrent("a remote access policy is enforced when no service was running to ask", async () => {
-  const content = JSON.stringify({ policies: [{ action: "experimental.server.pair", resource: "*", effect: "deny" }] })
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-service-remote-cold-"))
-  const file = path.join(root, "config", cliName, "service-local.json")
-  await fs.mkdir(path.dirname(file), { recursive: true })
-  await fs.writeFile(file, JSON.stringify({ port: await availablePort() }))
-  const run = async (...args: string[]) => {
-    const child = Bun.spawn([process.execPath, path.join(import.meta.dir, "../src/index.ts"), ...args], {
-      env: serviceEnv(root, content),
-      stdin: "ignore",
-      stdout: "pipe",
+test.concurrent(
+  "configured managed service port overrides the channel default",
+  async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "openrho-service-port-"))
+    const port = await availablePort()
+    const env = serviceEnv(root)
+    const registration = path.join(root, "state", cliName, "service-local.json")
+    const config = path.join(root, "config", cliName, "service-local.json")
+    await fs.mkdir(path.join(root, "config", cliName), { recursive: true })
+    await fs.writeFile(config, JSON.stringify({ port, password: "" }))
+    const owner = Bun.spawn([process.execPath, path.join(import.meta.dir, "../src/index.ts"), "serve", "--service"], {
+      env,
       stderr: "pipe",
+      stdout: "ignore",
     })
-    const [stdout, stderr, exitCode] = await Promise.all([
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-      child.exited,
-    ])
-    return { output: stdout + stderr, exitCode }
-  }
-  try {
-    for (const args of [
-      ["service", "set", "remote", "true"],
-      ["pair", "--remote", "--yes"],
-    ]) {
-      expect((await run("service", "stop")).exitCode).toBe(0)
-      const result = await run(...args)
-      const config = JSON.parse(await fs.readFile(file, "utf8"))
-      expect(config.remote).toBeUndefined()
-      expect(config.remoteAccepted).toBeUndefined()
-      expect(result.output).toContain("Blocked by configuration policy: remote access is turned off")
-      expect(result.exitCode).not.toBe(0)
+    try {
+      const info = await waitForInfo(registration)
+      expect(new URL(info.url).port).toBe(String(port))
+      expect(info.password).not.toBe("")
+      expect((await Bun.file(config).json()).password).toBe(info.password)
+      await Effect.runPromise(Service.stop({ file: registration }).pipe(Effect.provide(NodeFileSystem.layer)))
+      await owner.exited
+    } finally {
+      owner.kill("SIGTERM")
+      await owner.exited
+      await fs.rm(root, { recursive: true, force: true })
     }
-    await run("service", "set", "disabled", "true")
-    const disabled = await run("service", "set", "remote", "true")
-    expect(disabled.output).toContain("run `rho service unset disabled` first")
-    expect(JSON.parse(await fs.readFile(file, "utf8")).remote).toBeUndefined()
-  } finally {
-    await run("service", "stop")
-    await fs.rm(root, { recursive: true, force: true })
-  }
-}, 90_000)
-
-test.concurrent("configured managed service port overrides the channel default", async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-service-port-"))
-  const port = await availablePort()
-  const env = serviceEnv(root)
-  const registration = path.join(root, "state", cliName, "service-local.json")
-  const config = path.join(root, "config", cliName, "service-local.json")
-  await fs.mkdir(path.join(root, "config", cliName), { recursive: true })
-  await fs.writeFile(config, JSON.stringify({ port, password: "" }))
-  const owner = Bun.spawn([process.execPath, path.join(import.meta.dir, "../src/index.ts"), "serve", "--service"], {
-    env,
-    stderr: "pipe",
-    stdout: "ignore",
-  })
-  try {
-    const info = await waitForInfo(registration)
-    expect(new URL(info.url).port).toBe(String(port))
-    expect(info.password).not.toBe("")
-    expect((await Bun.file(config).json()).password).toBe(info.password)
-    await Effect.runPromise(Service.stop({ file: registration }).pipe(Effect.provide(NodeFileSystem.layer)))
-    await owner.exited
-  } finally {
-    owner.kill("SIGTERM")
-    await owner.exited
-    await fs.rm(root, { recursive: true, force: true })
-  }
-}, 30_000)
+  },
+  30_000,
+)
 
 test.concurrent.each([
   { args: [], origins: ["http://192.0.2.10:3001", "https://configured.example.com"] },
@@ -592,7 +787,7 @@ test.concurrent.each([
 ])(
   "managed service applies CORS configuration with flag overrides: $args",
   async ({ args, origins }) => {
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-service-cors-"))
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "openrho-service-cors-"))
     const config = path.join(root, "config", ServiceConfig.filename())
     const registration = path.join(root, "state", cliName, ServiceConfig.filename())
     const cors = ["http://192.0.2.10:3001", "https://configured.example.com"]
@@ -628,7 +823,7 @@ test.concurrent.each([
 // Not concurrent, like the next test: each waits for its contender's first probes, which come only after a cold CLI
 // start, and the other service processes this file starts together slowed that start past 20s on a 4-vCPU Windows runner.
 test("the original managed service contender binds when the occupied port is released", async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-service-bind-retry-"))
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "openrho-service-bind-retry-"))
   const recognizing = Promise.withResolvers<void>()
   const requests: string[] = []
   using listener = Bun.serve({
@@ -650,7 +845,7 @@ test("the original managed service contender binds when the occupied port is rel
     registration,
     JSON.stringify({
       id: "stale",
-      version: OPENCODE_VERSION,
+      version: OPENRHO_VERSION,
       url: "http://127.0.0.1:1",
       pid: 2_147_483_647,
       password: "stale",
@@ -685,7 +880,7 @@ test("the original managed service contender binds when the occupied port is rel
       await fetch(new URL("/api/info", endpoint.url), { headers: Service.headers(endpoint) }).then((response) =>
         response.json(),
       ),
-    ).toMatchObject({ pid: contender.pid, version: OPENCODE_VERSION, urls: [endpoint.url] })
+    ).toMatchObject({ pid: contender.pid, version: OPENRHO_VERSION, urls: [endpoint.url] })
     expect(contender.exitCode).toBe(null)
     await Effect.runPromise(Service.stop({ file: registration }).pipe(Effect.provide(NodeFileSystem.layer)))
     expect(await waitForExit(contender)).toBe(true)
@@ -698,9 +893,8 @@ test("the original managed service contender binds when the occupied port is rel
   }
 }, 45_000)
 
-
 test("port contender recognizes an incumbent registered during the bind race", async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-service-bind-race-"))
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "openrho-service-bind-race-"))
   const recognizing = Promise.withResolvers<void>()
   const requests = { count: 0 }
   using listener = Bun.serve({
@@ -711,7 +905,7 @@ test("port contender recognizes an incumbent registered during the bind race", a
       // Probe 1 is preflight, probe 2 is the first bind-retry check, and probe 3 confirms a full retry cycle.
       if (requests.count === 3) recognizing.resolve()
       return Response.json(
-        { version: OPENCODE_VERSION, pid: process.pid, urls: [], paths: { tmp: "/tmp/opencode" } },
+        { version: OPENRHO_VERSION, pid: process.pid, urls: [], paths: { tmp: "/tmp/openrho" } },
         { status: 503 },
       )
     },
@@ -725,7 +919,7 @@ test("port contender recognizes an incumbent registered during the bind race", a
     registration,
     JSON.stringify({
       id: "stale",
-      version: OPENCODE_VERSION,
+      version: OPENRHO_VERSION,
       url: "http://127.0.0.1:1",
       pid: 2_147_483_647,
       password: "stale",
@@ -742,7 +936,7 @@ test("port contender recognizes an incumbent registered during the bind race", a
     await recognizing.promise
     const info = {
       id: "incumbent",
-      version: OPENCODE_VERSION,
+      version: OPENRHO_VERSION,
       url: `http://127.0.0.1:${listener.port}`,
       pid: process.pid,
       password: "incumbent",
@@ -760,7 +954,7 @@ test("port contender recognizes an incumbent registered during the bind race", a
 }, 45_000)
 
 test.concurrent("service registration replaces a stale owner with the bound address", async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-service-stale-"))
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "openrho-service-stale-"))
   const registration = path.join(root, "state", cliName, "service-local.json")
   await fs.mkdir(path.dirname(registration), { recursive: true })
   await fs.writeFile(
@@ -779,7 +973,7 @@ test.concurrent("service registration replaces a stale owner with the bound addr
     )
     expect(await Bun.file(registration).json()).toEqual({
       id: "owner",
-      version: OPENCODE_VERSION,
+      version: OPENRHO_VERSION,
       url: "http://127.0.0.1:4321",
       pid: process.pid,
       password: "secret",
@@ -791,38 +985,42 @@ test.concurrent("service registration replaces a stale owner with the bound addr
   }
 })
 
-test.concurrent("a failed service stays registered and owns the selected port until stopped", async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-service-failed-"))
-  const port = await availablePort()
-  const database = path.join(root, "database")
-  await fs.mkdir(database)
-  await fs.mkdir(path.join(root, "config", cliName), { recursive: true })
-  await fs.writeFile(path.join(root, "config", cliName, "service-local.json"), JSON.stringify({ port }))
-  const env = { ...serviceEnv(root), OPENCODE_DB: database }
-  const command = [process.execPath, path.join(import.meta.dir, "../src/index.ts"), "serve", "--service"]
-  const registration = path.join(root, "state", cliName, "service-local.json")
-  const owner = Bun.spawn(command, { env, stderr: "pipe", stdout: "ignore" })
+test.concurrent(
+  "a failed service stays registered and owns the selected port until stopped",
+  async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "openrho-service-failed-"))
+    const port = await availablePort()
+    const database = path.join(root, "database")
+    await fs.mkdir(database)
+    await fs.mkdir(path.join(root, "config", cliName), { recursive: true })
+    await fs.writeFile(path.join(root, "config", cliName, "service-local.json"), JSON.stringify({ port }))
+    const env = { ...serviceEnv(root), OPENRHO_DB: database }
+    const command = [process.execPath, path.join(import.meta.dir, "../src/index.ts"), "serve", "--service"]
+    const registration = path.join(root, "state", cliName, "service-local.json")
+    const owner = Bun.spawn(command, { env, stderr: "pipe", stdout: "ignore" })
 
-  try {
-    const info = await waitForInfo(registration)
-    await waitForFailed(info)
-    expect(owner.exitCode).toBe(null)
+    try {
+      const info = await waitForInfo(registration)
+      await waitForFailed(info)
+      expect(owner.exitCode).toBe(null)
 
-    const contender = Bun.spawn(command, { env, stderr: "pipe", stdout: "ignore" })
-    await contender.exited
-    expect(contender.exitCode).toBe(0)
-    expect((await waitForInfo(registration)).id).toBe(info.id)
-    expect(owner.exitCode).toBe(null)
+      const contender = Bun.spawn(command, { env, stderr: "pipe", stdout: "ignore" })
+      await contender.exited
+      expect(contender.exitCode).toBe(0)
+      expect((await waitForInfo(registration)).id).toBe(info.id)
+      expect(owner.exitCode).toBe(null)
 
-    await Effect.runPromise(Service.stop({ file: registration }).pipe(Effect.provide(NodeFileSystem.layer)))
-    await owner.exited
-    expect(await Bun.file(registration).exists()).toBe(false)
-  } finally {
-    owner.kill("SIGTERM")
-    await owner.exited
-    await fs.rm(root, { recursive: true, force: true })
-  }
-}, 30_000)
+      await Effect.runPromise(Service.stop({ file: registration }).pipe(Effect.provide(NodeFileSystem.layer)))
+      await owner.exited
+      expect(await Bun.file(registration).exists()).toBe(false)
+    } finally {
+      owner.kill("SIGTERM")
+      await owner.exited
+      await fs.rm(root, { recursive: true, force: true })
+    }
+  },
+  30_000,
+)
 
 // The child writes and serves these over real files and sockets, so the waits check again after each event-loop turn.
 // A state that never comes hangs until the test timeout.
@@ -908,13 +1106,13 @@ function serviceEnv(root: string, content = "{}") {
     ...process.env,
     BUN_RUNTIME_TRANSPILER_CACHE_PATH: transpilerCache,
     HOME: root,
-    OPENCODE_CONFIG_CONTENT: content,
-    OPENCODE_CONFIG_DIR: undefined,
-    OPENCODE_DB: path.join(root, "opencode.db"),
-    OPENCODE_DISABLE_FILEWATCHER: "true",
-    OPENCODE_DISABLE_MODELS_FETCH: "true",
-    OPENCODE_SERVICE_REGISTRATION_INTERVAL_MS: "100",
-    OPENCODE_TEST_HOME: root,
+    OPENRHO_CONFIG_CONTENT: content,
+    OPENRHO_CONFIG_DIR: undefined,
+    OPENRHO_DB: path.join(root, "openrho.db"),
+    OPENRHO_DISABLE_FILEWATCHER: "true",
+    OPENRHO_DISABLE_MODELS_FETCH: "true",
+    OPENRHO_SERVICE_REGISTRATION_INTERVAL_MS: "100",
+    OPENRHO_TEST_HOME: root,
     XDG_CACHE_HOME: path.join(root, "cache"),
     XDG_CONFIG_HOME: path.join(root, "config"),
     XDG_DATA_HOME: path.join(root, "data"),
@@ -930,7 +1128,7 @@ async function startManagedService(prefix: string, failBoot = false, content = "
   if (failBoot) await fs.mkdir(path.join(root, "database"))
   await fs.writeFile(path.join(root, "config", cliName, "service-local.json"), JSON.stringify({ port }))
   const owner = Bun.spawn([process.execPath, path.join(import.meta.dir, "../src/index.ts"), "serve", "--service"], {
-    env: failBoot ? { ...serviceEnv(root), OPENCODE_DB: path.join(root, "database") } : serviceEnv(root, content),
+    env: failBoot ? { ...serviceEnv(root), OPENRHO_DB: path.join(root, "database") } : serviceEnv(root, content),
     stderr: "pipe",
     stdout: "ignore",
   })

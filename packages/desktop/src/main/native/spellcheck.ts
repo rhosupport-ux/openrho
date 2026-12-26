@@ -1,6 +1,7 @@
 import { app, session, type MenuItemConstructorOptions } from "electron"
 import { SPELLCHECK_ENABLED_KEY, SPELLCHECK_LANGUAGES_KEY } from "../storage/keys"
 import { getStore } from "../storage/store"
+import { licensed } from "./dictionaries"
 import { defaultSpellcheckLanguages } from "./spellcheck-languages"
 import { nativeLanguageOptions, nativeT } from "./translations"
 
@@ -45,7 +46,7 @@ export function spellcheckMenuItems(): MenuItemConstructorOptions[] {
     {
       label: nativeT("desktop.contextMenu.spellcheckLanguages"),
       enabled,
-      submenu: nativeLanguageOptions(session.defaultSession.availableSpellCheckerLanguages).map((option) => ({
+      submenu: nativeLanguageOptions(licensed(session.defaultSession.availableSpellCheckerLanguages)).map((option) => ({
         label: option.label,
         type: "checkbox",
         checked: current.includes(option.tag),
@@ -66,7 +67,7 @@ export function spellcheckMenuItems(): MenuItemConstructorOptions[] {
 
 // Dictionaries picked from the menu win; otherwise follow the system languages on every launch.
 function spellcheckLanguages() {
-  const available = session.defaultSession.availableSpellCheckerLanguages
+  const available = licensed(session.defaultSession.availableSpellCheckerLanguages)
   const stored = getStore().get(SPELLCHECK_LANGUAGES_KEY)
   const chosen = Array.isArray(stored) ? available.filter((language) => stored.includes(language)) : []
 

@@ -50,6 +50,7 @@ test("the installer's blockmap is rebuilt when the build shipped one", async () 
     [`${installer}.blockmap`]: "stale",
     "latest.yml": packed("b2xk", 3),
   })
+
   const rebuilt: string[] = []
 
   try {

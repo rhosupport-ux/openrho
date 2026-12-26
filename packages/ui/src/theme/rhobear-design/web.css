@@ -8,6 +8,9 @@
 .rb-page main { flex: 1; }
 .rb-page a { color: var(--rb-accent); text-decoration: none; }
 .rb-page a:hover { text-decoration: underline; }
+/* a link inside words is underlined at rest: ink beside ink does not say it can be pressed */
+.rb-page a.rb-link, .rb-page main :is(p, li, dd, td, figcaption, small, label) a:not([class]) { text-decoration: underline; text-underline-offset: 3px; }
+.rb-page :is(.rb-seg, .rb-tabs) > a { color: var(--rb-muted); }   /* one of a set, not a link in text */
 /* the focus ring follows the element's own shape (its border-radius); never set border-radius here, or a focused
    whole-card link loses the card's 20/28 corners and pill and circular buttons lose theirs */
 .rb-page :focus-visible { outline: 0; box-shadow: var(--rb-focus); }
@@ -24,7 +27,7 @@
 .rb-sitehead { position: sticky; top: 0; z-index: var(--rb-z-head); background: var(--rb-glass); border-bottom: 1px solid var(--rb-line); backdrop-filter: var(--rb-blur); -webkit-backdrop-filter: var(--rb-blur); }
 .rb-sitehead .rb-wrap { height: var(--rb-head-h); display: flex; align-items: center; gap: var(--rb-space-4); }
 .rb-sitehead .rb-wordmark { font-size: var(--rb-size-l); color: var(--rb-ink); }
-.rb-sitehead .rb-wordmark:hover { text-decoration: none; }
+.rb-sitehead .rb-wordmark:hover { text-decoration: none; color: var(--rb-accent); }
 .rb-nav { display: none; align-items: center; gap: var(--rb-space-6); }
 .rb-nav a { font-size: var(--rb-size-s); color: var(--rb-muted); }
 .rb-nav a:hover, .rb-nav a[aria-current="page"] { color: var(--rb-ink); text-decoration: none; }
@@ -56,6 +59,7 @@
 .rb-section { padding: var(--rb-section-y) 0; }
 .rb-section.rb-alt { background: var(--rb-ground-2); }
 .rb-section.rb-alt .rb-card { background: var(--rb-ground); }
+.rb-section.rb-alt .rb-card.rb-picked { background: var(--rb-picked); }
 .rb-section.rb-tight { padding-top: 0; }
 .rb-section-head { display: flex; flex-direction: column; gap: var(--rb-space-3); margin-bottom: var(--rb-stack); }
 .rb-section-head h2 { font-size: var(--rb-size-display); font-weight: var(--rb-weight-strong); line-height: var(--rb-leading-tight); letter-spacing: -.02em; text-wrap: balance; }
@@ -74,8 +78,7 @@
 /* a price on a spec card (a server, a model, a pack): ONE class that stays ink. A bare <p> in a .rb-roomy card is grey. */
 .rb-price, .rb-card.rb-roomy .rb-price { font-size: var(--rb-size-xl); font-weight: var(--rb-weight-title); letter-spacing: -.02em; line-height: var(--rb-leading-tight); font-variant-numeric: tabular-nums; color: var(--rb-ink); }
 .rb-price small, .rb-card.rb-roomy .rb-price small { font-size: var(--rb-size-s); font-weight: var(--rb-weight); color: var(--rb-muted); letter-spacing: 0; }
-a.rb-card { color: var(--rb-ink); transition: background-color var(--rb-dur-fast) var(--rb-ease); }
-a.rb-card:hover { text-decoration: none; background: var(--rb-press); }
+a.rb-card { color: var(--rb-ink); }
 
 /* ---- picture slot: the photo, map or logo on a catalog or product card, with who it is from. Order of choice: a photo of
    the thing (a machine), then its location, then the provider logo. Always give the credit line; no credit, no picture.
@@ -141,6 +144,9 @@ a.rb-card:hover { text-decoration: none; background: var(--rb-press); }
 textarea.rb-input { padding: var(--rb-space-3) var(--rb-space-4); min-height: calc(var(--rb-tap) * 3); resize: vertical; line-height: var(--rb-leading); }
 .rb-input::placeholder { color: var(--rb-soft); }
 .rb-input:focus, .rb-input:focus-visible { outline: 0; border-color: var(--rb-fill); box-shadow: 0 0 0 3px var(--rb-accent-soft); }
+/* forced colours (Windows high contrast) drop box-shadow: draw focus as a system-colour outline instead; after the
+   input rule so it wins there too */
+@media (forced-colors: active) { .rb-page :focus-visible, .rb-input:focus-visible { outline: 2px solid Highlight; outline-offset: 2px; } }
 .rb-input[aria-invalid="true"] { border-color: var(--rb-red); }
 .rb-input:disabled { background: var(--rb-press); color: var(--rb-soft); cursor: not-allowed; }
 .rb-select { appearance: none; -webkit-appearance: none; padding-right: var(--rb-space-8); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%2386868b' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right var(--rb-space-4) center; cursor: pointer; }
@@ -153,11 +159,9 @@ textarea.rb-input { padding: var(--rb-space-3) var(--rb-space-4); min-height: ca
 .rb-check input { flex: none; width: var(--rb-space-5); height: var(--rb-space-5); margin: 0; accent-color: var(--rb-fill); cursor: pointer; }
 .rb-check small { display: block; color: var(--rb-muted); }
 
-/* ---- buttons in a row; hover and focus for the .rb-btn pill on the web ---- */
+/* ---- buttons in a row. Hover and press are the house's one rule in components.css. ---- */
 .rb-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rb-space-3); }
-.rb-page .rb-btn { min-height: var(--rb-tap); text-decoration: none; transition: filter var(--rb-dur-fast) var(--rb-ease), background-color var(--rb-dur-fast) var(--rb-ease); }
-.rb-page .rb-btn:hover { filter: brightness(.96); text-decoration: none; }
-.rb-page .rb-btn.rb-primary:hover { filter: brightness(1.08); }
+.rb-page .rb-btn, .rb-page .rb-btn:hover { min-height: var(--rb-tap); text-decoration: none; }
 
 /* ---- page-level messages: a state colour, what happened, what to do. Info is blue, done is green,
    waiting or out of credit is amber, failed is red. ---- */

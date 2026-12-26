@@ -19,6 +19,11 @@ export const Draft = Persistence.struct({
   draftID: Schema.String,
   server: ServerKey,
   directory: Schema.String,
+  noFolder: Persistence.optional(Schema.Boolean),
+  // A chat of the Chat side, whose agent is always the chat one and whose folder is made when it is sent.
+  chat: Persistence.optional(Schema.Boolean),
+  // The connectors turned on for that chat before anything was sent in it.
+  connectors: Persistence.optional(Persistence.array(Schema.String)),
   worktree: Persistence.optional(Schema.String),
   branch: Persistence.optional(Schema.String),
   mcp: Persistence.optional(Persistence.struct({ target: Schema.String, states: Persistence.record(Schema.Boolean) })),

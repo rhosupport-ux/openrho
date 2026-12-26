@@ -1,6 +1,6 @@
 import type { PromptAttachmentReference } from "./comment-note"
 import type { AttachmentMentionPart, ContentPart, ImageAttachmentPart, PathAttachmentPart, Prompt } from "./state"
-import { parseSessionMention, serializeSessionMention } from "@opencode/util/session-mention"
+import { parseSessionMention, serializeSessionMention } from "@openrho/util/session-mention"
 
 export type InlinePart = Exclude<ContentPart, ImageAttachmentPart | PathAttachmentPart>
 

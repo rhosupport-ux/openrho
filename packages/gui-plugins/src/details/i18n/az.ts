@@ -54,9 +54,6 @@ export default {
   "mcp.error.status": "Bağlantı uğursuz oldu",
   "mcp.error.actionLabel": "{{name}} üçün təfərrüatlar",
   "mcp.signIn.open": "{{name}} hesabına daxil ol",
-  "mcp.signIn.description":
-    "{{name}} hesabınıza daxil olmaq üçün brauzeriniz açılır. Brauzer OpenRho işləyən maşına çata bilmirsə, yönləndirildiyi URL-i aşağıya yapışdırın.",
-  "mcp.signIn.waiting": "Avtorizasiya gözlənilir…",
   "mcp.signIn.failed": "Avtorizasiya uğursuz oldu: {{error}}",
   "mcp.signIn.expired": "Avtorizasiyanın vaxtı bitdi",
   "mcp.signIn.openBrowser": "Brauzeri aç",

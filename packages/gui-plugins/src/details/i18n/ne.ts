@@ -54,9 +54,6 @@ export default {
   "mcp.error.status": "जडान असफल भयो",
   "mcp.error.actionLabel": "{{name}} को विवरण",
   "mcp.signIn.open": "{{name}} मा साइन इन गर्नुहोस्",
-  "mcp.signIn.description":
-    "{{name}} मा साइन इन गर्न तपाईंको ब्राउजर खुल्छ। यदि त्यसले OpenRho चलिरहेको मेसिनमा पुग्न सक्दैन भने, रिडाइरेक्ट भएको URL तल टाँस्नुहोस्।",
-  "mcp.signIn.waiting": "प्राधिकरणको प्रतीक्षा गर्दै…",
   "mcp.signIn.failed": "प्राधिकरण असफल भयो: {{error}}",
   "mcp.signIn.expired": "प्राधिकरणको म्याद सकियो",
   "mcp.signIn.openBrowser": "ब्राउजर खोल्नुहोस्",

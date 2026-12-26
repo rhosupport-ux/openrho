@@ -84,6 +84,20 @@ describe("contract hygiene", () => {
     ).toEqual({ created: 0, updated: 0, idle: 2, viewed: 1 })
   })
 
+  test("optional skill fields keep the description that says what they hold", () => {
+    type Node = {
+      readonly properties?: Record<string, Node>
+      readonly items?: Node
+      readonly description?: string
+    }
+    const found = Schema.toJsonSchemaDocument(Skill.Found).definitions["Skill.Found"] as Node
+
+    expect(found.properties?.owner?.description).toBe("Who the repo belongs to, as its address says.")
+    expect(found.properties?.skills?.items?.properties?.license?.description).toBe(
+      "The licence it names, or that lies beside it or on top of its repo.",
+    )
+  })
+
   test("skill attachments retain legacy references while accepting prepared instructions", () => {
     const reference = { id: Skill.ID.make("effect"), name: Skill.Name.make("Effect") }
     expect(Schema.decodeUnknownSync(SkillAttachment)(reference)).toEqual(reference)

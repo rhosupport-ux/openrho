@@ -243,6 +243,7 @@ export const dict = {
   "ui.tool.shell.timeout": "Časovna omejitev ukaza je potekla",
   "ui.tool.shell.cancelled": "Ukaz je bil preklican",
   "ui.message.thought": "Misel",
+  "ui.message.thoughtFor": "Misel · {{duration}}",
   "ui.sessionTimeline.notice.modelSwitched": "Preklopljeno na {{model}}",
   "ui.sessionTurn.retry.attemptLabel": "Poskus {{attempt}}",
   "ui.sessionTurn.retry.attemptRetrying": "Poskus {{attempt}} - {{line}}",

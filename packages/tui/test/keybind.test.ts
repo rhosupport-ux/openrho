@@ -8,6 +8,13 @@ test("binds agent cycling only to shift+tab by default", () => {
   expect(TuiKeybind.Definitions["agent.cycle.reverse"].default).toBe("none")
 })
 
+test("dictation has a key of its own that can be changed or turned off", () => {
+  expect(TuiKeybind.Definitions["session.dictate"].default).toBe("<leader>v")
+  expect(
+    resolve({ keybinds: { "session.dictate": "none" } }, { terminalSuspend: true }).keybinds.get("session.dictate"),
+  ).toEqual([])
+})
+
 test("treats none inside a keybind array as disabled", () => {
   expect(
     resolve({ keybinds: { "session.sidebar.toggle": ["none"] } }, { terminalSuspend: true }).keybinds.get(
