@@ -1,0 +1,101 @@
+name: install-check
+run-name: "Install check ${{ inputs.version || 'current' }}"
+
+# Installs the OpenRho CLI the way a new user does, with the public one-line installers from rhobear.ai, on a clean
+# Linux, Windows and Mac computer. Then: a new terminal has to find it, it has to tell its version, and one job with
+# nothing connected has to end by itself and say that there is no model. No key, no secret, no checkout.
+# Started by hand only.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version X.Y.Z to install. Empty: what the installer installs by itself."
+        required: false
+        type: string
+
+permissions: {}
+
+jobs:
+  linux-and-mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            shell: /bin/bash
+          - os: macos-15
+            shell: /bin/zsh
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      SHELL: ${{ matrix.shell }}
+      WANTED: ${{ inputs.version }}
+    steps:
+      - name: Install from rhobear.ai
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          curl -fsSL https://rhobear.ai/install | VERSION="$WANTED" sh
+
+      - name: A new terminal finds it and it tells its version
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          found="$("$SHELL" -ic 'command -v rho' </dev/null | tail -1)"
+          echo "a new terminal finds: $found"
+          test "$found" = "$HOME/.rhobear/bin/rho"
+          version="$("$found" --version)"
+          echo "$version"
+          case "$version" in "rho v$WANTED"*) ;; *) echo "not the version asked for: $WANTED"; exit 1 ;; esac
+
+      - name: One job with nothing connected
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/shop" && cd "$RUNNER_TEMP/shop"
+          code=0
+          "$HOME/.rhobear/bin/rho" run "Say hello." </dev/null >out.txt 2>&1 || code=$?
+          cat out.txt
+          echo "exit $code"
+          test "$code" -ne 0
+          grep -qi "no model" out.txt
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    env:
+      OPENRHO_VERSION: ${{ inputs.version }}
+    steps:
+      # Windows PowerShell, which every Windows computer has, not PowerShell 7.
+      - name: Install from rhobear.ai
+        timeout-minutes: 8
+        shell: powershell
+        run: irm https://rhobear.ai/install.ps1 | iex
+
+      - name: A new terminal finds it and it tells its version
+        timeout-minutes: 3
+        shell: powershell
+        run: |
+          $dir = Join-Path $env:LOCALAPPDATA 'rhobear\bin'
+          $user = [Environment]::GetEnvironmentVariable('Path', 'User') -split ';'
+          if ($user -notcontains $dir) { throw "a new terminal would not find rho: $dir is not on the user's PATH" }
+          $version = & (Join-Path $dir 'rho.exe') --version
+          Write-Host $version
+          if (-not "$version".StartsWith("rho v$env:OPENRHO_VERSION")) { throw "not the version asked for: $env:OPENRHO_VERSION" }
+          exit 0
+
+      - name: One job with nothing connected
+        timeout-minutes: 5
+        shell: powershell
+        run: |
+          $rho = Join-Path $env:LOCALAPPDATA 'rhobear\bin\rho.exe'
+          New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'shop') | Out-Null
+          Set-Location (Join-Path $env:RUNNER_TEMP 'shop')
+          cmd /c "`"$rho`" run `"Say hello.`" < NUL > out.txt 2>&1"
+          $code = $LASTEXITCODE
+          Get-Content out.txt
+          Write-Host "exit $code"
+          if ($code -eq 0) { throw 'the job succeeded with nothing connected' }
+          if (-not (Select-String -Path out.txt -Pattern 'No model' -Quiet)) { throw 'it did not say that there is no model' }
+          exit 0
